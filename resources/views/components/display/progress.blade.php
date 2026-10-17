@@ -40,7 +40,7 @@ $variants = [
 $barClasses = $variants[$variant];
 
 if ($striped) {
-    $barClasses .= ' bg-[url(&apos;data:image/svg+xml,%3Csvg%20width%3D%2220%22%20height%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M0%200h20v20H0z%22%20fill%3D%22rgba%28255%2C255%2C255%2C.1%29%22%2F%3E%3Cpath%20d%3D%22M0%2020l10-10m0%200l10-10m-10%2010l10%2010m0%200l10-10%22%20stroke%3D%22rgba%28255%2C255%2C255%2C.05%29%22%20stroke-width%3D%221%22%2F%3E%3C%2Fsvg%3E&apos;)]';
+    $barClasses .= ' bg-gradient-to-r from-white/20 via-transparent to-white/20';
 }
 
 if ($animated) {

@@ -3,7 +3,7 @@
     <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
             <h1 class="text-2xl font-bold text-slate-900">Pengaturan</h1>
-            <p class="mt-1 text-sm text-slate-500">Kelola pengaturan aplikasi WiFiNan ERP Anda.</p>
+            <p class="mt-1 text-sm text-slate-500">Kelola pengaturan aplikasi dsBilling ERP Anda.</p>
         </div>
     </div>
 

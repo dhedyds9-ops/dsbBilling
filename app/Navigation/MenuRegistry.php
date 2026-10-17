@@ -10,7 +10,7 @@ class MenuRegistry
 {
     public static function getNavigation(): array
     {
-        $navigation = Cache::remember('wifi_nan_navigation.v2', 3600, function () {
+        $navigation = Cache::remember('dsbilling_navigation.ssot_v1', 3600, function () {
             return self::buildNavigation();
         });
 
@@ -23,347 +23,329 @@ class MenuRegistry
             [
                 'label' => 'Dashboard',
                 'icon' => 'home',
-                'groups' => [
-                    [
-                        'label' => 'Dashboard',
-                        'items' => [
-                            [
-                                'label' => 'Dashboard',
-                                'route' => 'dashboard',
-                                'icon' => 'home',
-                                'active' => 'dashboard'
-                            ],
-                        ]
-                    ],
-                ]
+                'route' => 'dashboard',
+                'active' => 'dashboard',
+                'groups' => null,
             ],
-
             [
-                'label' => 'Internet',
-                'icon' => 'wifi',
-                'groups' => [
-                    [
-                        'label' => 'Profile Paket',
-                        'items' => [
-                            [
-                                'label' => 'Paket Internet',
-                                'route' => 'isp.service-profiles.index',
-                                'icon' => 'activity',
-                                'active' => 'isp.service-profiles.*'
-                            ],
-                        ]
-                    ],
-                    [
-                        'label' => 'PPPoE',
-                        'items' => [
-                            [
-                                'label' => 'User PPPoE',
-                                'route' => 'isp.pppoe-users.index',
-                                'icon' => 'users',
-                                'active' => 'isp.pppoe-users.*'
-                            ],
-                            [
-                                'label' => 'PPPoE Online',
-                                'route' => null,
-                                'icon' => 'activity',
-                                'active' => null
-                            ],
-                        ]
-                    ],
-                    [
-                        'label' => 'Hotspot',
-                        'items' => [
-                            [
-                                'label' => 'User Hotspot',
-                                'route' => 'isp.hotspot-users.index',
-                                'icon' => 'users',
-                                'active' => 'isp.hotspot-users.*'
-                            ],
-                            [
-                                'label' => 'Hotspot Online',
-                                'route' => null,
-                                'icon' => 'activity',
-                                'active' => null
-                            ],
-                        ]
-                    ],
-                    [
-                        'label' => 'Voucher',
-                        'items' => [
-                            [
-                                'label' => 'Voucher',
-                                'route' => 'isp.vouchers.index',
-                                'icon' => 'ticket',
-                                'active' => 'isp.vouchers.*'
-                            ],
-                            [
-                                'label' => 'Voucher Online',
-                                'route' => null,
-                                'icon' => 'activity',
-                                'active' => null
-                            ],
-                            [
-                                'label' => 'E-Voucher',
-                                'route' => null,
-                                'icon' => 'smartphone',
-                                'active' => null
-                            ],
-                        ]
-                    ],
-                ]
-            ],
-
-            [
-                'label' => 'GIS',
-                'icon' => 'map',
-                'groups' => [
-                    [
-                        'label' => 'GIS',
-                        'items' => [
-                            [
-                                'label' => 'Peta Pelanggan',
-                                'route' => 'gis.map',
-                                'icon' => 'map-pin',
-                                'active' => 'gis.map'
-                            ],
-                        ]
-                    ],
-                ]
-            ],
-
-            [
-                'label' => 'Billing',
-                'icon' => 'credit-card',
-                'groups' => [
-                    [
-                        'label' => 'Billing',
-                        'items' => [
-                            [
-                                'label' => 'Invoice',
-                                'route' => 'billing.invoices.index',
-                                'icon' => 'file-invoice',
-                                'badge_key' => 'billing.invoices.pending',
-                                'active' => 'billing.invoices.*'
-                            ],
-                            [
-                                'label' => 'Pembayaran',
-                                'route' => 'billing.payments.index',
-                                'icon' => 'credit-card',
-                                'active' => 'billing.payments.*'
-                            ],
-                        ]
-                    ],
-                ]
-            ],
-
-            [
-                'label' => 'MikroTik',
+                'label' => 'Profile Paket',
                 'icon' => 'server',
                 'groups' => [
                     [
-                        'label' => 'Router (NAS)',
                         'items' => [
                             [
-                                'label' => 'Router',
+                                'label' => 'Grup Profile',
+                                'route' => 'profile-paket.grup',
+                                'icon' => 'folder',
+                                'active' => 'profile-paket.grup',
+                                'tooltip' => 'Integrasi Profile PPPoE & Hotspot ke MikroTik (Export)',
+                            ],
+                            [
+                                'label' => 'Bandwidth',
+                                'route' => 'profile-paket.bandwidth',
+                                'icon' => 'wifi',
+                                'active' => 'profile-paket.bandwidth',
+                                'tooltip' => 'Upload Max, Download Max, Auto Generate Burst Limit',
+                            ],
+                            [
+                                'label' => 'Profile PPPoE',
+                                'route' => 'isp.service-profiles.index',
+                                'icon' => 'user-check',
+                                'active' => 'isp.service-profiles.*',
+                            ],
+                            [
+                                'label' => 'Profile Hotspot',
+                                'route' => 'profile-paket.hotspot',
+                                'icon' => 'user',
+                                'active' => 'profile-paket.hotspot',
+                                'tooltip' => 'Member Hotspot Bulanan & Voucher Sekali Pakai',
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+            [
+                'label' => 'List Pelanggan',
+                'icon' => 'users',
+                'groups' => [
+                    [
+                        'items' => [
+                            [
+                                'label' => 'PPPoE',
+                                'route' => 'isp.pppoe-users.index',
+                                'icon' => 'user',
+                                'active' => 'isp.pppoe-users.*',
+                            ],
+                            [
+                                'label' => 'Hotspot',
+                                'route' => 'isp.hotspot-users.index',
+                                'icon' => 'wifi',
+                                'active' => 'isp.hotspot-users.*',
+                            ],
+                            [
+                                'label' => 'Voucher',
+                                'route' => 'pelanggan.voucher',
+                                'icon' => 'credit-card',
+                                'active' => 'pelanggan.voucher',
+                                'tooltip' => 'Tab: Voucher Biasa | E-Voucher',
+                            ],
+                            [
+                                'label' => 'Online',
+                                'route' => 'isp.user-online.index',
+                                'icon' => 'user-check',
+                                'active' => 'isp.user-online.*',
+                                'badge_key' => 'user.online.total',
+                                'tooltip' => 'Tab: PPPoE | Hotspot | Voucher + Kick',
+                            ],
+                            [
+                                'label' => 'Isolir',
+                                'route' => 'pelanggan.isolir',
+                                'icon' => 'user-x',
+                                'active' => 'pelanggan.isolir',
+                                'badge_key' => 'pelanggan.isolir.total',
+                            ],
+                            [
+                                'label' => 'Peta Pelanggan',
+                                'route' => 'gis.customer-map',
+                                'icon' => 'map-pin',
+                                'active' => 'gis.customer-map',
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+            [
+                'label' => 'Data Tagihan',
+                'icon' => 'file-invoice',
+                'groups' => [
+                    [
+                        'items' => [
+                            [
+                                'label' => 'Semua Tagihan',
+                                'route' => 'billing.invoices.index',
+                                'icon' => 'file-text',
+                                'badge_key' => 'billing.invoices.pending',
+                                'active' => 'billing.invoices.*',
+                                'tooltip' => 'Create: dropdown Tipe Service (PPPoE / Hotspot Member)',
+                            ],
+                            [
+                                'label' => 'Periode Tagihan',
+                                'route' => 'tagihan.periode',
+                                'icon' => 'calendar',
+                                'active' => 'tagihan.periode',
+                                'tooltip' => 'Filter: Dari Tgl | Sampai Tgl | Tipe Service | Owner (Admin/Reseller/Sales)',
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+            [
+                'label' => 'Data Keuangan',
+                'icon' => 'dollar-sign',
+                'groups' => [
+                    [
+                        'items' => [
+                            [
+                                'label' => 'Topup Reseller',
+                                'route' => 'keuangan.topup-reseller',
+                                'icon' => 'plus-circle',
+                                'active' => 'keuangan.topup-reseller',
+                            ],
+                            [
+                                'label' => 'Income Harian',
+                                'route' => 'keuangan.income-harian',
+                                'icon' => 'trending-up',
+                                'active' => 'keuangan.income-harian',
+                                'tooltip' => 'Pendapatan PPPoE + Hotspot + Voucher per hari',
+                            ],
+                            [
+                                'label' => 'Income Periode',
+                                'route' => 'keuangan.income-periode',
+                                'icon' => 'bar-chart',
+                                'active' => 'keuangan.income-periode',
+                                'tooltip' => 'Pendapatan bulanan/tahunan PPPoE + Hotspot + Voucher',
+                            ],
+                            [
+                                'label' => 'Pengeluaran',
+                                'route' => 'keuangan.pengeluaran',
+                                'icon' => 'trending-down',
+                                'active' => 'keuangan.pengeluaran',
+                            ],
+                            [
+                                'label' => 'Laba Rugi',
+                                'route' => 'keuangan.laba-rugi',
+                                'icon' => 'pie-chart',
+                                'active' => 'keuangan.laba-rugi',
+                                'tooltip' => 'Income - Pengeluaran (Auto hitung)',
+                            ],
+                            [
+                                'label' => 'BHP | USO',
+                                'route' => 'keuangan.bhp-uso',
+                                'icon' => 'percent',
+                                'active' => 'keuangan.bhp-uso',
+                                'tooltip' => 'Hitungan BHP & USO persentase dari revenue',
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+            [
+                'label' => 'Jaringan',
+                'icon' => 'server',
+                'groups' => [
+                    [
+                        'items' => [
+                            [
+                                'label' => 'Router & NAS',
                                 'route' => 'isp.routers.index',
                                 'icon' => 'server',
-                                'active' => 'isp.routers.*'
+                                'active' => 'isp.routers.*',
+                            ],
+                            [
+                                'label' => 'Fiber & ONU',
+                                'route' => 'jaringan.fiber',
+                                'icon' => 'zap',
+                                'active' => 'jaringan.fiber',
+                                'tooltip' => 'POP | OLT | ONU | ODP | ODC | Fiber | Splitter',
                             ],
                             [
                                 'label' => 'Monitoring',
-                                'route' => null,
+                                'route' => 'jaringan.monitoring',
                                 'icon' => 'activity',
-                                'active' => null
+                                'active' => 'jaringan.monitoring',
+                                'badge_key' => 'acs.alarms.active',
+                                'tooltip' => 'Ping Device | Status | Alarm',
                             ],
-                            [
-                                'label' => 'API Test',
-                                'route' => null,
-                                'icon' => 'terminal',
-                                'active' => null
-                            ],
-                            [
-                                'label' => 'Radius Test',
-                                'route' => null,
-                                'icon' => 'activity',
-                                'active' => null
-                            ],
-                            [
-                                'label' => 'Backup',
-                                'route' => null,
-                                'icon' => 'hard-drive',
-                                'active' => null
-                            ],
-                            [
-                                'label' => 'Restore',
-                                'route' => null,
-                                'icon' => 'refresh-cw',
-                                'active' => null
-                            ],
-                            [
-                                'label' => 'Log Router',
-                                'route' => null,
-                                'icon' => 'file-text',
-                                'active' => null
-                            ],
-                        ]
+                        ],
                     ],
-                ]
+                ],
             ],
-
             [
-                'label' => 'Network',
-                'icon' => 'network',
+                'label' => 'Support',
+                'icon' => 'headphones',
                 'groups' => [
                     [
-                        'label' => 'Network',
                         'items' => [
                             [
-                                'label' => 'OLT',
-                                'route' => 'isp.olts.index',
-                                'icon' => 'server',
-                                'active' => 'isp.olts.*'
+                                'label' => 'Tiket Support',
+                                'route' => 'support.ticket',
+                                'icon' => 'ticket',
+                                'active' => 'support.ticket',
+                                'badge_key' => 'support.ticket.open',
+                                'tooltip' => 'Keluhan pelanggan: Open | Progress | Closed',
                             ],
                             [
-                                'label' => 'ONU',
-                                'route' => 'isp.onus.index',
-                                'icon' => 'wifi',
-                                'active' => 'isp.onus.*'
+                                'label' => 'Instalasi',
+                                'route' => 'support.installation',
+                                'icon' => 'wrench',
+                                'active' => 'support.installation',
+                                'tooltip' => 'Antrian instalasi pelanggan baru',
                             ],
                             [
-                                'label' => 'ODP',
-                                'route' => 'isp.odps.index',
-                                'icon' => 'map-pin',
-                                'active' => 'isp.odps.*'
+                                'label' => 'Maintenance',
+                                'route' => 'support.maintenance',
+                                'icon' => 'tool',
+                                'active' => 'support.maintenance',
+                                'tooltip' => 'Jadwal maintenance preventif & korektif',
                             ],
-                            [
-                                'label' => 'ODC',
-                                'route' => 'isp.odcs.index',
-                                'icon' => 'box',
-                                'active' => 'isp.odcs.*'
-                            ],
-                            [
-                                'label' => 'POP',
-                                'route' => 'isp.pops.index',
-                                'icon' => 'building-2',
-                                'active' => 'isp.pops.*'
-                            ],
-                            [
-                                'label' => 'Tower',
-                                'route' => 'isp.towers.index',
-                                'icon' => 'map-pin',
-                                'active' => 'isp.towers.*'
-                            ],
-                        ]
+                        ],
                     ],
-                ]
+                ],
             ],
-
             [
-                'label' => 'GenieACS',
-                'icon' => 'wifi',
+                'label' => 'Laporan',
+                'icon' => 'bar-chart',
                 'groups' => [
                     [
-                        'label' => 'GenieACS',
-                        'items' => [
-                            [
-                                'label' => 'Dashboard',
-                                'route' => 'acs.dashboard',
-                                'icon' => 'speedometer',
-                                'active' => 'acs.dashboard'
-                            ],
-                            [
-                                'label' => 'Devices',
-                                'route' => 'acs.devices.index',
-                                'icon' => 'server',
-                                'active' => 'acs.devices.*'
-                            ],
-                            [
-                                'label' => 'Tasks',
-                                'route' => 'acs.tasks.index',
-                                'icon' => 'check-square',
-                                'active' => 'acs.tasks.*'
-                            ],
-                        ]
-                    ],
-                ]
-            ],
-
-            [
-                'label' => 'Reports',
-                'icon' => 'bar-chart-2',
-                'groups' => [
-                    [
-                        'label' => 'Reports',
                         'items' => [
                             [
                                 'label' => 'Pendapatan',
-                                'route' => null,
+                                'route' => 'laporan.pendapatan',
                                 'icon' => 'dollar-sign',
-                                'active' => null
+                                'active' => 'laporan.pendapatan',
                             ],
                             [
-                                'label' => 'Piutang',
-                                'route' => null,
-                                'icon' => 'alert-circle',
-                                'active' => null
-                            ],
-                            [
-                                'label' => 'Online User',
-                                'route' => null,
+                                'label' => 'Pelanggan',
+                                'route' => 'laporan.pelanggan',
                                 'icon' => 'users',
-                                'active' => null
+                                'active' => 'laporan.pelanggan',
+                                'tooltip' => 'Growth pelanggan, Churn rate',
                             ],
                             [
-                                'label' => 'Radius Accounting',
-                                'route' => null,
-                                'icon' => 'activity',
-                                'active' => null
+                                'label' => 'Jaringan',
+                                'route' => 'laporan.jaringan',
+                                'icon' => 'server',
+                                'active' => 'laporan.jaringan',
+                                'tooltip' => 'Online user, Bandwidth usage',
                             ],
-                        ]
+                            [
+                                'label' => 'Audit Log',
+                                'route' => 'admin.audit-trail.index',
+                                'icon' => 'history',
+                                'active' => 'admin.audit-trail.*',
+                            ],
+                        ],
                     ],
-                ]
+                ],
             ],
-
             [
-                'label' => 'Settings',
+                'label' => 'Pengaturan',
                 'icon' => 'settings',
                 'groups' => [
                     [
-                        'label' => 'Settings',
                         'items' => [
                             [
-                                'label' => 'FreeRADIUS',
-                                'route' => null,
-                                'icon' => 'server-stack',
-                                'active' => null
+                                'label' => 'Perusahaan',
+                                'route' => 'pengaturan.perusahaan',
+                                'icon' => 'building-2',
+                                'active' => 'pengaturan.perusahaan',
+                                'tooltip' => 'Nama, Alamat, Logo Perusahaan',
                             ],
                             [
-                                'label' => 'MikroTik',
-                                'route' => null,
-                                'icon' => 'server',
-                                'active' => null
+                                'label' => 'Pengguna & Hak Akses',
+                                'route' => 'admin.users.index',
+                                'icon' => 'users',
+                                'active' => 'admin.users.*',
+                                'tooltip' => 'Users | Roles | Permissions (tabs)',
                             ],
                             [
-                                'label' => 'Payment Gateway',
-                                'route' => null,
-                                'icon' => 'credit-card',
-                                'active' => null
+                                'label' => 'Koneksi Perangkat',
+                                'route' => 'pengaturan.koneksi',
+                                'icon' => 'link',
+                                'active' => 'pengaturan.koneksi',
+                                'tooltip' => 'Router API | Radius | GenieACS (tabs integrasi)',
+                            ],
+                            [
+                                'label' => 'Telegram Bot',
+                                'route' => 'pengaturan.telegram',
+                                'icon' => 'send',
+                                'active' => 'pengaturan.telegram',
+                                'tooltip' => 'Bot Token, Webhook, Chat ID Notification',
                             ],
                             [
                                 'label' => 'WhatsApp Gateway',
-                                'route' => null,
+                                'route' => 'pengaturan.whatsapp',
                                 'icon' => 'message-circle',
-                                'active' => null
+                                'active' => 'pengaturan.whatsapp',
+                                'tooltip' => 'API Key WhatsApp: Tagihan, Notifikasi Pelanggan',
                             ],
                             [
-                                'label' => 'System',
-                                'route' => 'settings',
-                                'icon' => 'sliders',
-                                'active' => 'settings'
+                                'label' => 'Payment Gateway',
+                                'route' => 'pengaturan.payment-gateway',
+                                'icon' => 'credit-card',
+                                'active' => 'pengaturan.payment-gateway',
+                                'tooltip' => 'Midtrans, Xendit, BCA VA, dll',
                             ],
-                        ]
+                            [
+                                'label' => 'Sistem',
+                                'route' => 'admin.settings.index',
+                                'icon' => 'settings',
+                                'active' => 'admin.settings.*',
+                                'tooltip' => 'Backup | API Key | SMS | SMTP | Config Umum',
+                            ],
+                        ],
                     ],
-                ]
+                ],
             ],
         ];
     }
@@ -389,6 +371,33 @@ class MenuRegistry
                     return null;
                 }
             },
+            'user.online.total' => function (): ?int {
+                try {
+                    $pppoe = \App\Models\ISP\PppActiveSession::query()->count();
+                    $hotspot = \App\Models\ISP\HotspotActiveSession::query()->count();
+                    return $pppoe + $hotspot;
+                } catch (\Throwable $e) {
+                    return null;
+                }
+            },
+            'pelanggan.isolir.total' => function (): ?int {
+                try {
+                    $pppoeIso = \App\Models\ISP\PPPoEUser::query()->where('status', 'isolated')->count();
+                    $hotspotIso = \App\Models\ISP\HotspotUser::query()->where('status', 'isolated')->count();
+                    return $pppoeIso + $hotspotIso;
+                } catch (\Throwable $e) {
+                    return null;
+                }
+            },
+            'support.ticket.open' => function (): ?int {
+                try {
+                    return \App\Models\Support\Ticket::query()
+                        ->whereIn('status', ['open', 'in_progress'])
+                        ->count();
+                } catch (\Throwable $e) {
+                    return null;
+                }
+            },
         ];
 
         foreach ($navigation as $categoryIndex => $category) {
@@ -399,7 +408,7 @@ class MenuRegistry
                         continue;
                     }
 
-                    $badgeValue = Cache::remember("wifi_nan_badge.{$badgeKey}", 60, $resolvers[$badgeKey]);
+                    $badgeValue = Cache::remember("dsbilling_badge.{$badgeKey}", 60, $resolvers[$badgeKey]);
 
                     $navigation[$categoryIndex]['groups'][$groupIndex]['items'][$itemIndex]['badge'] = is_numeric($badgeValue)
                         ? (int) $badgeValue

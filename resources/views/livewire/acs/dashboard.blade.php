@@ -1,5 +1,4 @@
 <div class="space-y-6">
-    <x-admin.breadcrumbs :breadcrumbs="$this->breadcrumbs" />
     <h1 class="text-2xl font-bold text-slate-900">ACS Dashboard</h1>
 
     {{-- Stats Cards --}}

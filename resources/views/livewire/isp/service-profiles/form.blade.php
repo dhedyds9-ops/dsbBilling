@@ -1,9 +1,6 @@
 <div class="max-w-7xl mx-auto p-3">
     <form wire:submit.prevent="save" class="space-y-3">
-        {{-- Breadcrumb --}}
-        <x-admin.breadcrumbs />
-
-        {{-- Error Summary --}}
+        {{-- Breadcrumb --}}{{-- Error Summary --}}
         @if ($errors->any())
             <x-feedback.alert variant="danger" title="Terjadi kesalahan:">
                 <ul class="list-disc list-inside text-sm space-y-1">

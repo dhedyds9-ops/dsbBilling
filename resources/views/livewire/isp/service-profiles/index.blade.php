@@ -22,11 +22,7 @@
     </div>
 
     <!-- Header -->
-    <div class="flex justify-between items-center mb-3">
-        <div>
-            <h1 class="text-2xl font-bold text-gray-900">Paket Internet</h1>
-            <p class="text-gray-500 mt-1">Kelola seluruh paket layanan internet</p>
-        </div>
+    <div class="flex justify-end items-center mb-3">
         <div x-data="{ open: false }" class="relative inline-block text-left">
             <div>
                 <button @click="open = !open" type="button" class="inline-flex items-center gap-2 px-5 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors font-medium shadow-sm shadow-primary-500/20">
@@ -181,45 +177,21 @@
                     <input wire:model.live.debounce.300ms="search" type="text" class="block w-full pl-10 pr-3 py-2.5 border border-gray-300 rounded-lg leading-5 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all" placeholder="Cari nama paket atau bandwidth...">
                 </div>
             </div>
-
             <!-- Filters -->
             <div class="flex items-center gap-3 flex-wrap">
-                <div>
-                    <select wire:model.live="filters.service_type" class="block w-full pl-3 pr-10 py-2.5 text-base border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 rounded-lg transition-all">
-                        <option value="">Semua Jenis</option>
-                        <option value="pppoe">PPPoE</option>
-                        <option value="hotspot">Hotspot</option>
-                        <option value="voucher">Voucher</option>
-                    </select>
-                </div>
-                <div>
-                    <select wire:model.live="filters.status" class="block w-full pl-3 pr-10 py-2.5 text-base border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 rounded-lg transition-all">
-                        <option value="">Semua Status</option>
-                        <option value="active">Aktif</option>
-                        <option value="inactive">Nonaktif</option>
-                    </select>
-                </div>
                 @php $isSuperAdmin = auth()->user()->hasRole('super_admin') ?? false; @endphp
                 @if($isSuperAdmin)
-                    <div>
-                        <select wire:model.live="filters.owner_id" class="block w-full pl-3 pr-10 py-2.5 text-base border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 rounded-lg transition-all">
-                            <option value="">Semua Owner</option>
-                            @foreach(\App\Models\User::select('id', 'name')->limit(100)->get() as $user)
-                                <option value="{{ $user->id }}">{{ $user->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
+                    <div class="min-w-[150px]">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Show</label>
+                    <select wire:model.live="perPage" class="w-full border-gray-300 rounded-lg focus:border-primary-500 focus:ring-primary-500">
+                        <option value="10">10</option>
+                        <option value="25">25</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                        <option value="All">All</option>
+                    </select>
+                </div>
                 @endif
-                <!-- Show Trashed Toggle -->
-                <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
-                    <input type="checkbox" wire:model.live="showTrashed" class="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500">
-                    Tampilkan Paket Dihapus
-                </label>
-                <button wire:click="resetFilters" class="p-2.5 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
-                    </svg>
-                </button>
             </div>
         </div>
     </x-base.card>
@@ -419,7 +391,7 @@
             </table>
         </div>
 
-        @if($profiles->hasPages())
+        @if(method_exists($profiles, 'hasPages') && $profiles->hasPages())
             <div class="bg-white px-6 py-4 border-t border-gray-200">
                 {{ $profiles->links() }}
             </div>

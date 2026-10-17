@@ -31,9 +31,6 @@
             </svg>
         </button>
 
-        {{-- Breadcrumbs --}}
-        <x-admin.breadcrumbs :breadcrumbs="$breadcrumbs" />
-
         <div class="flex-1"></div>
 
         {{-- Right Side Actions --}}

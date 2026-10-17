@@ -1,7 +1,5 @@
 <div class="max-w-7xl mx-auto p-3">
-    <!-- Breadcrumbs -->
-    <x-admin.breadcrumbs :crumbs="[
-        ['label' => 'Dashboard', 'url' => route('admin.dashboard')],
+    <!-- Breadcrumbs -->'Dashboard', 'url' => route('admin.dashboard')],
         ['label' => 'ISP', 'url' => '#'],
         ['label' => 'Paket Internet', 'url' => route('isp.service-profiles.index')],
         ['label' => $profile->name, 'url' => '#']

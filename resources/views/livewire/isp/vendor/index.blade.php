@@ -1,6 +1,5 @@
 <div class="max-w-7xl mx-auto p-3">
     <!-- Breadcrumb -->
-    <x-admin.breadcrumbs :breadcrumbs="$this->breadcrumbs" />
 
     <!-- Success/Error Flash Message -->
     <div class="mb-3">
@@ -77,6 +76,14 @@
                     </button>
                 </div>
                 <div class="py-1">
+                    <button type="button" wire:click="openImportModal" class="flex items-center gap-2 px-4 py-2 text-sm w-full text-left text-gray-700 hover:bg-gray-50">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L4 8m4-4v12" />
+                        </svg>
+                        Import Vendor
+                    </button>
+                </div>
+                <div class="py-1">
                     <div class="border-t border-gray-100 my-1"></div>
                     <button
                         type="button"
@@ -144,11 +151,15 @@
                         <option value="inactive">Nonaktif</option>
                     </select>
                 </div>
-                <!-- Show Trashed Toggle -->
-                <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
-                    <input type="checkbox" wire:model.live="showTrashed" class="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500" />
-                    Tampilkan Vendor Dihapus
-                </label>
+                <div class="min-w-[150px]">
+                    <label class="block text-sm font-medium text-slate-700 mb-2">Show</label>
+                    <select wire:model.live="perPage" class="w-full border-slate-300 rounded-lg focus:border-blue-500 focus:ring-blue-500">
+                        <option value="10">10</option>
+                        <option value="25">25</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </div>
                 <button wire:click="resetFilters" class="p-2.5 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -354,6 +365,44 @@
                             class="px-4 py-2 text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors font-medium">
                             <span wire:loading.remove>Ya, Hapus</span>
                             <span wire:loading>Menghapus...</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    <!-- Import Modal -->
+    @if($showImportModal)
+        <div x-data="{ open: @entangle('showImportModal') }" x-show="open" class="fixed inset-0 z-50 overflow-y-auto">
+            <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+                <!-- Background overlay -->
+                <div x-show="open" x-transition:enter="ease-out duration-300" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" x-transition:leave="ease-in duration-200" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0" class="fixed inset-0 transition-opacity bg-gray-500 bg-opacity-75"></div>
+
+                <!-- Modal panel -->
+                <div class="inline-block w-full max-w-md p-6 my-8 overflow-hidden text-left align-middle transition-all transform bg-white rounded-xl shadow-xl sm:align-middle">
+                    <div class="mb-4">
+                        <h3 class="text-lg font-semibold text-gray-900 mb-2">Import Vendor</h3>
+                        <p class="text-sm text-gray-500">Pilih file Excel (.xlsx, .xls) atau CSV untuk diimpor.</p>
+                    </div>
+                    <div class="mb-4">
+                        <input type="file" wire:model="importFile" class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100" accept=".xlsx,.xls,.csv">
+                        @error('importFile') <span class="text-red-500 text-sm">{{ $message }}</span> @enderror
+                    </div>
+                    <div class="flex justify-end gap-3">
+                        <button
+                            wire:click="closeImportModal"
+                            type="button"
+                            class="px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-medium">
+                            Batal
+                        </button>
+                        <button
+                            wire:click="import"
+                            wire:loading.attr="disabled"
+                            type="button"
+                            class="px-4 py-2 text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors font-medium">
+                            <span wire:loading.remove>Import</span>
+                            <span wire:loading>Mengimpor...</span>
                         </button>
                     </div>
                 </div>

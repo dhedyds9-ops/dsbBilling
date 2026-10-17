@@ -1,5 +1,4 @@
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-    <x-admin.breadcrumbs :breadcrumbs="$this->breadcrumbs" />
 
     <div class="mb-3">
         @if(session()->has('success'))
@@ -63,6 +62,20 @@
                         Hapus Yang Dipilih
                         <span wire:loading class="ml-2 text-gray-400 text-xs">...</span>
                     </button>
+                    @if($showTrashed)
+                        <button
+                            type="button"
+                            wire:click="bulkRestore"
+                            wire:loading.attr="disabled"
+                            @if(empty($selectedOdps)) disabled @endif
+                            class="flex items-center gap-2 px-4 py-2 text-sm w-full text-left @if(empty($selectedOdps)) text-gray-300 cursor-not-allowed @else text-green-600 hover:bg-green-50 @endif">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                            </svg>
+                            Pulihkan Yang Dipilih
+                            <span wire:loading class="ml-2 text-gray-400 text-xs">...</span>
+                        </button>
+                    @endif
                 </div>
                 <div class="py-1">
                     <div class="border-t border-gray-100 my-1"></div>
@@ -71,6 +84,12 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                         </svg>
                         Export ODP
+                    </button>
+                    <button type="button" wire:click="openImportModal" class="flex items-center gap-2 px-4 py-2 text-sm w-full text-left text-gray-700 hover:bg-gray-50">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H6a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2zm0 10h2.5l2.5-2.5-2.5-2.5H4z" />
+                        </svg>
+                        Import ODP
                     </button>
                 </div>
                 <div class="py-1">
@@ -137,10 +156,15 @@
                         <option value="inactive">Nonaktif</option>
                     </select>
                 </div>
-                <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
-                    <input type="checkbox" wire:model.live="showTrashed" class="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500" />
-                    Tampilkan ODP Dihapus
-                </label>
+                <div class="min-w-[150px]">
+                    <label class="block text-sm font-medium text-slate-700 mb-2">Show</label>
+                    <select wire:model.live="perPage" class="w-full border-slate-300 rounded-lg focus:border-blue-500 focus:ring-blue-500">
+                        <option value="10">10</option>
+                        <option value="25">25</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </div>
                 <button wire:click="resetFilters" class="p-2.5 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -338,6 +362,46 @@
                             class="px-4 py-2 text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors font-medium">
                             <span wire:loading.remove>Ya, Hapus</span>
                             <span wire:loading>Menghapus...</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if($showImportModal)
+        <div x-data="{ open: @entangle('showImportModal') }" x-show="open" class="fixed inset-0 z-50 overflow-y-auto">
+            <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+                <div x-show="open" x-transition:enter="ease-out duration-300" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" x-transition:leave="ease-in duration-200" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0" class="fixed inset-0 transition-opacity bg-gray-500 bg-opacity-75"></div>
+
+                <div class="inline-block w-full max-w-md p-6 my-8 overflow-hidden text-left align-middle transition-all transform bg-white rounded-xl shadow-xl sm:align-middle">
+                    <div class="mb-4">
+                        <div class="flex items-center justify-center w-12 h-12 mx-auto mb-4 bg-primary-100 rounded-full">
+                            <svg class="w-6 h-6 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H6a2 2 0 00-2 2v2zm0 10h2.5l2.5-2.5-2.5-2.5H4z" />
+                            </svg>
+                        </div>
+                        <h3 class="text-lg font-semibold text-gray-900 mb-2 text-center">Import ODP</h3>
+                        <p class="text-sm text-gray-500 text-center">Pilih file Excel (.xlsx, .xls) atau CSV (.csv) untuk diimpor.</p>
+                    </div>
+                    <div class="mb-4">
+                        <input type="file" wire:model="importFile" class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100" />
+                        @error('importFile') <span class="error text-red-500 text-sm">{{ $message }}</span> @enderror
+                    </div>
+                    <div class="flex justify-end gap-3">
+                        <button
+                            wire:click="closeImportModal"
+                            type="button"
+                            class="px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-medium">
+                            Batal
+                        </button>
+                        <button
+                            wire:click="import"
+                            wire:loading.attr="disabled"
+                            type="button"
+                            class="px-4 py-2 text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors font-medium">
+                            <span wire:loading.remove>Import</span>
+                            <span wire:loading>Importing...</span>
                         </button>
                     </div>
                 </div>

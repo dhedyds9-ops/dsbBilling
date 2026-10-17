@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', 'Customers - WiFiNan')
+@section('title', 'Customers - dsBilling')
 
 @section('breadcrumb')
 <span class="text-slate-500">CRM</span>

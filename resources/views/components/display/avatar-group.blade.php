@@ -19,7 +19,7 @@ $remaining = count($avatars) - $max;
 
 <div class="flex items-center -space-x-3" {{ $attributes }}>
     @foreach ($displayed as $avatar)
-        <x-avatar
+        <x-display.avatar
             :src="$avatar['src'] ?? null"
             :name="$avatar['name'] ?? null"
             :size="$size"

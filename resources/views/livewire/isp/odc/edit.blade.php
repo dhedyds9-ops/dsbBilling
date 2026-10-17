@@ -1,6 +1,5 @@
 <div class="max-w-7xl mx-auto p-3">
     <!-- Breadcrumb -->
-    <x-admin.breadcrumbs :breadcrumbs="$this->breadcrumbs" />
 
     <!-- Success/Error Flash Message -->
     <div class="mb-3">

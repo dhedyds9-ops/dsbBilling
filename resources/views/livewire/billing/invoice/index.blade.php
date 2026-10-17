@@ -1,5 +1,4 @@
 <div class="space-y-6">
-    <x-admin.breadcrumbs :breadcrumbs="$this->breadcrumbs" />
     {{-- Header --}}
     <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>

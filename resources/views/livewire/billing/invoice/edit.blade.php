@@ -1,5 +1,4 @@
 <div class="space-y-6">
-    <x-admin.breadcrumbs :breadcrumbs="$this->breadcrumbs" />
     {{-- Header --}}
     <div class="flex items-center gap-4">
         <a href="{{ route('billing.invoices.show', $invoice->id) }}" class="p-2 text-slate-500 hover:text-slate-700 rounded-lg hover:bg-slate-100">
