@@ -1132,7 +1132,30 @@ class CDataOltDriver extends BaseOltDriver
             $raw = preg_replace('/^(STRING|Hex-STRING|OctetString|Hex)\s*:?\s*/i', '', $raw);
             $raw = trim($raw, '" \r\n\t');
 
-            // 1. Plain text string like "CDTE12345678" or "HWTC12345678"
+            // 0a. Raw 8-byte binary octet string (GPON Serial Number)
+            // Example: 4 ASCII vendor letters (e.g. HWTC, ZTEG) followed by 4 raw hex bytes (e.g. 0x39, 0x9E, 0x65, 0x9B)
+            if (strlen($raw) === 8 && !ctype_print($raw)) {
+                $hex8 = strtoupper(bin2hex($raw));
+                $vendorAscii = @hex2bin(substr($hex8, 0, 8));
+                if ($vendorAscii !== false && preg_match('/^[A-Za-z0-9]{4}$/', $vendorAscii)) {
+                    return ['sn' => strtoupper($vendorAscii) . substr($hex8, 8), 'mac' => null];
+                }
+                return ['sn' => $hex8, 'mac' => null];
+            }
+
+            // 0b. 16 hex characters (from Hex-STRING or spaced hex) -> GPON Serial Number
+            // First 8 hex chars = 4 ASCII vendor letters (e.g. 48575443 -> HWTC, 5A544547 -> ZTEG, 46485454 -> FHTT)
+            $hexOnly = strtoupper(preg_replace('/[^0-9A-Fa-f]/', '', $raw));
+            if (strlen($hexOnly) === 16) {
+                $vendorAscii = @hex2bin(substr($hexOnly, 0, 8));
+                $restHex = substr($hexOnly, 8, 8);
+                if ($vendorAscii !== false && preg_match('/^[A-Za-z0-9]{4}$/', $vendorAscii)) {
+                    return ['sn' => strtoupper($vendorAscii) . $restHex, 'mac' => null];
+                }
+                return ['sn' => $hexOnly, 'mac' => null];
+            }
+
+            // 1. Plain text string like "CDTE12345678" or "HWTC12345678" or "ZTEGCD0B33A4"
             if (preg_match('/^[A-Z0-9]{4}[A-Z0-9]{8,12}$/i', $raw)) {
                 return ['sn' => strtoupper($raw), 'mac' => null];
             }
@@ -1156,28 +1179,15 @@ class CDataOltDriver extends BaseOltDriver
                 return ['sn' => $mac, 'mac' => $mac];
             }
 
-            // Clean hex characters
-            $hex = strtoupper(preg_replace('/[^0-9A-Fa-f]/', '', $raw));
-
-            // 3. 16 hex chars -> GPON Serial Number (4 bytes ASCII vendor + 4 bytes Hex)
-            if (strlen($hex) === 16) {
-                $vendorAscii = @hex2bin(substr($hex, 0, 8));
-                $restHex = substr($hex, 8, 8);
-                if ($vendorAscii !== false && preg_match('/^[A-Za-z0-9]{4}$/', $vendorAscii)) {
-                    return ['sn' => strtoupper($vendorAscii) . $restHex, 'mac' => null];
-                }
-                return ['sn' => $hex, 'mac' => null];
-            }
-
             // 4. 12 hex chars -> EPON MAC address (6 bytes)
-            if (strlen($hex) === 12) {
-                $mac = implode(':', str_split($hex, 2));
+            if (strlen($hexOnly) === 12) {
+                $mac = implode(':', str_split($hexOnly, 2));
                 return ['sn' => $mac, 'mac' => $mac];
             }
 
             // 5. Binary to ASCII printable text fallback
-            if (strlen($hex) >= 8 && strlen($hex) <= 32) {
-                $bin = @hex2bin($hex);
+            if (strlen($hexOnly) >= 8 && strlen($hexOnly) <= 32) {
+                $bin = @hex2bin($hexOnly);
                 if ($bin !== false && preg_match('/^[A-Za-z0-9\-_:]{4,16}$/', $bin)) {
                     return ['sn' => strtoupper($bin), 'mac' => null];
                 }
@@ -1224,10 +1234,10 @@ class CDataOltDriver extends BaseOltDriver
                     }
                 }
 
-                // 3. Fallback C-Data GPON Serial Tables (.100.9.2.1.3 & .18.1.1.3)
+                // 3. Fallback C-Data GPON Serial Tables (.100.9.2.1.3 & .100.12.2.1.1.4)
                 if (empty($gponSerials)) {
                     $treeSerials = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.2.1.3')
-                        ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.3') ?: []);
+                        ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.12.2.1.1.4') ?: []);
                     if (!empty($treeSerials)) {
                         $gponSerials = $treeSerials;
                     }
@@ -1269,21 +1279,18 @@ class CDataOltDriver extends BaseOltDriver
             }
             
             // GPON Run State:
-            // 1. gponOnuRunState (.1.3.6.1.4.1.34592.1.5.1.1.2.18.2.1.1: 1=online, 2=offline)
-            // 2. gponOnuBindOnlineStatus (.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.4: 1=online, 2=offline)
-            // 3. Legacy OperStatus (.18.1.1.8 & .100.9.2.1.8)
-            // 4. 51810 OperStatus (.1.3.6.1.4.1.51810.1.3.1.1.1.3)
-            $gponRunStatus = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.2.1.1')
-                ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.4')
-                ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.8')
-                ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.2.1.8')
-                ?: ($this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.3') ?: []))))) : [];
+            // 1. gponOnuRunState (.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.8 - Official CDATA-GPON-MIB: 1=online, 2=offline, 3=dying-gasp, 5=operational/o5)
+            // 2. Fallback: Enterprise 51810 OperStatus (.1.3.6.1.4.1.51810.1.3.1.1.1.3) & NSCRTV (.100.9.2.1.8)
+            $gponRunStatus = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.8')
+                ?: ($this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.3')
+                ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.2.1.8') ?: []))) : [];
 
             // C-Data GPON Bind Status (.18.10.1.1.4: 1=online, 2=offline)
             $gponBindStatus = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.4') ?: []) : [];
 
-            // GPON Active State (1 = active/online, 2 = inactive/offline)
-            $gponActive = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.3') ?: []) : [];
+            // GPON Active State (.18.1.1.7: gponOnuControlFlag: 1=active, 2=deactive)
+            // CATATAN PENTING: JANGAN walk .18.10.1.1.3 karena itu adalah gponOnuBindOnuId (berisi nomor ID 1, 2, 3...)!
+            $gponActive = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.7') ?: []) : [];
             if (empty($gponActive) && !empty($gponRunStatus)) {
                 $gponActive = $gponRunStatus;
             }
@@ -1489,7 +1496,7 @@ class CDataOltDriver extends BaseOltDriver
                     }
                     if ($hasValidSn) {
                         $this->cachedIsEpon = false;
-                        $gponRunStatus = $this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.2.1.1')
+                        $gponRunStatus = $this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.8')
                             ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.4')
                             ?: ($this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.3') ?: []));
                         $gponRx = $this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.6.1.4')
@@ -1548,6 +1555,13 @@ class CDataOltDriver extends BaseOltDriver
                     } else {
                         $p = $rawP;
                     }
+
+                    if (($p <= 0 || $p > 16) && count($parts) >= 3) {
+                        $cand = (int)$parts[count($parts) - 3];
+                        if ($cand >= 1 && $cand <= 16) {
+                            $p = $cand;
+                        }
+                    }
                     if ($p <= 0) $p = 1;
 
                     $normKey = "{$p}.{$onuId}";
@@ -1558,6 +1572,12 @@ class CDataOltDriver extends BaseOltDriver
 
                     if (!isset($map[$normKey]) || (!$isNewEmpty && ($existing === null || $existing === 0 || $existing === '0' || $existing === '' || $existing === '--'))) {
                         $map[$normKey] = $v;
+                    }
+
+                    // Raw port key fallback e.g. "1310721.5"
+                    $rawKey = "{$rawP}.{$onuId}";
+                    if (!isset($map[$rawKey])) {
+                        $map[$rawKey] = $v;
                     }
                 }
             }
@@ -1805,9 +1825,9 @@ class CDataOltDriver extends BaseOltDriver
                 }
 
                 // Apakah ada bukti status eksplisit dari CLI/SNMP?
-                // Jika seluruh tabel status absen, status TIDAK BOLEH disimpulkan 'offline'
-                // (menyebabkan false mass outage); kembalikan 'unknown' agar polling mempertahankan status terakhir.
-                $hasStatusEvidence = ($cliStatus !== null) || ($rawAct !== '' || $rawSt !== '' || $rawBind !== '');
+                // Bukti status ada jika: CLI mengembalikan status, atau tabel runState/bindStatus berisi status valid (1, 2, 5, dsb), atau activeVal adalah 1 (aktif) atau 2 (deaktif).
+                $hasExplicitSnmpStatus = ($stVal > 0) || ($bindVal > 0) || ($activeVal === 1 || $activeVal === 2) || (str_contains($stRaw, 'online') || str_contains($stRaw, 'offline') || str_contains($bindRaw, 'online') || str_contains($bindRaw, 'offline'));
+                $hasStatusEvidence = ($cliStatus !== null) || $hasExplicitSnmpStatus;
 
                 // Tentukan status dasar dari CLI dan SNMP
                 if ($cliStatus === 'online' || $snmpOnline) {

@@ -230,7 +230,7 @@ class CDataOltDriverTest extends TestCase
             ->with('.1.3.6.1.4.1.34592.1.3.100.9.2.1.3')
             ->andReturn([]);
         $mockSnmp->shouldReceive('walk')
-            ->with('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.3')
+            ->with('.1.3.6.1.4.1.34592.1.3.100.12.2.1.1.4')
             ->andReturn([]);
         $mockSnmp->shouldReceive('walk')
             ->with(Mockery::pattern('/\.34592\.1\.5\.1\.1\.2\.18\.2\.1\.1\./'))
@@ -327,9 +327,9 @@ class CDataOltDriverTest extends TestCase
             ->with(Mockery::pattern('/\.34592\.1\.5\.1\.1\.2\.18\.2\.1\.1\./'))
             ->andReturn([]);
 
-        // GPON Run State (.18.2.1.1: 1=online, 2=offline)
+        // GPON Run State (.18.1.1.8: 1=online, 2=offline)
         $mockSnmp->shouldReceive('walk')
-            ->with('.1.3.6.1.4.1.34592.1.5.1.1.2.18.2.1.1')
+            ->with('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.8')
             ->andReturn([
                 '1.1.1.1' => '1', // Online
                 '1.1.1.2' => '2', // Offline
@@ -340,9 +340,9 @@ class CDataOltDriverTest extends TestCase
             ->with('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.4')
             ->andReturn([]);
 
-        // GPON Active (.18.10.1.1.3)
+        // GPON Active (.18.1.1.7)
         $mockSnmp->shouldReceive('walk')
-            ->with('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.3')
+            ->with('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.7')
             ->andReturn([]);
 
         // GPON Optical Rx (.18.6.1.4)
@@ -387,6 +387,65 @@ class CDataOltDriverTest extends TestCase
         // ONU 2: Offline
         $this->assertEquals('CDTE33334444', $onus[1]['serial_number']);
         $this->assertEquals('offline', $onus[1]['status']);
+    }
+
+    public function test_cdata_driver_parses_raw_8byte_binary_gpon_serial_numbers_accurately(): void
+    {
+        $driver = new CDataOltDriver($this->cdataGponOlt);
+        $mockSnmp = Mockery::mock(SnmpClient::class);
+
+        // Raw 8-byte binary string like "HWTC" + 0x39 0x9E 0x65 0x9B
+        $rawBinarySn = 'HWTC' . chr(0x39) . chr(0x9E) . chr(0x65) . chr(0x9B);
+
+        $mockSnmp->shouldReceive('walk')
+            ->with('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.4')
+            ->andReturn([
+                '1.1.1.1' => $rawBinarySn,
+            ]);
+        $mockSnmp->shouldReceive('walk')
+            ->with('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.2')
+            ->andReturn([]);
+        $mockSnmp->shouldReceive('walk')
+            ->with(Mockery::pattern('/\.34592\.1\.5\.1\.1\.2\.18\.2\.1\.1\./'))
+            ->andReturn([]);
+        $mockSnmp->shouldReceive('walk')
+            ->with('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.8')
+            ->andReturn([
+                '1.1.1.1' => '1',
+            ]);
+        $mockSnmp->shouldReceive('walk')
+            ->with('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.4')
+            ->andReturn([]);
+        $mockSnmp->shouldReceive('walk')
+            ->with('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.7')
+            ->andReturn([]);
+        $mockSnmp->shouldReceive('walk')
+            ->with('.1.3.6.1.4.1.34592.1.5.1.1.2.18.6.1.4')
+            ->andReturn([
+                '1.1.1.1' => '-22.40',
+            ]);
+        $mockSnmp->shouldReceive('walk')
+            ->with('.1.3.6.1.4.1.34592.1.5.1.1.2.18.6.1.3')
+            ->andReturn([
+                '1.1.1.1' => '2.10',
+            ]);
+        $mockSnmp->shouldReceive('walk')
+            ->with('.1.3.6.1.4.1.34592.1.5.1.1.2.18.6.1.6')
+            ->andReturn([
+                '1.1.1.1' => '38',
+            ]);
+
+        $ref = new ReflectionClass(CDataOltDriver::class);
+        $snmpProp = $ref->getProperty('snmp');
+        $snmpProp->setAccessible(true);
+        $snmpProp->setValue($driver, $mockSnmp);
+
+        $onus = $driver->getOnuRxPower(1);
+
+        $this->assertCount(1, $onus);
+        $this->assertEquals('HWTC399E659B', $onus[0]['serial_number']);
+        $this->assertEquals('online', $onus[0]['status']);
+        $this->assertEquals(-22.40, $onus[0]['rx_power_dbm']);
     }
 
     public function test_cdata_driver_identifies_cdata_fd1602s_b1_gpon_model_and_ports_accurately(): void
