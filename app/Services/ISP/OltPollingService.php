@@ -137,12 +137,63 @@ class OltPollingService
 
                 $this->recordMetric($olt, 'temperature', (float)($systemInfo['temperature'] ?? 0), 'C');
 
+                $isConfirmedGpon = ($olt->pon_type === 'gpon') 
+                    || str_contains(strtolower($olt->model ?? ''), 'gpon') 
+                    || str_contains(strtolower($olt->model ?? ''), 'fd16') 
+                    || str_contains(strtolower($olt->model ?? ''), 'cd16');
+
+                $isConfirmedEpon = !$isConfirmedGpon && (
+                    ($olt->pon_type === 'epon') 
+                    || str_contains(strtolower($olt->model ?? ''), 'epon') 
+                    || str_contains(strtolower($olt->model ?? ''), 'fd11') 
+                    || str_contains(strtolower($olt->model ?? ''), 'fd12') 
+                    || str_contains(strtolower($olt->model ?? ''), 'fd10')
+                );
+
+                // Self-healing: sanitasi port di database yang salah teknologi
+                if ($isConfirmedGpon) {
+                    PonPort::where('olt_id', $olt->id)
+                        ->where(function ($q) {
+                            $q->where('type', 'epon')
+                              ->orWhere('name', 'like', 'EPON%');
+                        })
+                        ->get()
+                        ->each(function ($p) {
+                            $p->update([
+                                'type' => 'gpon',
+                                'name' => preg_replace('/^EPON/i', 'GPON', $p->name),
+                            ]);
+                        });
+                } elseif ($isConfirmedEpon) {
+                    PonPort::where('olt_id', $olt->id)
+                        ->where(function ($q) {
+                            $q->where('type', 'gpon')
+                              ->orWhere('name', 'like', 'GPON%');
+                        })
+                        ->get()
+                        ->each(function ($p) {
+                            $p->update([
+                                'type' => 'epon',
+                                'name' => preg_replace('/^GPON/i', 'EPON', $p->name),
+                            ]);
+                        });
+                }
+
                 $syncedPortIds = [];
                 $portCount = count($ponPorts);
 
                 foreach ($ponPorts as $port) {
                     $idx = (int)($port['port_index'] ?? 0);
                     $portName = $port['port_name'];
+
+                    if ($isConfirmedGpon && preg_match('/^epon\b/i', $portName)) {
+                        $portName = preg_replace('/^epon\b/i', 'GPON', $portName);
+                    } elseif ($isConfirmedEpon && preg_match('/^gpon\b/i', $portName)) {
+                        $portName = preg_replace('/^gpon\b/i', 'EPON', $portName);
+                    }
+
+                    $expectedPortType = $isConfirmedGpon ? 'gpon' : ($isConfirmedEpon ? 'epon' : (str_contains(strtolower($portName), 'gpon') ? 'gpon' : (str_contains(strtolower($portName), 'epon') ? 'epon' : 'gpon')));
+
                     if (preg_match('/\/(\d+)\/(\d+)$/', $portName, $sp)) {
                         $slotNum = (int)$sp[1];
                         $rawPortNum = (int)$sp[2];
@@ -200,7 +251,7 @@ class OltPollingService
                             'name' => $portName,
                             'port_number' => $portNumber,
                             'port_index' => $idx,
-                            'type' => str_contains(strtolower($portName), 'gpon') ? 'gpon' : (str_contains(strtolower($portName), 'epon') ? 'epon' : (str_contains(strtolower($olt->model ?? ''), 'gpon') ? 'gpon' : 'epon')),
+                            'type' => $expectedPortType,
                             'status' => $portStatus,
                         ]);
                     } else {
@@ -209,7 +260,7 @@ class OltPollingService
                             'name' => $portName,
                             'port_number' => $portNumber,
                             'port_index' => $idx,
-                            'type' => str_contains(strtolower($portName), 'gpon') ? 'gpon' : (str_contains(strtolower($portName), 'epon') ? 'epon' : (str_contains(strtolower($olt->model ?? ''), 'gpon') ? 'gpon' : 'epon')),
+                            'type' => $expectedPortType,
                         ]);
                     }
 
@@ -688,7 +739,14 @@ class OltPollingService
                 });
             }
 
-            if (count($portErrors) > 0) { throw new \Exception("Gagal membaca " . count($portErrors) . " port PON. Kemungkinan Telnet/SNMP timeout. Detail: " . implode(', ', array_unique($portErrors))); }
+            if (count($portErrors) > 0) {
+                if (count($portErrors) >= count($ponPorts)) {
+                    throw new \Exception("Gagal membaca seluruh (" . count($portErrors) . ") port PON. Kemungkinan Telnet/SNMP timeout. Detail: " . implode(', ', array_unique($portErrors)));
+                } else {
+                    \Illuminate\Support\Facades\Log::warning("OLT Polling {$olt->name}: " . count($portErrors) . " dari " . count($ponPorts) . " port PON gagal di-poll: " . implode(', ', array_unique($portErrors)));
+                    $alerts[] = ['level' => 'warning', 'scope' => 'olt', 'olt' => $olt->name, 'msg' => "Sebagian port PON (" . count($portErrors) . "/" . count($ponPorts) . ") timeout"];
+                }
+            }
 
             // Hitung jumlah riil ONU aktif & offline yang terdaftar pada OLT di database (single source of truth)
             $actualOnline = $olt->onus()->withoutGlobalScopes()->where('status', 'active')->count();

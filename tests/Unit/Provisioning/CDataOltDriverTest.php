@@ -235,6 +235,12 @@ class CDataOltDriverTest extends TestCase
         $mockSnmp->shouldReceive('walk')
             ->with(Mockery::pattern('/\.34592\.1\.5\.1\.1\.2\.18\.2\.1\.1\./'))
             ->andReturn([]);
+        $mockSnmp->shouldReceive('walk')
+            ->with('.1.3.6.1.4.1.51810.1.3.1.1.1.4')
+            ->andReturn([]);
+        $mockSnmp->shouldReceive('walk')
+            ->with('.1.3.6.1.4.1.51810.1.3.1.1.1.2')
+            ->andReturn([]);
 
         // EPON FD-ONU-MIB lookups for Port 1 (index 1310721, portNum 1)
         // OID suffix: <slot>.<port>.<onuId> -> e.g. 0.1.1 and 0.1.2

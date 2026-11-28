@@ -252,7 +252,7 @@ class Onu extends Model
     public function scopeOnline($query)
     {
         return $query->where('status', 'active')->whereNotNull('last_seen_at')
-            ->where('last_seen_at', '>=', now()->subMinutes(5));
+            ->where('last_seen_at', '>=', now()->subMinutes(30));
     }
 
     public function scopeCritical($query)
@@ -359,7 +359,37 @@ class Onu extends Model
     {
         return Attribute::make(
             get: function (): bool {
-                return $this->last_seen_at && $this->last_seen_at->diffInMinutes(now()) <= 5;
+                if ($this->status === 'inactive') {
+                    return (bool)(
+                        $this->relationLoaded('acsDevice')
+                        && $this->acsDevice?->status === 'online'
+                        && $this->acsDevice?->last_inform
+                        && $this->acsDevice->last_inform->diffInMinutes(now()) <= 30
+                    );
+                }
+
+                if ($this->status !== 'active') {
+                    return false;
+                }
+
+                // Jika status active: periksa kesegaran last_seen_at (maks 30 menit / 3 siklus polling)
+                if ($this->last_seen_at && $this->last_seen_at->diffInMinutes(now()) <= 30) {
+                    return true;
+                }
+
+                // GenieACS inform terkini
+                if ($this->relationLoaded('acsDevice') && $this->acsDevice?->status === 'online') {
+                    if (empty($this->acsDevice->last_inform) || $this->acsDevice->last_inform->diffInMinutes(now()) <= 30) {
+                        return true;
+                    }
+                }
+
+                // Jika status active dan belum pernah diset last_seen_at (baru dibuat)
+                if (!$this->last_seen_at && $this->status === 'active') {
+                    return true;
+                }
+
+                return false;
             }
         );
     }
