@@ -534,84 +534,194 @@ class CDataOltDriver extends BaseOltDriver
                 $this->cli->execute("terminal width 0\r\n", false);
             } catch (\Throwable) {}
 
-            // Attempt 1: Direct commands (supports 0/1/1, 0/0/1, slot 1 and slot 0)
-            $infoOut = $this->cli->execute("show ont info all\r\n", false);
-            if ($isBad($infoOut)) {
-                $infoOut = $this->cli->execute("show ont info 0/1 all\r\n", false);
-            }
-            if ($isBad($infoOut)) {
-                $infoOut = $this->cli->execute("show ont info 0/1/1 all\r\n", false);
-            }
-            if ($isBad($infoOut)) {
-                $infoOut = $this->cli->execute("show ont info 0/1 1 all\r\n", false);
-            }
-            if ($isBad($infoOut)) {
-                $infoOut = $this->cli->execute("show ont info 1 all\r\n", false);
-            }
-            if ($isBad($infoOut)) {
-                $infoOut = $this->cli->execute("show ont info 0/0 1 all\r\n", false);
-            }
-            if ($isBad($infoOut)) {
-                $infoOut = $this->cli->execute("show ont info 0/0/1 all\r\n", false);
-            }
-            if ($isBad($infoOut)) {
-                $infoOut = $this->cli->execute("show onu info all\r\n", false);
-            }
-            if ($isBad($infoOut)) {
-                $infoOut = $this->cli->execute("show onu info 1 all\r\n", false);
+            $maxPorts = max(8, (int)($this->olt->pon_port_count ?? 8));
+            $isExplicitEpon = ($this->cachedIsEpon === true) || (($this->olt->pon_type ?? '') === 'epon');
+
+            // Closure untuk mem-parse satu batch teks CLI info
+            $parseInfoLines = function (string $rawInfo, ?int $defaultPort = null) {
+                $cleanInfo = preg_replace('/[\x00-\x09\x0B\x0C\x0E-\x1F\x7F]+/', '', (string)$rawInfo);
+                foreach (explode("\n", $cleanInfo) as $line) {
+                    $line = trim($line);
+                    if (empty($line) 
+                        || str_starts_with($line, '-') 
+                        || str_starts_with($line, '=') 
+                        || str_starts_with($line, 'F/S') 
+                        || str_starts_with($line, 'Slot') 
+                        || str_starts_with($line, 'Port') 
+                        || str_starts_with($line, 'ONT') 
+                        || str_starts_with($line, 'ONU') 
+                        || str_starts_with($line, 'No') 
+                        || str_starts_with($line, 'Total:') 
+                        || str_starts_with($line, 'show') 
+                        || str_contains($line, '#')) {
+                        continue;
+                    }
+
+                    // Match SN (4 letter vendor + 8-12 hex) OR MAC address
+                    if (preg_match('/([A-Z0-9]{4}[A-Z0-9]{8,12}|(?:[A-F0-9]{2}[:-]){5}[A-F0-9]{2})/i', $line, $snMatch)) {
+                        $sn = strtoupper($snMatch[1]);
+                        $pos = strpos($line, $snMatch[1]);
+                        $before = trim(substr($line, 0, $pos));
+                        $after = trim(substr($line, $pos + strlen($snMatch[1])));
+
+                        $afterLower = strtolower($after);
+                        $afterTokens = preg_split('/\s+/', trim($after));
+
+                        $isCliOnline = false;
+                        foreach (array_slice($afterTokens, 0, 4) as $tok) {
+                            $tokLower = strtolower(trim($tok));
+                            if (in_array($tokLower, ['online', 'up', 'working', 'operation', 'operational', 'o5', 'connected', 'ok'], true)) {
+                                $isCliOnline = true;
+                                break;
+                            }
+                        }
+
+                        if (!$isCliOnline) {
+                            if (preg_match('/\b(online|working|operation|operational|o5)\b/i', $afterLower)) {
+                                $isCliOnline = true;
+                            }
+                        }
+
+                        if (!$isCliOnline) {
+                            foreach (array_slice($afterTokens, 0, 4) as $tok) {
+                                $tokLower = strtolower(trim($tok));
+                                if (in_array($tokLower, ['offline', 'down', 'inactive', 'deactive', 'lost', 'standby', 'unregistered'], true)) {
+                                    $isCliOnline = false;
+                                    break;
+                                }
+                            }
+                        }
+
+                        $runState = $isCliOnline ? 'online' : 'offline';
+
+                        $tokens = preg_split('/\s+/', $before);
+                        $lPort = null;
+                        $lOnuId = null;
+
+                        // Standard C-Data GPON: "0/0/1 10" atau "0/0 1 10" atau "0/1/1 10"
+                        if (count($tokens) >= 3 && str_contains($tokens[0], '/')) {
+                            $lPort = (int)$tokens[1];
+                            $lOnuId = (int)$tokens[2];
+                        } elseif (count($tokens) === 2) {
+                            if (str_contains($tokens[0], '/')) {
+                                $pParts = explode('/', $tokens[0]);
+                                $lPort = (int)end($pParts);
+                            } else {
+                                $lPort = (int)$tokens[0];
+                            }
+                            $lOnuId = (int)$tokens[1];
+                        } elseif (count($tokens) === 1 && is_numeric($tokens[0])) {
+                            $lPort = $defaultPort ?: 1;
+                            $lOnuId = (int)$tokens[0];
+                        } elseif (preg_match('/(\d+)[:\s]+(\d+)$/', $before, $m)) {
+                            $lPort = (int)$m[1];
+                            $lOnuId = (int)$m[2];
+                        }
+
+                        if ($lPort === null || $lPort <= 0) {
+                            $lPort = $defaultPort ?: 1;
+                        }
+                        if ($lOnuId === null || $lOnuId <= 0) {
+                            $lOnuId = count($this->cachedCliParsedOnus[$lPort] ?? []) + 1;
+                        }
+
+                        if ($lPort > 0 && $lOnuId > 0) {
+                            $this->cachedCliParsedOnus[$lPort][$lOnuId] = [
+                                'onu_index'        => $lOnuId,
+                                'serial_number'    => $sn,
+                                'mac_address'      => (str_contains($sn, ':') || str_contains($sn, '-')) ? str_replace('-', ':', $sn) : null,
+                                'rx_power_dbm'     => null,
+                                'tx_power_dbm'     => null,
+                                'snr_db'           => null,
+                                'temperature'      => null,
+                                'distance_meters'  => null,
+                                'firmware_version' => null,
+                                'model'            => null,
+                                'status'           => $runState,
+                            ];
+                        }
+                    }
+                }
+            };
+
+            // 1. Coba perintah global terlebih dahulu
+            $globalInfo = null;
+            if (!$isExplicitEpon) {
+                $globalInfo = $this->cli->execute("show ont info all\r\n", false);
+                if ($isBad($globalInfo)) {
+                    $globalInfo = $this->cli->execute("show ont info 0/0 all\r\n", false);
+                }
+                if ($isBad($globalInfo)) {
+                    $globalInfo = $this->cli->execute("show ont info 0/1 all\r\n", false);
+                }
+            } else {
+                $globalInfo = $this->cli->execute("show onu info all\r\n", false);
+                if ($isBad($globalInfo)) {
+                    $globalInfo = $this->cli->execute("show onu info 0/0 all\r\n", false);
+                }
+                if ($isBad($globalInfo)) {
+                    $globalInfo = $this->cli->execute("show onu info 0/1 all\r\n", false);
+                }
             }
 
-            $optOut = $this->cli->execute("show ont optical-info all\r\n", false);
-            if ($isBad($optOut)) {
-                $optOut = $this->cli->execute("show ont optical-info 0/1 all\r\n", false);
-            }
-            if ($isBad($optOut)) {
-                $optOut = $this->cli->execute("show ont optical-info 0/1/1 all\r\n", false);
-            }
-            if ($isBad($optOut)) {
-                $optOut = $this->cli->execute("show ont optical-info 0/1 1 all\r\n", false);
-            }
-            if ($isBad($optOut)) {
-                $optOut = $this->cli->execute("show ont optical-info 1 all\r\n", false);
-            }
-            if ($isBad($optOut)) {
-                $optOut = $this->cli->execute("show ont optical-info 0/0 1 all\r\n", false);
-            }
-            if ($isBad($optOut)) {
-                $optOut = $this->cli->execute("show ont optical-info 0/0/1 all\r\n", false);
-            }
-            if ($isBad($optOut)) {
-                $optOut = $this->cli->execute("show onu optical-info all\r\n", false);
-            }
-            if ($isBad($optOut)) {
-                $optOut = $this->cli->execute("show onu optical-info 1 all\r\n", false);
+            if (!empty($globalInfo) && !$isBad($globalInfo)) {
+                $parseInfoLines($globalInfo);
             }
 
-            // Attempt 2: Interface-level commands (standard C-Data requirement on older/modular firmware)
-            if ($isBad($infoOut) || $isBad($optOut)) {
+            // 2. Jika perintah global tidak menghasilkan data untuk semua port, query per-port 1..maxPorts
+            for ($p = 1; $p <= $maxPorts; $p++) {
+                if (empty($this->cachedCliParsedOnus[$p])) {
+                    $pInfo = null;
+                    if (!$isExplicitEpon) {
+                        $pInfo = $this->cli->execute("show ont info $p all\r\n", false);
+                        if ($isBad($pInfo)) {
+                            $pInfo = $this->cli->execute("show ont info 0/0 $p all\r\n", false);
+                        }
+                        if ($isBad($pInfo)) {
+                            $pInfo = $this->cli->execute("show ont info 0/0/$p all\r\n", false);
+                        }
+                        if ($isBad($pInfo)) {
+                            $pInfo = $this->cli->execute("show ont info 0/1 $p all\r\n", false);
+                        }
+                        if ($isBad($pInfo)) {
+                            $pInfo = $this->cli->execute("show ont info 0/1/$p all\r\n", false);
+                        }
+                    } else {
+                        $pInfo = $this->cli->execute("show onu info $p all\r\n", false);
+                        if ($isBad($pInfo)) {
+                            $pInfo = $this->cli->execute("show onu info 0/0 $p all\r\n", false);
+                        }
+                        if ($isBad($pInfo)) {
+                            $pInfo = $this->cli->execute("show onu info 0/0/$p all\r\n", false);
+                        }
+                    }
+                    if (!empty($pInfo) && !$isBad($pInfo)) {
+                        $parseInfoLines($pInfo, $p);
+                    }
+                }
+            }
+
+            // 3. Fallback Attempt 2: Mode interface jika perintah direct masih belum menghasilkan ONU apa pun
+            if (empty($this->cachedCliParsedOnus)) {
                 $this->cli->execute("config\r\n", false);
                 $inGpon = $this->cli->execute("interface gpon 0/{$slot}\r\n", false);
                 if ($isBad($inGpon)) {
-                    $inGpon = $this->cli->execute("interface gpon 0/1\r\n", false);
+                    $inGpon = $this->cli->execute("interface gpon 0/0\r\n", false);
                 }
                 if ($isBad($inGpon)) {
-                    $inGpon = $this->cli->execute("interface gpon 0/0\r\n", false);
+                    $inGpon = $this->cli->execute("interface gpon 0/1\r\n", false);
                 }
 
                 if (!$isBad($inGpon)) {
-                    if ($isBad($infoOut)) {
-                        $infoOut = $this->cli->execute("show ont info all\r\n", false);
-                        if ($isBad($infoOut)) {
-                            $infoOut = $this->cli->execute("show ont info 1 all\r\n", false);
-                        }
-                        if ($isBad($infoOut)) {
-                            $infoOut = $this->cli->execute("show ont info 0/0 1 all\r\n", false);
-                        }
-                    }
-                    if ($isBad($optOut)) {
-                        $optOut = $this->cli->execute("show ont optical-info all\r\n", false);
-                        if ($isBad($optOut)) {
-                            $optOut = $this->cli->execute("show ont optical-info 1 all\r\n", false);
+                    $intInfo = $this->cli->execute("show ont info all\r\n", false);
+                    if (!empty($intInfo) && !$isBad($intInfo)) {
+                        $parseInfoLines($intInfo);
+                    } else {
+                        for ($p = 1; $p <= $maxPorts; $p++) {
+                            $pInfo = $this->cli->execute("show ont info $p all\r\n", false);
+                            if (!empty($pInfo) && !$isBad($pInfo)) {
+                                $parseInfoLines($pInfo, $p);
+                            }
                         }
                     }
                 } else {
@@ -620,125 +730,21 @@ class CDataOltDriver extends BaseOltDriver
                         $inEpon = $this->cli->execute("interface epon 0/0\r\n", false);
                     }
                     if (!$isBad($inEpon)) {
-                        if ($isBad($infoOut)) {
-                            $infoOut = $this->cli->execute("show onu info all\r\n", false);
-                            if ($isBad($infoOut)) {
-                                $infoOut = $this->cli->execute("show onu info 1 all\r\n", false);
-                            }
-                        }
-                        if ($isBad($optOut)) {
-                            $optOut = $this->cli->execute("show onu optical-info all\r\n", false);
-                            if ($isBad($optOut)) {
-                                $optOut = $this->cli->execute("show onu optical-info 1 all\r\n", false);
-                            }
-                        }
-                    }
-                }
-                $this->cli->execute("exit\r\n", false);
-                $this->cli->execute("exit\r\n", false);
-            }
-
-            // Parse show ont info lines
-            $cleanInfo = preg_replace('/[\x00-\x09\x0B\x0C\x0E-\x1F\x7F]+/', '', (string)$infoOut);
-            foreach (explode("\n", $cleanInfo) as $line) {
-                $line = trim($line);
-                if (empty($line) || str_starts_with($line, '-') || str_starts_with($line, 'F/S') || str_starts_with($line, 'Slot') || str_starts_with($line, 'Port') || str_starts_with($line, 'ONT') || str_starts_with($line, 'No') || str_starts_with($line, 'Total:') || str_starts_with($line, 'show') || str_contains($line, '#')) {
-                    continue;
-                }
-
-                // Match SN (4 letter vendor + 8-12 hex) OR MAC address
-                if (preg_match('/([A-Z0-9]{4}[A-Z0-9]{8,12}|(?:[A-F0-9]{2}[:-]){5}[A-F0-9]{2})/i', $line, $snMatch)) {
-                    $sn = strtoupper($snMatch[1]);
-                    $pos = strpos($line, $snMatch[1]);
-                    $before = trim(substr($line, 0, $pos));
-                    $after = trim(substr($line, $pos + strlen($snMatch[1])));
-
-                    // Robust token & regex match untuk mendeteksi status Online vs Offline di CLI C-DATA:
-                    // Header C-Data GPON: [F/S/P] [ONT-ID] [SN] [Desc] [Control flag] [Run state] [Config state] [Match state] [Last down-cause]
-                    // Contoh line: 0/1/1  1  ZTEGC85E2D31  N/A  Active  Online  success  match  dying-gasp
-                    // Atau:        0/1 1  1  ZTEGC85E2D31  Active  Online  success  match  dying-gasp
-                    // PERHATIAN: Kolom "Last down-cause" bisa berisi "dying-gasp" atau "power-off" dari riwayat lama.
-                    // Jangan sampai "dying-gasp" di riwayat meng-overwrite status aktif "Online"!
-                    $afterLower = strtolower($after);
-                    $afterTokens = preg_split('/\s+/', trim($after));
-
-                    $isCliOnline = false;
-                    // Cek token-token awal setelah SN (biasanya token ke-0, 1, 2, atau 3 berisi run state)
-                    foreach (array_slice($afterTokens, 0, 4) as $tok) {
-                        $tokLower = strtolower(trim($tok));
-                        if (in_array($tokLower, ['online', 'up', 'working', 'operation', 'operational', 'o5', 'connected', 'ok'], true)) {
-                            $isCliOnline = true;
-                            break;
-                        }
-                    }
-
-                    if (!$isCliOnline) {
-                        // Regex match untuk memastikan ada kata "online" atau "o5" sebelum kata status offline/down-cause
-                        if (preg_match('/\b(online|working|operation|operational|o5)\b/i', $afterLower)) {
-                            $isCliOnline = true;
-                        }
-                    }
-
-                    // Cek jika memang baris tersebut jelas-jelas Offline
-                    if (!$isCliOnline) {
-                        foreach (array_slice($afterTokens, 0, 4) as $tok) {
-                            $tokLower = strtolower(trim($tok));
-                            if (in_array($tokLower, ['offline', 'down', 'inactive', 'deactive', 'lost', 'standby', 'unregistered'], true)) {
-                                $isCliOnline = false;
-                                break;
-                            }
-                        }
-                    }
-
-                    $runState = $isCliOnline ? 'online' : 'offline';
-
-                    $tokens = preg_split('/\s+/', $before);
-                    $lPort = null;
-                    $lOnuId = null;
-
-                    // Standard C-Data GPON: "0/0 1 5" -> tokens: ["0/0", "1", "5"]
-                    if (count($tokens) >= 3 && str_contains($tokens[0], '/')) {
-                        $lPort = (int)$tokens[1];
-                        $lOnuId = (int)$tokens[2];
-                    } elseif (count($tokens) === 2) {
-                        if (str_contains($tokens[0], '/')) {
-                            $pParts = explode('/', $tokens[0]);
-                            $lPort = (int)end($pParts);
+                        $intInfo = $this->cli->execute("show onu info all\r\n", false);
+                        if (!empty($intInfo) && !$isBad($intInfo)) {
+                            $parseInfoLines($intInfo);
                         } else {
-                            $lPort = (int)$tokens[0];
+                            for ($p = 1; $p <= $maxPorts; $p++) {
+                                $pInfo = $this->cli->execute("show onu info $p all\r\n", false);
+                                if (!empty($pInfo) && !$isBad($pInfo)) {
+                                    $parseInfoLines($pInfo, $p);
+                                }
+                            }
                         }
-                        $lOnuId = (int)$tokens[1];
-                    } elseif (count($tokens) === 1 && is_numeric($tokens[0])) {
-                        $lPort = (($this->olt->pon_port_count ?? 0) === 1) ? 1 : 1;
-                        $lOnuId = (int)$tokens[0];
-                    } elseif (preg_match('/(\d+)[:\s]+(\d+)$/', $before, $m)) {
-                        $lPort = (int)$m[1];
-                        $lOnuId = (int)$m[2];
-                    }
-
-                    if (($this->olt->pon_port_count ?? 0) === 1) {
-                        $lPort = 1;
-                        if ($lOnuId === null || $lOnuId <= 0) {
-                            $lOnuId = count($this->cachedCliParsedOnus[1] ?? []) + 1;
-                        }
-                    }
-
-                    if ($lPort !== null && $lPort > 0 && $lOnuId !== null && $lOnuId > 0) {
-                        $this->cachedCliParsedOnus[$lPort][$lOnuId] = [
-                            'onu_index'        => $lOnuId,
-                            'serial_number'    => $sn,
-                            'mac_address'      => (str_contains($sn, ':') || str_contains($sn, '-')) ? str_replace('-', ':', $sn) : null,
-                            'rx_power_dbm'     => null,
-                            'tx_power_dbm'     => null,
-                            'snr_db'           => null,
-                            'temperature'      => null,
-                            'distance_meters'  => null,
-                            'firmware_version' => null,
-                            'model'            => null,
-                            'status'           => $runState,
-                        ];
                     }
                 }
+                $this->cli->execute("exit\r\n", false);
+                $this->cli->execute("exit\r\n", false);
             }
 
             // Build fast lookup map: serial_number => [port, onu_id]
@@ -948,19 +954,24 @@ class CDataOltDriver extends BaseOltDriver
                 }
             };
 
-            // Parse global optical output if already captured in Attempt 1 or Attempt 2
-            if (!empty($optOut) && !$isBad($optOut)) {
-                $parseOptLines($optOut);
-            } else {
+            // Parse global optical output
+            $tryOpt = null;
+            if (!$isExplicitEpon) {
                 $tryOpt = $this->cli->execute("show ont optical-info all\r\n", false);
-                if (!$isBad($tryOpt)) {
-                    $parseOptLines($tryOpt);
-                } else {
-                    $tryOpt2 = $this->cli->execute("show onu optical-info all\r\n", false);
-                    if (!$isBad($tryOpt2)) {
-                        $parseOptLines($tryOpt2);
-                    }
+                if ($isBad($tryOpt)) {
+                    $tryOpt = $this->cli->execute("show ont optical-info 0/0 all\r\n", false);
                 }
+                if ($isBad($tryOpt)) {
+                    $tryOpt = $this->cli->execute("show ont optical-info 0/1 all\r\n", false);
+                }
+            } else {
+                $tryOpt = $this->cli->execute("show onu optical-info all\r\n", false);
+                if ($isBad($tryOpt)) {
+                    $tryOpt = $this->cli->execute("show onu optical-info 0/0 all\r\n", false);
+                }
+            }
+            if (!empty($tryOpt) && !$isBad($tryOpt)) {
+                $parseOptLines($tryOpt);
             }
 
             // 1. Parse MAC Address Dynamic globally (Supports both FD1608S and FD1602S formats)
