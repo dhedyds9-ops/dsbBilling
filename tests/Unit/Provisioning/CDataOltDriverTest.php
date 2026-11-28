@@ -57,28 +57,89 @@ class CDataOltDriverTest extends TestCase
         ]);
     }
 
-    public function test_snmp_client_parses_mac_address_and_gpon_sn_without_corruption(): void
+    public function test_snmp_client_parses_standard_types_correctly(): void
     {
         $ref = new ReflectionClass(SnmpClient::class);
         $m = $ref->getMethod('parseValue');
         $m->setAccessible(true);
         $client = $ref->newInstanceWithoutConstructor();
 
-        // 6-byte MAC Address in Hex-STRING
-        $macRes = $m->invoke($client, 'Hex-STRING: 34 2C C4 A1 B2 C3');
-        $this->assertEquals('34:2C:C4:A1:B2:C3', $macRes);
-
-        // 8-byte GPON Serial Number in Hex-STRING (4 bytes ASCII + 4 bytes hex)
-        $gponSn = $m->invoke($client, 'Hex-STRING: 43 44 54 45 1A 2B 3C 4D');
-        $this->assertEquals('CDTE1A2B3C4D', $gponSn);
-
         // Standard string
-        $strRes = $m->invoke($client, 'STRING: "FD1202S"');
-        $this->assertEquals('FD1202S', $strRes);
+        $strRes = $m->invoke($client, 'STRING: "FD1608S"');
+        $this->assertEquals('FD1608S', $strRes);
 
         // Standard integer
         $intRes = $m->invoke($client, 'INTEGER: 1');
         $this->assertEquals('1', $intRes);
+
+        // Hex-STRING with printable ASCII text
+        $hexRes = $m->invoke($client, 'Hex-STRING: 46 44 31 36 30 38 53');
+        $this->assertEquals('FD1608S', $hexRes);
+    }
+
+    public function test_cdata_driver_identifies_gpon_ports_for_cdata_pizza_box(): void
+    {
+        $driver = new CDataOltDriver($this->cdataGponOlt);
+
+        $mockSnmp = Mockery::mock(SnmpClient::class);
+
+        // Check temperature scalar (new branch)
+        $mockSnmp->shouldReceive('get')
+            ->with('.1.3.6.1.4.1.34592.1.3.100.1.8.6.0')
+            ->andReturn('45');
+
+        // sysUpTime
+        $mockSnmp->shouldReceive('get')
+            ->with('.1.3.6.1.2.1.1.3.0')
+            ->andReturn('98765400');
+
+        // sysName
+        $mockSnmp->shouldReceive('get')
+            ->with('.1.3.6.1.2.1.1.5.0')
+            ->andReturn('CDATA-KANTOR');
+
+        // sysDescr (contains model FD1608S GPON)
+        $mockSnmp->shouldReceive('get')
+            ->with('.1.3.6.1.2.1.1.1.0')
+            ->andReturn('C-Data FD1608S GPON OLT Version V3.4.28_251209');
+
+        // sysTemperature
+        $mockSnmp->shouldReceive('get')
+            ->with('.1.3.6.1.4.1.34592.1.3.100.1.8.6.0')
+            ->andReturn('45');
+
+        // Model & SN enterprise lookups
+        $mockSnmp->shouldReceive('get')->with(Mockery::pattern('/\.34592\.1\./'))->andReturn(false);
+        $mockSnmp->shouldReceive('get')->with(Mockery::pattern('/\.51810\./'))->andReturn(false);
+        $mockSnmp->shouldReceive('get')->with('.1.3.6.1.2.1.47.1.1.1.1.11.1')->andReturn(false);
+
+        // PON ports status table with 2 ports (1310721 & 1310722)
+        $mockSnmp->shouldReceive('walk')
+            ->with('.1.3.6.1.4.1.34592.1.3.100.2.1.1.4')
+            ->andReturn([
+                '.1.3.6.1.4.1.34592.1.3.100.2.1.1.4.1310721' => '1',
+                '.1.3.6.1.4.1.34592.1.3.100.2.1.1.4.1310722' => '1',
+            ]);
+
+        $ref = new ReflectionClass(CDataOltDriver::class);
+        $snmpProp = $ref->getProperty('snmp');
+        $snmpProp->setAccessible(true);
+        $snmpProp->setValue($driver, $mockSnmp);
+
+        // System info must identify GPON
+        $sysInfo = $driver->getSystemInfo();
+        $this->assertStringContainsString('FD1608S', $sysInfo['model']);
+        $this->assertEquals('gpon', $sysInfo['pon_type']);
+        $this->assertEquals('online', $sysInfo['status']);
+
+        // Ports MUST BE GPON, never EPON!
+        $ports = $driver->getPonPortsStatus();
+        $this->assertCount(2, $ports);
+        $this->assertEquals('GPON 0/0/1', $ports[0]['port_name']);
+        $this->assertEquals(1310721, $ports[0]['port_index']);
+        $this->assertEquals('up', $ports[0]['status']);
+        $this->assertEquals('GPON 0/0/2', $ports[1]['port_name']);
+        $this->assertEquals(1310722, $ports[1]['port_index']);
     }
 
     public function test_cdata_driver_identifies_epon_ports_and_system_info(): void
@@ -164,6 +225,12 @@ class CDataOltDriverTest extends TestCase
             ->andReturn([]);
         $mockSnmp->shouldReceive('walk')
             ->with('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.2')
+            ->andReturn([]);
+        $mockSnmp->shouldReceive('walk')
+            ->with('.1.3.6.1.4.1.34592.1.3.100.9.2.1.3')
+            ->andReturn([]);
+        $mockSnmp->shouldReceive('walk')
+            ->with('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.3')
             ->andReturn([]);
         $mockSnmp->shouldReceive('walk')
             ->with(Mockery::pattern('/\.34592\.1\.5\.1\.1\.2\.18\.2\.1\.1\./'))

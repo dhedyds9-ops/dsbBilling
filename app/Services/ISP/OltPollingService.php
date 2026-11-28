@@ -113,6 +113,9 @@ class OltPollingService
                 if (!empty($systemInfo['pon_type']) && (\Illuminate\Support\Facades\Schema::hasColumn('olts', 'pon_type'))) {
                     if (empty($olt->pon_type) || $olt->pon_type === 'auto') {
                         $updateData['pon_type'] = $systemInfo['pon_type'];
+                    } elseif ($olt->pon_type === 'epon' && $systemInfo['pon_type'] === 'gpon') {
+                        // Pulihkan OLT yang sebelumnya keliru tersimpan epon menjadi gpon
+                        $updateData['pon_type'] = 'gpon';
                     }
                 }
                 

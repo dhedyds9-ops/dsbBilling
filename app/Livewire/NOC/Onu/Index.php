@@ -478,10 +478,6 @@ class Index extends AdminComponent
             return 'OFFLINE';
         }
 
-        // Golden Rule 1: Redaman optik RX valid (-38 s.d -6 dBm) membuktikan laser CPE aktif secara fisik
-        $hasValidOptical = $onu->rx_power_dbm !== null && (float)$onu->rx_power_dbm >= -38.0 && (float)$onu->rx_power_dbm <= -6.0;
-
-        // Cek live TR-069 GenieACS
         $hasRecentAcs = $onu->relationLoaded('acsDevice')
             && $onu->acsDevice?->status === 'online'
             && (
@@ -489,15 +485,11 @@ class Index extends AdminComponent
                 || abs($onu->acsDevice->last_inform->diffInMinutes(now())) <= 120
             );
 
-        // Cek apakah ONU aktif di database dan terlihat oleh OLT
+        // Cek apakah ONU aktif di database dan terlihat oleh OLT dalam 24 jam terakhir
         $isRecentlySeen = !empty($onu->last_seen_at) && $onu->last_seen_at->diffInHours(now()) <= 24;
 
-        // Jika status bukan active, atau tidak ada bukti fisik optik / ACS / recent seen, maka OFFLINE
-        if ($onu->status !== 'active' && !$hasValidOptical && !$hasRecentAcs) {
-            return 'OFFLINE';
-        }
-
-        if (!$hasValidOptical && !$hasRecentAcs && !$isRecentlySeen) {
+        // Jika tidak terlihat dalam 24 jam dan tidak ada kontak ACS terkini, data optik di DB adalah historis usang -> OFFLINE
+        if (!$isRecentlySeen && !$hasRecentAcs) {
             return 'OFFLINE';
         }
 
