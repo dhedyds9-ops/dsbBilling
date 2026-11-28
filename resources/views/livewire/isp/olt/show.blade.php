@@ -134,11 +134,23 @@
                         </div>
                         <div>
                             <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Tipe Teknologi</label>
-                            <p class="text-slate-900 dark:text-slate-100 text-sm font-semibold">
-                                <span class="px-2 py-0.5 rounded text-xs {{ ($olt->pon_type === 'gpon' || str_contains(strtolower($olt->model ?? ''), 'gpon')) ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' }}">
+                            <div class="flex items-center gap-2">
+                                <span class="px-2.5 py-1 rounded-lg text-xs font-bold {{ ($olt->pon_type === 'gpon' || str_contains(strtolower($olt->model ?? ''), 'gpon')) ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' }}">
                                     {{ strtoupper($olt->pon_type ?: 'GPON') }} OLT
                                 </span>
-                            </p>
+                                <div class="inline-flex rounded-lg shadow-sm border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-slate-900">
+                                    <button type="button" wire:click="setPonType('gpon')" wire:loading.attr="disabled"
+                                        title="Paksa gunakan MIB GPON & Sinkronkan"
+                                        class="px-2 py-0.5 rounded text-xs font-semibold transition cursor-pointer {{ ($olt->pon_type === 'gpon' || str_contains(strtolower($olt->model ?? ''), 'gpon')) ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-indigo-600' }}">
+                                        GPON
+                                    </button>
+                                    <button type="button" wire:click="setPonType('epon')" wire:loading.attr="disabled"
+                                        title="Paksa gunakan MIB EPON & Sinkronkan"
+                                        class="px-2 py-0.5 rounded text-xs font-semibold transition cursor-pointer {{ ($olt->pon_type === 'epon' && !str_contains(strtolower($olt->model ?? ''), 'gpon')) ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-emerald-600' }}">
+                                        EPON
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                         <div>
                             <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Jumlah Port PON</label>

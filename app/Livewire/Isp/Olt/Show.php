@@ -66,6 +66,40 @@ class Show extends AdminComponent
         }
     }
 
+    public function setPonType(string $type): void
+    {
+        if (!in_array($type, ['gpon', 'epon'])) {
+            return;
+        }
+
+        $this->olt->update([
+            'pon_type' => $type,
+            'model' => ($type === 'gpon' && str_contains(strtolower($this->olt->model ?? ''), 'fd12'))
+                ? 'FD1602S-B1'
+                : $this->olt->model,
+        ]);
+
+        if ($type === 'gpon') {
+            \App\Models\ISP\PonPort::where('olt_id', $this->olt->id)->each(function ($p) {
+                $p->update([
+                    'type' => 'gpon',
+                    'name' => preg_replace('/^EPON/i', 'GPON', $p->name),
+                ]);
+            });
+        } elseif ($type === 'epon') {
+            \App\Models\ISP\PonPort::where('olt_id', $this->olt->id)->each(function ($p) {
+                $p->update([
+                    'type' => 'epon',
+                    'name' => preg_replace('/^GPON/i', 'EPON', $p->name),
+                ]);
+            });
+        }
+
+        $this->olt->refresh();
+        session()->flash('success', 'Tipe OLT berhasil diubah ke ' . strtoupper($type) . ' OLT dan disinkronkan.');
+        $this->syncOlt();
+    }
+
     public function delete(): void
     {
         $this->olt->delete();

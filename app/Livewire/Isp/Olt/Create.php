@@ -19,7 +19,7 @@ class Create extends AdminComponent
     public $name;
     public $description;
     public $model;
-    public $pon_type = 'auto';
+    public $pon_type = 'gpon';
     public $serial_number;
     public $firmware_version;
     public $ip_address;

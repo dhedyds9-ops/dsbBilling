@@ -212,6 +212,11 @@ class Edit extends AdminComponent
             'longitude' => 'nullable|numeric|between:-180,180',
         ]);
 
+        $modelName = $this->model;
+        if ($this->pon_type === 'gpon' && str_contains(strtolower($modelName ?? ''), 'fd12')) {
+            $modelName = 'FD1602S-B1';
+        }
+
         $service = app(OltService::class);
         $service->update($this->olt, [
             'branch_id' => $this->branch_id === '' ? null : $this->branch_id,
@@ -220,8 +225,8 @@ class Edit extends AdminComponent
             'code' => $this->code,
             'name' => $this->name,
             'description' => $this->description,
-            'model' => $this->model,
-            'pon_type' => $this->pon_type ?: 'auto',
+            'model' => $modelName,
+            'pon_type' => $this->pon_type ?: 'gpon',
             'serial_number' => $this->serial_number,
             'firmware_version' => $this->firmware_version,
             'ip_address' => $this->ip_address,
@@ -248,6 +253,22 @@ class Edit extends AdminComponent
 
             'status' => $this->status,
         ], Auth::user());
+
+        if ($this->pon_type === 'gpon') {
+            \App\Models\ISP\PonPort::where('olt_id', $this->olt->id)->each(function ($p) {
+                $p->update([
+                    'type' => 'gpon',
+                    'name' => preg_replace('/^EPON/i', 'GPON', $p->name),
+                ]);
+            });
+        } elseif ($this->pon_type === 'epon') {
+            \App\Models\ISP\PonPort::where('olt_id', $this->olt->id)->each(function ($p) {
+                $p->update([
+                    'type' => 'epon',
+                    'name' => preg_replace('/^GPON/i', 'EPON', $p->name),
+                ]);
+            });
+        }
 
         session()->flash('success', 'OLT berhasil diperbarui!');
         return redirect()->route('isp.olts.show', $this->oltId);
