@@ -388,4 +388,65 @@ class CDataOltDriverTest extends TestCase
         $this->assertEquals('CDTE33334444', $onus[1]['serial_number']);
         $this->assertEquals('offline', $onus[1]['status']);
     }
+
+    public function test_cdata_driver_identifies_cdata_fd1602s_b1_gpon_model_and_ports_accurately(): void
+    {
+        $olt = new Olt([
+            'id' => 8,
+            'name' => 'OLT CIPEDANG',
+            'ip_address' => '192.168.167.100',
+            'snmp_community_read' => 'public',
+            'snmp_port' => 161,
+            'pon_type' => 'auto',
+            'pon_port_count' => 2,
+            'model' => 'C-Data FD1202S EPON', // Stale model in database
+        ]);
+
+        $driver = new CDataOltDriver($olt);
+        $mockSnmp = Mockery::mock(SnmpClient::class);
+
+        // sysUpTime
+        $mockSnmp->shouldReceive('get')->with('.1.3.6.1.2.1.1.3.0')->andReturn('12345600');
+        // sysName returns FD1602S-B1
+        $mockSnmp->shouldReceive('get')->with('.1.3.6.1.2.1.1.5.0')->andReturn('FD1602S-B1');
+        // sysDescr returns GPON OLT
+        $mockSnmp->shouldReceive('get')->with('.1.3.6.1.2.1.1.1.0')->andReturn('C-Data FD1602S-B1 GPON OLT Version V3.2.37_261028');
+        // Temperature
+        $mockSnmp->shouldReceive('get')->with('.1.3.6.1.4.1.34592.1.3.100.1.8.6.0')->andReturn('45');
+        // C-Data 51810 GPON sysModel & sysSN
+        $mockSnmp->shouldReceive('get')->with('.1.3.6.1.4.1.51810.1.1.1.1.0')->andReturn('FD1602S-B1');
+        $mockSnmp->shouldReceive('get')->with('.1.3.6.1.4.1.51810.1.1.1.4.0')->andReturn('DA71-2607001091');
+        $mockSnmp->shouldReceive('get')->with('.1.3.6.1.4.1.51810.1.1.1.3.0')->andReturn('V3.2.37_261028');
+
+        // Allow any other enterprise lookups to fallback gracefully
+        $mockSnmp->shouldReceive('get')->with(Mockery::pattern('/\.34592\.1\./'))->andReturn(false);
+        $mockSnmp->shouldReceive('get')->with(Mockery::pattern('/\.51810\./'))->andReturn(false);
+        $mockSnmp->shouldReceive('get')->with('.1.3.6.1.2.1.47.1.1.1.1.11.1')->andReturn(false);
+
+        // PON ports status table
+        $mockSnmp->shouldReceive('walk')
+            ->with('.1.3.6.1.4.1.34592.1.3.100.2.1.1.4')
+            ->andReturn([
+                '.1.3.6.1.4.1.34592.1.3.100.2.1.1.4.1310721' => '1',
+                '.1.3.6.1.4.1.34592.1.3.100.2.1.1.4.1310722' => '1',
+            ]);
+
+        $ref = new ReflectionClass(CDataOltDriver::class);
+        $snmpProp = $ref->getProperty('snmp');
+        $snmpProp->setAccessible(true);
+        $snmpProp->setValue($driver, $mockSnmp);
+
+        // 1. Verify getSystemInfo heals model to FD1602S-B1 and pon_type to gpon
+        $sysInfo = $driver->getSystemInfo();
+        $this->assertEquals('FD1602S-B1', $sysInfo['model']);
+        $this->assertEquals('gpon', $sysInfo['pon_type']);
+        $this->assertEquals('DA71-2607001091', $sysInfo['serial_number']);
+        $this->assertEquals('V3.2.37_261028', $sysInfo['firmware']);
+
+        // 2. Verify PON ports are GPON ports
+        $ports = $driver->getPonPortsStatus();
+        $this->assertCount(2, $ports);
+        $this->assertEquals('GPON 0/0/1', $ports[0]['port_name']);
+        $this->assertEquals('GPON 0/0/2', $ports[1]['port_name']);
+    }
 }

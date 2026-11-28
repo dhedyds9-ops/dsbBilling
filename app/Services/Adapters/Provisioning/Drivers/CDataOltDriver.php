@@ -142,34 +142,50 @@ class CDataOltDriver extends BaseOltDriver
             };
 
             // 2. LAYER 2: SNMP Enterprise OID C-Data (GPON & EPON MIB)
+            // Prioritaskan OID GPON Enterprise 51810 & 34592 GPON daripada MIB EPON warisan
             $rawModel = $cleanStr(
-                $this->snmp->get('.1.3.6.1.4.1.34592.1.5.1.1.2.17.1.1.1.1')
-                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.1.1.1.0')
-                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.3.1.1.1.1')
-                ?: ($this->snmp->get('.1.3.6.1.4.1.51810.1.1.1.1.0') ?: null)))
+                $this->snmp->get('.1.3.6.1.4.1.51810.1.1.1.1.0') // C-Data GPON Enterprise sysModel (FD1602S-B1)
+                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.5.1.1.2.17.1.1.1.1.1') // GPON slot 1 model
+                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.5.1.1.2.17.1.1.1.1.0')
+                ?: ($this->snmp->get('.1.3.6.1.4.1.51810.1.1.1.2.0') // GPON sysDeviceName
+                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.1.1.1.0') // EPON MIB (FD11/FD12)
+                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.3.1.1.1.1') ?: null)))))
             );
             // Tolak model yang hanya angka pendek (seperti '1' atau '0') yang merupakan chassis ID atau CPU usage
             $cdataModel = $cliInfo['model'] ?? ((!empty($rawModel) && !preg_match('/^\d{1,3}$/', $rawModel)) ? $rawModel : null);
 
             $rawSn = $cleanStr(
-                $this->snmp->get('.1.3.6.1.4.1.34592.1.5.1.1.2.17.1.1.4.1')
-                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.1.1.4.0')
-                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.3.1.1.3.1')
+                $this->snmp->get('.1.3.6.1.4.1.51810.1.1.1.4.0') // C-Data GPON sysSN (DA71-2607001091)
+                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.5.1.1.2.17.1.1.4.1.1')
                 ?: ($this->snmp->get('.1.3.6.1.2.1.47.1.1.1.1.11.1')
-                ?: ($this->snmp->get('.1.3.6.1.4.1.51810.1.1.1.4.0') ?: null))))
+                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.1.1.4.0')
+                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.3.1.1.3.1') ?: null))))
             );
             // Tolak serial number yang hanya angka murni pendek (seperti '128' yang merupakan flash size)
             $cdataSn = $cliInfo['serial_number'] ?? ((!empty($rawSn) && !preg_match('/^\d{1,4}$/', $rawSn)) ? $rawSn : null);
 
             $cdataFw = $cliInfo['firmware'] ?? ($cleanStr(
-                $this->snmp->get('.1.3.6.1.4.1.34592.1.5.1.1.2.17.1.1.3.1')
+                $this->snmp->get('.1.3.6.1.4.1.51810.1.1.1.3.0') // C-Data GPON sysFirmware (V3.2.37_261028)
+                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.5.1.1.2.17.1.1.3.1.1')
                 ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.1.1.3.0')
-                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.3.1.1.2.1')
-                ?: ($this->snmp->get('.1.3.6.1.4.1.51810.1.1.1.3.0') ?: null)))
-            ));
+                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.3.1.1.2.1') ?: null))))
+            );
 
+            // 3. LAYER 3: sysName & sysDescr Inspection
+            $sysName = (string)($info['name'] ?? '');
             $descr = (string)($info['description'] ?? '');
-            if (!$cdataModel && preg_match('/(FD\d{4}[A-Z0-9\-_]*|CD\d{4}[A-Z0-9\-_]*|V\d{4}[A-Z0-9\-_]*)/i', $descr, $m)) {
+
+            // Jika cdataModel terbaca FD12 / EPON tapi sysName atau sysDescr adalah FD16 / GPON, pulihkan ke model GPON aslinya!
+            if (!$cdataModel || str_contains(strtolower($cdataModel), 'fd12') || str_contains(strtolower($cdataModel), 'epon')) {
+                if (preg_match('/(FD16\d{2}[A-Z0-9\-_]*|CD16\d{2}[A-Z0-9\-_]*)/i', $sysName, $m)) {
+                    $cdataModel = strtoupper($m[1]);
+                } elseif (preg_match('/(FD16\d{2}[A-Z0-9\-_]*|CD16\d{2}[A-Z0-9\-_]*)/i', $descr, $m)) {
+                    $cdataModel = strtoupper($m[1]);
+                }
+            }
+
+            // Fallback ekstrak model jika belum terisi
+            if (!$cdataModel && preg_match('/(FD\d{4}[A-Z0-9\-_]*|CD\d{4}[A-Z0-9\-_]*|V\d{4}[A-Z0-9\-_]*)/i', $sysName . ' ' . $descr, $m)) {
                 $cdataModel = strtoupper($m[1]);
             }
 
@@ -181,27 +197,25 @@ class CDataOltDriver extends BaseOltDriver
             }
 
             // Deteksi tipe teknologi OLT (EPON vs GPON)
-            $detectedPonType = $cliInfo['pon_type'] ?? null;
-            if (!$detectedPonType) {
-                $configured = strtolower(trim((string)($this->olt->pon_type ?? 'auto')));
-                if ($configured === 'gpon' || $configured === 'epon') {
-                    $detectedPonType = $configured;
-                } elseif (str_contains(strtolower($descr . ' ' . (string)$cdataModel), 'epon') || preg_match('/(fd11|fd12|fd10)/i', $descr . ' ' . (string)$cdataModel)) {
-                    $detectedPonType = 'epon';
-                } elseif (str_contains(strtolower($descr . ' ' . (string)$cdataModel), 'gpon') || preg_match('/(fd16|cd16)/i', $descr . ' ' . (string)$cdataModel)) {
-                    $detectedPonType = 'gpon';
-                } else {
-                    // Default OLT C-Data pizza-box adalah GPON
-                    $detectedPonType = 'gpon';
-                }
+            $configured = strtolower(trim((string)($this->olt->pon_type ?? 'auto')));
+            if ($configured === 'gpon' || $configured === 'epon') {
+                $detectedPonType = $configured;
+            } elseif ($cliInfo['pon_type'] ?? null) {
+                $detectedPonType = $cliInfo['pon_type'];
+            } elseif (str_contains(strtolower($descr . ' ' . (string)$cdataModel . ' ' . $sysName), 'gpon') || preg_match('/(fd16|cd16)/i', $descr . ' ' . (string)$cdataModel . ' ' . $sysName)) {
+                $detectedPonType = 'gpon';
+            } elseif (str_contains(strtolower($descr . ' ' . (string)$cdataModel . ' ' . $sysName), 'epon') || preg_match('/(fd11|fd12|fd10)/i', $descr . ' ' . (string)$cdataModel . ' ' . $sysName)) {
+                $detectedPonType = 'epon';
+            } else {
+                // Default OLT C-Data pizza-box adalah GPON
+                $detectedPonType = 'gpon';
             }
             $info['pon_type'] = $detectedPonType;
             $this->cachedIsEpon = ($detectedPonType === 'epon');
 
-            if ($cdataModel && ($info['model'] === 'olt' || empty($info['model']) || strtolower($info['model']) === 'c-data' || preg_match('/^\d{1,3}$/', (string)$info['model']))) {
+            if ($cdataModel) {
                 $info['model'] = $cdataModel;
-            } elseif (preg_match('/^\d{1,3}$/', (string)$info['model'])) {
-                // Bersihkan model dummy "1" di database
+            } elseif (empty($info['model']) || $info['model'] === 'olt' || strtolower($info['model']) === 'c-data' || preg_match('/^\d{1,3}$/', (string)$info['model'])) {
                 $info['model'] = 'C-Data ' . ($detectedPonType === 'epon' ? 'EPON OLT' : 'GPON OLT');
             }
             if (!empty($cdataSn) && !preg_match('/^\d{1,4}$/', $cdataSn)) {
@@ -209,7 +223,7 @@ class CDataOltDriver extends BaseOltDriver
             } else {
                 $info['serial_number'] = null;
             }
-            if ($cdataFw && ($info['firmware'] === 'N/A' || empty($info['firmware']) || preg_match('/^\d{2,4}$/', (string)$info['firmware']))) {
+            if ($cdataFw && ($info['firmware'] === 'N/A' || empty($info['firmware']) || strlen($cdataFw) > strlen((string)$info['firmware']) || preg_match('/^\d{2,4}$/', (string)$info['firmware']))) {
                 $info['firmware'] = $cdataFw;
             }
         } catch (\Throwable) {}
@@ -231,6 +245,20 @@ class CDataOltDriver extends BaseOltDriver
             return 'confirmed_epon';
         }
 
+        // 1. Cek langsung dari perangkat fisik via SNMP (sysName, sysDescr, 51810)
+        try {
+            $sysName = (string)(@$this->snmp->get('.1.3.6.1.2.1.1.5.0') ?: '');
+            $descr = (string)(@$this->snmp->get('.1.3.6.1.2.1.1.1.0') ?: '');
+            $combined = strtolower($descr . ' ' . $sysName);
+            if (str_contains($combined, 'gpon') || preg_match('/(fd16|cd16)/i', $combined)) {
+                return 'confirmed_gpon';
+            }
+            if (str_contains($combined, 'epon') || preg_match('/(fd11|fd12|fd10)/i', $combined)) {
+                return 'confirmed_epon';
+            }
+        } catch (\Throwable) {}
+
+        // 2. Cek dari data model di database
         $modelStr = strtolower(($this->olt->model ?? '') . ' ' . ($this->olt->name ?? '') . ' ' . ($this->olt->hardware_type ?? ''));
         if (str_contains($modelStr, 'gpon') || str_contains($modelStr, 'fd16') || str_contains($modelStr, 'cd16')) {
             return 'confirmed_gpon';
@@ -238,16 +266,6 @@ class CDataOltDriver extends BaseOltDriver
         if (str_contains($modelStr, 'epon') || str_contains($modelStr, 'fd11') || str_contains($modelStr, 'fd12') || str_contains($modelStr, 'fd10')) {
             return 'confirmed_epon';
         }
-
-        try {
-            $descr = (string)(@$this->snmp->get('.1.3.6.1.2.1.1.1.0') ?: '');
-            if (str_contains(strtolower($descr), 'gpon') || preg_match('/(fd16|cd16)/i', $descr)) {
-                return 'confirmed_gpon';
-            }
-            if (str_contains(strtolower($descr), 'epon') || preg_match('/(fd11|fd12|fd10)/i', $descr)) {
-                return 'confirmed_epon';
-            }
-        } catch (\Throwable) {}
 
         return 'unknown';
     }
@@ -1449,6 +1467,56 @@ class CDataOltDriver extends BaseOltDriver
                 }
             }
 
+            // C. DUAL-PROBE HYBRID FALLBACK:
+            // Jika scan awal menghasilkan 0 ONU, probe tabel teknologi lawannya
+            // agar ONU fisik tidak pernah hilang jika perangkat salah diklasifikasikan
+            if (empty($gponSerials) && empty($eponSerials)) {
+                if ($isExplicitEpon) {
+                    // Probe tabel C-Data GPON
+                    $gponSerials = $this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.4')
+                        ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.2')
+                        ?: ($this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.4')
+                        ?: ($this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.2')
+                        ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.2.1.3') ?: []))));
+
+                    $hasValidSn = false;
+                    foreach ($gponSerials as $chkSn) {
+                        $cParsed = $cleanSnString($chkSn);
+                        if (!empty($cParsed['sn']) && strlen($cParsed['sn']) >= 4 && !preg_match('/^\d{1,4}$/', $cParsed['sn'])) {
+                            $hasValidSn = true;
+                            break;
+                        }
+                    }
+                    if ($hasValidSn) {
+                        $this->cachedIsEpon = false;
+                        $gponRunStatus = $this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.2.1.1')
+                            ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.4')
+                            ?: ($this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.3') ?: []));
+                        $gponRx = $this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.6.1.4')
+                            ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.19.1.1.3')
+                            ?: ($this->snmp->walk('.1.3.6.1.4.1.51810.1.3.2.1.1.2') ?: []));
+                        $gponTx = $this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.6.1.3')
+                            ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.19.1.1.4')
+                            ?: ($this->snmp->walk('.1.3.6.1.4.1.51810.1.3.2.1.1.1') ?: []));
+                    } else {
+                        $gponSerials = [];
+                    }
+                } elseif ($isExplicitGpon) {
+                    // Probe tabel C-Data EPON
+                    $eponSerials = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.7')
+                        ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.3')
+                        ?: ($this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.4') ?: []));
+                    if (!empty($eponSerials)) {
+                        $eponMacs = $eponSerials;
+                        $this->cachedIsEpon = true;
+                        $eponStatuses = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.11') ?: [];
+                        $eponActive = $eponStatuses;
+                        $eponRx = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.36') ?: [];
+                        $eponTx = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.37') ?: [];
+                    }
+                }
+            }
+
             $this->cachedIsEpon = !$isExplicitGpon && (empty($gponSerials) && !empty($eponSerials));
             $this->cachedOnuSerials = $gponSerials ?: $eponSerials;
             $this->cachedOnuActiveStates = !empty($gponSerials) ? $gponActive : $eponActive;
@@ -1610,8 +1678,17 @@ class CDataOltDriver extends BaseOltDriver
                     $p = $rawP - 1310720;
                 } elseif ($rawP > 1000000) {
                     $p = $rawP & 0xFF;
+                    if ($p === 0) $p = ($rawP >> 8) & 0xFF;
                 } else {
                     $p = $rawP;
+                }
+
+                // Jika $p bernilai 0 atau di luar rentang port normal (1-16) dan terdapat segment ke-3 dari belakang (seperti slot.port.onu atau chassis.slot.port.onu)
+                if (($p <= 0 || $p > 16) && count($parts) >= 3) {
+                    $cand = (int)$parts[count($parts) - 3];
+                    if ($cand >= 1 && $cand <= 16) {
+                        $p = $cand;
+                    }
                 }
             } else {
                 $endIdx = (int)end($parts);
