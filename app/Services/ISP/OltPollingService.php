@@ -372,7 +372,7 @@ class OltPollingService
                     \Illuminate\Support\Facades\Log::info("OLT Polling {$olt->name} Port {$port['port_name']} (idx {$idx}): found " . count($onus) . " ONUs");
                 } catch (\Throwable $e) { \Illuminate\Support\Facades\Log::error("ONU RxPower Failed for Port $idx", ["error" => $e->getMessage()]); $portErrors[] = $e->getMessage(); continue; }
 
-                DB::transaction(function () use ($olt, $idx, $port, $dbPort, $onus, &$onuOnline, &$onuOffline, &$updatedOnu, $thresholds, &$alerts) {
+                DB::transaction(function () use ($olt, $idx, $port, $portNumber, $dbPort, $onus, &$onuOnline, &$onuOffline, &$updatedOnu, $thresholds, &$alerts) {
                     $rxWarn = $thresholds['onu_rx_power_warning_low'] ?? -25.0;
                     $rxCrit = $thresholds['onu_rx_power_critical_low'] ?? -28.0;
                     $polledSns = [];
@@ -425,6 +425,15 @@ class OltPollingService
                         }
                         $candidates = array_values(array_unique(array_filter($candidates)));
 
+                        foreach ($candidates as $cand) {
+                            $polledSns[] = $cand;
+                        }
+                        if ($macAddress) {
+                            $polledSns[] = $macAddress;
+                            $polledSns[] = str_replace(':', '', $macAddress);
+                            $polledSns[] = str_replace(':', '-', $macAddress);
+                        }
+
                         // 1. Prioritas Utama: Cari secara global tanpa batasan branch/reseller scope
                         // (karena serial_number adalah identitas fisik unik pada database)
                         $onu = Onu::withoutGlobalScopes()->withTrashed()
@@ -442,7 +451,15 @@ class OltPollingService
                         if (!$onu) {
                             $onu = Onu::withoutGlobalScopes()->withTrashed()
                                 ->where('olt_id', $olt->id)
-                                ->where('pon_port', $idx)
+                                ->where(function ($q) use ($idx, $portNumber, $dbPort) {
+                                    $q->where('pon_port', $idx);
+                                    if (isset($portNumber) && $portNumber) {
+                                        $q->orWhere('pon_port', $portNumber);
+                                    }
+                                    if ($dbPort) {
+                                        $q->orWhere('pon_port_id', $dbPort->id);
+                                    }
+                                })
                                 ->where('onu_id_on_olt', (int)($item['onu_index'] ?? 0))
                                 ->first();
                         }
@@ -699,20 +716,27 @@ class OltPollingService
                     // Mark ONUs as offline if they exist in DB for this port but were missing from OLT output
                     // SAFETY PROTOCOL: Jika OLT polling mengembalikan 0 ONU (misal CLI/SNMP timeout atau adapter parse mismatch),
                     // DILARANG KERAS menyapu offline massal (mencegah false mass outage seperti 326 ONU offline di CDATA-KANTOR)!
-                    if (!empty($polledSns) && !$hasUnverified && ($dbPort || $idx)) {
+                    if (!empty($polledSns) && !$hasUnverified && ($dbPort || $idx || !empty($portNumber))) {
                         $missingOnus = \App\Models\ISP\Onu::withoutGlobalScopes()->where('olt_id', $olt->id)
-                            ->where(function ($q) use ($dbPort, $idx) {
+                            ->where(function ($q) use ($dbPort, $idx, $portNumber) {
                                 if ($dbPort) {
                                     $q->where('pon_port_id', $dbPort->id);
                                 }
                                 if ($idx) {
                                     $q->orWhere('pon_port', $idx);
                                 }
+                                if (!empty($portNumber)) {
+                                    $q->orWhere('pon_port', $portNumber);
+                                }
                             })
                             ->whereNotIn('serial_number', $polledSns)
                             ->get();
                             
                         foreach ($missingOnus as $mOnu) {
+                            if (!empty($mOnu->mac_address) && in_array(strtoupper($mOnu->mac_address), $polledSns, true)) {
+                                continue;
+                            }
+
                             // Cek guard TR-069: Jika modem baru Inform dalam 15 menit terakhir, jangan matikan
                             $isRecentlyInforming = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
                                 ->where('serial_number', $mOnu->serial_number)

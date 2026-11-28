@@ -166,22 +166,44 @@ class SnmpClient
 
     protected function hexToAscii(string $hex): string
     {
-        $hex = preg_replace('/^0x/i', '', $hex);
-        $hex = preg_replace('/\s+/', '', $hex);
-        if ($hex === '') {
+        $hexClean = preg_replace('/^0x/i', '', trim($hex));
+        $hexOnly = strtoupper(preg_replace('/[^0-9A-Fa-f]/', '', $hexClean));
+        if ($hexOnly === '') {
             return '';
         }
-        $chars = str_split($hex, 2);
-        $ascii = '';
-        foreach ($chars as $char) {
-            if (ctype_xdigit($char)) {
-                $dec = hexdec($char);
-                if ($dec >= 32 && $dec <= 126 || $dec > 160) {
-                    $ascii .= chr($dec);
-                }
+
+        // 1. 8-byte GPON Serial Number (16 hex chars)
+        // Check if first 4 bytes (8 hex chars) are ASCII vendor (HWTC, ZTEG, FHTT, ALCL, CIOT, CDAT, VSOL)
+        if (strlen($hexOnly) === 16) {
+            $vendor = @hex2bin(substr($hexOnly, 0, 8));
+            if ($vendor !== false && preg_match('/^[A-Za-z0-9]{4}$/', $vendor)) {
+                return strtoupper($vendor) . substr($hexOnly, 8);
             }
         }
-        return trim($ascii);
+
+        // 2. Check if ALL bytes are printable ASCII (e.g. sysDescr / sysName / text encoded as Hex-STRING)
+        $chars = str_split($hexOnly, 2);
+        $allPrintable = true;
+        $ascii = '';
+        foreach ($chars as $c) {
+            $dec = hexdec($c);
+            if ($dec < 32 || $dec > 126) {
+                $allPrintable = false;
+                break;
+            }
+            $ascii .= chr($dec);
+        }
+        if ($allPrintable && count($chars) > 0) {
+            return trim($ascii);
+        }
+
+        // 3. 6-byte MAC address (12 hex chars) -> formatted MAC e.g. 00:11:22:33:44:55
+        if (strlen($hexOnly) === 12) {
+            return implode(':', str_split($hexOnly, 2));
+        }
+
+        // 4. Default: return clean uppercase hex string without stripping any bytes
+        return $hexOnly;
     }
 
     protected function isCliErrorMessage(string $output): bool
@@ -252,6 +274,7 @@ class SnmpClient
             if ($output === '' || $this->isCliErrorMessage($output)) {
                 return [];
             }
+            $normBase = ltrim($oid, '.');
             $lines = explode("\n", $output);
             $parsed = [];
             foreach ($lines as $line) {
@@ -263,8 +286,13 @@ class SnmpClient
                     if ($this->isCliErrorMessage($value) || $this->isCliErrorMessage($parsedVal) || $parsedVal === '') {
                         continue;
                     }
-                    $oidSuffix = str_replace($oid . '.', '', $key);
-                    $parsed[$oidSuffix] = $parsedVal;
+                    $cleanKey = (string)$key;
+                    $cleanKey = preg_replace('/^SNMPv2-SMI::enterprises\./i', '1.3.6.1.4.1.', $cleanKey);
+                    $cleanKey = preg_replace('/^iso\./i', '1.', $cleanKey);
+                    $cleanKey = ltrim($cleanKey, '.');
+
+                    $suffix = preg_replace('/^' . preg_quote($normBase, '/') . '\./', '', $cleanKey);
+                    $parsed[$suffix] = $parsedVal;
                 }
             }
             return $parsed;

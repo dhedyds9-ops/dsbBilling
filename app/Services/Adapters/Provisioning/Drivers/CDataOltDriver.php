@@ -332,6 +332,27 @@ class CDataOltDriver extends BaseOltDriver
                                 default     => 'unknown'
                             },
                         ];
+                    } elseif ($realPortIdx >= 17 && $realPortIdx <= 32) {
+                        $portNum = $realPortIdx - 16;
+                        $ports[] = [
+                            'port_index' => $realPortIdx,
+                            'port_name'  => "{$ponPrefix} 0/0/{$portNum}",
+                            'status'     => match ((int)$status) {
+                                1, 101, 100 => 'up',
+                                2, 102      => 'down',
+                                default     => 'unknown'
+                            },
+                        ];
+                    } elseif ($realPortIdx >= 1 && $realPortIdx <= 16) {
+                        $ports[] = [
+                            'port_index' => $realPortIdx,
+                            'port_name'  => "{$ponPrefix} 0/0/{$realPortIdx}",
+                            'status'     => match ((int)$status) {
+                                1, 101, 100 => 'up',
+                                2, 102      => 'down',
+                                default     => 'unknown'
+                            },
+                        ];
                     }
                 }
             }

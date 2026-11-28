@@ -75,6 +75,14 @@ class CDataOltDriverTest extends TestCase
         // Hex-STRING with printable ASCII text
         $hexRes = $m->invoke($client, 'Hex-STRING: 46 44 31 36 30 38 53');
         $this->assertEquals('FD1608S', $hexRes);
+
+        // Hex-STRING with 8-byte GPON Serial Number containing non-printable bytes
+        $gponSn = $m->invoke($client, 'Hex-STRING: 48 57 54 43 39 9E 65 9B');
+        $this->assertEquals('HWTC399E659B', $gponSn);
+
+        // Hex-STRING with MAC Address
+        $macRes = $m->invoke($client, 'Hex-STRING: 00 11 22 33 44 55');
+        $this->assertEquals('00:11:22:33:44:55', $macRes);
     }
 
     public function test_cdata_driver_identifies_gpon_ports_for_cdata_pizza_box(): void
