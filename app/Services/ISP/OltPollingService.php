@@ -106,6 +106,14 @@ class OltPollingService
                 }
                 if (!empty($systemInfo['serial_number']) && $systemInfo['serial_number'] !== '-') {
                     $updateData['serial_number'] = $systemInfo['serial_number'];
+                } elseif (preg_match('/^\d{1,4}$/', (string)($olt->serial_number ?? ''))) {
+                    // Bersihkan serial number dummy numerik lama (seperti flash size 128)
+                    $updateData['serial_number'] = null;
+                }
+                if (!empty($systemInfo['pon_type']) && (\Illuminate\Support\Facades\Schema::hasColumn('olts', 'pon_type'))) {
+                    if (empty($olt->pon_type) || $olt->pon_type === 'auto') {
+                        $updateData['pon_type'] = $systemInfo['pon_type'];
+                    }
                 }
                 
                 $wasInactive = ($olt->status === 'inactive' || $olt->status === 'offline');

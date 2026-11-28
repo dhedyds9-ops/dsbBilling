@@ -148,40 +148,70 @@ class SnmpClient
         if ($raw === '') {
             return '';
         }
-        if (preg_match('/^(STRING|Counter\d*|Gauge\d*|Integer|OctetString|Hex-?)\s*:?\s*(.*)$/is', $raw, $m)) {
+        if (preg_match('/^(Hex-STRING|STRING|Counter\d*|Gauge\d*|Integer|OctetString|Hex)\s*:?\s*(.*)$/is', $raw, $m)) {
+            $type = strtoupper($m[1]);
             $value = trim($m[2]);
-            if ($m[1] === 'Hex-STRING' || str_starts_with(strtoupper($value), '0X')) {
-                return $this->hexToAscii($value);
+            if ($type === 'HEX-STRING' || $type === 'HEX' || str_starts_with(strtoupper($value), '0X')) {
+                return $this->parseHexValue($value);
             }
-            if ($m[1] === 'STRING' && str_starts_with($value, '"') && str_ends_with($value, '"')) {
+            if ($type === 'STRING' && str_starts_with($value, '"') && str_ends_with($value, '"')) {
                 return trim($value, '"');
             }
             return $value;
         }
         if (str_starts_with(strtoupper($raw), '0X')) {
-            return $this->hexToAscii($raw);
+            return $this->parseHexValue($raw);
         }
         return $raw;
     }
 
-    protected function hexToAscii(string $hex): string
+    protected function parseHexValue(string $rawHex): string
     {
-        $hex = preg_replace('/^0x/i', '', $hex);
-        $hex = preg_replace('/\s+/', '', $hex);
-        if ($hex === '') {
+        $hex = preg_replace('/^0x/i', '', trim($rawHex));
+        $hexClean = strtoupper(preg_replace('/[^0-9A-Fa-f]/', '', $hex));
+        if ($hexClean === '') {
             return '';
         }
-        $chars = str_split($hex, 2);
+
+        // 1. 6-byte (12 hex chars) -> MAC Address standard format XX:XX:XX:XX:XX:XX
+        if (strlen($hexClean) === 12) {
+            return implode(':', str_split($hexClean, 2));
+        }
+
+        // 2. 8-byte (16 hex chars) -> GPON Serial Number (4 bytes ASCII vendor + 4 bytes hex)
+        if (strlen($hexClean) === 16) {
+            $vendor = @hex2bin(substr($hexClean, 0, 8));
+            if ($vendor !== false && preg_match('/^[A-Z0-9]{4}$/i', $vendor)) {
+                return strtoupper($vendor) . substr($hexClean, 8, 8);
+            }
+            return $hexClean;
+        }
+
+        // 3. Check if all characters are valid printable ASCII text (e.g. system model/description strings)
+        $chars = str_split($hexClean, 2);
+        $allPrintable = true;
         $ascii = '';
         foreach ($chars as $char) {
             if (ctype_xdigit($char)) {
                 $dec = hexdec($char);
-                if ($dec >= 32 && $dec <= 126 || $dec > 160) {
+                if ($dec >= 32 && $dec <= 126) {
                     $ascii .= chr($dec);
+                } else {
+                    $allPrintable = false;
+                    break;
                 }
+            } else {
+                $allPrintable = false;
+                break;
             }
         }
-        return trim($ascii);
+
+        if ($allPrintable && strlen($ascii) >= 3) {
+            return trim($ascii);
+        }
+
+        // Fallback: kembalikan hex murni yang bersih
+        return $hexClean;
     }
 
     protected function isCliErrorMessage(string $output): bool

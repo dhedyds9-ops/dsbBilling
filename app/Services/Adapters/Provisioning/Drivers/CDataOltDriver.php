@@ -48,7 +48,7 @@ class CDataOltDriver extends BaseOltDriver
             return $this->isNewBranch;
         }
 
-        $testOid = '.1.3.6.1.4.1.34592.1.3.100.1.8.1.0';
+        $testOid = '.1.3.6.1.4.1.34592.1.3.100.1.8.6.0';
         $res = @$this->snmp->get($testOid);
         if ($res !== false && $res !== '') {
             $this->systemOids['sysTemperature'] = '.1.3.6.1.4.1.34592.1.3.100.1.8.6.0';
@@ -86,8 +86,15 @@ class CDataOltDriver extends BaseOltDriver
         );
     }
 
+    public function getTemperature(): float
+    {
+        $this->checkIsNewBranch();
+        return parent::getTemperature();
+    }
+
     public function getSystemInfo(): array
     {
+        $this->checkIsNewBranch();
         $info = parent::getSystemInfo();
         if (($info['status'] ?? '') === 'offline') {
             return $info;
@@ -138,24 +145,26 @@ class CDataOltDriver extends BaseOltDriver
             $rawModel = $cleanStr(
                 $this->snmp->get('.1.3.6.1.4.1.34592.1.5.1.1.2.17.1.1.1.1')
                 ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.1.1.1.0')
-                ?: ($this->snmp->get('.1.3.6.1.4.1.51810.1.1.1.1.0')
-                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.100.1.8.1.0') ?: null)))
+                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.3.1.1.1.1')
+                ?: ($this->snmp->get('.1.3.6.1.4.1.51810.1.1.1.1.0') ?: null)))
             );
-            // Tolak model yang hanya angka pendek (seperti '1' atau '0') yang merupakan chassis/device ID
+            // Tolak model yang hanya angka pendek (seperti '1' atau '0') yang merupakan chassis ID atau CPU usage
             $cdataModel = $cliInfo['model'] ?? ((!empty($rawModel) && !preg_match('/^\d{1,3}$/', $rawModel)) ? $rawModel : null);
 
-            $cdataSn = $cliInfo['serial_number'] ?? ($cleanStr(
-                $this->snmp->get('.1.3.6.1.4.1.34592.1.3.100.1.8.4.0')
-                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.5.1.1.2.17.1.1.4.1')
+            $rawSn = $cleanStr(
+                $this->snmp->get('.1.3.6.1.4.1.34592.1.5.1.1.2.17.1.1.4.1')
                 ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.1.1.4.0')
+                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.3.1.1.3.1')
                 ?: ($this->snmp->get('.1.3.6.1.2.1.47.1.1.1.1.11.1')
                 ?: ($this->snmp->get('.1.3.6.1.4.1.51810.1.1.1.4.0') ?: null))))
-            ));
+            );
+            // Tolak serial number yang hanya angka murni pendek (seperti '128' yang merupakan flash size)
+            $cdataSn = $cliInfo['serial_number'] ?? ((!empty($rawSn) && !preg_match('/^\d{1,4}$/', $rawSn)) ? $rawSn : null);
 
             $cdataFw = $cliInfo['firmware'] ?? ($cleanStr(
-                $this->snmp->get('.1.3.6.1.4.1.34592.1.3.100.1.8.3.0')
-                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.5.1.1.2.17.1.1.3.1')
+                $this->snmp->get('.1.3.6.1.4.1.34592.1.5.1.1.2.17.1.1.3.1')
                 ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.1.1.3.0')
+                ?: ($this->snmp->get('.1.3.6.1.4.1.34592.1.3.3.1.1.2.1')
                 ?: ($this->snmp->get('.1.3.6.1.4.1.51810.1.1.1.3.0') ?: null)))
             ));
 
@@ -171,21 +180,34 @@ class CDataOltDriver extends BaseOltDriver
                 }
             }
 
+            // Deteksi tipe teknologi OLT (EPON vs GPON)
+            $detectedPonType = $cliInfo['pon_type'] ?? null;
+            if (!$detectedPonType) {
+                if (str_contains(strtolower($descr . ' ' . (string)$cdataModel), 'epon') || preg_match('/(fd11|fd12|fd10)/i', $descr . ' ' . (string)$cdataModel)) {
+                    $detectedPonType = 'epon';
+                } elseif (str_contains(strtolower($descr . ' ' . (string)$cdataModel), 'gpon') || preg_match('/(fd16|cd16)/i', $descr . ' ' . (string)$cdataModel)) {
+                    $detectedPonType = 'gpon';
+                } else {
+                    // Deteksi via respons MIB OLT: jika GPON tree (.1.3.6.1.4.1.34592.1.5) ada -> gpon, jika tidak -> epon
+                    $hasGponTree = !empty($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.4'));
+                    $detectedPonType = $hasGponTree ? 'gpon' : 'epon';
+                }
+            }
+            $info['pon_type'] = $detectedPonType;
+
             if ($cdataModel && ($info['model'] === 'olt' || empty($info['model']) || strtolower($info['model']) === 'c-data' || preg_match('/^\d{1,3}$/', (string)$info['model']))) {
                 $info['model'] = $cdataModel;
+            } elseif (preg_match('/^\d{1,3}$/', (string)$info['model'])) {
+                // Bersihkan model dummy "1" di database
+                $info['model'] = 'C-Data ' . ($detectedPonType === 'epon' ? 'FD1202S EPON' : 'GPON OLT');
             }
-            if (!empty($cdataSn)) {
+            if (!empty($cdataSn) && !preg_match('/^\d{1,4}$/', $cdataSn)) {
                 $info['serial_number'] = strtoupper($cdataSn);
+            } else {
+                $info['serial_number'] = null;
             }
             if ($cdataFw && ($info['firmware'] === 'N/A' || empty($info['firmware']) || preg_match('/^\d{2,4}$/', (string)$info['firmware']))) {
                 $info['firmware'] = $cdataFw;
-            }
-            if (!empty($cliInfo['pon_type'])) {
-                $info['pon_type'] = $cliInfo['pon_type'];
-            } elseif (str_contains(strtolower($descr . ' ' . (string)$cdataModel), 'epon') || preg_match('/(fd11|fd12)/i', $descr . ' ' . (string)$cdataModel)) {
-                $info['pon_type'] = 'epon';
-            } elseif (str_contains(strtolower($descr . ' ' . (string)$cdataModel), 'gpon') || preg_match('/(fd16|cd16)/i', $descr . ' ' . (string)$cdataModel)) {
-                $info['pon_type'] = 'gpon';
             }
         } catch (\Throwable) {}
 
@@ -195,7 +217,7 @@ class CDataOltDriver extends BaseOltDriver
     public function getPonPortsStatus(): array
     {
         $modelStr = strtolower(($this->olt->model ?? '') . ' ' . ($this->olt->name ?? '') . ' ' . ($this->olt->hardware_type ?? ''));
-        $isEpon = ($this->olt->pon_type === 'epon') || str_contains($modelStr, 'epon') || str_contains($modelStr, 'fd11') || str_contains($modelStr, 'fd12');
+        $isEpon = ($this->olt->pon_type === 'epon') || str_contains($modelStr, 'epon') || str_contains($modelStr, 'fd11') || str_contains($modelStr, 'fd12') || str_contains($modelStr, 'fd10');
         $ponPrefix = $isEpon ? 'EPON' : 'GPON';
 
         if ($this->checkIsNewBranch()) {
@@ -211,9 +233,10 @@ class CDataOltDriver extends BaseOltDriver
 
                     if ($realPortIdx >= 1310721 && $realPortIdx <= 1310736) {
                         $portNum = $realPortIdx - 1310720;
+                        // Index 1310721..1310736 (0x00140001..10) adalah index port khas C-Data EPON
                         $ports[] = [
                             'port_index' => $realPortIdx,
-                            'port_name'  => "{$ponPrefix} 0/0/{$portNum}",
+                            'port_name'  => "EPON 0/0/{$portNum}",
                             'status'     => match ((int)$status) {
                                 1 => 'up',
                                 2 => 'down',
@@ -1062,6 +1085,13 @@ class CDataOltDriver extends BaseOltDriver
                 return ['sn' => $mac, 'mac' => $mac];
             }
 
+            // Raw 6-byte binary string (standard SNMP MacAddress octet string)
+            if (strlen($raw) === 6 && !ctype_print($raw)) {
+                $hex6 = strtoupper(bin2hex($raw));
+                $mac = implode(':', str_split($hex6, 2));
+                return ['sn' => $mac, 'mac' => $mac];
+            }
+
             // Clean hex characters
             $hex = strtoupper(preg_replace('/[^0-9A-Fa-f]/', '', $raw));
 
@@ -1100,7 +1130,7 @@ class CDataOltDriver extends BaseOltDriver
         if ($this->cachedOnuSerials === null) {
             $configuredPonType = strtolower(trim((string)($this->olt->pon_type ?? 'auto')));
             $modelStr = strtolower((string)($this->olt->model ?? '') . ' ' . (string)($this->olt->name ?? ''));
-            $isExplicitEpon = ($configuredPonType === 'epon') || ($configuredPonType === 'auto' && (str_contains($modelStr, 'epon') || str_contains($modelStr, 'fd11') || str_contains($modelStr, 'fd12')));
+            $isExplicitEpon = ($configuredPonType === 'epon') || ($configuredPonType === 'auto' && (str_contains($modelStr, 'epon') || str_contains($modelStr, 'fd11') || str_contains($modelStr, 'fd12') || str_contains($modelStr, 'fd10')));
             $isExplicitGpon = ($configuredPonType === 'gpon') || ($configuredPonType === 'auto' && (str_contains($modelStr, 'gpon') || str_contains($modelStr, 'fd16') || str_contains($modelStr, 'cd16')));
 
             $gponSerials = [];
@@ -1125,13 +1155,7 @@ class CDataOltDriver extends BaseOltDriver
                     }
                 }
 
-                // 3. FD1608/FD1616 legacy OID (.100.9.2.1.3 or .100.9.2.1.2)
-                if (empty($gponSerials)) {
-                    $gponSerials = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.2.1.3')
-                        ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.2.1.2') ?: []);
-                }
-
-                // 4. Autofind OID (.18.2.1.1.2) - also merge any unconfigured ONUs on the line
+                // 3. Autofind OID (.18.2.1.1.2) - also merge any unconfigured ONUs on the line
                 $autofindSerials = $this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.2.1.1.2')
                     ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.2.1.1.1') ?: []);
 
@@ -1147,7 +1171,7 @@ class CDataOltDriver extends BaseOltDriver
                 $hasValidSn = false;
                 foreach ($gponSerials as $chkSn) {
                     $cParsed = $cleanSnString($chkSn);
-                    if (!empty($cParsed['sn']) && strlen($cParsed['sn']) >= 4) {
+                    if (!empty($cParsed['sn']) && strlen($cParsed['sn']) >= 4 && !preg_match('/^\d{1,4}$/', $cParsed['sn'])) {
                         $hasValidSn = true;
                         break;
                     }
@@ -1157,49 +1181,27 @@ class CDataOltDriver extends BaseOltDriver
                 }
             }
             
-            // GPON Active State (1 = active/online, 2 = inactive/offline)
-            // Gabungkan gponOnuControlFlag (.18.1.1.7) dan gponOnuBindActiveStatus (.18.10.1.1.3)
-            $gponActive = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.7') ?: []) : [];
-            $gponBindActive = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.3') ?: []) : [];
-            if (!empty($gponBindActive)) {
-                foreach ($gponBindActive as $bKey => $bVal) {
-                    if (!isset($gponActive[$bKey])) {
-                        $gponActive[$bKey] = $bVal;
-                    }
-                }
-            }
-            if (empty($gponActive) && !empty($gponSerials)) {
-                $gponActive = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.2.1.7') ?: [];
-            }
-
-            // GPON Run Status:
-            // 1. gponOnuOperStatus (.18.1.1.8 - Official CDATA-GPON-MIB: 1=online, 5=operation/O5/ONLINE, 101=online)
-            // 2. gponOnuBindOnlineStatus (.18.10.1.1.4: 1=online, 2=offline)
-            // 3. FD1608/FD1616 legacy OID (.100.9.2.1.8 or .100.9.2.1.13)
-            // 4. gponOnuAutoFindTable (.18.2.1.1 fallback)
-            $gponRunStatus = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.8')
-                ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.4')
-                ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.2.1.8')
-                ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.2.1.13')
-                ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.2.1.1') ?: []))))) : [];
+            // GPON Run State:
+            // 1. gponOnuRunState (.1.3.6.1.4.1.34592.1.5.1.1.2.18.2.1.1: 1=online, 2=offline)
+            // 2. gponOnuBindOnlineStatus (.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.4: 1=online, 2=offline)
+            $gponRunStatus = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.2.1.1')
+                ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.4') ?: [])) : [];
 
             // C-Data GPON Bind Status (.18.10.1.1.4: 1=online, 2=offline)
-            // Firmware FD1608/FD1616 menyimpan status online nyata pada bind table ini
             $gponBindStatus = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.4') ?: []) : [];
-            if (!empty($gponBindStatus)) {
-                foreach ($gponBindStatus as $bKey => $bVal) {
-                    $cleanBVal = trim(preg_replace('/^(INTEGER|Gauge32|Counter32|Hex-STRING|STRING|OctetString|Hex)\s*:?\s*/i', '', (string)$bVal), "\" \r\n\t");
-                    if ($cleanBVal === '1' || strtolower($cleanBVal) === 'online' || strtolower($cleanBVal) === 'up') {
-                        $gponRunStatus[$bKey] = 5;
-                    }
-                }
+
+            // GPON Active State (1 = active/online, 2 = inactive/offline)
+            // gponOnuBindActiveStatus (.18.10.1.1.3)
+            $gponActive = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.3') ?: []) : [];
+            if (empty($gponActive) && !empty($gponRunStatus)) {
+                $gponActive = $gponRunStatus;
             }
             
-            // GPON Direct Optical Table:
-            // gponOnuOpticalInfoTable (.18.6.1 - Official CDATA-GPON-MIB: .3=RxPower, .2=TxPower, .4=Temperature)
-            // gponOnuBindRxPower (.18.10.1.1.7)
-            $gponDirectRx = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.6.1.3') ?: []) : [];
-            $gponBindRx   = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.7') ?: []) : [];
+            // GPON Optical Table:
+            // gponOnuOpticalInfoTable (.18.6.1): .4=RxPower (dBm), .3=TxPower (dBm), .6=Temperature (C), .5=LaserBias, .2=Voltage
+            $gponDirectRx = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.6.1.4')
+                ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.6.1.3') ?: [])) : [];
+            $gponBindRx   = (!empty($gponSerials) && empty($gponDirectRx)) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.10.1.1.7') ?: []) : [];
             if (!empty($gponBindRx)) {
                 foreach ($gponBindRx as $bKey => $bVal) {
                     if (!isset($gponDirectRx[$bKey])) {
@@ -1207,11 +1209,11 @@ class CDataOltDriver extends BaseOltDriver
                     }
                 }
             }
-            $gponDirectTx = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.6.1.2') ?: []) : [];
-            $gponDirectTemp = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.6.1.4') ?: []) : [];
+            $gponDirectTx = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.6.1.3')
+                ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.6.1.2') ?: [])) : [];
+            $gponDirectTemp = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.6.1.6')
+                ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.6.1.4') ?: [])) : [];
 
-            // GPON Optical Collect Table (.18.19.1.2 - CDATA OctetString holding Rx, Tx, Temp)
-            // Hanya walk tabel optical collect berat ini jika direct OID belum mengembalikan data
             $gponRx = $gponDirectRx;
             $gponTx = $gponDirectTx;
             $gponTemps = $gponDirectTemp;
@@ -1247,32 +1249,27 @@ class CDataOltDriver extends BaseOltDriver
                 }
             }
 
-            // Numeric GPON Optical OID Fallbacks (.18.19.1.1.3 or legacy .100.9.4.1.3)
+            // Numeric GPON Optical OID Fallbacks
             if (empty($gponRx)) {
                 $gponRx = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.19.1.1.3')
                     ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.19.1.1.3')
                     ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.20.1.1.3')
-                    ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.9')
-                    ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.4.1.3')
-                    ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.3.1.3')
-                    ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.8') ?: []))))))) : [];
+                    ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.1.1.9') ?: [])))) : [];
             }
 
             if (empty($gponTx)) {
                 $gponTx = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.19.1.1.4')
                     ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.19.1.1.4')
-                    ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.20.1.1.4')
-                    ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.4.1.4')
-                    ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.3.1.4') ?: []))))) : [];
+                    ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.20.1.1.4') ?: []))) : [];
             }
 
             if (empty($gponTemps)) {
                 $gponTemps = !empty($gponSerials) ? ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.18.19.1.1.6')
-                    ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.19.1.1.6')
-                    ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.4.1.6') ?: []))) : [];
+                    ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.5.1.1.2.19.1.1.6') ?: [])) : [];
             }
 
-            // Check C-Data EPON (34592 / 51810 / 17409 CTC)
+            // B. EPON SNMP TABLES
+            // Dipindai jika bukan explicit GPON, atau jika scan GPON menghasilkan 0 serial number valid
             $eponSerials = [];
             $eponStatuses = [];
             $eponActive = [];
@@ -1282,70 +1279,87 @@ class CDataOltDriver extends BaseOltDriver
             $eponMacs = [];
 
             if (!$isExplicitGpon && empty($gponSerials)) {
-                // 1. C-Data 34592 EPON ONU Table (.1.3.6.1.4.1.34592.1.3.3.1.1.2)
-                $eponSerials = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.3.1.1.2') ?: [];
-                if (!empty($eponSerials)) {
-                    $eponStatuses = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.3.1.1.3') ?: [];
+                // 1. FD-ONU-MIB (.1.3.6.1.4.1.34592.1.3.4.1.1 - Standard C-Data FD11xx / FD12xx EPON)
+                // .7 = onuBaseMac (MacAddress), .3 = onuFactorySerial, .11 = onuOnLineStatus (3=online, 4=normal, 2=offline), .36 = onuLaserRxPower, .37 = onuLaserTxPower, .40 = onuLaserTemperature
+                $fdMacs = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.7') ?: [];
+                $fdSerials = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.3') ?: [];
+                if (!empty($fdMacs) || !empty($fdSerials)) {
+                    $eponMacs = $fdMacs ?: $fdSerials;
+                    $eponSerials = $fdSerials ?: $fdMacs;
+                    // Gabungkan keduanya agar lookup key cocok baik dengan MAC maupun SN
+                    if (!empty($fdMacs) && !empty($fdSerials)) {
+                        foreach ($fdMacs as $k => $mVal) {
+                            $eponSerials[$k] = $mVal;
+                        }
+                    }
+                    $eponStatuses = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.11')
+                        ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.10') ?: []);
                     $eponActive = $eponStatuses;
-                    $eponRx = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.3.1.1.6') ?: [];
-                    $eponMacs = $eponSerials;
+                    $eponRx = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.36')
+                        ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.18') ?: []);
+                    $eponTx = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.37')
+                        ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.19') ?: []);
+                    $eponTemps = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.40')
+                        ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.22') ?: []);
                 }
 
-                // 2. FD-ONU-MIB (.1.3.6.1.4.1.34592.1.3.4.1.1.2 - standard for FD11xx / FD12xx EPON)
+                // 2. CDATA-EPON-MIB (.1.3.6.1.4.1.34592.1.3.1.1.2.1.1)
+                // .2.1.2 = eponOnuAuthenMacAddress, .4.1.5 = eponOnuAuthenConfirmMacAddress
                 if (empty($eponSerials)) {
-                    $eponSerials = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.2') ?: [];
-                    if (!empty($eponSerials)) {
-                        $eponStatuses = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.3') ?: [];
+                    $cdataEponMacs = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.1.1.2.1.1.2.1.2')
+                        ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.1.1.2.1.1.4.1.5') ?: []);
+                    if (!empty($cdataEponMacs)) {
+                        $eponMacs = $cdataEponMacs;
+                        $eponSerials = $cdataEponMacs;
+                        $eponStatuses = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.11') ?: [];
                         $eponActive = $eponStatuses;
-                        $eponRx = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.8') ?: [];
-                        $eponMacs = $eponSerials;
+                        $eponRx = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.36') ?: [];
+                        $eponTx = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.4.1.1.37') ?: [];
                     }
                 }
 
-                // 3. C-Data FD12xx/FD11xx EPON OID (.1.3.6.1.4.1.34592.1.3.100.9.1.1.2 / .100.9.2.1.2)
+                // 3. NSCRTV-PON-TREE-EXT-MIB (.1.3.6.1.4.1.34592.1.3.100.12 - C-Data Extended EPON)
+                // .12.2.1.1.4 = onuMacAddr, .9.2.1.14 = servicePortCfgInfoOnuOnlineState
                 if (empty($eponSerials)) {
-                    $eponSerials = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.1.1.2')
-                        ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.2.1.2') ?: []);
-                    if (!empty($eponSerials)) {
-                        $eponStatuses = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.1.1.3')
-                            ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.2.1.3') ?: []);
+                    $treeMacs = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.12.2.1.1.4') ?: [];
+                    if (!empty($treeMacs)) {
+                        $eponMacs = $treeMacs;
+                        $eponSerials = $treeMacs;
+                        $eponStatuses = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.2.1.14')
+                            ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.12.3.1.1.1') ?: []);
                         $eponActive = $eponStatuses;
-                        $eponRx = $this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.4.1.3')
-                            ?: ($this->snmp->walk('.1.3.6.1.4.1.34592.1.3.100.9.3.1.3') ?: []);
-                        $eponMacs = $eponSerials;
                     }
                 }
 
-                // 4. C-Data 51810 EPON ONU Table
+                // 4. CTC 17409 Standard EPON (Universal China Telecom Standard pada seluruh OLT EPON)
                 if (empty($eponSerials)) {
-                    $eponSerials = $this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.2')
-                        ?: ($this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.4') ?: []);
-                    $eponStatuses = $this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.3') ?: [];
-                    $eponActive = $eponStatuses;
-                    $eponRx = $this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.6') ?: [];
-                    $eponTx = $this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.7') ?: ($this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.5') ?: []);
-                    $eponTemps = $this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.8') ?: [];
-                    $eponMacs = $this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.4') ?: $eponSerials;
-                }
-
-                // 5. CTC 17409 Standard EPON (Universal on Chinese EPON OLTs)
-                if (empty($eponSerials)) {
-                    $ctcMacs = $this->snmp->walk('.1.3.6.1.4.1.17409.2.3.4.1.1.2')
-                        ?: ($this->snmp->walk('.1.3.6.1.4.1.17409.2.3.4.1.1.7')
+                    $ctcMacs = $this->snmp->walk('.1.3.6.1.4.1.17409.2.3.4.1.1.7')
+                        ?: ($this->snmp->walk('.1.3.6.1.4.1.17409.2.3.4.1.1.2')
                         ?: ($this->snmp->walk('.1.3.6.1.4.1.17409.2.8.4.3.1.11') ?: []));
-                    $ctcStatuses = $this->snmp->walk('.1.3.6.1.4.1.17409.2.3.4.1.1.3') ?: [];
-                    $ctcActive = $ctcStatuses;
-                    $ctcRx = $this->snmp->walk('.1.3.6.1.4.1.17409.2.8.4.3.1.8')
-                        ?: ($this->snmp->walk('.1.3.6.1.4.1.17409.2.3.4.4.1.4') ?: []);
-                    $ctcTx = $this->snmp->walk('.1.3.6.1.4.1.17409.2.8.4.3.1.9')
-                        ?: ($this->snmp->walk('.1.3.6.1.4.1.17409.2.3.4.4.1.2') ?: []);
-                    
                     if (!empty($ctcMacs)) {
                         $eponMacs = $ctcMacs;
                         $eponSerials = $ctcMacs;
-                        $eponStatuses = $ctcStatuses;
-                        $eponRx = $ctcRx;
-                        $eponTx = $ctcTx;
+                        $eponStatuses = $this->snmp->walk('.1.3.6.1.4.1.17409.2.3.4.1.1.3') ?: [];
+                        $eponActive = $eponStatuses;
+                        $eponRx = $this->snmp->walk('.1.3.6.1.4.1.17409.2.8.4.3.1.8')
+                            ?: ($this->snmp->walk('.1.3.6.1.4.1.17409.2.3.4.4.1.4') ?: []);
+                        $eponTx = $this->snmp->walk('.1.3.6.1.4.1.17409.2.8.4.3.1.9')
+                            ?: ($this->snmp->walk('.1.3.6.1.4.1.17409.2.3.4.4.1.2') ?: []);
+                    }
+                }
+
+                // 5. C-Data 51810 EPON Table
+                if (empty($eponSerials)) {
+                    $c51Macs = $this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.4')
+                        ?: ($this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.2') ?: []);
+                    if (!empty($c51Macs)) {
+                        $eponMacs = $c51Macs;
+                        $eponSerials = $c51Macs;
+                        $eponStatuses = $this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.3') ?: [];
+                        $eponActive = $eponStatuses;
+                        $eponRx = $this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.6') ?: [];
+                        $eponTx = $this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.7') ?: [];
+                        $eponTemps = $this->snmp->walk('.1.3.6.1.4.1.51810.1.3.1.1.1.8') ?: [];
                     }
                 }
             }
@@ -1596,35 +1610,36 @@ class CDataOltDriver extends BaseOltDriver
 
                 // 2. Evaluasi status SNMP
                 // In GPON:
-                // - gponOnuControlFlag / Active (.18.1.1.7): 1=active (registered & online), 2=inactive/disabled
+                // - gponOnuRunState (.18.2.1.1): 1=online, 2=offline
                 // - gponOnuBindOnlineStatus (.18.10.1.1.4): 1=online, 2=offline
-                // - gponOnuOperStatus (.18.1.1.8): 1=init, 5=operation (O5/ONLINE), 6=popup (O6/alarm recovery), 101=online
-                // Di C-Data OLT Web GUI, statistik menunjukkan Active = Online = 308
+                // - gponOnuOperStatus / standard: 5=operation (O5/online), 101=online
+                // In EPON:
+                // - FD-ONU-MIB onuOnLineStatus (.11): 3=online, 4=normal, 2=offline
+                // - CTC standard (.3): 1=auth, 2=online, 3=offline
+                // - NSCRTV (.14): 1=online, 0=offline
                 $snmpOnline = false;
                 $isEponContext = !empty($this->cachedIsEpon) || !empty($parsed['mac']) || ($this->olt->pon_type ?? '') === 'epon';
 
-                if ($bindVal === 1 || str_contains($bindRaw, 'online') || str_contains($bindRaw, 'up')) {
-                    $snmpOnline = true;
-                } elseif ($stVal === 5 || $stVal === 101) {
-                    // GPON O5 (Operation) or standard 101
-                    $snmpOnline = true;
-                } elseif ($stVal === 1 && !$isEponContext) {
-                    $snmpOnline = true;
-                } elseif (($stVal === 1 || $stVal === 2) && $isEponContext) {
-                    // EPON CTC standard: 1 = authenticated, 2 = registered (ONLINE)
-                    $snmpOnline = true;
-                } elseif (str_contains($stRaw, 'online') || str_contains($stRaw, 'oper') || str_contains($stRaw, 'o5') || str_contains($stRaw, 'up') || str_contains($stRaw, 'work') || str_contains($stRaw, 'auth') || str_contains($stRaw, 'reg')) {
-                    $snmpOnline = true;
-                } elseif ($activeVal === 1 && $bindVal !== 2 && !$isEponContext) {
-                    $snmpOnline = true;
-                } elseif ($activeVal === 1 && $isEponContext && $stVal !== 3 && $stVal !== 4) {
-                    $snmpOnline = true;
-                } elseif ($bindVal === 2 || $activeVal === 2 || str_contains($stRaw, 'offline') || str_contains($stRaw, 'down') || str_contains($stRaw, 'inactive') || str_contains($stRaw, 'dereg')) {
-                    $snmpOnline = false;
-                } elseif ($stVal === 2 && !$isEponContext) {
-                    $snmpOnline = false;
+                if ($isEponContext) {
+                    if ($stVal === 3 || $stVal === 4 || str_contains($stRaw, 'online') || str_contains($stRaw, 'normal')) {
+                        $snmpOnline = true;
+                    } elseif ($stVal === 2 || str_contains($stRaw, 'offline') || str_contains($stRaw, 'down') || str_contains($stRaw, 'dereg')) {
+                        $snmpOnline = false;
+                    } elseif ($stVal === 1 && (str_contains($stRaw, 'online') || str_contains($stRaw, 'auth') || str_contains($stRaw, 'work'))) {
+                        $snmpOnline = true;
+                    } elseif ($activeVal === 1 && $stVal !== 2) {
+                        $snmpOnline = true;
+                    }
                 } else {
-                    $snmpOnline = ($activeVal === 1);
+                    if ($stVal === 1 || $stVal === 5 || $stVal === 101 || $bindVal === 1 || str_contains($stRaw, 'online') || str_contains($bindRaw, 'online') || str_contains($stRaw, 'oper') || str_contains($stRaw, 'o5') || str_contains($stRaw, 'up') || str_contains($stRaw, 'work')) {
+                        $snmpOnline = true;
+                    } elseif ($activeVal === 1 && $stVal !== 2 && $bindVal !== 2) {
+                        $snmpOnline = true;
+                    } elseif ($stVal === 2 || $bindVal === 2 || $activeVal === 2 || str_contains($stRaw, 'offline') || str_contains($stRaw, 'down') || str_contains($bindRaw, 'offline') || str_contains($stRaw, 'inactive')) {
+                        $snmpOnline = false;
+                    } else {
+                        $snmpOnline = ($activeVal === 1);
+                    }
                 }
 
                 // Apakah ada bukti status eksplisit dari CLI/SNMP?
