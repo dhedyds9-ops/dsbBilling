@@ -194,6 +194,7 @@
             <table class="w-full text-sm">
                 <thead>
                     <tr class="border-b border-slate-200 dark:border-slate-700 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-800">
+                        <th class="px-4 py-3.5 text-center font-semibold whitespace-nowrap">Aksi / QC</th>
                         <th class="px-6 py-3.5 text-left font-semibold">Tgl / Jam</th>
                         <th class="px-6 py-3.5 text-left font-semibold">Tipe Pekerjaan</th>
                         <th class="px-6 py-3.5 text-left font-semibold">Pelanggan</th>
@@ -202,7 +203,6 @@
                         <th class="px-6 py-3.5 text-left font-semibold">Detail Perangkat & Layanan</th>
                         <th class="px-6 py-3.5 text-center font-semibold">Status</th>
                         <th class="px-6 py-3.5 text-center font-semibold">SLA Countdown</th>
-                        <th class="px-6 py-3.5 text-center font-semibold">Pemeriksaan QC</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
@@ -210,6 +210,23 @@
                         <tr class="hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer group"
                             wire:click="openDetailInspection('{{ $item->type }}', {{ $item->raw_id }})"
                             title="Klik untuk membuka detail & foto bukti pengerjaan">
+                            <td class="px-4 py-3.5 text-center whitespace-nowrap" onclick="event.stopPropagation()">
+                                <div class="flex items-center justify-center gap-1.5">
+                                    @if(!empty($item->is_qc_pending) || $item->status === 'pending_approval')
+                                        <button wire:click="openDetailInspection('{{ $item->type }}', {{ $item->raw_id }})" type="button"
+                                                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-xs transition-all focus:ring-2 focus:ring-amber-400 cursor-pointer" title="Periksa QC">
+                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">verified</span>
+                                            <span>Periksa QC</span>
+                                        </button>
+                                    @else
+                                        <button wire:click="openDetailInspection('{{ $item->type }}', {{ $item->raw_id }})" type="button"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-indigo-50 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 hover:text-indigo-600 dark:text-slate-200 dark:hover:text-indigo-400 transition-all border border-slate-200 dark:border-slate-600 cursor-pointer" title="Lihat Eviden & QC">
+                                            <span class="material-symbols-outlined notranslate text-indigo-500" translate="no" style="font-size:18px">visibility</span>
+                                            <span>Eviden & QC</span>
+                                        </button>
+                                    @endif
+                                </div>
+                            </td>
                             <td class="px-6 py-4 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
                                 <div class="font-semibold text-slate-800 dark:text-slate-200">
                                     {{ $item->date ? \Carbon\Carbon::parse($item->date)->format('d M Y') : '-' }}
@@ -310,21 +327,6 @@
                                     />
                                 @else
                                     <span class="text-xs text-slate-400 dark:text-slate-500 font-mono">-</span>
-                                @endif
-                            </td>
-                            <td class="px-6 py-4 text-center whitespace-nowrap" onclick="event.stopPropagation()">
-                                @if(!empty($item->is_qc_pending) || $item->status === 'pending_approval')
-                                    <button wire:click="openDetailInspection('{{ $item->type }}', {{ $item->raw_id }})" type="button"
-                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition-all focus:ring-2 focus:ring-amber-400">
-                                        <span class="material-symbols-outlined notranslate text-xs" translate="no">verified</span>
-                                        Periksa QC
-                                    </button>
-                                @else
-                                    <button wire:click="openDetailInspection('{{ $item->type }}', {{ $item->raw_id }})" type="button"
-                                            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-indigo-50 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 hover:text-indigo-600 dark:text-slate-200 dark:hover:text-indigo-400 transition-all border border-slate-200 dark:border-slate-600">
-                                        <span class="material-symbols-outlined notranslate text-xs text-indigo-500" translate="no">photo_camera</span>
-                                        Lihat Eviden &amp; QC
-                                    </button>
                                 @endif
                             </td>
                         </tr>

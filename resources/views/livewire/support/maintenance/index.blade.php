@@ -219,24 +219,24 @@
                 {{-- Action buttons --}}
                 <td class="px-4 py-3.5 text-center whitespace-nowrap">
                   <div class="flex items-center justify-center gap-1">
-                    <button wire:click="rowDetail({{ $r->id }})" title="Lihat Detail" class="p-1.5 text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                      <span class="material-symbols-outlined notranslate text-[18px]" translate="no">visibility</span>
+                    <button wire:click="rowDetail({{ $r->id }})" title="Lihat Detail" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white border border-blue-200 dark:bg-blue-900/40 dark:hover:bg-blue-600 dark:text-blue-300 dark:hover:text-white dark:border-blue-700 transition-all shadow-xs cursor-pointer">
+                      <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">visibility</span>
                     </button>
-                    <button wire:click="openEdit({{ $r->id }})" title="Edit Jadwal / Penugasan" class="p-1.5 text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                      <span class="material-symbols-outlined notranslate text-[18px]" translate="no">edit</span>
+                    <button wire:click="openEdit({{ $r->id }})" title="Edit Jadwal / Penugasan" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white border border-indigo-200 dark:bg-indigo-900/40 dark:hover:bg-indigo-600 dark:text-indigo-300 dark:hover:text-white dark:border-indigo-700 transition-all shadow-xs cursor-pointer">
+                      <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">edit</span>
                     </button>
                     @if(($r->status ?? 'scheduled') === 'scheduled')
-                      <button wire:click="rowStart({{ $r->id }})" title="Mulai Pekerjaan" class="p-1.5 text-slate-500 hover:text-amber-600 dark:text-slate-400 dark:hover:text-amber-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                        <span class="material-symbols-outlined notranslate text-[18px]" translate="no">play_arrow</span>
+                      <button wire:click="rowStart({{ $r->id }})" title="Mulai Pekerjaan" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-600 text-amber-600 hover:text-white border border-amber-200 dark:bg-amber-900/40 dark:hover:bg-amber-600 dark:text-amber-300 dark:hover:text-white dark:border-amber-700 transition-all shadow-xs cursor-pointer">
+                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">play_arrow</span>
                       </button>
                     @endif
                     @if(in_array($r->status ?? 'scheduled', ['scheduled', 'in_progress']))
-                      <button wire:click="rowComplete({{ $r->id }})" title="Selesaikan & Isi Laporan" class="p-1.5 text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                        <span class="material-symbols-outlined notranslate text-[18px]" translate="no">check_circle</span>
+                      <button wire:click="rowComplete({{ $r->id }})" title="Selesaikan & Isi Laporan" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-600 hover:text-white border border-emerald-200 dark:bg-emerald-900/40 dark:hover:bg-emerald-600 dark:text-emerald-300 dark:hover:text-white dark:border-emerald-700 transition-all shadow-xs cursor-pointer">
+                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">check_circle</span>
                       </button>
                     @endif
-                    <button wire:click="rowDelete({{ $r->id }})" title="Hapus Jadwal" class="p-1.5 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                      <span class="material-symbols-outlined notranslate text-[18px]" translate="no">delete</span>
+                    <button wire:click="rowDelete({{ $r->id }})" title="Hapus Jadwal" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:bg-rose-900/40 dark:hover:bg-rose-600 dark:text-rose-300 dark:hover:text-white dark:border-rose-700 transition-all shadow-xs cursor-pointer">
+                      <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
                     </button>
                   </div>
                 </td>

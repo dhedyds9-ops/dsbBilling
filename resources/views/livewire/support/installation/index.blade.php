@@ -64,6 +64,7 @@
         <thead class="bg-slate-50 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400">
           <tr>
             <th class="w-10 px-3 py-2.5 text-left"><input type="checkbox" wire:model.live="selectAll" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"></th>
+            <th class="px-3 py-2.5 text-center text-xs font-semibold uppercase tracking-wider whitespace-nowrap">Aksi</th>
             <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer" wire:click="sortBy('id')">Kode WO{!! $sortIcon('id') !!}</th>
             <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider">Pelanggan</th>
             <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider">Paket / Alamat</th>
@@ -71,7 +72,6 @@
             <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer" wire:click="sortBy('scheduled_date')">Jadwal{!! $sortIcon('scheduled_date') !!}</th>
             <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer" wire:click="sortBy('priority')">Prioritas{!! $sortIcon('priority') !!}</th>
             <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer" wire:click="sortBy('status')">Status{!! $sortIcon('status') !!}</th>
-            <th class="w-36 px-3 py-2.5 text-right text-xs font-semibold uppercase tracking-wider">Aksi</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-700/70">
@@ -79,6 +79,34 @@
             @php [$sc, $sl] = $statusBadge($r->status ?? 'pending'); @endphp
             <tr class="hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-900/40 transition-colors">
               <td class="px-3 py-2"><input type="checkbox" value="{{ $r->id }}" wire:model.live="selected" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600"></td>
+              <td class="px-3 py-2 text-center whitespace-nowrap">
+                <div class="flex items-center justify-center gap-1">
+                  <button wire:click="rowDetail({{$r->id}})" title="Detail" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white border border-blue-200 dark:bg-blue-900/40 dark:hover:bg-blue-600 dark:text-blue-300 dark:hover:text-white dark:border-blue-700 transition-all shadow-xs cursor-pointer">
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">visibility</span>
+                  </button>
+                  <button wire:click="rowAssign({{$r->id}})" title="Tugaskan Teknisi" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white border border-indigo-200 dark:bg-indigo-900/40 dark:hover:bg-indigo-600 dark:text-indigo-300 dark:hover:text-white dark:border-indigo-700 transition-all shadow-xs cursor-pointer">
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">person_add</span>
+                  </button>
+                  @if(($r->status??'pending')==='scheduled' || ($r->status??'pending')==='pending')
+                    <button wire:click="rowStart({{$r->id}})" title="Mulai Pengerjaan" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-600 text-amber-600 hover:text-white border border-amber-200 dark:bg-amber-900/40 dark:hover:bg-amber-600 dark:text-amber-300 dark:hover:text-white dark:border-amber-700 transition-all shadow-xs cursor-pointer">
+                      <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">play_arrow</span>
+                    </button>
+                  @endif
+                  @if(($r->status??'pending')==='in_progress')
+                    <button wire:click="rowComplete({{$r->id}})" title="Tandai Selesai" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-600 hover:text-white border border-emerald-200 dark:bg-emerald-900/40 dark:hover:bg-emerald-600 dark:text-emerald-300 dark:hover:text-white dark:border-emerald-700 transition-all shadow-xs cursor-pointer">
+                      <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">check_circle</span>
+                    </button>
+                  @endif
+                  @if(!in_array(strtolower((string)($r->status ?? '')), ['canceled', 'cancelled', 'completed']))
+                    <button wire:click="rowCancel({{$r->id}})" title="Batalkan WO" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-600 text-amber-600 hover:text-white border border-amber-200 dark:bg-amber-900/40 dark:hover:bg-amber-600 dark:text-amber-300 dark:hover:text-white dark:border-amber-700 transition-all shadow-xs cursor-pointer">
+                      <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">block</span>
+                    </button>
+                  @endif
+                  <button wire:click="rowDelete({{$r->id}})" title="Hapus WO & SPK" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:bg-rose-900/40 dark:hover:bg-rose-600 dark:text-rose-300 dark:hover:text-white dark:border-rose-700 transition-all shadow-xs cursor-pointer">
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
+                  </button>
+                </div>
+              </td>
               <td class="px-3 py-2 font-mono font-semibold text-blue-600 dark:text-blue-400">{{ $r->code ?? 'WO-'.$r->id }}</td>
               <td class="px-3 py-2">
                 <div class="font-medium text-slate-800 dark:text-slate-100">{{ $r->customer_name ?? $r->customer?->name ?? '-' }}</div>
@@ -110,22 +138,6 @@
                 <span class="inline-flex px-2 py-0.5 text-[11px] font-medium rounded-full {{ $pc[$p] ?? $pc['medium'] }}">{{ ucfirst($p) }}</span>
               </td>
               <td class="px-3 py-2"><span class="inline-flex px-2 py-0.5 text-[11px] font-medium rounded-full {{ $sc }}">{{ $sl }}</span></td>
-              <td class="px-3 py-2">
-                <div class="flex items-center justify-end gap-1">
-                  <button wire:click="rowDetail({{$r->id}})" title="Detail" class="p-1.5 rounded text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-700"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg></button>
-                  <button wire:click="rowAssign({{$r->id}})" title="Tugaskan Teknisi" class="p-1.5 rounded text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-slate-700"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg></button>
-                  @if(($r->status??'pending')==='scheduled' || ($r->status??'pending')==='pending')
-                    <button wire:click="rowStart({{$r->id}})" title="Mulai Pengerjaan" class="p-1.5 rounded text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-slate-700"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></button>
-                  @endif
-                  @if(($r->status??'pending')==='in_progress')
-                    <button wire:click="rowComplete({{$r->id}})" title="Tandai Selesai" class="p-1.5 rounded text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-slate-700"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg></button>
-                  @endif
-                  @if(!in_array(strtolower((string)($r->status ?? '')), ['canceled', 'cancelled', 'completed']))
-                    <button wire:click="rowCancel({{$r->id}})" title="Batalkan WO" class="p-1.5 rounded text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-slate-700"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
-                  @endif
-                  <button wire:click="rowDelete({{$r->id}})" title="Hapus WO & SPK" class="p-1.5 rounded text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-slate-700"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>
-                </div>
-              </td>
             </tr>
           @empty
             <tr><td colspan="9" class="px-3 py-16 text-center">

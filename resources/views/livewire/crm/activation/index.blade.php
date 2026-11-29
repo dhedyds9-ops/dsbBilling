@@ -75,12 +75,12 @@
             <table class="w-full text-sm text-left">
                 <thead class="bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-700">
                     <tr>
+                        <th class="px-6 py-4 text-center whitespace-nowrap">Aksi</th>
                         <th class="px-6 py-4">Prospek / Pelanggan</th>
                         <th class="px-6 py-4">Kontak & Alamat</th>
                         <th class="px-6 py-4">Teknisi / Jadwal</th>
                         <th class="px-6 py-4">Paket & Perangkat</th>
                         <th class="px-6 py-4 text-center">Status</th>
-                        <th class="px-6 py-4 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
@@ -97,6 +97,25 @@
                             $isActivated = in_array($item->status, ['completed', 'verified'], true) && !empty($item->completed_at);
                         @endphp
                         <tr class="hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-800/50 transition-colors">
+                            <td class="px-6 py-4 text-center whitespace-nowrap">
+                                <div class="flex items-center justify-center gap-1.5">
+                                    @if(!$isActivated)
+                                        <button wire:click="openActivationModal({{ $item->id }}, 'installation')" class="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition-all shadow-xs cursor-pointer" title="Aktifkan Layanan">
+                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">power</span>
+                                            <span>Aktifkan</span>
+                                        </button>
+                                        <a href="{{ route('technician.installation.wizard') }}?type=installation&id={{ $item->id }}" target="_blank" title="Buka Wizard PSB Lengkap (OLT & GenieACS)" class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white dark:bg-blue-900/40 dark:text-blue-300 dark:hover:bg-blue-600 dark:hover:text-white rounded-lg text-xs font-semibold transition-all border border-blue-200 dark:border-blue-700/50 shadow-xs cursor-pointer">
+                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">auto_fix_high</span>
+                                            <span>Wizard</span>
+                                        </a>
+                                    @else
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 rounded-lg text-xs font-semibold">
+                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">verified</span>
+                                            <span>Terverifikasi</span>
+                                        </span>
+                                    @endif
+                                </div>
+                            </td>
                             <td class="px-6 py-4">
                                 <div class="flex flex-col gap-1">
                                     <span class="font-bold text-slate-900 dark:text-slate-100">{{ $customerName }}</span>
@@ -154,25 +173,6 @@
                                     <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50">
                                         <span class="material-symbols-outlined notranslate text-[14px]" translate="no">pending</span> Menunggu
                                     </span>
-                                @endif
-                            </td>
-                            <td class="px-6 py-4 text-right">
-                                @if(!$isActivated)
-                                    <div class="flex items-center justify-end gap-1.5">
-                                        <button wire:click="openActivationModal({{ $item->id }}, 'installation')" class="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition-colors shadow-sm">
-                                            <span class="material-symbols-outlined notranslate text-[16px]" translate="no">power</span>
-                                            Aktifkan
-                                        </button>
-                                        <a href="{{ route('technician.installation.wizard') }}?type=installation&id={{ $item->id }}" target="_blank" title="Buka Wizard PSB Lengkap (OLT & GenieACS)" class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 dark:hover:bg-blue-900/60 rounded-lg text-xs font-semibold transition-colors border border-blue-200 dark:border-blue-700/50">
-                                            <span class="material-symbols-outlined notranslate text-[16px]" translate="no">auto_fix_high</span>
-                                            Wizard
-                                        </a>
-                                    </div>
-                                @else
-                                    <button disabled class="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-400 rounded-lg text-xs font-semibold cursor-not-allowed">
-                                        <span class="material-symbols-outlined notranslate text-[16px]" translate="no">verified</span>
-                                        Aktif
-                                    </button>
                                 @endif
                             </td>
                         </tr>

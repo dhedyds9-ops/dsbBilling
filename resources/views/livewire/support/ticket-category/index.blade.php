@@ -20,25 +20,30 @@
         <x-ui.table>
                 <thead class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700">
                     <tr class="text-slate-500 dark:text-slate-400 text-left">
+                        <th class="px-4 py-3 text-center font-medium w-20">Aksi</th>
                         <th class="px-4 py-3 font-medium">Nama Kategori</th>
                         <th class="px-4 py-3 font-medium">Tingkat Prioritas (Level)</th>
                         <th class="px-4 py-3 font-medium">Poin Bobot</th>
                         <th class="px-4 py-3 font-medium">Penanggung Jawab (PIC)</th>
                         <th class="px-4 py-3 font-medium">Status</th>
-                        <th class="px-4 py-3 text-right font-medium">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
                     @foreach ($categories as $cat)
                         <tr class="hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-800/50 transition-colors">
+                            <td class="px-4 py-3 text-center whitespace-nowrap">
+                                <button wire:click="openForm({{ $cat['id'] }})" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white border border-indigo-200 dark:bg-indigo-900/40 dark:hover:bg-indigo-600 dark:text-indigo-300 dark:hover:text-white dark:border-indigo-700 transition-all shadow-xs cursor-pointer" title="Edit Kategori">
+                                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">edit</span>
+                                </button>
+                            </td>
                             <td class="px-4 py-3 font-medium text-slate-800 dark:text-slate-200">{{ $cat['name'] }}</td>
                             <td class="px-4 py-3">
                                 @php
                                     $lvlColors = [
-                                        'low' => 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:bg-slate-800 dark:text-slate-300'-
-                                        'medium' => 'bg-blue-100 text-primary-700 dark:bg-blue-900/50 dark:text-blue-300'-
-                                        'high' => 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300'-
-                                        'critical' => 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300'-
+                                        'low' => 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+                                        'medium' => 'bg-blue-100 text-primary-700 dark:bg-blue-900/50 dark:text-blue-300',
+                                        'high' => 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300',
+                                        'critical' => 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300',
                                     ];
                                 @endphp
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase {{ $lvlColors[$cat['level']] ?? '' }}">
@@ -53,7 +58,7 @@
                             </td>
                             <td class="px-4 py-3 text-slate-600 dark:text-slate-400">
                                 <div class="flex items-center gap-2">
-                                    <span class="w-6 h-6 rounded bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-[10px] font-bold">{{ strtoupper(substr($cat['pic']- 0- 1)) }}</span>
+                                    <span class="w-6 h-6 rounded bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-[10px] font-bold">{{ strtoupper(substr($cat['pic'], 0, 1)) }}</span>
                                     {{ $cat['pic'] }}
                                 </div>
                             </td>
@@ -63,11 +68,6 @@
                                 @else
                                     <span class="text-slate-400 text-xs font-medium inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Nonaktif</span>
                                 @endif
-                            </td>
-                            <td class="px-4 py-3 text-right">
-                                <button wire:click="openForm({{ $cat['id'] }})" class="w-7 h-7 inline-flex items-center justify-center rounded shadow-sm transition-colors bg-emerald-500 text-white hover:bg-emerald-600" title="Edit Kategori">
-                                    <svg class="w-4 h-4 flex items-center justify-center rounded shadow-sm transition-colors bg-emerald-500 text-white hover:bg-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-                                </button>
                             </td>
                         </tr>
                     @endforeach

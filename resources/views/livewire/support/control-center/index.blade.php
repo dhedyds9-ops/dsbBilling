@@ -220,13 +220,13 @@
             <table class="w-full text-left text-xs text-gray-700 dark:text-gray-300">
                 <thead class="bg-gray-50 dark:bg-gray-900/50 text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700">
                     <tr>
+                        <th class="py-3 px-4 text-center whitespace-nowrap">Aksi</th>
                         <th class="py-3 px-4">No. Pekerjaan</th>
                         <th class="py-3 px-4">Pelanggan & Lokasi</th>
                         <th class="py-3 px-4">Teknisi Bertugas</th>
                         <th class="py-3 px-4">Prioritas</th>
                         <th class="py-3 px-4">Status & QC</th>
                         <th class="py-3 px-4">Status SLA</th>
-                        <th class="py-3 px-4 text-right">Aksi Tindakan</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
@@ -250,6 +250,22 @@
                         };
                     @endphp
                     <tr class="hover:bg-gray-50/75 dark:hover:bg-gray-750/50 transition-colors {{ $isBreached ? 'bg-rose-50/20' : '' }}">
+                        <!-- Aksi -->
+                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                            <div class="inline-flex items-center justify-center gap-1.5">
+                                @if($isQcPending)
+                                    <a href="{{ route('support.work-orders.history') }}?typeFilter=qc_approval" class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors" title="Periksa QC">
+                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">verified</span>
+                                        <span>Periksa QC</span>
+                                    </a>
+                                @else
+                                    <a href="{{ $actionUrl }}" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white border border-blue-200 dark:bg-blue-900/40 dark:hover:bg-blue-600 dark:text-blue-300 dark:hover:text-white dark:border-blue-700 transition-all shadow-xs cursor-pointer" title="Lihat Detail">
+                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">visibility</span>
+                                    </a>
+                                @endif
+                            </div>
+                        </td>
+
                         <!-- No & Tipe -->
                         <td class="py-3.5 px-4">
                             <div class="flex items-center gap-2">
@@ -332,21 +348,6 @@
                             @if(!empty($metrics['due_at']))
                                 <span class="block text-[10px] text-gray-400">Batas: {{ $metrics['due_at']->format('d/m H:i') }}</span>
                             @endif
-                        </td>
-
-                        <!-- Aksi -->
-                        <td class="py-3.5 px-4 text-right">
-                            <div class="inline-flex items-center gap-1.5">
-                                @if($isQcPending)
-                                    <a href="{{ route('support.work-orders.history') }}?typeFilter=qc_approval" class="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-semibold rounded-lg shadow-sm transition-colors">
-                                        Periksa QC
-                                    </a>
-                                @else
-                                    <a href="{{ $actionUrl }}" class="px-2.5 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 text-[11px] font-medium rounded-lg transition-colors">
-                                        Detail
-                                    </a>
-                                @endif
-                            </div>
                         </td>
                     </tr>
                     @empty
