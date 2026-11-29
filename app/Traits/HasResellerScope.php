@@ -176,7 +176,7 @@ trait HasResellerScope
         // UPDATING HOOK: Cegah Reseller mengubah record yang bukan miliknya
         static::updating(function ($model) {
             if (app()->runningInConsole() || ! auth()->check()) {
-                return true;
+                return;
             }
 
             $user = auth()->user();
@@ -197,14 +197,12 @@ trait HasResellerScope
                     $model->reseller_id = $user->getEffectiveResellerId();
                 }
             }
-
-            return true;
         });
 
         // DELETING HOOK: Cegah Reseller menghapus record yang bukan miliknya
         static::deleting(function ($model) {
             if (app()->runningInConsole() || ! auth()->check()) {
-                return true;
+                return;
             }
 
             $user = auth()->user();
@@ -220,8 +218,6 @@ trait HasResellerScope
                     return false; // ABORT DELETE
                 }
             }
-
-            return true;
         });
     }
 }

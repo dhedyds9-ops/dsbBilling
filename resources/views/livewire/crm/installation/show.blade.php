@@ -10,18 +10,18 @@
                 <div class="flex items-center gap-2.5">
                     <h1 class="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">{{ $installation->customer_display_name }}</h1>
                     @php
-                        $st = $installation->status;
+                        $st = strtolower((string) $installation->status);
                         $badge = match($st) {
-                            'completed'   => 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800',
-                            'in_progress' => 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border-amber-200 dark:border-amber-800',
-                            'canceled'    => 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 border-rose-200 dark:border-rose-800',
-                            default       => 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400 border-blue-200 dark:border-blue-800',
+                            'completed'             => 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800',
+                            'in_progress'           => 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border-amber-200 dark:border-amber-800',
+                            'canceled', 'cancelled' => 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 border-rose-200 dark:border-rose-800',
+                            default                 => 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400 border-blue-200 dark:border-blue-800',
                         };
                         $label = match($st) {
-                            'completed'   => 'Selesai',
-                            'in_progress' => 'Berlangsung',
-                            'canceled'    => 'Dibatalkan',
-                            default       => 'Dijadwalkan',
+                            'completed'             => 'Selesai',
+                            'in_progress'           => 'Berlangsung',
+                            'canceled', 'cancelled' => 'Dibatalkan',
+                            default                 => 'Dijadwalkan',
                         };
                     @endphp
                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border {{ $badge }}">
@@ -37,8 +37,38 @@
                 <span class="material-symbols-outlined notranslate text-lg" translate="no">edit</span>
                 Edit Instalasi
             </a>
+            @if(!in_array(strtolower((string)$installation->status), ['canceled', 'cancelled', 'completed']))
+                <button type="button" 
+                        wire:click="cancelInstallation" 
+                        wire:confirm="Yakin ingin membatalkan instalasi ini beserta tiket SPK terkait?"
+                        class="inline-flex items-center px-3.5 py-2 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 rounded-xl text-sm font-semibold transition-all gap-1.5 cursor-pointer">
+                    <span class="material-symbols-outlined notranslate text-lg" translate="no">cancel</span>
+                    Batalkan
+                </button>
+            @endif
+            <button type="button" 
+                    wire:click="deleteInstallation" 
+                    wire:confirm="Yakin ingin menghapus data instalasi ini dan membatalkan SPK terkait? Tindakan ini tidak dapat dibatalkan."
+                    class="inline-flex items-center px-3.5 py-2 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-xl text-sm font-semibold transition-all gap-1.5 cursor-pointer">
+                <span class="material-symbols-outlined notranslate text-lg" translate="no">delete</span>
+                Hapus
+            </button>
         </div>
     </div>
+
+    {{-- Session Flash Alert --}}
+    @if(session('success'))
+        <div class="flex items-center gap-3 px-4 py-3 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 rounded-xl text-emerald-700 dark:text-emerald-400 text-sm font-medium">
+            <span class="material-symbols-outlined notranslate text-emerald-600" translate="no">check_circle</span>
+            {{ session('success') }}
+        </div>
+    @endif
+    @if(session('error'))
+        <div class="flex items-center gap-3 px-4 py-3 bg-rose-50 dark:bg-rose-900/30 border border-rose-200 dark:border-rose-700 rounded-xl text-rose-700 dark:text-rose-400 text-sm font-medium">
+            <span class="material-symbols-outlined notranslate text-rose-600" translate="no">error</span>
+            {{ session('error') }}
+        </div>
+    @endif
 
     {{-- Detail Grid --}}
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">

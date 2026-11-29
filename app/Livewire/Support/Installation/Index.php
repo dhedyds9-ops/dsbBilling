@@ -104,7 +104,7 @@ class Index extends BaseEnterpriseList
                 'scheduled' => (clone $woQuery)->where('status', 'scheduled')->count(),
                 'in_progress' => (clone $woQuery)->where('status', 'in_progress')->count(),
                 'completed' => (clone $woQuery)->where('status', 'completed')->count(),
-                'cancelled' => (clone $woQuery)->where('status', 'cancelled')->count(),
+                'cancelled' => (clone $woQuery)->whereIn('status', ['canceled', 'cancelled'])->count(),
                 'today_scheduled' => (clone $woQuery)->whereDate('scheduled_date', now()->toDateString())->count(),
             ];
         } catch (Throwable $e) {
@@ -120,7 +120,7 @@ class Index extends BaseEnterpriseList
             'scheduled' => 'Scheduled',
             'in_progress' => 'In Progress',
             'completed' => 'Completed',
-            'cancelled' => 'Cancelled',
+            'canceled' => 'Dibatalkan',
         ];
 
         try {
@@ -261,7 +261,11 @@ class Index extends BaseEnterpriseList
         $q = CrmInstallation::query()->with(['customer', 'technician', 'assignedTo', 'contract']);
 
         if (!empty($this->filters['status'])) {
-            $q->where('status', $this->filters['status']);
+            if (in_array($this->filters['status'], ['canceled', 'cancelled'], true)) {
+                $q->whereIn('status', ['canceled', 'cancelled']);
+            } else {
+                $q->where('status', $this->filters['status']);
+            }
         }
         if (!empty($this->filters['technician_id'])) {
             $q->where('technician_id', $this->filters['technician_id']);
@@ -339,7 +343,22 @@ class Index extends BaseEnterpriseList
                     return $n;
                 })(),
                 'cancel' => (function () use ($ids) {
-                    $n = CrmInstallation::whereIn('id', $ids)->update(['status' => 'cancelled']);
+                    $items = CrmInstallation::whereIn('id', $ids)->get();
+                    $n = 0;
+                    foreach ($items as $wo) {
+                        $wo->cancel('Dibatalkan melalui aksi massal');
+                        $n++;
+                    }
+                    $this->loadAll();
+                    return $n;
+                })(),
+                'delete' => (function () use ($ids) {
+                    $items = CrmInstallation::whereIn('id', $ids)->get();
+                    $n = 0;
+                    foreach ($items as $wo) {
+                        $wo->delete();
+                        $n++;
+                    }
                     $this->loadAll();
                     return $n;
                 })(),
@@ -827,11 +846,22 @@ class Index extends BaseEnterpriseList
     public function rowCancel(int $id): void
     {
         $this->confirmTitle = 'Batalkan WO #' . $id;
-        $this->confirmMessage = 'Anda akan membatalkan Work Order ini. Lanjutkan?';
+        $this->confirmMessage = 'Anda akan membatalkan Work Order ini beserta tiket SPK terkait. Lanjutkan?';
         $this->confirmAction = 'cancel-wo';
         $this->confirmParams = ['id' => $id];
         $this->confirmBtnText = 'Batalkan';
-        $this->confirmBtnClass = 'bg-red-600 hover:bg-red-700 text-white';
+        $this->confirmBtnClass = 'bg-amber-600 hover:bg-amber-700 text-white';
+        $this->dispatch('open-modal', name: $this->confirmModal);
+    }
+
+    public function rowDelete(int $id): void
+    {
+        $this->confirmTitle = 'Hapus Instalasi #' . $id;
+        $this->confirmMessage = 'Anda yakin ingin menghapus data instalasi ini dan membatalkan tiket SPK terkait? Tindakan ini tidak dapat dibatalkan.';
+        $this->confirmAction = 'delete-wo';
+        $this->confirmParams = ['id' => $id];
+        $this->confirmBtnText = 'Hapus Permanen';
+        $this->confirmBtnClass = 'bg-rose-600 hover:bg-rose-700 text-white';
         $this->dispatch('open-modal', name: $this->confirmModal);
     }
 
@@ -862,13 +892,28 @@ class Index extends BaseEnterpriseList
                 $id = (int)($this->confirmParams['id'] ?? 0);
                 $wo = CrmInstallation::find($id);
                 if ($wo) {
-                    $wo->status = 'cancelled';
-                    $wo->save();
-                    session()->flash('success', 'WO #' . $id . ' dibatalkan.');
+                    $wo->cancel('Dibatalkan melalui Portal Support/Instalasi', $userId);
+                    session()->flash('success', 'WO Instalasi #' . $id . ' dan SPK terkait berhasil dibatalkan.');
                     $this->loadAll();
                 }
             } catch (Throwable $e) {
-                $this->errorMessage = 'Gagal cancel: ' . $e->getMessage();
+                $this->errorMessage = 'Gagal membatalkan WO: ' . $e->getMessage();
+            }
+            $this->dispatch('close-modal', name: $this->confirmModal);
+            $this->confirmAction = '';
+            return;
+        }
+        if ($this->confirmAction === 'delete-wo') {
+            try {
+                $id = (int)($this->confirmParams['id'] ?? 0);
+                $wo = CrmInstallation::find($id);
+                if ($wo) {
+                    $wo->delete(); // Automatically cascades to linked work orders via model event
+                    session()->flash('success', 'Data Instalasi #' . $id . ' dan SPK terkait berhasil dihapus.');
+                    $this->loadAll();
+                }
+            } catch (Throwable $e) {
+                $this->errorMessage = 'Gagal menghapus instalasi: ' . $e->getMessage();
             }
             $this->dispatch('close-modal', name: $this->confirmModal);
             $this->confirmAction = '';
@@ -892,7 +937,8 @@ class Index extends BaseEnterpriseList
             ['key' => 'assign', 'label' => 'Assign Teknisi'],
             ['key' => 'complete', 'label' => 'Complete', 'variant' => 'bg-emerald-600 text-white hover:bg-emerald-700'],
             ['key' => 'export', 'label' => 'Export'],
-            ['key' => 'cancel', 'label' => 'Cancel', 'variant' => 'bg-red-600 text-white hover:bg-red-700'],
+            ['key' => 'cancel', 'label' => 'Batalkan', 'variant' => 'bg-amber-600 text-white hover:bg-amber-700'],
+            ['key' => 'delete', 'label' => 'Hapus', 'variant' => 'bg-rose-600 text-white hover:bg-rose-700'],
         ];
     }
 

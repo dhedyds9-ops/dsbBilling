@@ -544,4 +544,109 @@ class InstallationSopStandardizationTest extends TestCase
         // Harus dicegat dengan 403 Forbidden (Branch Isolation)
         $response->assertStatus(403);
     }
+
+    public function test_installation_cancellation_synchronizes_work_order_to_cancelled(): void
+    {
+        $installation = Installation::create([
+            'customer_id' => $this->customerA->id,
+            'branch_id' => $this->branchA->id,
+            'status' => 'scheduled',
+            'assigned_to' => $this->technicianA->id,
+        ]);
+        $wo = $this->fieldService->syncInstallation($installation);
+        $this->assertEquals(WorkOrderStateMachine::STATUS_ASSIGNED, $wo->status);
+
+        // Batalkan instalasi
+        $installation->cancel('Pelanggan pindah rumah mendadak', $this->adminUser->id);
+
+        $installation->refresh();
+        $wo->refresh();
+
+        $this->assertEquals('canceled', $installation->status);
+        $this->assertStringContainsString('Pelanggan pindah rumah mendadak', $installation->notes);
+        $this->assertEquals(WorkOrderStateMachine::STATUS_CANCELLED, $wo->status);
+    }
+
+    public function test_installation_deletion_cascades_and_soft_deletes_linked_work_orders(): void
+    {
+        $installation = Installation::create([
+            'customer_id' => $this->customerA->id,
+            'branch_id' => $this->branchA->id,
+            'status' => 'scheduled',
+            'assigned_to' => $this->technicianA->id,
+        ]);
+        $wo = $this->fieldService->syncInstallation($installation);
+
+        $this->assertDatabaseHas('installations', ['id' => $installation->id, 'deleted_at' => null]);
+        $this->assertDatabaseHas('work_orders', ['id' => $wo->id]);
+
+        // Hapus instalasi
+        $installation->delete();
+
+        // Installation harus soft-deleted
+        $this->assertSoftDeleted('installations', ['id' => $installation->id]);
+
+        // Linked work order terhapus secara kaskade
+        $this->assertDatabaseMissing('work_orders', ['id' => $wo->id]);
+    }
+
+    public function test_support_installation_index_can_cancel_and_delete_work_order(): void
+    {
+        $installation = Installation::create([
+            'customer_id' => $this->customerA->id,
+            'branch_id' => $this->branchA->id,
+            'status' => 'scheduled',
+            'assigned_to' => $this->technicianA->id,
+        ]);
+        $wo = $this->fieldService->syncInstallation($installation);
+
+        $this->actingAs($this->adminUser);
+
+        // 1. Test cancel via Livewire
+        Livewire::test(\App\Livewire\Support\Installation\Index::class)
+            ->call('rowCancel', $installation->id)
+            ->call('handleConfirm');
+
+        $installation->refresh();
+        $wo->refresh();
+        $this->assertEquals('canceled', $installation->status);
+        $this->assertEquals(WorkOrderStateMachine::STATUS_CANCELLED, $wo->status);
+
+        // 2. Test delete via Livewire
+        Livewire::test(\App\Livewire\Support\Installation\Index::class)
+            ->call('rowDelete', $installation->id)
+            ->call('handleConfirm');
+
+        $this->assertSoftDeleted('installations', ['id' => $installation->id]);
+        $this->assertDatabaseMissing('work_orders', ['id' => $wo->id]);
+    }
+
+    public function test_crm_installation_index_can_cancel_and_delete_installation(): void
+    {
+        $installation = Installation::create([
+            'customer_id' => $this->customerA->id,
+            'branch_id' => $this->branchA->id,
+            'status' => 'scheduled',
+            'assigned_to' => $this->technicianA->id,
+        ]);
+        $wo = $this->fieldService->syncInstallation($installation);
+
+        $this->actingAs($this->adminUser);
+
+        // 1. Test cancel via CRM Index
+        Livewire::test(\App\Livewire\Crm\Installation\Index::class)
+            ->call('cancel', $installation->id, 'Batal via CRM Test');
+
+        $installation->refresh();
+        $wo->refresh();
+        $this->assertEquals('canceled', $installation->status);
+        $this->assertEquals(WorkOrderStateMachine::STATUS_CANCELLED, $wo->status);
+
+        // 2. Test delete via CRM Index
+        Livewire::test(\App\Livewire\Crm\Installation\Index::class)
+            ->call('delete', $installation->id);
+
+        $this->assertSoftDeleted('installations', ['id' => $installation->id]);
+        $this->assertDatabaseMissing('work_orders', ['id' => $wo->id]);
+    }
 }

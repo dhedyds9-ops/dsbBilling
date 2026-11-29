@@ -26,6 +26,21 @@ class Show extends AdminComponent
         ];
     }
 
+    public function cancelInstallation($reason = 'Dibatalkan melalui Detail CRM Instalasi')
+    {
+        $this->installation->cancel($reason, auth()->id());
+        $this->installation->refresh();
+        session()->flash('success', "Instalasi #{$this->installation->id} dan SPK terkait berhasil dibatalkan!");
+    }
+
+    public function deleteInstallation()
+    {
+        $id = $this->installation->id;
+        $this->installation->delete();
+        session()->flash('success', "Instalasi #{$id} dan SPK terkait berhasil dihapus!");
+        return redirect()->route('crm.installations.index');
+    }
+
     public function render()
     {
         return view('livewire.crm.installation.show');

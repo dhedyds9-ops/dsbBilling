@@ -18,4 +18,19 @@ class InstallationLifecycleObserver
             Log::warning("[InstallationLifecycleObserver] Gagal sinkronisasi SPK Instalasi #{$installation->id}: {$e->getMessage()}");
         }
     }
+
+    public function deleting(Installation $installation): void
+    {
+        try {
+            \App\Models\Workforce\WorkOrder::withoutGlobalScopes()
+                ->where('installation_id', $installation->id)
+                ->orWhere(function ($sub) use ($installation) {
+                    $sub->where('source_type', 'installation')
+                        ->where('source_id', $installation->id);
+                })
+                ->delete();
+        } catch (\Throwable $e) {
+            Log::warning("[InstallationLifecycleObserver] Gagal menghapus SPK terkait saat Instalasi #{$installation->id} dihapus: {$e->getMessage()}");
+        }
+    }
 }

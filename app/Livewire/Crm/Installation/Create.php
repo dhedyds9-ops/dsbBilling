@@ -106,7 +106,7 @@ class Create extends AdminComponent
                     $fail('Teknisi yang dipilih tidak valid (hanya user dengan fungsi Teknisi).');
                 }
             }],
-            'status' => 'required|in:scheduled,in_progress,completed,canceled',
+            'status' => 'required|in:scheduled,pending,in_progress,completed,canceled,cancelled',
             'priority' => 'required|in:low,medium,high,critical',
             'estimated_hours' => 'nullable|numeric|min:0.5|max:720',
             'notes' => 'nullable|string',

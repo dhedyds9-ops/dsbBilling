@@ -104,8 +104,16 @@
                                        class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 dark:text-emerald-400 transition-colors">
                                         <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">edit</span>
                                     </a>
+                                    @if(!in_array(strtolower((string)$installation->status), ['canceled', 'cancelled', 'completed']))
+                                        <button wire:click="cancel({{ $installation->id }})" 
+                                                wire:confirm="Yakin ingin membatalkan instalasi ini beserta SPK terkait?" 
+                                                title="Batalkan Instalasi"
+                                                class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:hover:bg-amber-900/50 dark:text-amber-400 transition-colors cursor-pointer">
+                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">cancel</span>
+                                        </button>
+                                    @endif
                                     <button wire:click="delete({{ $installation->id }})" 
-                                            wire:confirm="Yakin ingin menghapus data instalasi ini?" 
+                                            wire:confirm="Yakin ingin menghapus data instalasi ini dan membatalkan SPK terkait?" 
                                             title="Hapus"
                                             class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-red-50 hover:bg-red-100 text-red-600 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 transition-colors cursor-pointer">
                                         <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
@@ -143,18 +151,18 @@
                             {{-- Status --}}
                             <td class="px-4 py-3.5 whitespace-nowrap">
                                 @php
-                                    $st = $installation->status;
+                                    $st = strtolower((string) $installation->status);
                                     $badge = match($st) {
-                                        'completed'   => 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800',
-                                        'in_progress' => 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border-amber-200 dark:border-amber-800',
-                                        'canceled'    => 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 border-rose-200 dark:border-rose-800',
-                                        default       => 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400 border-blue-200 dark:border-blue-800',
+                                        'completed'             => 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800',
+                                        'in_progress'           => 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border-amber-200 dark:border-amber-800',
+                                        'canceled', 'cancelled' => 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 border-rose-200 dark:border-rose-800',
+                                        default                 => 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400 border-blue-200 dark:border-blue-800',
                                     };
                                     $label = match($st) {
-                                        'completed'   => 'Selesai',
-                                        'in_progress' => 'Berlangsung',
-                                        'canceled'    => 'Dibatalkan',
-                                        default       => 'Dijadwalkan',
+                                        'completed'             => 'Selesai',
+                                        'in_progress'           => 'Berlangsung',
+                                        'canceled', 'cancelled' => 'Dibatalkan',
+                                        default                 => 'Dijadwalkan',
                                     };
                                 @endphp
                                 <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border {{ $badge }}">

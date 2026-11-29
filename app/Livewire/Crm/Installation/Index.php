@@ -23,11 +23,18 @@ class Index extends BaseCrmComponent
         ];
     }
 
+    public function cancel($id, $reason = 'Dibatalkan melalui CRM Instalasi')
+    {
+        $installation = Installation::findOrFail($id);
+        $installation->cancel($reason, auth()->id());
+        session()->flash('success', "Instalasi #{$id} dan SPK terkait berhasil dibatalkan!");
+    }
+
     public function delete($id)
     {
         $installation = Installation::findOrFail($id);
         $installation->delete();
-        session()->flash('success', 'Data instalasi berhasil dihapus!');
+        session()->flash('success', 'Data instalasi dan SPK terkait berhasil dihapus!');
     }
 
     public function export()
@@ -59,7 +66,11 @@ class Index extends BaseCrmComponent
         }
 
         if (!empty($this->filters['status'])) {
-            $query->where('status', $this->filters['status']);
+            if (in_array($this->filters['status'], ['canceled', 'cancelled'], true)) {
+                $query->whereIn('status', ['canceled', 'cancelled']);
+            } else {
+                $query->where('status', $this->filters['status']);
+            }
         }
 
         $installations = $query->orderBy($this->sortField, $this->sortDirection)

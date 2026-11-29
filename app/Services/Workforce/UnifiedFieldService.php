@@ -46,12 +46,14 @@ class UnifiedFieldService
                 ->lockForUpdate()
                 ->first();
 
+            $isCancelled = in_array(strtolower((string) $ticket->status), ['canceled', 'cancelled'], true);
             $isCompleted = in_array(strtolower((string) $ticket->status), ['resolved', 'closed'], true);
             $isProgress = in_array(strtolower((string) $ticket->status), ['in_progress', 'progress'], true);
 
-            $status = $isCompleted ? WorkOrderStateMachine::STATUS_COMPLETED
+            $status = $isCancelled ? WorkOrderStateMachine::STATUS_CANCELLED
+                : ($isCompleted ? WorkOrderStateMachine::STATUS_COMPLETED
                 : ($isProgress ? WorkOrderStateMachine::STATUS_IN_PROGRESS
-                : ($ticket->assigned_to ? WorkOrderStateMachine::STATUS_ASSIGNED : WorkOrderStateMachine::STATUS_OPEN));
+                : ($ticket->assigned_to ? WorkOrderStateMachine::STATUS_ASSIGNED : WorkOrderStateMachine::STATUS_OPEN)));
 
             $customer = $ticket->customer;
             $ticketPayload = method_exists($ticket, 'getNotificationPayload') ? $ticket->getNotificationPayload() : [];
@@ -152,13 +154,15 @@ class UnifiedFieldService
                 ->lockForUpdate()
                 ->first();
 
+            $isCancelled = in_array(strtolower((string) $installation->status), ['canceled', 'cancelled'], true);
             $isCompleted = in_array(strtolower((string) $installation->status), ['completed', 'verified', 'active'], true);
             $isProgress = in_array(strtolower((string) $installation->status), ['in_progress', 'progress'], true);
 
             $assignedTech = $installation->assigned_to ?: ($installation->technician_id ?: null);
-            $status = $isCompleted ? WorkOrderStateMachine::STATUS_COMPLETED
+            $status = $isCancelled ? WorkOrderStateMachine::STATUS_CANCELLED
+                : ($isCompleted ? WorkOrderStateMachine::STATUS_COMPLETED
                 : ($isProgress ? WorkOrderStateMachine::STATUS_IN_PROGRESS
-                : ($assignedTech ? WorkOrderStateMachine::STATUS_ASSIGNED : WorkOrderStateMachine::STATUS_OPEN));
+                : ($assignedTech ? WorkOrderStateMachine::STATUS_ASSIGNED : WorkOrderStateMachine::STATUS_OPEN)));
 
             $customer = $installation->customer;
             $custName = $installation->customer_display_name;

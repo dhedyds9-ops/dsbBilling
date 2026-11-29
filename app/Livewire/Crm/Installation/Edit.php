@@ -136,7 +136,7 @@ class Edit extends AdminComponent
                     $fail('Teknisi yang dipilih tidak valid (hanya user dengan fungsi Teknisi).');
                 }
             }],
-            'status' => 'required|in:scheduled,in_progress,completed,canceled',
+            'status' => 'required|in:scheduled,pending,in_progress,completed,canceled,cancelled',
             'priority' => 'required|in:low,medium,high,critical',
             'notes' => 'nullable|string',
             'onu_serial_number' => 'nullable|string|max:100',

@@ -130,6 +130,44 @@ class Installation extends Model
                 $model->scheduled_time = $model->scheduled_at->format('H:i');
             }
         });
+
+        // Cascading deletion: when installation is deleted, also delete associated work orders regardless of scopes
+        static::deleting(function ($model) {
+            \App\Models\Workforce\WorkOrder::withoutGlobalScopes()
+                ->where('installation_id', $model->id)
+                ->orWhere(function ($sub) use ($model) {
+                    $sub->where('source_type', 'installation')
+                        ->where('source_id', $model->id);
+                })
+                ->delete();
+        });
+    }
+
+    /**
+     * Batalkan instalasi dan sinkronisasikan status SPK terkait.
+     */
+    public function cancel(?string $reason = null, ?int $userId = null): bool
+    {
+        $this->status = 'canceled';
+        if ($reason) {
+            $this->rejection_reason = $reason;
+            $this->notes = $this->notes ? ($this->notes . "\n[DIBATALKAN]: " . $reason) : ("[DIBATALKAN]: " . $reason);
+        }
+        $saved = $this->save();
+
+        if ($saved) {
+            \App\Models\Workforce\WorkOrder::withoutGlobalScopes()
+                ->where('installation_id', $this->id)
+                ->orWhere(function ($sub) {
+                    $sub->where('source_type', 'installation')
+                        ->where('source_id', $this->id);
+                })
+                ->update([
+                    'status' => \App\Services\Workforce\WorkOrderStateMachine::STATUS_CANCELLED,
+                ]);
+        }
+
+        return $saved;
     }
 
     public function survey()
