@@ -88,7 +88,7 @@ class MobileWorkforceApiController extends Controller
         }
 
         $jobFunc = strtoupper((string)$user->job_function);
-        return in_array($jobFunc, ['MANAGER', 'ADMINISTRATOR']);
+        return in_array($jobFunc, ['MANAGER', 'ADMINISTRATOR', 'ADMIN', 'NOC']);
     }
 
     /**
@@ -300,8 +300,11 @@ class MobileWorkforceApiController extends Controller
         }
 
         $request->validate([
-            'status' => 'required|string|in:pending,assigned,in_progress,pending_approval,completed,rejected,cancelled',
+            'status' => 'required|string|in:draft,open,verified,assigned,accepted,on_the_way,checked_in,in_progress,pending,submitted,qc_review,pending_approval,completed,revision,rejected,cancelled',
             'notes' => 'nullable|string|max:1000',
+            'root_cause' => 'nullable|string|max:100',
+            'resolution_code' => 'nullable|string|max:100',
+            'rejection_reason' => 'nullable|string|max:500',
         ]);
 
         $targetStatus = strtolower((string)$request->input('status'));
@@ -337,6 +340,10 @@ class MobileWorkforceApiController extends Controller
             } catch (\Throwable $e) {
                 return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
             }
+        }
+
+        if (!$isManager && $targetStatus === 'completed') {
+            $targetStatus = 'pending_approval';
         }
 
         // State Machine validation & Documentation Gate
@@ -408,6 +415,16 @@ class MobileWorkforceApiController extends Controller
 
         if ($notes) {
             $updates['notes'] = $workOrder->notes ? ($workOrder->notes . "\n[" . now()->toDateTimeString() . " {$user->name}]: " . $notes) : $notes;
+        }
+
+        if ($request->filled('root_cause')) {
+            $updates['root_cause'] = $request->input('root_cause');
+        }
+        if ($request->filled('resolution_code')) {
+            $updates['resolution_code'] = $request->input('resolution_code');
+        }
+        if ($request->filled('rejection_reason')) {
+            $updates['rejection_reason'] = $request->input('rejection_reason');
         }
 
         if ($targetStatus === 'in_progress') {
@@ -559,6 +576,19 @@ class MobileWorkforceApiController extends Controller
                 ]);
         }
 
+        if ($workOrder->ticket_id) {
+            $ticketSync = array_filter([
+                'root_cause' => $updates['root_cause'] ?? null,
+                'resolution_code' => $updates['resolution_code'] ?? null,
+                'rejection_reason' => $updates['rejection_reason'] ?? null,
+            ]);
+            if (!empty($ticketSync)) {
+                Ticket::withoutGlobalScopes()
+                    ->where('id', $workOrder->ticket_id)
+                    ->update($ticketSync);
+            }
+        }
+
         $workOrder->update($updates);
 
         // Auto-Close Rule Engine Evaluation (Shadow Mode / Active Mode)
@@ -582,6 +612,7 @@ class MobileWorkforceApiController extends Controller
 
         $resData = [
             'success' => true,
+            'status' => $targetStatus,
             'message' => "Status SPK #{$id} berhasil diperbarui menjadi {$targetStatus}.",
             'data' => $this->formatWorkOrder($workOrder->fresh(['technician', 'customer', 'approver']), $user),
         ];
@@ -609,6 +640,147 @@ class MobileWorkforceApiController extends Controller
     {
         $request->merge(['status' => 'completed']);
         return $this->updateStatus($request, $id);
+    }
+
+    /**
+     * Accept work order assignment (Teknisi SOP konfirmasi penerimaan tugas).
+     */
+    public function acceptAssignment(Request $request, int $id): JsonResponse
+    {
+        $user = $request->user();
+        $workOrder = WorkOrder::findOrFail($id);
+
+        if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
+            return $authCheck;
+        }
+
+        $isAssigned = (int) $workOrder->assigned_to === (int) $user->id
+            || (is_array($workOrder->technician_ids) && in_array($user->id, $workOrder->technician_ids, true));
+
+        if (!$isAssigned && !$this->isManagerOrAdmin($user)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak ditugaskan pada SPK ini sehingga tidak dapat mengonfirmasi penerimaan tugas.',
+            ], 403);
+        }
+
+        try {
+            \App\Services\Workforce\WorkOrderStateMachine::validateTransition(
+                $workOrder->status,
+                \App\Services\Workforce\WorkOrderStateMachine::STATUS_ACCEPTED,
+                $user,
+                $workOrder
+            );
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['success' => false, 'message' => $e->validator->errors()->first('status')], 422);
+        }
+
+        $workOrder->update([
+            'status' => 'accepted',
+            'acknowledged_at' => now(),
+            'acknowledged_by' => $user->id,
+        ]);
+
+        if ($workOrder->ticket_id) {
+            Ticket::withoutGlobalScopes()->where('id', $workOrder->ticket_id)->update([
+                'acknowledged_at' => now(),
+                'acknowledged_by' => $user->id,
+            ]);
+        }
+
+        \App\Models\AuditLog::record(
+            $user,
+            'work_order_accepted',
+            "Teknisi {$user->name} mengonfirmasi penerimaan penugasan SPK #{$id}",
+            ['work_order_id' => $id, 'technician_id' => $user->id],
+            $workOrder
+        );
+
+        \App\Events\FieldService\WorkOrderOperationalEvent::dispatch('accepted', $workOrder, $user->id);
+
+        return response()->json([
+            'success' => true,
+            'status' => 'accepted',
+            'message' => "Penugasan SPK #{$id} berhasil diterima. Selamat bertugas!",
+            'data' => $this->formatWorkOrder($workOrder->fresh(['technician', 'customer', 'approver']), $user),
+        ]);
+    }
+
+    /**
+     * Reject work order assignment with mandatory reason (Teknisi SOP penolakan tugas).
+     */
+    public function rejectAssignment(Request $request, int $id): JsonResponse
+    {
+        $user = $request->user();
+        $workOrder = WorkOrder::findOrFail($id);
+
+        if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
+            return $authCheck;
+        }
+
+        $request->validate([
+            'reason' => 'required|string|min:5|max:500',
+        ]);
+
+        $reason = trim((string) $request->input('reason'));
+
+        $isAssigned = (int) $workOrder->assigned_to === (int) $user->id
+            || (is_array($workOrder->technician_ids) && in_array($user->id, $workOrder->technician_ids, true));
+
+        if (!$isAssigned && !$this->isManagerOrAdmin($user)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak berhak menolak SPK yang tidak ditugaskan kepada Anda.',
+            ], 403);
+        }
+
+        $workOrder->update([
+            'status' => 'open',
+            'assigned_to' => null,
+            'rejection_reason' => $reason,
+            'notes' => $workOrder->notes ? ($workOrder->notes . "\n[" . now()->toDateTimeString() . " {$user->name}]: Penolakan tugas: {$reason}") : "Penolakan tugas: {$reason}",
+        ]);
+
+        if ($workOrder->ticket_id) {
+            Ticket::withoutGlobalScopes()->where('id', $workOrder->ticket_id)->update([
+                'status' => 'open',
+                'assigned_to' => null,
+                'rejection_reason' => $reason,
+            ]);
+        }
+
+        \App\Models\AuditLog::record(
+            $user,
+            'work_order_assignment_rejected',
+            "Teknisi {$user->name} menolak penugasan SPK #{$id}: {$reason}",
+            ['work_order_id' => $id, 'technician_id' => $user->id, 'reason' => $reason],
+            $workOrder
+        );
+
+        \App\Events\FieldService\WorkOrderOperationalEvent::dispatch('rejected', $workOrder, $user->id);
+
+        return response()->json([
+            'success' => true,
+            'status' => 'open',
+            'message' => "Penugasan SPK #{$id} berhasil ditolak dengan alasan: '{$reason}'. Notifikasi telah diteruskan ke NOC untuk penugasan ulang.",
+            'data' => $this->formatWorkOrder($workOrder->fresh(['technician', 'customer', 'approver']), $user),
+        ]);
+    }
+
+    /**
+     * Get Ticket standard options for mobile client (Categories, Root Causes, Resolution Codes, Priorities).
+     */
+    public function ticketOptions(Request $request): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'categories' => config('ticket.categories', []),
+                'root_causes' => config('ticket.root_causes', []),
+                'resolution_codes' => config('ticket.resolution_codes', []),
+                'priorities' => config('ticket.priorities', []),
+            ],
+        ]);
     }
 
     /**
@@ -1489,11 +1661,19 @@ class MobileWorkforceApiController extends Controller
             'auto_close_status' => $wo->auto_close_status,
             'auto_close_notes' => $wo->auto_close_notes,
             'auto_close_evaluated_at' => $wo->auto_close_evaluated_at?->toIso8601String(),
+            'root_cause' => $wo->root_cause,
+            'root_cause_label' => $wo->root_cause ? config("ticket.root_causes.{$wo->root_cause}", $wo->root_cause) : null,
+            'resolution_code' => $wo->resolution_code,
+            'resolution_code_label' => $wo->resolution_code ? config("ticket.resolution_codes.{$wo->resolution_code}", $wo->resolution_code) : null,
+            'rejection_reason' => $wo->rejection_reason,
+            'acknowledged_at' => $wo->acknowledged_at?->toIso8601String(),
             'permissions' => [
-                'can_start' => ($isAssignedTech || $isManager) && in_array($wo->status, ['pending', 'assigned']),
-                'can_request_approval' => ($isAssignedTech || $isManager) && $wo->status === 'in_progress',
-                'can_complete' => $isManager || ($isAssignedTech && in_array($wo->status, ['in_progress', 'pending_approval'])),
-                'can_approve' => $isManager && in_array($wo->status, ['pending_approval', 'in_progress']),
+                'can_accept' => ($isAssignedTech || $isManager) && in_array($wo->status, ['assigned', 'open']),
+                'can_reject' => ($isAssignedTech || $isManager) && in_array($wo->status, ['assigned', 'accepted']),
+                'can_start' => ($isAssignedTech || $isManager) && in_array($wo->status, ['pending', 'assigned', 'accepted', 'on_the_way', 'checked_in']),
+                'can_request_approval' => ($isAssignedTech || $isManager) && in_array($wo->status, ['in_progress', 'checked_in']),
+                'can_complete' => $isManager || ($isAssignedTech && in_array($wo->status, ['in_progress', 'pending_approval', 'submitted'])),
+                'can_approve' => $isManager && in_array($wo->status, ['pending_approval', 'in_progress', 'submitted', 'qc_review']),
                 'can_assign' => $isManager,
                 'can_cancel' => $isManager && !in_array($wo->status, ['completed', 'cancelled']),
             ],

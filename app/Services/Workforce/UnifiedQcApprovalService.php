@@ -40,7 +40,7 @@ class UnifiedQcApprovalService
 
         // 1. Otorisasi Peran: Harus Administrator, Superadmin, Admin, NOC, Manager, Owner, atau Root
         $isSupervisor = $user->hasRole(['administrator', 'superadmin', 'admin', 'noc', 'manager', 'owner', 'root'])
-            || in_array(strtoupper((string) $user->job_function), ['NOC', 'MANAGER', 'ADMINISTRATOR', 'ROOT'], true);
+            || in_array(strtoupper((string) $user->job_function), ['NOC', 'MANAGER', 'ADMINISTRATOR', 'ADMIN', 'ROOT'], true);
 
         if (!$isSupervisor) {
             return false;

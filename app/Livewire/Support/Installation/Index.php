@@ -608,6 +608,11 @@ class Index extends BaseEnterpriseList
                 $wo->latitude = $survey->latitude ?: ($survey->prospect->latitude ?? null);
                 $wo->longitude = $survey->longitude ?: ($survey->prospect->longitude ?? null);
                 $wo->reseller_id = $survey->prospect->reseller_id ?? null;
+                if (!empty($survey->odp_id)) {
+                    $wo->odp_id = $survey->odp_id;
+                    $wo->odp_port = $survey->port;
+                    $wo->dropcore_length_meters = (float) ($survey->cable_estimation ?: ($survey->distance ?: 0));
+                }
             } elseif ($source === 'existing') {
                 if (empty($this->newWo['customer_id'])) {
                     $this->errorMessage = 'Pilih pelanggan terlebih dahulu.';
@@ -665,6 +670,22 @@ class Index extends BaseEnterpriseList
                 if ($info) {
                     $notes = trim(implode(' | ', $info) . ($notes ? "\n" . $notes : ''));
                 }
+            }
+
+            // Validasi ODP & Kapasitas Port jika dipilih secara manual
+            if (!empty($this->newWo['manual_odp_id'])) {
+                $odp = \App\Models\ISP\Odp::withoutGlobalScopes()->find((int) $this->newWo['manual_odp_id']);
+                if ($odp) {
+                    if (!$odp->hasAvailablePort()) {
+                        $this->errorMessage = "ODP {$odp->name} ({$odp->code}) telah penuh (Kapasitas {$odp->port_count} port). Pilih ODP lain.";
+                        return;
+                    }
+                    $wo->odp_id = $odp->id;
+                }
+            }
+
+            if (!empty($this->newWo['package_id'])) {
+                $wo->package_id = (int) $this->newWo['package_id'];
             }
 
             // Validasi & Pembagian Teknisi (Multi-Technician & Kuota Max 2)

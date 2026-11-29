@@ -62,6 +62,13 @@ class UnifiedFieldService
 
             $title = $ticket->title ?: ($ticket->ticket_code . ' - ' . ($custName ?: 'Gangguan Layanan'));
 
+            if (empty($ticket->sla_due_at)) {
+                try {
+                    app(\App\Services\Support\SlaTrackingService::class)->initializeSla($ticket);
+                    $ticket->refresh();
+                } catch (\Throwable) {}
+            }
+
             $data = [
                 'company_id' => $customer?->company_id ?: ($ticket->branch?->company_id),
                 'branch_id' => $ticket->branch_id ?: ($customer?->branch_id),
@@ -76,7 +83,17 @@ class UnifiedFieldService
                 'status' => $status,
                 'title' => $title,
                 'description' => $ticket->description ?: '',
-                'notes' => $ticket->resolution_notes,
+                'notes' => (function () use ($ticket) {
+                    $notes = $ticket->resolution_notes;
+                    if (!empty($ticket->preliminary_diagnosis)) {
+                        $diagStr = is_array($ticket->preliminary_diagnosis)
+                            ? json_encode($ticket->preliminary_diagnosis, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+                            : (string) $ticket->preliminary_diagnosis;
+                        $diagNote = "[DIAGNOSIS AWAL NOC]: {$diagStr}";
+                        $notes = $notes ? ($notes . "\n" . $diagNote) : $diagNote;
+                    }
+                    return $notes;
+                })(),
                 'priority' => $ticket->priority ?: 'medium',
                 'scheduled_at' => $ticket->due_date ? Carbon::parse($ticket->due_date) : $ticket->created_at,
                 'completed_at' => $isCompleted ? ($ticket->resolved_at ?: now()) : null,
@@ -88,6 +105,11 @@ class UnifiedFieldService
                 'sla_target_minutes' => $ticket->sla_target_minutes,
                 'sla_status' => $ticket->sla_status ?: 'normal',
                 'estimated_hours' => $ticket->estimated_hours,
+                'root_cause' => $ticket->root_cause,
+                'resolution_code' => $ticket->resolution_code,
+                'rejection_reason' => $ticket->rejection_reason,
+                'acknowledged_at' => $ticket->acknowledged_at,
+                'acknowledged_by' => $ticket->acknowledged_by,
             ];
 
             if ($workOrder) {
@@ -102,6 +124,14 @@ class UnifiedFieldService
 
             return $workOrder;
         });
+    }
+
+    /**
+     * Alias untuk syncTicket.
+     */
+    public function syncTicketToWorkOrder(Ticket $ticket, ?int $actorId = null): WorkOrder
+    {
+        return $this->syncTicket($ticket, $actorId);
     }
 
     /**
@@ -133,6 +163,13 @@ class UnifiedFieldService
             $customer = $installation->customer;
             $custName = $installation->customer_display_name;
 
+            if (empty($installation->sla_due_at)) {
+                try {
+                    app(\App\Services\Support\SlaTrackingService::class)->initializeSla($installation);
+                    $installation->refresh();
+                } catch (\Throwable) {}
+            }
+
             $schedAt = null;
             if ($installation->scheduled_at) {
                 $schedAt = $installation->scheduled_at;
@@ -144,6 +181,9 @@ class UnifiedFieldService
                     $schedAt = now();
                 }
             }
+
+            $lat = $installation->latitude !== null ? (float) $installation->latitude : ($customer?->latitude ? (float) $customer->latitude : null);
+            $lng = $installation->longitude !== null ? (float) $installation->longitude : ($customer?->longitude ? (float) $customer->longitude : null);
 
             $data = [
                 'company_id' => $customer?->company_id,
@@ -164,6 +204,8 @@ class UnifiedFieldService
                 'scheduled_at' => $schedAt ?: $installation->created_at,
                 'completed_at' => $isCompleted ? ($installation->completed_at ?: now()) : null,
                 'optical_rx_power' => $installation->optical_power ? (float) $installation->optical_power : null,
+                'latitude' => $lat,
+                'longitude' => $lng,
                 'customer_signature' => $installation->digital_signature,
                 'evidence_photos' => $installation->photos,
                 'sla_due_at' => $installation->sla_due_at,
@@ -171,6 +213,9 @@ class UnifiedFieldService
                 'sla_target_minutes' => $installation->sla_target_minutes,
                 'sla_status' => $installation->sla_status ?: 'normal',
                 'estimated_hours' => $installation->estimated_hours,
+                'rejection_reason' => $installation->rejection_reason,
+                'acknowledged_at' => $installation->acknowledged_at,
+                'acknowledged_by' => $installation->acknowledged_by,
             ];
 
             if ($workOrder) {
@@ -183,6 +228,14 @@ class UnifiedFieldService
 
             return $workOrder;
         });
+    }
+
+    /**
+     * Alias untuk syncInstallation (Parity dengan syncTicketToWorkOrder).
+     */
+    public function syncInstallationToWorkOrder(Installation $installation, ?int $actorId = null): WorkOrder
+    {
+        return $this->syncInstallation($installation, $actorId);
     }
 
     /**

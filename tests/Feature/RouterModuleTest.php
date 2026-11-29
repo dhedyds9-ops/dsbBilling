@@ -24,6 +24,11 @@ class RouterModuleTest extends TestCase
         $response = $this->get(route('isp.routers.index'));
 
         $response->assertStatus(200);
+        $response->assertSee('Total Router');
+        $response->assertSee('Router Aktif');
+        $response->assertSee('Router Nonaktif');
+        $response->assertSee('Sesi Berjalan');
+        $response->assertSee('Semua Status');
     }
 
     public function test_router_create_page_loads(): void

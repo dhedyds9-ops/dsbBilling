@@ -1758,12 +1758,28 @@ class MobileNetworkApiController extends Controller
                         $wo->status = 'in_progress';
                         $wo->save();
                     } else {
-                        $wo->status = 'completed';
+                        $isSupervisor = $user && ($user->isSuperAdmin() || $user->hasRole(['administrator', 'superadmin', 'admin', 'noc', 'manager', 'owner', 'root']));
+                        $targetWoStatus = $isSupervisor ? 'completed' : 'pending_approval';
+
+                        $wo->status = $targetWoStatus;
                         if (!$wo->started_at) {
                             $wo->started_at = now();
                         }
-                        $wo->completed_at = now();
+                        if ($targetWoStatus === 'completed') {
+                            $wo->completed_at = now();
+                            $wo->approved_by = $user->id;
+                            $wo->approved_at = now();
+                        }
                         $wo->save();
+
+                        // Evaluasi Auto-Close jika berstatus pending_approval
+                        if ($targetWoStatus === 'pending_approval') {
+                            try {
+                                app(\App\Services\Workforce\AutoCloseRuleEngine::class)->evaluate($wo->fresh());
+                            } catch (\Throwable $ace) {
+                                \Log::warning("[provisionOnt] Auto-close evaluation notice: " . $ace->getMessage());
+                            }
+                        }
 
                         if ($wo->ticket_id) {
                             try {
@@ -1782,15 +1798,32 @@ class MobileNetworkApiController extends Controller
 
                         if (\Illuminate\Support\Facades\Schema::hasColumn('work_orders', 'installation_id') && $wo->installation_id) {
                             try {
+                                $instUpdates = [
+                                    'status' => 'completed',
+                                    'completed_at' => now(),
+                                    'completed_by' => $user->id,
+                                    'onu_serial_number' => $sn,
+                                    'onu_id' => $onu->id,
+                                ];
+                                if (!empty($validated['model'])) {
+                                    $instUpdates['router_model'] = trim($validated['model']);
+                                }
+                                if (!empty($validated['odp_id'])) {
+                                    $instUpdates['odp_id'] = (int) $validated['odp_id'];
+                                }
+                                if (!empty($validated['odp_port'])) {
+                                    $instUpdates['odp_port'] = (int) $validated['odp_port'];
+                                }
+                                if (isset($validated['optical_power']) && $validated['optical_power'] !== null && $validated['optical_power'] !== '') {
+                                    $instUpdates['optical_power'] = (string) $validated['optical_power'];
+                                }
+                                if (!empty($validated['dropcore_meters'])) {
+                                    $instUpdates['dropcore_length_meters'] = (float) $validated['dropcore_meters'];
+                                }
+
                                 \App\Models\CRM\Installation::withoutGlobalScopes()
                                     ->where('id', $wo->installation_id)
-                                    ->update([
-                                        'status' => 'completed',
-                                        'completed_at' => now(),
-                                        'completed_by' => $user->id,
-                                        'onu_serial_number' => $sn,
-                                        'onu_id' => $onu->id,
-                                    ]);
+                                    ->update($instUpdates);
                             } catch (\Throwable $ie) {
                                 \Log::warning("[provisionOnt] Gagal update installation dari work order: " . $ie->getMessage());
                             }

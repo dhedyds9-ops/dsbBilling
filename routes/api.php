@@ -202,6 +202,8 @@ Route::prefix('mobile')->name('api.mobile.')->group(function () {
             Route::post('/work-orders/{id}/assign', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'assign'])->where('id', '\d+')->name('work-orders.assign');
             Route::post('/work-orders/{id}/status', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'updateStatus'])->where('id', '\d+')->name('work-orders.status');
             Route::post('/work-orders/{id}/start', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'startWorkOrder'])->where('id', '\d+')->name('work-orders.start');
+            Route::post('/work-orders/{id}/accept', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'acceptAssignment'])->where('id', '\d+')->name('work-orders.accept');
+            Route::post('/work-orders/{id}/reject', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'rejectAssignment'])->where('id', '\d+')->name('work-orders.reject');
             Route::post('/work-orders/{id}/complete', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'completeWorkOrder'])->where('id', '\d+')->name('work-orders.complete');
             Route::post('/work-orders/{id}/materials', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'addMaterialUsage'])->where('id', '\d+')->name('work-orders.materials');
             // Phase 2C Field Service & Work Evidence
@@ -212,6 +214,7 @@ Route::prefix('mobile')->name('api.mobile.')->group(function () {
             Route::post('/work-orders/{id}/sign', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'saveSignature'])->where('id', '\d+')->name('work-orders.sign');
             Route::get('/technicians', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'technicians'])->name('technicians');
             Route::get('/tickets', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'tickets'])->name('tickets');
+            Route::get('/tickets/options', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'ticketOptions'])->name('tickets.options');
             Route::post('/tickets', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'createTicket'])->name('tickets.create');
             Route::post('/tickets/{id}/evidence', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'uploadTicketEvidence'])->where('id', '\d+')->name('tickets.evidence');
             Route::post('/gps/log', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'logGPS'])->name('gps.log');
@@ -233,6 +236,8 @@ Route::prefix('mobile')->name('api.mobile.')->group(function () {
             Route::post('/{id}/assign', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'assign'])->where('id', '\d+');
             Route::post('/{id}/status', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'updateStatus'])->where('id', '\d+');
             Route::post('/{id}/start', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'startWorkOrder'])->where('id', '\d+');
+            Route::post('/{id}/accept', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'acceptAssignment'])->where('id', '\d+');
+            Route::post('/{id}/reject', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'rejectAssignment'])->where('id', '\d+');
             Route::post('/{id}/complete', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'completeWorkOrder'])->where('id', '\d+');
             Route::post('/{id}/materials', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'addMaterialUsage'])->where('id', '\d+');
             Route::post('/{id}/checklists', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'addChecklist'])->where('id', '\d+');

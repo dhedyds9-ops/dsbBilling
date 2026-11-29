@@ -111,6 +111,17 @@ class MobileWorkforceApiTest extends TestCase
         $this->assertEquals('in_progress', $wo->fresh()->status);
 
         // 3. Add Material Usage
+        \App\Models\Inventory\InventoryCustody::create([
+            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'item_id' => 1,
+            'holder_id' => $user->id,
+            'holder_type' => 'technician',
+            'quantity' => 10,
+            'used_quantity' => 0,
+            'returned_quantity' => 0,
+            'status' => 'in_custody',
+        ]);
+
         $matRes = $this->withHeader('Authorization', 'Bearer ' . $token)
             ->postJson("/api/mobile/workforce/work-orders/{$wo->id}/materials", [
                 'material_id' => '1',
@@ -124,7 +135,7 @@ class MobileWorkforceApiTest extends TestCase
 
         $this->assertDatabaseHas('material_usages', [
             'work_order_id' => $wo->id,
-            'material_name' => 'Dropcore 1 Core 100m',
+            'quantity' => 1,
         ]);
 
         // 4. Complete Work Order (Attach required evidence photos adhering to Phase 12 Documentation Gate)

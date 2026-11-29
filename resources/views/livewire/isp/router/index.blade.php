@@ -2,6 +2,9 @@
 <div class="flex items-center gap-3">
   <span class="material-symbols-outlined notranslate text-indigo-500" translate="no" style="font-size:24px">router</span>
   <span class="text-lg">Daftar Mikrotik (NAS)</span>
+  <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800">
+    {{ number_format($summary['total'] ?? 0) }} Router
+  </span>
 </div>
 @endsection
 
@@ -20,6 +23,53 @@
         </div>
     @endif
 
+    {{-- STATISTIK & FILTER CEPAT ROUTER --}}
+    <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <button type="button" wire:click="$set('filters.status', '')" class="text-left bg-white dark:bg-slate-800 p-4 rounded-xl border {{ empty($filters['status']) ? 'border-indigo-500 ring-2 ring-indigo-500/20 shadow-sm' : 'border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-600' }} shadow-sm transition-all flex items-center justify-between cursor-pointer">
+            <div>
+                <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Router</p>
+                <div class="text-2xl font-black text-slate-800 dark:text-slate-100 mt-1">{{ number_format($summary['total'] ?? 0) }}</div>
+                <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Semua NAS terdaftar</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:24px">router</span>
+            </div>
+        </button>
+
+        <button type="button" wire:click="$set('filters.status', 'active')" class="text-left bg-white dark:bg-slate-800 p-4 rounded-xl border {{ ($filters['status'] ?? '') === 'active' ? 'border-emerald-500 ring-2 ring-emerald-500/20 shadow-sm' : 'border-slate-200 dark:border-slate-700 hover:border-emerald-300 dark:hover:border-emerald-600' }} shadow-sm transition-all flex items-center justify-between cursor-pointer">
+            <div>
+                <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Router Aktif</p>
+                <div class="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{{ number_format($summary['active'] ?? 0) }}</div>
+                <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Siap melayani traffic</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:24px">check_circle</span>
+            </div>
+        </button>
+
+        <button type="button" wire:click="$set('filters.status', 'inactive')" class="text-left bg-white dark:bg-slate-800 p-4 rounded-xl border {{ ($filters['status'] ?? '') === 'inactive' ? 'border-rose-500 ring-2 ring-rose-500/20 shadow-sm' : 'border-slate-200 dark:border-slate-700 hover:border-rose-300 dark:hover:border-rose-600' }} shadow-sm transition-all flex items-center justify-between cursor-pointer">
+            <div>
+                <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Router Nonaktif</p>
+                <div class="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1">{{ number_format($summary['inactive'] ?? 0) }}</div>
+                <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Ditangguhkan / offline</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-rose-50 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:24px">power_off</span>
+            </div>
+        </button>
+
+        <div class="text-left bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-between">
+            <div>
+                <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Sesi Berjalan</p>
+                <div class="text-2xl font-black text-sky-600 dark:text-sky-400 mt-1">{{ number_format($summary['active_sessions'] ?? 0) }}</div>
+                <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">PPPoE &amp; Hotspot online</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-sky-50 dark:bg-sky-900/40 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:24px">hub</span>
+            </div>
+        </div>
+    </div>
+
     {{-- TOP ACTION BAR --}}
     <div class="flex flex-col sm:flex-row gap-3 justify-between sm:items-center bg-white dark:bg-slate-800 p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
         <div class="flex items-center gap-2 w-full sm:w-auto">
@@ -29,17 +79,42 @@
             </a>
         </div>
         <div class="flex flex-col sm:flex-row items-center gap-2 w-full sm:w-auto">
+            {{-- Search Bar --}}
             <div class="relative w-full sm:w-64">
-                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">search</span>
-                </span>
+                <span class="material-symbols-outlined notranslate absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px] pointer-events-none" translate="no">search</span>
                 <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari router..." class="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all dark:bg-slate-900 dark:text-slate-100">
             </div>
-            <select wire:model.live="filters.status" class="w-full sm:w-auto px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer dark:bg-slate-900 dark:text-slate-100">
-                <option value="">Semua Status</option>
-                <option value="active">Aktif</option>
-                <option value="inactive">Nonaktif</option>
-            </select>
+
+            {{-- Status Filter Select (Rapi with Appearance-None & Custom Chevrons) --}}
+            <div class="relative w-full sm:w-auto">
+                <span class="material-symbols-outlined notranslate absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px] pointer-events-none" translate="no">filter_alt</span>
+                <select wire:model.live="filters.status" class="w-full sm:w-auto pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 appearance-none cursor-pointer dark:bg-slate-900 dark:text-slate-100">
+                    <option value="">Semua Status</option>
+                    <option value="active">Aktif</option>
+                    <option value="inactive">Nonaktif</option>
+                </select>
+                <span class="material-symbols-outlined notranslate absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[18px] pointer-events-none" translate="no">expand_more</span>
+            </div>
+
+            {{-- Per Page Select --}}
+            <div class="relative w-full sm:w-auto">
+                <span class="material-symbols-outlined notranslate absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px] pointer-events-none" translate="no">format_list_numbered</span>
+                <select wire:model.live="perPage" class="w-full sm:w-auto pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 appearance-none cursor-pointer dark:bg-slate-900 dark:text-slate-100">
+                    <option value="10">10 / hal</option>
+                    <option value="25">25 / hal</option>
+                    <option value="50">50 / hal</option>
+                    <option value="100">100 / hal</option>
+                </select>
+                <span class="material-symbols-outlined notranslate absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[18px] pointer-events-none" translate="no">expand_more</span>
+            </div>
+
+            {{-- Reset Filter Button --}}
+            @if(!empty($search) || !empty($filters['status']))
+                <button wire:click="resetFilters" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-50 dark:bg-rose-900/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap" title="Reset Pencarian &amp; Filter">
+                    <span class="material-symbols-outlined notranslate text-[18px]" translate="no">filter_alt_off</span>
+                    <span class="hidden sm:inline">Reset</span>
+                </button>
+            @endif
         </div>
     </div>
 

@@ -77,6 +77,8 @@ class WorkOrderStateMachine
             ],
             self::STATUS_OPEN => [
                 self::STATUS_ASSIGNED,
+                self::STATUS_ACCEPTED,
+                self::STATUS_IN_PROGRESS, // Backward compatibility: direct start from assigned open/pending
                 self::STATUS_CANCELLED,
             ],
             self::STATUS_VERIFIED => [
@@ -167,7 +169,7 @@ class WorkOrderStateMachine
         }
 
         $isSupervisor = $user->hasRole(['administrator', 'superadmin', 'admin', 'noc', 'manager', 'owner', 'root'])
-            || in_array(strtoupper((string) $user->job_function), ['NOC', 'MANAGER', 'ADMINISTRATOR', 'ROOT'], true);
+            || in_array(strtoupper((string) $user->job_function), ['NOC', 'MANAGER', 'ADMINISTRATOR', 'ADMIN', 'ROOT'], true);
 
         // 2. Proteksi Peran: Teknisi
         if (!$isSupervisor) {
@@ -215,7 +217,7 @@ class WorkOrderStateMachine
         }
 
         $isSupervisor = $user->hasRole(['administrator', 'superadmin', 'admin', 'noc', 'manager', 'owner', 'root'])
-            || in_array(strtoupper((string) $user->job_function), ['NOC', 'MANAGER', 'ADMINISTRATOR', 'ROOT'], true);
+            || in_array(strtoupper((string) $user->job_function), ['NOC', 'MANAGER', 'ADMINISTRATOR', 'ADMIN', 'ROOT'], true);
 
         if (!$isSupervisor) {
             if ($normalizedTo === self::STATUS_CANCELLED) {

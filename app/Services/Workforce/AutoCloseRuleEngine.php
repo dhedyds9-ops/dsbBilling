@@ -150,7 +150,8 @@ class AutoCloseRuleEngine
         $desc = strtolower((string) ($workOrder->description ?? ''));
 
         foreach (self::CRITICAL_CATEGORIES as $critical) {
-            if (str_contains($type, $critical) || str_contains($title, $critical) || str_contains($desc, $critical)) {
+            $pattern = '/\b' . preg_quote($critical, '/') . '\b/i';
+            if (preg_match($pattern, $type) || preg_match($pattern, $title) || preg_match($pattern, $desc)) {
                 return [
                     'passed' => false,
                     'reason' => "Kategori '{$critical}' merupakan pekerjaan kritis jaringan dan wajib melalui QC manual supervisor.",

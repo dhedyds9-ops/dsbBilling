@@ -228,12 +228,9 @@ class Index extends BaseEnterpriseList
             'resellers' => $this->resellerOptions,
             'assignees' => $this->ticketService->getAssigneeOptions(),
             'customers' => $this->ticketService->getCustomerOptions(),
-            'categories' => [
-                'billing' => 'Billing',
-                'internet' => 'Internet',
-                'installation' => 'Installation',
-                'other' => 'Other',
-            ],
+            'categories' => collect(config('ticket.categories', []))->mapWithKeys(fn($v, $k) => [$k => $v['label'] ?? ucfirst($k)])->toArray(),
+            'root_causes' => config('ticket.root_causes', []),
+            'resolution_codes' => config('ticket.resolution_codes', []),
         ];
         if ($this->activeTab === 'kanban') {
             $this->kanbanData = $this->ticketService->kanbanByStatus();

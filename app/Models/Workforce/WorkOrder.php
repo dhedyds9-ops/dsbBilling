@@ -39,6 +39,8 @@ class WorkOrder extends Model
         'priority',
         'optical_rx_power',
         'optical_tx_power',
+        'latitude',
+        'longitude',
         'customer_signature',
         'evidence_photos',
         'sla_due_at',
@@ -52,6 +54,11 @@ class WorkOrder extends Model
         'auto_close_status',
         'auto_close_notes',
         'auto_close_evaluated_at',
+        'root_cause',
+        'resolution_code',
+        'rejection_reason',
+        'acknowledged_at',
+        'acknowledged_by',
     ];
 
     protected $casts = [
@@ -60,8 +67,12 @@ class WorkOrder extends Model
         'completed_at' => 'datetime',
         'approved_at' => 'datetime',
         'auto_close_evaluated_at' => 'datetime',
+        'acknowledged_at' => 'datetime',
+        'acknowledged_by' => 'integer',
         'optical_rx_power' => 'decimal:2',
         'optical_tx_power' => 'decimal:2',
+        'latitude' => 'float',
+        'longitude' => 'float',
         'evidence_photos' => 'array',
         'technician_ids' => 'array',
         'sla_due_at' => 'datetime',

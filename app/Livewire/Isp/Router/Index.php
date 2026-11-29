@@ -68,6 +68,11 @@ class Index extends BaseNetworkComponent
         ];
     }
 
+    public function updatedFilters()
+    {
+        $this->resetPage();
+    }
+
     public function updatedSelectAll($value)
     {
         if ($value) {
@@ -380,7 +385,15 @@ class Index extends BaseNetworkComponent
                       ->orWhere('model', 'like', '%' . $this->search . '%');
                 });
             })
-            ->when($this->filters['status'] ?? null, fn($q) => $q->where('status', $this->filters['status']));
+            ->when($this->filters['status'] ?? null, function($q) {
+                if ($this->filters['status'] === 'active') {
+                    $q->whereIn('status', ['active', 'online']);
+                } elseif ($this->filters['status'] === 'inactive') {
+                    $q->whereNotIn('status', ['active', 'online']);
+                } else {
+                    $q->where('status', $this->filters['status']);
+                }
+            });
 
         $routers = $query->orderBy($this->sortField, $this->sortDirection)
                           ->paginate($this->perPage);
@@ -417,10 +430,25 @@ class Index extends BaseNetworkComponent
             }
         }
 
+        // Summary KPI stats (mematuhi branch / tenant scope)
+        $allRouters = RouterModel::select('id', 'status', 'is_online', 'last_seen_at')->get();
+        $totalSessions = 0;
+        foreach ($allRouters as $r) {
+            if (isset($activeUsers[$r->id])) {
+                $totalSessions += $activeUsers[$r->id];
+            } else {
+                $cache = \App\Services\ISP\MonitoringService::getCachedData($r);
+                $pppCount = isset($cache['ppp_active']) && is_array($cache['ppp_active']) ? count($cache['ppp_active']) : 0;
+                $hotspotCount = isset($cache['hotspot_active']) && is_array($cache['hotspot_active']) ? count($cache['hotspot_active']) : 0;
+                $totalSessions += ($pppCount + $hotspotCount);
+            }
+        }
+
         $summary = [
-            'total' => RouterModel::count(),
-            'active' => RouterModel::whereIn('status', ['active', 'online'])->count(),
-            'inactive' => RouterModel::whereNotIn('status', ['active', 'online'])->count(),
+            'total' => $allRouters->count(),
+            'active' => $allRouters->filter(fn($r) => in_array($r->status, ['active', 'online']))->count(),
+            'inactive' => $allRouters->filter(fn($r) => !in_array($r->status, ['active', 'online']))->count(),
+            'active_sessions' => $totalSessions,
         ];
 
         return view('livewire.isp.router.index', compact('routers', 'onlineStatus', 'activeUsers', 'summary'));

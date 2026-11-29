@@ -42,6 +42,16 @@ class Ticket extends Model
         'sla_warning_sent_at',
         'sla_breached_sent_at',
         'estimated_hours',
+        'root_cause',
+        'resolution_code',
+        'is_mass_outage',
+        'affected_odp_id',
+        'affected_onu_count',
+        'preliminary_diagnosis',
+        'remote_troubleshoot_result',
+        'rejection_reason',
+        'acknowledged_at',
+        'acknowledged_by',
     ];
 
     protected $casts = [
@@ -51,12 +61,17 @@ class Ticket extends Model
         'checklists' => 'array',
         'technician_ids' => 'array',
         'requires_field_visit' => 'boolean',
+        'is_mass_outage' => 'boolean',
+        'acknowledged_at' => 'datetime',
+        'affected_odp_id' => 'integer',
+        'affected_onu_count' => 'integer',
         'sla_due_at' => 'datetime',
         'sla_started_at' => 'datetime',
         'sla_target_minutes' => 'integer',
         'sla_warning_sent_at' => 'datetime',
         'sla_breached_sent_at' => 'datetime',
         'estimated_hours' => 'float',
+        'preliminary_diagnosis' => 'array',
     ];
 
     public function formatEstimatedDuration(): string

@@ -510,4 +510,150 @@ class TicketService
         usort($events, fn($a, $b) => $a['time'] <=> $b['time']);
         return ['ticket' => $ticket, 'events' => $events];
     }
+
+    public function getCategories(): array
+    {
+        return config('ticket.categories', []);
+    }
+
+    public function getRootCauses(): array
+    {
+        return config('ticket.root_causes', []);
+    }
+
+    public function getResolutionCodes(): array
+    {
+        return config('ticket.resolution_codes', []);
+    }
+
+    public function getPriorities(): array
+    {
+        return config('ticket.priorities', []);
+    }
+
+    public function preliminaryDiagnosis(Ticket $ticket, array $diagnosisData, int $actorId): Ticket
+    {
+        return DB::transaction(function () use ($ticket, $diagnosisData, $actorId) {
+            $remoteResult = $diagnosisData['remote_troubleshoot_result'] ?? null;
+            $rootCause = $diagnosisData['root_cause'] ?? null;
+
+            $updateData = [
+                'preliminary_diagnosis' => $diagnosisData,
+            ];
+            if ($remoteResult) {
+                $updateData['remote_troubleshoot_result'] = $remoteResult;
+            }
+            if ($rootCause) {
+                $updateData['root_cause'] = $rootCause;
+            }
+
+            $ticket->update($updateData);
+
+            try {
+                app(\App\Services\Workforce\UnifiedFieldService::class)->syncTicket($ticket, $actorId);
+            } catch (\Throwable $e) {
+                Log::warning('[TicketService] syncTicket after preliminaryDiagnosis failed: ' . $e->getMessage());
+            }
+
+            return $ticket->fresh();
+        });
+    }
+
+    public function markMassOutage(array $ticketIds, string $reason, ?int $odpId, int $actorId): array
+    {
+        return DB::transaction(function () use ($ticketIds, $reason, $odpId, $actorId) {
+            $tickets = Ticket::whereIn('id', $ticketIds)->get();
+            $count = 0;
+
+            foreach ($tickets as $ticket) {
+                $ticket->update([
+                    'is_mass_outage' => true,
+                    'category' => 'mass_outage',
+                    'priority' => 'urgent',
+                    'affected_odp_id' => $odpId,
+                    'affected_onu_count' => count($tickets),
+                    'description' => $ticket->description . "\n[GANGGUAN MASSAL]: " . $reason,
+                ]);
+
+                try {
+                    app(\App\Services\Support\SlaTrackingService::class)->initializeSla($ticket, force: true);
+                } catch (\Throwable) {}
+
+                try {
+                    app(\App\Services\Workforce\UnifiedFieldService::class)->syncTicket($ticket, $actorId);
+                } catch (\Throwable) {}
+
+                $count++;
+            }
+
+            return [
+                'success' => true,
+                'affected_tickets_count' => $count,
+                'affected_count' => $count,
+                'message' => "Sebanyak {$count} tiket berhasil ditandai sebagai Gangguan Massal.",
+            ];
+        });
+    }
+
+    public function resolveWithRootCause(
+        Ticket $ticket,
+        string $rootCause,
+        string $resolutionCode,
+        ?string $notes = null,
+        ?float $opticalRx = null,
+        int $userId = 1
+    ): Ticket {
+        return DB::transaction(function () use ($ticket, $rootCause, $resolutionCode, $notes, $opticalRx, $userId) {
+            $payload = [
+                'status' => 'resolved',
+                'resolved_at' => now(),
+                'resolved_by' => $userId,
+                'root_cause' => $rootCause,
+                'resolution_code' => $resolutionCode,
+            ];
+
+            if ($notes !== null && trim($notes) !== '') {
+                $payload['resolution_notes'] = trim($notes);
+            }
+            if ($opticalRx !== null) {
+                $payload['optical_power'] = $opticalRx;
+            }
+
+            $ticket->update($payload);
+
+            try {
+                \App\Models\Support\SupportMaintenance::withoutGlobalScopes()
+                    ->where(function ($q) use ($ticket) {
+                        $q->where('ticket_id', $ticket->id);
+                        if (!empty($ticket->maintenance_wo_id)) {
+                            $q->orWhere('id', $ticket->maintenance_wo_id);
+                        }
+                    })
+                    ->whereNotIn('status', ['completed', 'cancelled'])
+                    ->update([
+                        'status' => 'completed',
+                        'completed_at' => now(),
+                        'resolution_notes' => $notes ?: $ticket->resolution_notes,
+                        'updated_by' => $userId,
+                    ]);
+            } catch (\Throwable $maintEx) {
+                Log::warning('Sync maintenance status on ticket resolve failed: ' . $maintEx->getMessage());
+            }
+
+            try {
+                app(\App\Services\Workforce\UnifiedFieldService::class)->syncTicket($ticket, $userId);
+            } catch (\Throwable $woEx) {
+                Log::warning('Sync work order status on ticket resolve failed: ' . $woEx->getMessage());
+            }
+
+            Event::dispatch(TicketResolvedEvent::create(
+                (string) $ticket->id,
+                (string) $userId,
+                $notes ?: $ticket->resolution_notes,
+            ));
+            \App\Events\FieldService\TicketOperationalEvent::dispatch('resolved', $ticket, $userId);
+
+            return $ticket;
+        });
+    }
 }

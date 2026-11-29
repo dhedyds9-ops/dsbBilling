@@ -204,7 +204,7 @@ abstract class BaseEnterpriseList extends AdminComponent
     protected function withLoading(\Closure $fn, string $errMsg = 'Terjadi kesalahan'): mixed
     {
         $this->loading = true;
-        $this->errorMessage = null;
+        $prevError = $this->errorMessage;
 
         try {
             return $fn();
@@ -214,6 +214,9 @@ abstract class BaseEnterpriseList extends AdminComponent
             return null;
         } finally {
             $this->loading = false;
+            if ($this->errorMessage === null && $prevError !== null) {
+                $this->errorMessage = $prevError;
+            }
         }
     }
 

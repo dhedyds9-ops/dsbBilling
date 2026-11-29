@@ -307,6 +307,39 @@ class Odp extends Model
         );
     }
 
+    /**
+     * Periksa apakah ODP masih memiliki port kosong yang dapat digunakan untuk PSB.
+     */
+    public function hasAvailablePort(): bool
+    {
+        return $this->available_port_count > 0;
+    }
+
+    /**
+     * Reservasikan 1 port ODP untuk calon pemasangan baru.
+     */
+    public function reservePort(): bool
+    {
+        if (!$this->hasAvailablePort()) {
+            return false;
+        }
+
+        $this->increment('reserved_port_count');
+        return true;
+    }
+
+    /**
+     * Batalkan reservasi port ODP (misal jika PSB dibatalkan atau ditolak).
+     */
+    public function releaseReservedPort(): bool
+    {
+        if ((int) $this->reserved_port_count > 0) {
+            $this->decrement('reserved_port_count');
+            return true;
+        }
+        return false;
+    }
+
     public function gpsAvailable(): Attribute
     {
         return Attribute::make(

@@ -41,6 +41,8 @@ class Installation extends Model
         'status',
         'priority',
         'pop_id',
+        'odp_id',
+        'odp_port',
         'latitude',
         'longitude',
         'onu_serial_number',
@@ -49,9 +51,13 @@ class Installation extends Model
         'router_serial_number',
         'digital_signature',
         'optical_power',
+        'dropcore_length_meters',
         'checklists',
         'photos',
         'notes',
+        'rejection_reason',
+        'acknowledged_at',
+        'acknowledged_by',
         'created_by',
         'updated_by',
         'sla_due_at',
@@ -67,6 +73,11 @@ class Installation extends Model
         'scheduled_at' => 'datetime',
         'scheduled_date' => 'date',
         'completed_at' => 'datetime',
+        'acknowledged_at' => 'datetime',
+        'acknowledged_by' => 'integer',
+        'odp_id' => 'integer',
+        'odp_port' => 'integer',
+        'dropcore_length_meters' => 'float',
         'photos' => 'array',
         'checklists' => 'array',
         'technician_ids' => 'array',
@@ -194,6 +205,16 @@ class Installation extends Model
     public function pop()
     {
         return $this->belongsTo(Pop::class, 'pop_id');
+    }
+
+    public function odp()
+    {
+        return $this->belongsTo(\App\Models\ISP\Odp::class, 'odp_id');
+    }
+
+    public function acknowledgedBy()
+    {
+        return $this->belongsTo(User::class, 'acknowledged_by');
     }
 
     public function checklists()
