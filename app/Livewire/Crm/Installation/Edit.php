@@ -22,6 +22,7 @@ class Edit extends AdminComponent
     public $scheduled_time = '09:00';
     public $status = 'scheduled';
     public $priority = 'medium';
+    public $estimated_hours = 4;
     public $notes = '';
 
     // Device Information
@@ -64,6 +65,9 @@ class Edit extends AdminComponent
         $this->scheduled_time = $installation->scheduled_time ?? ($installation->scheduled_at ? $installation->scheduled_at->format('H:i') : '09:00');
         $this->status = $installation->status ?? 'scheduled';
         $this->priority = $installation->priority ?? 'medium';
+        $this->estimated_hours = $installation->estimated_hours 
+            ? (string) (fmod((float) $installation->estimated_hours, 1) === 0.0 ? (int) $installation->estimated_hours : $installation->estimated_hours) 
+            : '4';
         $this->notes = $installation->notes ?? '';
 
         $this->onu_serial_number = $installation->onu_serial_number ?? '';
@@ -180,6 +184,7 @@ class Edit extends AdminComponent
             'scheduled_at' => $scheduledAt,
             'status' => $this->status,
             'priority' => $this->priority,
+            'estimated_hours' => (!empty($this->estimated_hours) && is_numeric($this->estimated_hours) && (float) $this->estimated_hours > 0) ? (float) $this->estimated_hours : 4,
             'notes' => $this->notes,
             'onu_serial_number' => $this->onu_serial_number,
             'onu_mac_address' => $this->onu_mac_address,
@@ -187,6 +192,10 @@ class Edit extends AdminComponent
             'router_serial_number' => $this->router_serial_number,
             'updated_by' => Auth::id() ?? 1,
         ]);
+
+        try {
+            app(\App\Services\Support\SlaTrackingService::class)->initializeSla($installation->fresh(), force: true);
+        } catch (\Throwable) {}
 
         $successMsg = 'Data instalasi berhasil diperbarui!';
         $newTechId = (int) ($this->assigned_to ?: 0);

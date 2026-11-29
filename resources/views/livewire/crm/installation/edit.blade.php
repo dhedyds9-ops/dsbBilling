@@ -185,6 +185,18 @@
                             @error('priority') <p class="mt-1.5 text-xs text-rose-500 font-medium">{{ $message }}</p> @enderror
                         </div>
 
+                        {{-- Estimasi Waktu Pengerjaan (SLA) --}}
+                        <div>
+                            <x-forms.sla-estimator 
+                                model="estimated_hours" 
+                                default="4" 
+                                label="Estimasi Waktu Pengerjaan (SLA)" 
+                                label-class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5"
+                                select-class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                            @error('estimated_hours') <p class="mt-1.5 text-xs text-rose-500 font-medium">{{ $message }}</p> @enderror
+                        </div>
+
                         {{-- Status --}}
                         <div>
                             <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Status Pengerjaan</label>

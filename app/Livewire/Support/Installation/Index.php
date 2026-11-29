@@ -698,7 +698,8 @@ class Index extends BaseEnterpriseList
             $wo->technician_ids = !empty($selectedTechIds) ? $selectedTechIds : null;
             $wo->notes = $notes;
             $wo->priority = $this->newWo['priority'] ?? 'medium';
-            $wo->estimated_hours = !empty($this->newWo['estimated_hours']) ? (float) $this->newWo['estimated_hours'] : 4;
+            $rawEst = $this->newWo['estimated_hours'] ?? null;
+            $wo->estimated_hours = (!empty($rawEst) && is_numeric($rawEst) && (float) $rawEst > 0) ? (float) $rawEst : 4;
             $wo->status = !empty($primaryTechId) ? 'scheduled' : 'pending';
             $wo->created_by = Auth::id() ?? 0;
             $wo->save();

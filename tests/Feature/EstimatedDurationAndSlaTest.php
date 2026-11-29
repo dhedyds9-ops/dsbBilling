@@ -142,4 +142,82 @@ class EstimatedDurationAndSlaTest extends TestCase
         $this->assertStringContainsString('⏳ Estimasi Pengerjaan: *1 Hari*', $waText);
         $this->assertStringContainsString('🎯 Target Selesai (SLA):', $waText);
     }
+
+    public function test_uniform_estimated_duration_and_custom_manual_hours_across_all_modules(): void
+    {
+        $slaService = app(SlaTrackingService::class);
+
+        // Test presets: 1, 2, 3, 4, 5, 6, 8, 12, 24, 48, 72 and custom values
+        $testCases = [
+            ['hours' => 1, 'expected' => '1 Jam'],
+            ['hours' => 2, 'expected' => '2 Jam'],
+            ['hours' => 3, 'expected' => '3 Jam'],
+            ['hours' => 4, 'expected' => '4 Jam'],
+            ['hours' => 5, 'expected' => '5 Jam'],
+            ['hours' => 6, 'expected' => '6 Jam'],
+            ['hours' => 8, 'expected' => '8 Jam'],
+            ['hours' => 12, 'expected' => '12 Jam'],
+            ['hours' => 24, 'expected' => '1 Hari'],
+            ['hours' => 48, 'expected' => '2 Hari'],
+            ['hours' => 72, 'expected' => '3 Hari'],
+            // Custom manual values:
+            ['hours' => 1.5, 'expected' => '1.5 Jam'],
+            ['hours' => 10, 'expected' => '10 Jam'],
+            ['hours' => 96, 'expected' => '4 Hari'],
+        ];
+
+        foreach ($testCases as $case) {
+            $hours = $case['hours'];
+            $expectedDisplay = $case['expected'];
+            // 1. Ticket
+            $ticket = Ticket::create([
+                'title' => "Ticket for {$hours}h",
+                'priority' => 'medium',
+                'estimated_hours' => $hours,
+                'status' => 'open',
+            ]);
+            $this->assertEquals($expectedDisplay, $ticket->formatEstimatedDuration());
+            $slaService->initializeSla($ticket, force: true);
+            $this->assertEquals((int) round($hours * 60), $ticket->fresh()->sla_target_minutes);
+
+            // 2. Installation
+            $inst = Installation::create([
+                'customer_name' => "Customer {$hours}h",
+                'scheduled_date' => now()->toDateString(),
+                'scheduled_time' => '09:00',
+                'estimated_hours' => $hours,
+                'status' => 'scheduled',
+            ]);
+            $this->assertEquals($expectedDisplay, $inst->formatEstimatedDuration());
+            $slaService->initializeSla($inst, force: true);
+            $this->assertEquals((int) round($hours * 60), $inst->fresh()->sla_target_minutes);
+
+            // 3. Maintenance
+            $maint = SupportMaintenance::create([
+                'title' => "Maint {$hours}h",
+                'type' => 'preventive',
+                'priority' => 'low',
+                'scheduled_date' => now()->toDateString(),
+                'scheduled_time' => '08:00',
+                'estimated_hours' => $hours,
+                'status' => 'scheduled',
+            ]);
+            $this->assertEquals($expectedDisplay, $maint->formatEstimatedDuration());
+            $slaService->initializeSla($maint, force: true);
+            $this->assertEquals((int) round($hours * 60), $maint->fresh()->sla_target_minutes);
+
+            // 4. Workforce WorkOrder
+            $wo = \App\Models\Workforce\WorkOrder::create([
+                'uuid' => (string) \Illuminate\Support\Str::uuid(),
+                'title' => "WO {$hours}h",
+                'type' => 'installation',
+                'priority' => 'medium',
+                'estimated_hours' => $hours,
+                'status' => 'pending',
+            ]);
+            $this->assertEquals($expectedDisplay, $wo->formatEstimatedDuration());
+            $slaService->initializeSla($wo, force: true);
+            $this->assertEquals((int) round($hours * 60), $wo->fresh()->sla_target_minutes);
+        }
+    }
 }

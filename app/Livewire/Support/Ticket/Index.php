@@ -799,7 +799,8 @@ class Index extends BaseEnterpriseList
                 $updatePayload['due_date'] = !empty($this->editingTicket['due_date']) ? $this->editingTicket['due_date'] : null;
             }
             if (\Illuminate\Support\Facades\Schema::hasColumn('tickets', 'estimated_hours')) {
-                $updatePayload['estimated_hours'] = !empty($this->editingTicket['estimated_hours']) ? (float) $this->editingTicket['estimated_hours'] : null;
+                $rawEst = $this->editingTicket['estimated_hours'] ?? null;
+                $updatePayload['estimated_hours'] = (!empty($rawEst) && is_numeric($rawEst) && (float) $rawEst > 0) ? (float) $rawEst : null;
             }
             if (\Illuminate\Support\Facades\Schema::hasColumn('tickets', 'resolution_notes') && isset($this->editingTicket['note']) && trim((string) $this->editingTicket['note']) !== '') {
                 $updatePayload['resolution_notes'] = trim((string) $this->editingTicket['note']);

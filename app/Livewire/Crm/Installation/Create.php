@@ -155,7 +155,7 @@ class Create extends AdminComponent
             'scheduled_at' => $scheduledAt,
             'status' => $this->status,
             'priority' => $this->priority,
-            'estimated_hours' => $this->estimated_hours ?: 4,
+            'estimated_hours' => (!empty($this->estimated_hours) && is_numeric($this->estimated_hours) && (float) $this->estimated_hours > 0) ? (float) $this->estimated_hours : 4,
             'notes' => $this->notes,
             'onu_serial_number' => $this->onu_serial_number,
             'onu_mac_address' => $this->onu_mac_address,

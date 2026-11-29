@@ -492,16 +492,13 @@
               </select>
             </div>
             <div>
-              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Estimasi Waktu Pengerjaan (SLA)</label>
-              <select wire:model="newWo.estimated_hours" class="w-full rounded-lg border-slate-300 dark:border-slate-600 dark:bg-slate-700 text-slate-800 dark:text-slate-100 py-2 px-3 text-sm focus:ring-blue-500">
-                <option value="1">1 Jam (Cepat)</option>
-                <option value="2">2 Jam (Standar Rumah)</option>
-                <option value="3">3 Jam (Jalur Standar)</option>
-                <option value="4">4 Jam (Standar Penarikan FO)</option>
-                <option value="6">6 Jam (Jalur Panjang)</option>
-                <option value="8">8 Jam (1 Hari Penuh)</option>
-                <option value="24">1 Hari (24 Jam)</option>
-              </select>
+              <x-forms.sla-estimator 
+                model="newWo.estimated_hours" 
+                default="4" 
+                label="Estimasi Waktu Pengerjaan (SLA)" 
+                label-class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                select-class="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 py-2 px-3 text-sm focus:ring-blue-500"
+              />
             </div>
           </div>
           <div>

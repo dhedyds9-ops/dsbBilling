@@ -363,9 +363,12 @@ JS;
             expectedChanges: $expected,
             writeCallback: function () use ($realDeviceId, $provName) {
                 $dispatched = $this->driver->addProvisionTask($realDeviceId, $provName);
+                $err = $this->driver->getLastError();
                 return [
                     'success' => $dispatched,
-                    'message' => $dispatched ? 'Task pembuatan WAN berhasil dikirim ke GenieACS.' : 'Gagal mengirim task ke GenieACS.',
+                    'message' => $dispatched
+                        ? 'Task pembuatan WAN berhasil dikirim ke GenieACS.'
+                        : ('Gagal mengirim task ke GenieACS' . ($err ? ': ' . $err : '.')),
                 ];
             },
             userId: $userId,
@@ -468,9 +471,12 @@ JS;
                 ],
                 writeCallback: function () use ($realDeviceId, $provName) {
                     $dispatched = $this->driver->addProvisionTask($realDeviceId, $provName);
+                    $err = $this->driver->getLastError();
                     return [
                         'success' => $dispatched,
-                        'message' => $dispatched ? 'Task migrasi ke PPPoE berhasil dikirim ke antrean GenieACS.' : 'Gagal mengirim migrasi ke GenieACS.',
+                        'message' => $dispatched
+                            ? 'Task migrasi ke PPPoE berhasil dikirim ke antrean GenieACS.'
+                            : ('Gagal mengirim migrasi ke GenieACS' . ($err ? ': ' . $err : '.')),
                     ];
                 },
                 userId: $userId,
@@ -626,6 +632,7 @@ declare("{$fullPath}", null, {path: 0});
 JS;
                 $this->driver->upsertProvision($provName, $script);
                 $dispatched = $this->driver->addProvisionTask($realDeviceId, $provName);
+                $err = $this->driver->getLastError();
 
                 try {
                     $this->driver->deleteObject($realDeviceId, $fullPath);
@@ -633,7 +640,9 @@ JS;
 
                 return [
                     'success' => $dispatched,
-                    'message' => $dispatched ? 'Perintah hapus WAN berhasil dikirim ke GenieACS.' : 'Gagal mengirim perintah hapus ke GenieACS.',
+                    'message' => $dispatched
+                        ? 'Perintah hapus WAN berhasil dikirim ke GenieACS.'
+                        : ('Gagal mengirim perintah hapus ke GenieACS' . ($err ? ': ' . $err : '.')),
                 ];
             },
             userId: $userId,

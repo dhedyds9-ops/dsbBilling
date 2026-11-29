@@ -16,8 +16,14 @@ class GenieACSDriver
     private string $username;
     private string $password;
     private int $timeout;
+    protected ?string $lastError = null;
 
-        public function __construct()
+    public function getLastError(): ?string
+    {
+        return $this->lastError;
+    }
+
+    public function __construct()
     {
         $settings = [];
         try {
@@ -2068,6 +2074,7 @@ JS;
     public function addProvisionTask(string $deviceId, string $provisionName): bool
     {
         try {
+            $this->lastError = null;
             // In GenieACS (v1.2+ CWMP session engine), task name is 'provisions' (plural)
             // with array of provision names in 'provisions'.
             $payload = [
@@ -2075,9 +2082,16 @@ JS;
                 'provisions' => [$provisionName],
             ];
             $response = $this->postTaskWithFallback($deviceId, $payload, true);
-            return $response->successful();
+            if (!$response->successful()) {
+                $status = $response->status();
+                $body = trim($response->body());
+                $this->lastError = "GenieACS merespons status HTTP {$status}" . ($body ? " ({$body})" : "");
+                return false;
+            }
+            return true;
         } catch (\Exception $e) {
             report($e);
+            $this->lastError = $e->getMessage();
             return false;
         }
     }

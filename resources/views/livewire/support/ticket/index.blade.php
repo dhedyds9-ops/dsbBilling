@@ -812,20 +812,14 @@ $statusLabels = [
                         </div>
 
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                                Estimasi Pengerjaan (SLA)
-                            </label>
-                            <select wire:model.live="newTicket.estimated_hours" 
-                                    class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                                <option value="">Otomatis Sesuai Prioritas</option>
-                                <option value="1">1 Jam (Sangat Cepat)</option>
-                                <option value="2">2 Jam (Standar Gangguan)</option>
-                                <option value="4">4 Jam (Sedang)</option>
-                                <option value="8">8 Jam (Pekerjaan Lapangan)</option>
-                                <option value="24">1 Hari (24 Jam)</option>
-                                <option value="48">2 Hari (48 Jam)</option>
-                                <option value="72">3 Hari (72 Jam)</option>
-                            </select>
+                            <x-forms.sla-estimator 
+                                model="newTicket.estimated_hours" 
+                                :allow-auto="true"
+                                auto-label="Otomatis Sesuai Prioritas"
+                                label="Estimasi Pengerjaan (SLA)"
+                                label-class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5"
+                                select-class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
                         </div>
 
                         <div>
@@ -975,20 +969,14 @@ $statusLabels = [
                         </div>
 
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                                Estimasi Pengerjaan (SLA)
-                            </label>
-                            <select wire:model.live="editingTicket.estimated_hours" 
-                                    class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500">
-                                <option value="">Otomatis Sesuai Prioritas</option>
-                                <option value="1">1 Jam (Sangat Cepat)</option>
-                                <option value="2">2 Jam (Standar Gangguan)</option>
-                                <option value="4">4 Jam (Sedang)</option>
-                                <option value="8">8 Jam (Pekerjaan Lapangan)</option>
-                                <option value="24">1 Hari (24 Jam)</option>
-                                <option value="48">2 Hari (48 Jam)</option>
-                                <option value="72">3 Hari (72 Jam)</option>
-                            </select>
+                            <x-forms.sla-estimator 
+                                model="editingTicket.estimated_hours" 
+                                :allow-auto="true"
+                                auto-label="Otomatis Sesuai Prioritas"
+                                label="Estimasi Pengerjaan (SLA)"
+                                label-class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5"
+                                select-class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                            />
                         </div>
 
                         <div>

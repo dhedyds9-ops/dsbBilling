@@ -6,7 +6,7 @@
             {{ session('success') }}
         </div>
     @endif
-    @if(session('error'))
+    @if(session('error') && !$showWanModal && !$showWifiModal && !$showPppoeModal && !$showSuperadminModal)
         <div class="flex items-center gap-3 px-4 py-3 bg-red-50 dark:bg-red-900/30 border border-red-200 rounded-xl text-red-700 text-sm font-medium">
             <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">error</span>
             {{ session('error') }}
@@ -1074,6 +1074,19 @@
                 </button>
             </div>
 
+            @if(session('error'))
+            <div x-data="{ showErr: true }" x-show="showErr" class="mx-6 mt-4 p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-start gap-3 text-xs text-rose-700 dark:text-rose-300 font-medium shadow-sm">
+                <span class="material-symbols-outlined text-rose-600 dark:text-rose-400 text-lg shrink-0 notranslate" translate="no">error</span>
+                <div class="flex-1 leading-relaxed">
+                    <span class="font-bold block text-rose-800 dark:text-rose-200 mb-0.5">Operasi WAN Gagal:</span>
+                    {{ session('error') }}
+                </div>
+                <button type="button" @click="showErr = false" class="text-rose-400 hover:text-rose-600 dark:hover:text-rose-200 transition-colors">
+                    <span class="material-symbols-outlined text-base notranslate" translate="no">close</span>
+                </button>
+            </div>
+            @endif
+
             <form wire:submit.prevent="saveWan">
                 <div class="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
                     {{-- Mode Selection --}}
@@ -1266,6 +1279,19 @@
                 </button>
             </div>
             
+            @if(session('error'))
+            <div x-data="{ showErr: true }" x-show="showErr" class="mx-6 mt-4 p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-start gap-3 text-xs text-rose-700 dark:text-rose-300 font-medium shadow-sm">
+                <span class="material-symbols-outlined text-rose-600 dark:text-rose-400 text-lg shrink-0 notranslate" translate="no">error</span>
+                <div class="flex-1 leading-relaxed">
+                    <span class="font-bold block text-rose-800 dark:text-rose-200 mb-0.5">Operasi WiFi Gagal:</span>
+                    {{ session('error') }}
+                </div>
+                <button type="button" @click="showErr = false" class="text-rose-400 hover:text-rose-600 dark:hover:text-rose-200 transition-colors">
+                    <span class="material-symbols-outlined text-base notranslate" translate="no">close</span>
+                </button>
+            </div>
+            @endif
+
             <form wire:submit.prevent="saveWifi">
                 <div class="p-6 space-y-4">
                     <div class="flex items-center justify-between p-3.5 {{ $isNocLayout ? 'noc-panel-bg noc-text' : 'bg-slate-50 dark:bg-slate-900/50' }} rounded-xl border border-slate-200 dark:border-slate-700">
@@ -1359,6 +1385,19 @@
                 </button>
             </div>
             
+            @if(session('error'))
+            <div x-data="{ showErr: true }" x-show="showErr" class="mx-6 mt-4 p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-start gap-3 text-xs text-rose-700 dark:text-rose-300 font-medium shadow-sm">
+                <span class="material-symbols-outlined text-rose-600 dark:text-rose-400 text-lg shrink-0 notranslate" translate="no">error</span>
+                <div class="flex-1 leading-relaxed">
+                    <span class="font-bold block text-rose-800 dark:text-rose-200 mb-0.5">Operasi PPPoE Gagal:</span>
+                    {{ session('error') }}
+                </div>
+                <button type="button" @click="showErr = false" class="text-rose-400 hover:text-rose-600 dark:hover:text-rose-200 transition-colors">
+                    <span class="material-symbols-outlined text-base notranslate" translate="no">close</span>
+                </button>
+            </div>
+            @endif
+
             <form wire:submit.prevent="savePppoe">
                 <div class="p-6 space-y-4">
                     <div>
@@ -1408,6 +1447,19 @@
                 </button>
             </div>
             
+            @if(session('error'))
+            <div x-data="{ showErr: true }" x-show="showErr" class="mx-6 mt-4 p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-start gap-3 text-xs text-rose-700 dark:text-rose-300 font-medium shadow-sm">
+                <span class="material-symbols-outlined text-rose-600 dark:text-rose-400 text-lg shrink-0 notranslate" translate="no">error</span>
+                <div class="flex-1 leading-relaxed">
+                    <span class="font-bold block text-rose-800 dark:text-rose-200 mb-0.5">Operasi SuperAdmin Gagal:</span>
+                    {{ session('error') }}
+                </div>
+                <button type="button" @click="showErr = false" class="text-rose-400 hover:text-rose-600 dark:hover:text-rose-200 transition-colors">
+                    <span class="material-symbols-outlined text-base notranslate" translate="no">close</span>
+                </button>
+            </div>
+            @endif
+
             <form wire:submit.prevent="saveSuperadmin">
                 <div class="p-6 space-y-4">
                     <div>

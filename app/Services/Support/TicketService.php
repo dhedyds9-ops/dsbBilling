@@ -185,7 +185,7 @@ class TicketService
                 $ticketData['due_date'] = !empty($data['due_date']) ? $data['due_date'] : null;
             }
 
-            if (Schema::hasColumn('tickets', 'estimated_hours') && !empty($data['estimated_hours'])) {
+            if (Schema::hasColumn('tickets', 'estimated_hours') && !empty($data['estimated_hours']) && is_numeric($data['estimated_hours']) && (float) $data['estimated_hours'] > 0) {
                 $ticketData['estimated_hours'] = (float) $data['estimated_hours'];
             }
 
@@ -271,7 +271,8 @@ class TicketService
         }
 
         if (Schema::hasColumn('tickets', 'estimated_hours') && array_key_exists('estimated_hours', $data)) {
-            $updateData['estimated_hours'] = !empty($data['estimated_hours']) ? (float) $data['estimated_hours'] : null;
+            $rawEst = $data['estimated_hours'];
+            $updateData['estimated_hours'] = (!empty($rawEst) && is_numeric($rawEst) && (float) $rawEst > 0) ? (float) $rawEst : null;
         }
 
         $ticket->update($updateData);
