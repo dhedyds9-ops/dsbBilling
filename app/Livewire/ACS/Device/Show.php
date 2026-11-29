@@ -556,23 +556,37 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 'uuid' => (string) \Illuminate\Support\Str::uuid(),
                 'acs_device_id' => $this->device->id,
                 'type' => 'connection_request',
-                'status' => ($res['connection_request_success'] || $res['task_queued']) ? 'completed' : 'pending',
+                'status' => !empty($res['connection_request_success']) ? 'completed' : 'failed',
                 'created_by' => auth()->id()
             ]);
 
-            if ($res['connection_request_success']) {
-                session()->flash('success', '📡 Summon live berhasil dikirim! Modem sedang mengirim data live terbaru...');
-                // Jeda 2 detik agar Inform TR-069 masuk ke GenieACS lalu perbarui data di layar (sama seperti dsbilling-mobile)
+            if (!empty($res['connection_request_success'])) {
+                $this->device->update(['status' => 'online', 'last_contact' => now()]);
+                if ($this->device->onu_id) {
+                    \App\Models\ISP\Onu::withoutGlobalScopes()
+                        ->where('id', $this->device->onu_id)
+                        ->update(['status' => 'active', 'last_seen_at' => now()]);
+                }
+                session()->flash('success', '📡 Summon live berhasil dikirim! Modem aktif dan sedang mengirim data live terbaru...');
+                // Jeda 2 detik agar Inform TR-069 masuk ke GenieACS lalu perbarui data di layar
                 usleep(2000000);
                 $this->cachedDeviceParams = null;
                 $this->loadDeviceStatus();
                 $this->loadConnectedDevices();
-            } elseif ($res['task_queued']) {
-                session()->flash('info', 'Perintah refresh parameter berhasil diantrikan ke antrean GenieACS.');
+                $this->dispatch('notify', ['type' => 'success', 'message' => 'Summon berhasil: modem merespons online.']);
             } else {
-                session()->flash('warning', 'Summon dikirim ke GenieACS. Tunggu modem merespons.');
+                $this->device->update(['status' => 'offline', 'last_contact' => now()->subHours(1)]);
+                if ($this->device->onu_id) {
+                    \App\Models\ISP\Onu::withoutGlobalScopes()
+                        ->where('id', $this->device->onu_id)
+                        ->update(['status' => 'inactive', 'last_seen_at' => now()->subHours(1)]);
+                }
+                $this->device->refresh();
+                $this->cachedDeviceParams = null;
+                $this->loadDeviceStatus();
+                session()->flash('error', '⚠️ Perangkat tidak merespons Connection Request (Offline / Kabel optik tercabut / Modem mati). Status diperbarui ke OFFLINE.');
+                $this->dispatch('notify', ['type' => 'error', 'message' => 'Perangkat tidak merespons (Offline).']);
             }
-            $this->dispatch('notify', ['type' => 'success', 'message' => 'Summon selesai diproses.']);
         } catch (\Exception $e) {
             session()->flash('error', 'Gagal mengirim perintah Summon: ' . $e->getMessage());
         }

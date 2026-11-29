@@ -510,8 +510,9 @@ class MobileAcsProxyController extends Controller
             }
             $existingSns[$sn] = true;
 
-            $isOnline = in_array(strtolower((string) $onu->status), ['online', 'active'], true)
-                || ($onu->last_seen_at && \Carbon\Carbon::parse($onu->last_seen_at)->diffInMinutes(now()) <= 5);
+            $isInactive = in_array(strtolower((string) $onu->status), ['inactive', 'dismantled', 'replaced'], true);
+            $isOnline = !$isInactive && in_array(strtolower((string) $onu->status), ['online', 'active'], true)
+                && ($onu->last_seen_at && \Carbon\Carbon::parse($onu->last_seen_at)->diffInMinutes(now()) <= 5);
 
             $customerName = $onu->customerService?->customer?->name ?? $onu->customer?->name ?? $onu->name;
             $pppoeUser = $onu->customerService?->pppoeUser?->username ?? $onu->pppoe_username ?? '-';
@@ -551,8 +552,9 @@ class MobileAcsProxyController extends Controller
             }
             $existingSns[$sn] = true;
 
-            $isOnline = strtolower((string) $ad->status) === 'online'
-                || ($ad->last_inform && \Carbon\Carbon::parse($ad->last_inform)->diffInMinutes(now()) <= 5);
+            $isOffline = strtolower((string) $ad->status) === 'offline';
+            $isOnline = !$isOffline && (strtolower((string) $ad->status) === 'online')
+                && ($ad->last_inform && \Carbon\Carbon::parse($ad->last_inform)->diffInMinutes(now()) <= 5);
 
             $customerName = $ad->customerService?->customer?->name;
             $pppoeUser = $ad->pppoe_username ?? '-';
@@ -654,6 +656,22 @@ class MobileAcsProxyController extends Controller
                     $dbOnu = $dbOnus->get($devSn) ?? $dbOnus->get($snShort);
                     $dbAcs = $dbAcsList->get($devSn) ?? $dbAcsList->get($snShort);
 
+                    // Sinkronisasi status online/offline real-time dengan basis data lokal dsBilling
+                    if ($dbAcs && strtolower((string) $dbAcs->status) === 'offline') {
+                        $d['is_online'] = false;
+                        $d['status'] = 'offline';
+                    } elseif ($dbOnu && in_array(strtolower((string) $dbOnu->status), ['inactive', 'dismantled', 'replaced'], true)) {
+                        $d['is_online'] = false;
+                        $d['status'] = 'offline';
+                    } elseif (!isset($d['is_online'])) {
+                        $lastInform = $d['_lastInform'] ?? null;
+                        $diffSec = $lastInform ? abs(now()->diffInSeconds(\Carbon\Carbon::parse($lastInform))) : 999999;
+                        $d['is_online'] = $diffSec <= 300;
+                        $d['status'] = $d['is_online'] ? 'online' : 'offline';
+                    } else {
+                        $d['status'] = !empty($d['is_online']) ? 'online' : 'offline';
+                    }
+
                     if (empty($d['customer_name'])) {
                         $d['customer_name'] = $matched['customer_name'] 
                             ?? $dbOnu?->customer?->name 
@@ -725,6 +743,19 @@ class MobileAcsProxyController extends Controller
                 unset($d);
             }
         }
+
+        // Pastikan seluruh item perangkat memiliki atribut real-time is_online dan status eksplisit
+        foreach ($devices as &$devItem) {
+            if (!isset($devItem['is_online'])) {
+                $li = $devItem['_lastInform'] ?? null;
+                $diffSec = $li ? abs(now()->diffInSeconds(\Carbon\Carbon::parse($li))) : 999999;
+                $devItem['is_online'] = $diffSec <= 300;
+            }
+            if (!isset($devItem['status'])) {
+                $devItem['status'] = !empty($devItem['is_online']) ? 'online' : 'offline';
+            }
+        }
+        unset($devItem);
 
         return response()->json([
             'success' => true,
@@ -969,9 +1000,27 @@ class MobileAcsProxyController extends Controller
             $params['connected_devices_count'] = count($connectedDevices);
             $params['wlans'] = $wlans;
 
+            // Calculate real-time online status
+            $isDeviceOnline = false;
+            if ($ad) {
+                $isDeviceOnline = strtolower((string)$ad->status) === 'online'
+                    && ($ad->last_inform && \Carbon\Carbon::parse($ad->last_inform)->diffInMinutes(now()) <= 5);
+            } elseif ($onu) {
+                $isDeviceOnline = in_array(strtolower((string)$onu->status), ['online', 'active'], true)
+                    && ($onu->last_seen_at && \Carbon\Carbon::parse($onu->last_seen_at)->diffInMinutes(now()) <= 5);
+            } elseif (!empty($params['_lastInform'])) {
+                $diffSec = abs(now()->diffInSeconds(\Carbon\Carbon::parse($params['_lastInform'])));
+                $isDeviceOnline = $diffSec <= 300;
+            }
+
+            $params['is_online'] = $isDeviceOnline;
+            $params['status'] = $isDeviceOnline ? 'online' : 'offline';
+
             return response()->json([
                 'success' => true,
                 'data' => $params,
+                'is_online' => $isDeviceOnline,
+                'status' => $isDeviceOnline ? 'online' : 'offline',
                 'optical_diagnostics' => $optical,
                 'wifi_details' => $wifiDetailed,
                 'port_bindings' => $portBindings,
@@ -1004,29 +1053,92 @@ class MobileAcsProxyController extends Controller
 
         try {
             $res = $this->driver->summonDeviceResult($cleanId);
-            $success = ($res['connection_request_success'] ?? false) || ($res['task_queued'] ?? false);
+            $crSuccess = !empty($res['connection_request_success']);
 
             // Audit log
             $user = $request->user();
             Log::info("ACS Summon: User #{$user->id} ({$user->name}) summoned device {$cleanId}. Result: " . json_encode($res));
 
-            $message = !empty($res['connection_request_success'])
-                ? "Permintaan koneksi (Summon Live) berhasil dikirim ke perangkat."
-                : (!empty($res['task_queued'])
-                    ? "Tugas refresh parameter live berhasil diantrikan ke antrean TR-069."
-                    : ("Perangkat tidak merespons summon: " . ($res['error'] ?? "Modem offline atau tidak terjangkau.")));
+            if ($crSuccess) {
+                $this->markDeviceRealtimeState($cleanId, 'online');
 
-            return response()->json([
-                'success' => $success,
-                'message' => $message,
-                'details' => $res,
-            ], $success ? 200 : 200);
+                return response()->json([
+                    'success' => true,
+                    'is_online' => true,
+                    'message' => 'Permintaan koneksi (Summon Live) berhasil dikirim ke perangkat.',
+                    'details' => $res,
+                ], 200);
+            } else {
+                $this->markDeviceRealtimeState($cleanId, 'offline');
+                $errorMsg = $res['error'] ?? 'Perangkat tidak merespons (Offline / Kabel optik tercabut / Modem mati).';
+
+                return response()->json([
+                    'success' => false,
+                    'is_online' => false,
+                    'message' => "Perangkat tidak merespons summon: {$errorMsg}",
+                    'details' => $res,
+                ], 200);
+            }
         } catch (\Throwable $e) {
             Log::error("ACS Summon exception for {$cleanId}: " . $e->getMessage());
+            $this->markDeviceRealtimeState($cleanId, 'offline');
+
             return response()->json([
                 'success' => false,
+                'is_online' => false,
                 'message' => 'Gagal mengirim summon: ' . $e->getMessage(),
             ], 200);
+        }
+    }
+
+    /**
+     * Update real-time state for ACSDevice and related Onu in dsBilling database.
+     */
+    protected function markDeviceRealtimeState(string $cleanId, string $status): void
+    {
+        try {
+            $cleanUpper = strtoupper(trim(urldecode($cleanId)));
+            $parts = explode('-', $cleanUpper);
+            $shortSn = end($parts);
+
+            $targetSns = array_values(array_unique(array_filter([$cleanUpper, $shortSn])));
+
+            $now = now();
+            $devices = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
+                ->whereIn('serial_number', $targetSns)
+                ->orWhereIn('uuid', $targetSns)
+                ->get();
+
+            foreach ($devices as $dev) {
+                $dev->update([
+                    'status' => $status,
+                    'last_contact' => $status === 'online' ? $now : $now->copy()->subHours(1),
+                ]);
+
+                if ($dev->onu_id) {
+                    \App\Models\ISP\Onu::withoutGlobalScopes()
+                        ->where('id', $dev->onu_id)
+                        ->update([
+                            'status' => $status === 'online' ? 'active' : 'inactive',
+                            'last_seen_at' => $status === 'online' ? $now : $now->copy()->subHours(1),
+                        ]);
+                }
+            }
+
+            \App\Models\ISP\Onu::withoutGlobalScopes()
+                ->whereIn('serial_number', $targetSns)
+                ->update([
+                    'status' => $status === 'online' ? 'active' : 'inactive',
+                    'last_seen_at' => $status === 'online' ? $now : $now->copy()->subHours(1),
+                ]);
+
+            if ($status === 'offline') {
+                event(new \App\Events\ISP\Tr069StatusChanged($cleanUpper, 'online', 'offline', $now));
+            } else {
+                event(new \App\Events\ISP\Tr069StatusChanged($cleanUpper, 'offline', 'online', $now));
+            }
+        } catch (\Throwable $e) {
+            Log::warning("markDeviceRealtimeState failed for {$cleanId}: " . $e->getMessage());
         }
     }
 

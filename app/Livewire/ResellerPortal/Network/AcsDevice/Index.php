@@ -179,9 +179,16 @@ class Index extends AdminComponent
             $driver = app(GenieACSDriver::class);
             $success = $driver->summonDevice((string) $targetId);
             if ($success) {
+                $device->update(['status' => 'online', 'last_contact' => now()]);
                 session()->flash('success', "Perintah Summon (Refresh Data) berhasil dikirim ke perangkat ({$device->serial_number}).");
             } else {
-                session()->flash('error', 'Gagal melakukan summon. Perangkat mungkin sedang offline atau IP tidak terjangkau.');
+                $device->update(['status' => 'offline', 'last_contact' => now()->subHours(1)]);
+                if ($device->onu_id) {
+                    \App\Models\ISP\Onu::withoutGlobalScopes()
+                        ->where('id', $device->onu_id)
+                        ->update(['status' => 'inactive', 'last_seen_at' => now()->subHours(1)]);
+                }
+                session()->flash('error', "Gagal melakukan summon. Perangkat ({$device->serial_number}) tidak merespons (Offline / Kabel optik tercabut). Status diperbarui ke OFFLINE.");
             }
         } catch (\Throwable $e) {
             session()->flash('error', 'Gagal summon perangkat: ' . $e->getMessage());

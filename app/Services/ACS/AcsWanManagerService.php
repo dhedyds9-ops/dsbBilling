@@ -363,7 +363,7 @@ JS;
             expectedChanges: $expected,
             writeCallback: function () use ($realDeviceId, $provName) {
                 $dispatched = $this->driver->addProvisionTask($realDeviceId, $provName);
-                $err = $this->driver->getLastError();
+                $err = $dispatched ? null : (method_exists($this->driver, 'getLastError') ? $this->driver->getLastError() : null);
                 return [
                     'success' => $dispatched,
                     'message' => $dispatched
@@ -471,7 +471,7 @@ JS;
                 ],
                 writeCallback: function () use ($realDeviceId, $provName) {
                     $dispatched = $this->driver->addProvisionTask($realDeviceId, $provName);
-                    $err = $this->driver->getLastError();
+                    $err = $dispatched ? null : (method_exists($this->driver, 'getLastError') ? $this->driver->getLastError() : null);
                     return [
                         'success' => $dispatched,
                         'message' => $dispatched
@@ -632,7 +632,7 @@ declare("{$fullPath}", null, {path: 0});
 JS;
                 $this->driver->upsertProvision($provName, $script);
                 $dispatched = $this->driver->addProvisionTask($realDeviceId, $provName);
-                $err = $this->driver->getLastError();
+                $err = $dispatched ? null : (method_exists($this->driver, 'getLastError') ? $this->driver->getLastError() : null);
 
                 try {
                     $this->driver->deleteObject($realDeviceId, $fullPath);

@@ -1108,6 +1108,7 @@ JS;
         $result = [
             'task_queued' => false,
             'connection_request_success' => false,
+            'is_online' => false,
             'error' => null,
         ];
 
@@ -1152,9 +1153,8 @@ JS;
             }
 
             // 2. Coba kirim Connection Request aktif (port 7547)
-            // Catatan: Jika modem online tapi berada di balik IP Privat/CGNAT tanpa VPN publik,
-            // GenieACS akan mengembalikan HTTP 502 ("Channel closed" / Connection request failed).
-            // Kegagalan ini normal di ISP dan BUKAN error fatal karena tugas sudah terantre di langkah 1.
+            // Jika modem online dan terjangkau, GenieACS akan mengembalikan HTTP 200/202.
+            // Jika kabel tercabut, mati daya, atau unreach, GenieACS akan mengembalikan HTTP 502 / timeout.
             try {
                 $crUrl = "{$this->baseUrl}/devices/{$encodedId}/tasks?connection_request";
                 $crResp = Http::timeout(4)
@@ -1167,10 +1167,17 @@ JS;
 
                 if ($crResp->successful() || in_array($crResp->status(), [200, 201, 202])) {
                     $result['connection_request_success'] = true;
+                    $result['is_online'] = true;
                     $result['task_queued'] = true;
+                } else {
+                    $result['connection_request_success'] = false;
+                    $result['is_online'] = false;
+                    $result['error'] = 'GenieACS connection request gagal (HTTP ' . $crResp->status() . '). Modem tidak merespons port 7547.';
                 }
             } catch (\Throwable $ce) {
-                // Connection request timeout / unreachable jika IP private
+                $result['connection_request_success'] = false;
+                $result['is_online'] = false;
+                $result['error'] = 'Connection request timeout/unreachable: ' . $ce->getMessage();
             }
 
             return $result;
@@ -1183,7 +1190,7 @@ JS;
     public function summonDevice(string $deviceId): bool
     {
         $res = $this->summonDeviceResult($deviceId);
-        return $res['connection_request_success'] || $res['task_queued'];
+        return !empty($res['connection_request_success']);
     }
 
     public function getTasks(string $deviceId, ?string $status = null): array

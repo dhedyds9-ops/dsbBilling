@@ -1004,12 +1004,17 @@ JS;
         try {
             $driver = new GenieACSDriver();
             $res = $driver->summonDeviceResult($this->device->uuid);
-            if ($res['connection_request_success']) {
+            if (!empty($res['connection_request_success'])) {
+                $this->device->update(['status' => 'online', 'last_contact' => now()]);
                 session()->flash('success', 'Trigger Connection Request berhasil diterima modem. Sinkronisasi data dimulai.');
-            } elseif ($res['task_queued']) {
-                session()->flash('info', 'Task refresh telah diantrikan di GenieACS (menunggu modem Inform berikutnya).');
             } else {
-                session()->flash('warning', 'Modem tidak merespons pemicu Connection Request.');
+                $this->device->update(['status' => 'offline', 'last_contact' => now()->subHours(1)]);
+                if ($this->device->onu_id) {
+                    \App\Models\ISP\Onu::withoutGlobalScopes()
+                        ->where('id', $this->device->onu_id)
+                        ->update(['status' => 'inactive', 'last_seen_at' => now()->subHours(1)]);
+                }
+                session()->flash('error', '⚠️ Modem tidak merespons pemicu Connection Request (Offline / Kabel optik tercabut / Modem mati). Status diperbarui ke OFFLINE.');
             }
             $this->loadWans();
         } catch (\Throwable $e) {

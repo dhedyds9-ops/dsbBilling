@@ -655,7 +655,7 @@ class Index extends BaseACSComponent
             $driver = new \App\Services\Adapters\Monitoring\GenieACSDriver();
             $result = $driver->summonDeviceResult($uuid);
 
-            if ($result['connection_request_success'] || $result['task_queued']) {
+            if (!empty($result['connection_request_success'])) {
                 // Tunggu jeda toleransi handshake Inform agar GenieACS memperbarui parameter
                 usleep(1500000); // 1.5 detik
                 try {
@@ -665,18 +665,24 @@ class Index extends BaseACSComponent
                     }
                 } catch (\Throwable $te) {}
 
-                $device = ACSDevice::where('uuid', $uuid)->first();
-                $isNowOnline = $device && $device->status === 'online';
-
-                if ($isNowOnline) {
-                    session()->flash('success', "Perangkat ($uuid) berhasil disummon dan langsung ONLINE! Data parameter terbaru telah diperbarui.");
-                } elseif ($result['connection_request_success']) {
-                    session()->flash('success', "Perintah summon terkirim ke perangkat ($uuid). Menunggu proses Inform lengkap dari modem.");
-                } else {
-                    session()->flash('info', "Perintah summon telah diantrikan di server GenieACS untuk ($uuid). Data akan otomatis diperbarui saat modem terhubung.");
+                $device = ACSDevice::where('uuid', $uuid)->orWhere('serial_number', $uuid)->first();
+                if ($device) {
+                    $device->update(['status' => 'online', 'last_contact' => now()]);
                 }
+
+                session()->flash('success', "Perangkat ($uuid) berhasil disummon dan langsung ONLINE! Data parameter terbaru telah diperbarui.");
             } else {
-                session()->flash('error', "Gagal melakukan summon. " . ($result['error'] ?? 'Perangkat tidak ditemukan di GenieACS atau server ACS tidak merespons.'));
+                // Modem tidak merespons pemicu port 7547 (kabel optik tercabut / modem mati)
+                $device = ACSDevice::where('uuid', $uuid)->orWhere('serial_number', $uuid)->first();
+                if ($device) {
+                    $device->update(['status' => 'offline', 'last_contact' => now()->subHours(1)]);
+                    if ($device->onu_id) {
+                        \App\Models\ISP\Onu::withoutGlobalScopes()
+                            ->where('id', $device->onu_id)
+                            ->update(['status' => 'inactive', 'last_seen_at' => now()->subHours(1)]);
+                    }
+                }
+                session()->flash('error', "Perangkat ($uuid) tidak merespons summon (Offline / Kabel optik tercabut / Modem mati). Status diperbarui ke OFFLINE.");
             }
         } catch (\Exception $e) {
             session()->flash('error', 'Error saat summon: ' . $e->getMessage());

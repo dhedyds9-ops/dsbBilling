@@ -237,12 +237,30 @@ class Show extends AdminComponent
                 'uuid' => (string) \Illuminate\Support\Str::uuid(),
                 'acs_device_id' => $this->device->id,
                 'type' => 'connection_request',
-                'status' => $success ? 'completed' : 'pending',
+                'status' => $success ? 'completed' : 'failed',
                 'created_by' => auth()->id()
             ]);
 
-            session()->flash('success', 'Perintah Summon (Connection Request) telah dikirim ke perangkat.');
-            $this->dispatch('notify', ['type' => 'success', 'message' => 'Summon dikirim.']);
+            if ($success) {
+                $this->device->update(['status' => 'online', 'last_contact' => now()]);
+                if ($this->device->onu_id) {
+                    \App\Models\ISP\Onu::withoutGlobalScopes()
+                        ->where('id', $this->device->onu_id)
+                        ->update(['status' => 'active', 'last_seen_at' => now()]);
+                }
+                session()->flash('success', 'Perintah Summon (Connection Request) berhasil: modem merespons online.');
+                $this->dispatch('notify', ['type' => 'success', 'message' => 'Summon berhasil, perangkat online.']);
+            } else {
+                $this->device->update(['status' => 'offline', 'last_contact' => now()->subHours(1)]);
+                if ($this->device->onu_id) {
+                    \App\Models\ISP\Onu::withoutGlobalScopes()
+                        ->where('id', $this->device->onu_id)
+                        ->update(['status' => 'inactive', 'last_seen_at' => now()->subHours(1)]);
+                }
+                $this->device->refresh();
+                session()->flash('error', '⚠️ Perangkat tidak merespons Connection Request (Offline / Kabel optik tercabut / Modem mati). Status diperbarui ke OFFLINE.');
+                $this->dispatch('notify', ['type' => 'error', 'message' => 'Perangkat tidak merespons (Offline).']);
+            }
         } catch (\Throwable $e) {
             session()->flash('error', 'Gagal mengirim perintah Summon: ' . $e->getMessage());
         }

@@ -671,4 +671,43 @@ class MobileAcsProxySecurityTest extends TestCase
                 'message' => 'Akses ditolak: Perangkat ini terdaftar pada pelanggan Mitra Reseller lain.',
             ]);
     }
+
+    /**
+     * Requirement 14: Failed summon immediately transitions device and ONU state to offline.
+     */
+    public function test_summon_failure_marks_device_offline(): void
+    {
+        $token = $this->resellerA->createToken('test-token')->plainTextToken;
+
+        $driverMock = Mockery::mock(GenieACSDriver::class);
+        $driverMock->shouldReceive('summonDeviceResult')
+            ->once()
+            ->with('ZTEGCRESELLER_A')
+            ->andReturn([
+                'connection_request_success' => false,
+                'task_queued' => true,
+                'error' => 'Connection timeout on port 7547',
+            ]);
+        $this->app->instance(GenieACSDriver::class, $driverMock);
+
+        $response = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/mobile/acs/devices/ZTEGCRESELLER_A/summon');
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => false,
+                'is_online' => false,
+            ]);
+
+        // Assert database state transitions immediately
+        $this->assertDatabaseHas('acs_devices', [
+            'serial_number' => 'ZTEGCRESELLER_A',
+            'status' => 'offline',
+        ]);
+
+        $this->assertDatabaseHas('onus', [
+            'serial_number' => 'ZTEGCRESELLER_A',
+            'status' => 'inactive',
+        ]);
+    }
 }
