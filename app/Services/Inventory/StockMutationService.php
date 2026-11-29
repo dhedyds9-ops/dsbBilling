@@ -19,7 +19,12 @@ use App\Models\Inventory\InventoryUsage;
 use App\Models\Inventory\InventoryUsageItem;
 use App\Models\Inventory\InventoryReturn;
 use App\Models\Inventory\InventoryReturnItem;
+use App\Models\Workforce\WorkOrder;
+use App\Models\Workforce\MaterialUsage;
+use App\Models\User;
+use App\Models\AuditLog;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class StockMutationService
 {
@@ -1076,6 +1081,230 @@ class StockMutationService
             ]);
 
             return $usage;
+        });
+    }
+
+    /**
+     * Catat pemakaian material untuk SPK Lapangan (WorkOrder), potong stok bagasi teknisi (InventoryCustody),
+     * perbarui status serial number jika ada, catat mutasi ledger InventoryUsage, dan sinkronkan MaterialUsage.
+     *
+     * Dilengkapi row-level locking, validasi multi-tenant, proteksi double submission, dan anti-negative stock.
+     */
+    public function recordWorkOrderMaterialUsage(
+        int $workOrderId,
+        int $technicianId,
+        int|string $materialIdOrCustodyId,
+        float $quantity,
+        ?string $materialName = null,
+        ?string $serialNumber = null,
+        ?string $notes = null,
+        ?string $idempotencyKey = null
+    ): array {
+        if ($quantity <= 0) {
+            throw new \InvalidArgumentException('Kuantitas pemakaian material harus lebih besar dari 0.');
+        }
+
+        // 1. Idempotency Check: Cegah double submission
+        if ($idempotencyKey) {
+            $existingMaterial = MaterialUsage::where('uuid', $idempotencyKey)->first();
+            if ($existingMaterial) {
+                return [
+                    'success' => true,
+                    'already_recorded' => true,
+                    'material_usage' => $existingMaterial,
+                    'message' => 'Material usage sudah dicatat sebelumnya (idempotent).',
+                ];
+            }
+        }
+
+        return DB::transaction(function () use (
+            $workOrderId,
+            $technicianId,
+            $materialIdOrCustodyId,
+            $quantity,
+            $materialName,
+            $serialNumber,
+            $notes,
+            $idempotencyKey
+        ) {
+            /** @var WorkOrder $workOrder */
+            $workOrder = WorkOrder::withoutGlobalScopes()->findOrFail($workOrderId);
+            /** @var User $techUser */
+            $techUser = User::withoutGlobalScopes()->findOrFail($technicianId);
+
+            // 2. Proteksi Multi-Tenant: Teknisi vs WorkOrder
+            $isSupervisor = $techUser->hasRole(['administrator', 'superadmin', 'admin', 'noc', 'manager', 'owner', 'root']);
+            if (!$isSupervisor && $techUser->branch_id && $workOrder->branch_id && (int) $techUser->branch_id !== (int) $workOrder->branch_id) {
+                throw new \Illuminate\Auth\Access\AuthorizationException('Pemisahan tenant: Cabang teknisi tidak cocok dengan cabang SPK.');
+            }
+
+            // 3. Cari dan Kunci Baris InventoryCustody dengan lockForUpdate
+            $custody = null;
+            $snClean = $serialNumber ? strtoupper(trim($serialNumber)) : null;
+
+            // Prioritas 1: Jika materialIdOrCustodyId adalah ID custody
+            if (is_numeric($materialIdOrCustodyId) && (int) $materialIdOrCustodyId > 0) {
+                $custody = InventoryCustody::with(['item', 'itemSerial'])
+                    ->where('id', (int) $materialIdOrCustodyId)
+                    ->where('holder_id', $technicianId)
+                    ->lockForUpdate()
+                    ->first();
+
+                // Jika tidak ketemu dengan custody ID, cek apakah materialIdOrCustodyId adalah item_id
+                if (!$custody) {
+                    $custody = InventoryCustody::with(['item', 'itemSerial'])
+                        ->where('item_id', (int) $materialIdOrCustodyId)
+                        ->where('holder_id', $technicianId)
+                        ->whereRaw('(quantity - COALESCE(used_quantity, 0) - COALESCE(returned_quantity, 0)) >= ?', [$quantity])
+                        ->lockForUpdate()
+                        ->first();
+                }
+            }
+
+            // Prioritas 2: Cari via Serial Number jika barang berserial
+            if (!$custody && $snClean) {
+                $itemSerial = ItemSerial::where('serial_number', $snClean)->first();
+                if ($itemSerial) {
+                    $custody = InventoryCustody::with(['item', 'itemSerial'])
+                        ->where('item_serial_id', $itemSerial->id)
+                        ->where('holder_id', $technicianId)
+                        ->lockForUpdate()
+                        ->first();
+                }
+            }
+
+            // Prioritas 3: Cari via nama material atau SKU di bagasi teknisi
+            if (!$custody && !empty($materialName)) {
+                $cleanName = trim($materialName);
+                $custody = InventoryCustody::with(['item', 'itemSerial'])
+                    ->where('holder_id', $technicianId)
+                    ->whereHas('item', function ($iq) use ($cleanName) {
+                        $iq->where('name', 'like', "%{$cleanName}%")
+                            ->orWhere('sku', 'like', "%{$cleanName}%");
+                    })
+                    ->whereRaw('(quantity - COALESCE(used_quantity, 0) - COALESCE(returned_quantity, 0)) >= ?', [$quantity])
+                    ->lockForUpdate()
+                    ->first();
+            }
+
+            // 4. Validasi Keberadaan Stok di Bagasi Teknisi
+            if (!$custody) {
+                $catalogItem = null;
+                if (is_numeric($materialIdOrCustodyId) && (int) $materialIdOrCustodyId > 0) {
+                    $catalogItem = Item::find((int) $materialIdOrCustodyId);
+                }
+                if (!$catalogItem && !empty($materialName)) {
+                    $catalogItem = Item::where('name', 'like', trim($materialName))->first();
+                }
+
+                if ($catalogItem) {
+                    throw new \InvalidArgumentException("Material '{$catalogItem->name}' tidak tersedia di bagasi/custody teknisi. Harap lakukan permintaan barang terlebih dahulu.");
+                }
+            }
+
+            // 5. Cek Saldo dan Cegah Stok Negatif
+            $avail = $custody ? max(0.0, (float) $custody->quantity - (float) $custody->used_quantity - (float) $custody->returned_quantity) : 0.0;
+            if ($custody && $quantity > $avail) {
+                $unit = $custody->item?->unit ?? 'pcs';
+                throw new \InvalidArgumentException("Jumlah pemakaian ({$quantity} {$unit}) melebihi sisa stok di bagasi Anda (Tersedia: {$avail} {$unit}).");
+            }
+
+            // 6. Potong Stok Custody
+            $itemId = $custody?->item_id ?? (is_numeric($materialIdOrCustodyId) ? (int) $materialIdOrCustodyId : null);
+            $effectiveName = $custody?->item?->name ?? ($materialName ?: 'Material SPK #' . $workOrderId);
+
+            if ($custody) {
+                $newUsed = (float) $custody->used_quantity + $quantity;
+                $isFullyConsumed = ($newUsed + (float) $custody->returned_quantity) >= (float) $custody->quantity;
+
+                $custody->update([
+                    'used_quantity' => $newUsed,
+                    'status' => $isFullyConsumed ? 'used' : 'in_custody',
+                    'customer_id' => $workOrder->customer_id,
+                    'ticket_id' => $workOrder->ticket_id,
+                ]);
+
+                if ($custody->item_serial_id) {
+                    $serial = ItemSerial::find($custody->item_serial_id);
+                    if ($serial) {
+                        $serial->update([
+                            'status' => 'installed',
+                            'customer_id' => $workOrder->customer_id,
+                            'ticket_id' => $workOrder->ticket_id,
+                            'updated_by' => $technicianId,
+                        ]);
+                    }
+                }
+            }
+
+            // 7. Catat Ledger Mutasi Pemakaian (InventoryUsage)
+            $usageNumber = 'USG-WO-' . strtoupper(Str::random(8));
+            $usage = InventoryUsage::create([
+                'uuid' => (string) Str::uuid(),
+                'usage_number' => $usageNumber,
+                'technician_id' => $technicianId,
+                'customer_id' => $workOrder->customer_id,
+                'ticket_id' => $workOrder->ticket_id,
+                'installation_id' => $workOrder->installation_id,
+                'work_order_id' => $workOrder->id,
+                'work_order_type' => $workOrder->type ?? 'maintenance',
+                'usage_date' => now()->toDateString(),
+                'optical_power' => $workOrder->optical_rx_power ? (string) $workOrder->optical_rx_power : null,
+                'notes' => $notes ?: "Pemakaian material {$quantity}x {$effectiveName} pada SPK #{$workOrderId}",
+                'branch_id' => $workOrder->branch_id ?: $techUser->branch_id,
+            ]);
+
+            // 8. Catat Detail Item Pemakaian (InventoryUsageItem)
+            $usageItem = InventoryUsageItem::create([
+                'usage_id' => $usage->id,
+                'custody_id' => $custody?->id,
+                'item_id' => $itemId,
+                'item_serial_id' => $custody?->item_serial_id,
+                'quantity' => $quantity,
+                'notes' => $notes,
+            ]);
+
+            // 9. Simpan ke SSOT MaterialUsage
+            $materialUsage = MaterialUsage::create([
+                'uuid' => $idempotencyKey ?: (string) Str::uuid(),
+                'work_order_id' => $workOrder->id,
+                'installation_id' => $workOrder->installation_id,
+                'ticket_id' => $workOrder->ticket_id,
+                'custody_id' => $custody?->id,
+                'inventory_usage_id' => $usage->id,
+                'item_id' => $itemId,
+                'material_id' => (string) ($custody?->id ?? $materialIdOrCustodyId),
+                'material_name' => $effectiveName,
+                'quantity' => $quantity,
+                'serial_number' => $snClean ?: $custody?->itemSerial?->serial_number,
+                'notes' => $notes ?: ($custody ? 'Potong dari bagasi teknisi' : 'Pemakaian material umum'),
+            ]);
+
+            // 10. Catat Audit Log
+            AuditLog::record(
+                $techUser,
+                'material_usage_recorded',
+                "Pemakaian material {$quantity}x {$effectiveName} dicatat pada SPK #{$workOrderId}",
+                [
+                    'work_order_id' => $workOrder->id,
+                    'custody_id' => $custody?->id,
+                    'item_id' => $itemId,
+                    'quantity' => $quantity,
+                    'serial_number' => $snClean ?: $custody?->itemSerial?->serial_number,
+                    'usage_number' => $usageNumber,
+                    'remaining_custody' => $custody ? max(0.0, (float) $custody->quantity - (float) $custody->used_quantity - (float) $custody->returned_quantity) : null,
+                ],
+                $workOrder
+            );
+
+            return [
+                'success' => true,
+                'usage' => $usage,
+                'usage_item' => $usageItem,
+                'material_usage' => $materialUsage,
+                'remaining_custody' => $custody ? max(0.0, (float) $custody->quantity - (float) $custody->used_quantity - (float) $custody->returned_quantity) : null,
+                'message' => "Material '{$effectiveName}' ({$quantity}) berhasil dipotong dari bagasi teknisi dan dicatat ke SPK #{$workOrderId}.",
+            ];
         });
     }
 

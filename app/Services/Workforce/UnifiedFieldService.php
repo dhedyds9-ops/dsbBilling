@@ -1,0 +1,300 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Workforce;
+
+use App\Models\AuditLog;
+use App\Models\CRM\Installation;
+use App\Models\Support\SupportMaintenance;
+use App\Models\Support\Ticket;
+use App\Models\User;
+use App\Models\Workforce\WorkOrder;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+
+/**
+ * SSOT: Unified Field Service Lifecycle Engine for dsBilling Enterprise.
+ *
+ * Mengatur siklus hidup pembentukan dan sinkronisasi SPK (WorkOrder) terpusat untuk:
+ * - Ticket Gangguan (CRM / Helpdesk / NOC)
+ * - Instalasi Pasang Baru (PSB)
+ * - Maintenance Jaringan (Preventif & Korektif)
+ *
+ * Dilengkapi prinsip idempotensi mutlak, row-locking, pencegahan SPK ganda, dan anti-destructive sync.
+ */
+class UnifiedFieldService
+{
+    /**
+     * Sinkronisasikan Tiket Gangguan ke WorkOrder (1:1 SPK).
+     */
+    public function syncTicket(Ticket $ticket, ?int $actorId = null): WorkOrder
+    {
+        return DB::transaction(function () use ($ticket, $actorId) {
+            // 1. Cari SPK yang sudah ada (Idempotent Pre-Check)
+            /** @var WorkOrder|null $workOrder */
+            $workOrder = WorkOrder::withoutGlobalScopes()
+                ->where(function ($q) use ($ticket) {
+                    $q->where('ticket_id', $ticket->id)
+                        ->orWhere(function ($sub) use ($ticket) {
+                            $sub->where('source_type', 'ticket')
+                                ->where('source_id', $ticket->id);
+                        });
+                })
+                ->lockForUpdate()
+                ->first();
+
+            $isCompleted = in_array(strtolower((string) $ticket->status), ['resolved', 'closed'], true);
+            $isProgress = in_array(strtolower((string) $ticket->status), ['in_progress', 'progress'], true);
+
+            $status = $isCompleted ? WorkOrderStateMachine::STATUS_COMPLETED
+                : ($isProgress ? WorkOrderStateMachine::STATUS_IN_PROGRESS
+                : ($ticket->assigned_to ? WorkOrderStateMachine::STATUS_ASSIGNED : WorkOrderStateMachine::STATUS_OPEN));
+
+            $customer = $ticket->customer;
+            $ticketPayload = method_exists($ticket, 'getNotificationPayload') ? $ticket->getNotificationPayload() : [];
+            $custName = $ticketPayload['customer_name'] ?? ($customer?->name ?? null);
+            if (($custName === 'Pelanggan' || empty($custName)) && !empty($ticketPayload['object_name'])) {
+                $custName = $ticketPayload['object_name'];
+            }
+
+            $title = $ticket->title ?: ($ticket->ticket_code . ' - ' . ($custName ?: 'Gangguan Layanan'));
+
+            $data = [
+                'company_id' => $customer?->company_id ?: ($ticket->branch?->company_id),
+                'branch_id' => $ticket->branch_id ?: ($customer?->branch_id),
+                'reseller_id' => $ticket->reseller_id ?: ($customer?->reseller_id),
+                'type' => $ticket->category ?: 'troubleshooting',
+                'source_type' => 'ticket',
+                'source_id' => $ticket->id,
+                'ticket_id' => $ticket->id,
+                'customer_id' => $ticket->customer_id,
+                'assigned_to' => $ticket->assigned_to,
+                'technician_ids' => $ticket->technician_ids,
+                'status' => $status,
+                'title' => $title,
+                'description' => $ticket->description ?: '',
+                'notes' => $ticket->resolution_notes,
+                'priority' => $ticket->priority ?: 'medium',
+                'scheduled_at' => $ticket->due_date ? Carbon::parse($ticket->due_date) : $ticket->created_at,
+                'completed_at' => $isCompleted ? ($ticket->resolved_at ?: now()) : null,
+                'optical_rx_power' => $ticket->optical_power ? (float) $ticket->optical_power : null,
+                'customer_signature' => $ticket->digital_signature,
+                'evidence_photos' => $ticket->photos,
+                'sla_due_at' => $ticket->sla_due_at,
+                'sla_started_at' => $ticket->sla_started_at,
+                'sla_target_minutes' => $ticket->sla_target_minutes,
+                'sla_status' => $ticket->sla_status ?: 'normal',
+                'estimated_hours' => $ticket->estimated_hours,
+            ];
+
+            if ($workOrder) {
+                // Update record yang ada tanpa mengubah UUID
+                $workOrder->update($data);
+            } else {
+                // Buat SPK baru secara atomik
+                $data['uuid'] = (string) Str::uuid();
+                $data['idempotency_key'] = 'TICKET-' . $ticket->id;
+                $workOrder = WorkOrder::create($data);
+            }
+
+            return $workOrder;
+        });
+    }
+
+    /**
+     * Sinkronisasikan Order Instalasi PSB ke WorkOrder (1:1 SPK).
+     */
+    public function syncInstallation(Installation $installation, ?int $actorId = null): WorkOrder
+    {
+        return DB::transaction(function () use ($installation, $actorId) {
+            /** @var WorkOrder|null $workOrder */
+            $workOrder = WorkOrder::withoutGlobalScopes()
+                ->where(function ($q) use ($installation) {
+                    $q->where('installation_id', $installation->id)
+                        ->orWhere(function ($sub) use ($installation) {
+                            $sub->where('source_type', 'installation')
+                                ->where('source_id', $installation->id);
+                        });
+                })
+                ->lockForUpdate()
+                ->first();
+
+            $isCompleted = in_array(strtolower((string) $installation->status), ['completed', 'verified', 'active'], true);
+            $isProgress = in_array(strtolower((string) $installation->status), ['in_progress', 'progress'], true);
+
+            $assignedTech = $installation->assigned_to ?: ($installation->technician_id ?: null);
+            $status = $isCompleted ? WorkOrderStateMachine::STATUS_COMPLETED
+                : ($isProgress ? WorkOrderStateMachine::STATUS_IN_PROGRESS
+                : ($assignedTech ? WorkOrderStateMachine::STATUS_ASSIGNED : WorkOrderStateMachine::STATUS_OPEN));
+
+            $customer = $installation->customer;
+            $custName = $installation->customer_display_name;
+
+            $schedAt = null;
+            if ($installation->scheduled_at) {
+                $schedAt = $installation->scheduled_at;
+            } elseif ($installation->scheduled_date) {
+                try {
+                    $time = $installation->scheduled_time ? substr((string) $installation->scheduled_time, 0, 5) : '09:00';
+                    $schedAt = Carbon::parse($installation->scheduled_date . ' ' . $time);
+                } catch (\Throwable) {
+                    $schedAt = now();
+                }
+            }
+
+            $data = [
+                'company_id' => $customer?->company_id,
+                'branch_id' => $installation->branch_id ?: ($customer?->branch_id),
+                'reseller_id' => $installation->reseller_id ?: ($customer?->reseller_id),
+                'type' => 'installation',
+                'source_type' => 'installation',
+                'source_id' => $installation->id,
+                'installation_id' => $installation->id,
+                'customer_id' => $installation->customer_id,
+                'assigned_to' => $assignedTech,
+                'technician_ids' => $installation->technician_ids,
+                'status' => $status,
+                'title' => 'PSB: ' . $custName,
+                'description' => 'Instalasi Pasang Baru (PSB)' . ($installation->notes ? " - {$installation->notes}" : ''),
+                'notes' => $installation->notes,
+                'priority' => $installation->priority ?: 'medium',
+                'scheduled_at' => $schedAt ?: $installation->created_at,
+                'completed_at' => $isCompleted ? ($installation->completed_at ?: now()) : null,
+                'optical_rx_power' => $installation->optical_power ? (float) $installation->optical_power : null,
+                'customer_signature' => $installation->digital_signature,
+                'evidence_photos' => $installation->photos,
+                'sla_due_at' => $installation->sla_due_at,
+                'sla_started_at' => $installation->sla_started_at,
+                'sla_target_minutes' => $installation->sla_target_minutes,
+                'sla_status' => $installation->sla_status ?: 'normal',
+                'estimated_hours' => $installation->estimated_hours,
+            ];
+
+            if ($workOrder) {
+                $workOrder->update($data);
+            } else {
+                $data['uuid'] = (string) Str::uuid();
+                $data['idempotency_key'] = 'INSTALLATION-' . $installation->id;
+                $workOrder = WorkOrder::create($data);
+            }
+
+            return $workOrder;
+        });
+    }
+
+    /**
+     * Sinkronisasikan Jadwal Pemeliharaan (SupportMaintenance) ke WorkOrder (1:1 SPK).
+     */
+    public function syncMaintenance(SupportMaintenance $maintenance, ?int $actorId = null): WorkOrder
+    {
+        return DB::transaction(function () use ($maintenance, $actorId) {
+            /** @var WorkOrder|null $workOrder */
+            $workOrder = WorkOrder::withoutGlobalScopes()
+                ->where('source_type', 'maintenance')
+                ->where('source_id', $maintenance->id)
+                ->lockForUpdate()
+                ->first();
+
+            $isCompleted = strtolower((string) $maintenance->status) === 'completed';
+            $isProgress = in_array(strtolower((string) $maintenance->status), ['in_progress', 'progress'], true);
+
+            $status = $isCompleted ? WorkOrderStateMachine::STATUS_COMPLETED
+                : ($isProgress ? WorkOrderStateMachine::STATUS_IN_PROGRESS
+                : ($maintenance->assigned_to ? WorkOrderStateMachine::STATUS_ASSIGNED : WorkOrderStateMachine::STATUS_OPEN));
+
+            $schedAt = null;
+            if ($maintenance->scheduled_date) {
+                try {
+                    $time = $maintenance->scheduled_time ? substr((string) $maintenance->scheduled_time, 0, 5) : '09:00';
+                    $schedAt = Carbon::parse($maintenance->scheduled_date . ' ' . $time);
+                } catch (\Throwable) {
+                    $schedAt = now();
+                }
+            }
+
+            $devInfo = array_filter([$maintenance->device_name, $maintenance->location_name]);
+            $title = $maintenance->title ?: ('Maintenance: ' . implode(' - ', $devInfo));
+
+            $data = [
+                'branch_id' => $maintenance->branch_id,
+                'type' => 'maintenance',
+                'source_type' => 'maintenance',
+                'source_id' => $maintenance->id,
+                'ticket_id' => $maintenance->ticket_id,
+                'customer_id' => $maintenance->customer_id,
+                'assigned_to' => $maintenance->assigned_to,
+                'status' => $status,
+                'title' => $title,
+                'description' => "Pemeliharaan Perangkat: " . ($maintenance->device_name ?? '-') . " (" . ($maintenance->location_name ?? '-') . ")",
+                'notes' => $maintenance->notes ?: $maintenance->resolution_notes,
+                'priority' => $maintenance->priority ?: 'medium',
+                'scheduled_at' => $schedAt ?: $maintenance->created_at,
+                'completed_at' => $isCompleted ? ($maintenance->completed_at ?: now()) : null,
+                'sla_due_at' => $maintenance->sla_due_at,
+                'sla_started_at' => $maintenance->sla_started_at,
+                'sla_target_minutes' => $maintenance->sla_target_minutes,
+                'sla_status' => $maintenance->sla_status ?: 'normal',
+                'estimated_hours' => $maintenance->estimated_hours,
+            ];
+
+            if ($workOrder) {
+                $workOrder->update($data);
+            } else {
+                $data['uuid'] = (string) Str::uuid();
+                $data['idempotency_key'] = 'MAINTENANCE-' . $maintenance->id;
+                $workOrder = WorkOrder::create($data);
+            }
+
+            return $workOrder;
+        });
+    }
+
+    /**
+     * Rekonsiliasi seluruh order aktif secara aman dan non-destruktif.
+     * Menggantikan lazy sync destruktif lama (tanpa drop/delete query).
+     */
+    public function reconcileAllActiveJobs(User $user): void
+    {
+        try {
+            // 1. Rekonsiliasi Instalasi Aktif yang belum memiliki WorkOrder
+            $installations = Installation::withoutGlobalScopes()
+                ->whereDoesntHave('workOrders')
+                ->whereIn('status', ['pending', 'scheduled', 'assigned', 'in_progress'])
+                ->limit(30)
+                ->get();
+
+            foreach ($installations as $inst) {
+                $this->syncInstallation($inst, $user->id);
+            }
+
+            // 2. Rekonsiliasi Tiket Gangguan Aktif yang belum memiliki WorkOrder
+            $tickets = Ticket::withoutGlobalScopes()
+                ->whereDoesntHave('workOrders')
+                ->whereNotIn('category', ['installation', 'psb'])
+                ->whereIn('status', ['open', 'assigned', 'in_progress', 'pending_customer'])
+                ->limit(30)
+                ->get();
+
+            foreach ($tickets as $t) {
+                $this->syncTicket($t, $user->id);
+            }
+
+            // 3. Rekonsiliasi Pemeliharaan Mandiri Aktif
+            $maintenances = SupportMaintenance::withoutGlobalScopes()
+                ->whereDoesntHave('workOrders')
+                ->whereNull('ticket_id')
+                ->whereIn('status', ['scheduled', 'in_progress'])
+                ->limit(30)
+                ->get();
+
+            foreach ($maintenances as $mt) {
+                $this->syncMaintenance($mt, $user->id);
+            }
+        } catch (\Throwable $e) {
+            Log::warning("[UnifiedFieldService] Rekonsiliasi background mengalami kendala: {$e->getMessage()}");
+        }
+    }
+}

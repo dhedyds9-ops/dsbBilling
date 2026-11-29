@@ -206,6 +206,16 @@ class Installation extends Model
         return $this->hasMany(MaterialUsage::class);
     }
 
+    public function workOrder(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(\App\Models\Workforce\WorkOrder::class, 'installation_id')->latestOfMany();
+    }
+
+    public function workOrders(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(\App\Models\Workforce\WorkOrder::class, 'installation_id');
+    }
+
     public function qualityControl()
     {
         return $this->hasOne(QualityControl::class);

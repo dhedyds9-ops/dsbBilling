@@ -139,5 +139,10 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\RateLimiter::for('wa-outbound', function () {
             return \Illuminate\Cache\RateLimiting\Limit::perMinute(180);
         });
+
+        // Unified Field Service Lifecycle Observers (SPK 1:1 Auto-Sync)
+        \App\Models\Support\Ticket::observe(\App\Observers\TicketLifecycleObserver::class);
+        \App\Models\CRM\Installation::observe(\App\Observers\InstallationLifecycleObserver::class);
+        \App\Models\Support\SupportMaintenance::observe(\App\Observers\SupportMaintenanceLifecycleObserver::class);
     }
 }

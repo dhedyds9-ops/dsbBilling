@@ -340,17 +340,16 @@ class MobileWorkforceApiController extends Controller
         }
 
         // State Machine validation & Documentation Gate
+        try {
+            \App\Services\Workforce\WorkOrderStateMachine::validateTransition($workOrder->status, $targetStatus, $user, $workOrder);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['success' => false, 'message' => $e->validator->errors()->first('status')], 422);
+        }
+
         if (!$isManager) {
-            // Technician rules
+            // Technician rules: completion requests are routed to pending_approval / qc_review
             if ($targetStatus === 'completed') {
-                // If technician wants completion, check if auto-approval or redirect to pending_approval
-                // Technicians can request approval
                 $targetStatus = 'pending_approval';
-            } elseif ($targetStatus === 'cancelled') {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Teknisi tidak dapat membatalkan SPK secara sepihak. Hubungi Manager/Admin.',
-                ], 403);
             }
 
             // Quality & Documentation Gate (Phase 12 Integrity Gate)
@@ -562,6 +561,16 @@ class MobileWorkforceApiController extends Controller
 
         $workOrder->update($updates);
 
+        // Auto-Close Rule Engine Evaluation (Shadow Mode / Active Mode)
+        $autoCloseEval = null;
+        if (in_array($targetStatus, ['pending_approval', 'submitted'])) {
+            try {
+                $autoCloseEval = app(\App\Services\Workforce\AutoCloseRuleEngine::class)->evaluate($workOrder->fresh());
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("[WorkforceApi] AutoCloseRuleEngine error: " . $e->getMessage());
+            }
+        }
+
         // Dispatch Operational Notification Event
         if ($targetStatus === 'in_progress') {
             \App\Events\FieldService\WorkOrderOperationalEvent::dispatch('started', $workOrder, $user->id);
@@ -571,11 +580,17 @@ class MobileWorkforceApiController extends Controller
             \App\Events\FieldService\WorkOrderOperationalEvent::dispatch('approved', $workOrder, $user->id);
         }
 
-        return response()->json([
+        $resData = [
             'success' => true,
             'message' => "Status SPK #{$id} berhasil diperbarui menjadi {$targetStatus}.",
             'data' => $this->formatWorkOrder($workOrder->fresh(['technician', 'customer', 'approver']), $user),
-        ]);
+        ];
+
+        if ($autoCloseEval) {
+            $resData['auto_close_evaluation'] = $autoCloseEval;
+        }
+
+        return response()->json($resData);
     }
 
     /**
@@ -645,25 +660,43 @@ class MobileWorkforceApiController extends Controller
 
         $request->validate([
             'material_name' => 'required|string|max:255',
-            'quantity' => 'required|integer|min:1',
+            'quantity' => 'required|numeric|min:0.01',
             'material_id' => 'nullable',
             'serial_number' => 'nullable|string|max:255',
+            'notes' => 'nullable|string|max:500',
+            'uuid' => 'nullable|string|max:100',
+            'idempotency_key' => 'nullable|string|max:100',
         ]);
 
-        $usage = $workOrder->materialUsages()->create([
-            'uuid' => (string) Str::uuid(),
-            'installation_id' => $workOrder->installation_id ?: null,
-            'material_id' => $request->input('material_id', 0),
-            'material_name' => $request->input('material_name'),
-            'quantity' => (int) $request->input('quantity', 1),
-            'serial_number' => $request->input('serial_number'),
-        ]);
+        $idempotencyKey = $request->input('idempotency_key') ?? $request->input('uuid');
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Pemakaian material berhasil dicatat ke SPK #' . $id,
-            'data' => $usage,
-        ]);
+        try {
+            /** @var \App\Services\Inventory\StockMutationService $stockService */
+            $stockService = app(\App\Services\Inventory\StockMutationService::class);
+            $result = $stockService->recordWorkOrderMaterialUsage(
+                workOrderId: $workOrder->id,
+                technicianId: $user->id,
+                materialIdOrCustodyId: $request->input('material_id', 0),
+                quantity: (float) $request->input('quantity', 1),
+                materialName: $request->input('material_name'),
+                serialNumber: $request->input('serial_number'),
+                notes: $request->input('notes'),
+                idempotencyKey: $idempotencyKey
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => $result['message'],
+                'data' => $result['material_usage'],
+                'remaining_custody' => $result['remaining_custody'] ?? null,
+            ]);
+        } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 403);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'message' => 'Gagal mencatat pemakaian material: ' . $e->getMessage()], 500);
+        }
     }
 
     /**
@@ -1081,272 +1114,9 @@ class MobileWorkforceApiController extends Controller
     protected function syncActiveTasksToWorkOrders(User $user): void
     {
         try {
-            $hasInstIdCol = \Illuminate\Support\Facades\Schema::hasColumn('work_orders', 'installation_id');
-
-            $hasInstTechIds = false;
-            try {
-                $hasInstTechIds = in_array('technician_ids', (new \App\Models\CRM\Installation)->getConnection()->getSchemaBuilder()->getColumnListing('installations'));
-            } catch (\Throwable $e) {}
-
-            $hasWoTechIds = false;
-            try {
-                $hasWoTechIds = in_array('technician_ids', (new WorkOrder)->getConnection()->getSchemaBuilder()->getColumnListing('work_orders'));
-            } catch (\Throwable $e) {}
-
-            $hasTicketTechIds = false;
-            try {
-                $hasTicketTechIds = in_array('technician_ids', (new Ticket)->getConnection()->getSchemaBuilder()->getColumnListing('tickets'));
-            } catch (\Throwable $e) {}
-
-            // 1. Sync SPK Instalasi (CRM) Aktif & Riwayat Selesai
-            $allInstallations = \App\Models\CRM\Installation::withoutGlobalScopes()
-                ->with(['customer' => fn ($q) => $q->withoutGlobalScopes(), 'survey.prospect'])
-                ->when($user->isTechnician() && !$this->isManagerOrAdmin($user), function ($q) use ($user, $hasInstTechIds) {
-                    $q->where(function ($sub) use ($user, $hasInstTechIds) {
-                        $sub->where('technician_id', $user->id)
-                            ->orWhere('assigned_to', $user->id)
-                            ->orWhereNull('technician_id');
-                        if ($hasInstTechIds) {
-                            $sub->orWhereJsonContains('technician_ids', $user->id);
-                        }
-                    });
-                })
-                ->whereIn('status', ['pending', 'scheduled', 'in_progress', 'assigned', 'completed', 'verified', 'active'])
-                ->latest('updated_at')
-                ->limit(50)
-                ->get();
-
-            foreach ($allInstallations as $inst) {
-                $custName = $inst->customer?->name ?? ($inst->survey?->prospect?->name ?? ($inst->customer_name ?: 'Pelanggan Baru'));
-                $schedAt = null;
-                if ($inst->scheduled_date) {
-                    try {
-                        $time = $inst->scheduled_time ? substr((string)$inst->scheduled_time, 0, 5) : '09:00';
-                        $schedAt = \Carbon\Carbon::parse($inst->scheduled_date . ' ' . $time);
-                    } catch (\Throwable) {
-                        $schedAt = now();
-                    }
-                }
-
-                $assignedTechId = $inst->assigned_to ?: ($inst->technician_id ?: null);
-                $isCompleted = in_array($inst->status, ['completed', 'verified', 'active']);
-                $isProgress = in_array($inst->status, ['in_progress']);
-
-                $status = $isCompleted ? 'completed' : ($isProgress ? 'in_progress' : ($assignedTechId ? 'assigned' : 'pending'));
-
-                $data = [
-                    'company_id' => $user->company_id,
-                    'branch_id' => $inst->branch_id ?: ($inst->customer?->branch_id ?: $user->branch_id),
-                    'reseller_id' => $inst->reseller_id ?: $inst->customer?->reseller_id,
-                    'type' => 'installation',
-                    'source_type' => 'installation',
-                    'source_id' => $inst->id,
-                    'customer_id' => $inst->customer_id,
-                    'assigned_to' => $assignedTechId,
-                    'status' => $status,
-                    'title' => 'PSB: ' . $custName,
-                    'description' => 'Instalasi Pasang Baru (PSB)' . ($inst->notes ? " - {$inst->notes}" : ''),
-                    'notes' => $inst->notes,
-                    'priority' => $inst->priority ?? 'medium',
-                    'scheduled_at' => $schedAt ?: $inst->created_at,
-                    'completed_at' => $isCompleted ? ($inst->completed_at ?: $inst->updated_at) : null,
-                ];
-
-                if ($hasWoTechIds && isset($inst->technician_ids)) {
-                    $data['technician_ids'] = $inst->technician_ids;
-                }
-
-                if ($hasInstIdCol) {
-                    WorkOrder::updateOrCreate(
-                        ['installation_id' => $inst->id],
-                        array_merge(['uuid' => (string) Str::uuid()], $data)
-                    );
-                } else {
-                    $existing = WorkOrder::where('type', 'installation')
-                        ->where('title', 'PSB: ' . $custName)
-                        ->first();
-                    if ($existing) {
-                        $existing->update($data);
-                    } else {
-                        WorkOrder::create(array_merge(['uuid' => (string) Str::uuid()], $data));
-                    }
-                }
-            }
-
-            // 2. Sync Tiket Gangguan Aktif & Selesai (Eksklusif Tiket Perbaikan Lapangan - Tiket PSB sudah dihandle oleh SPK Instalasi)
-            $hasTicketInstId = \Illuminate\Support\Facades\Schema::hasColumn('tickets', 'installation_id');
-
-            // Bersihkan duplikat WorkOrder yang berasal dari tiket PSB yang sudah memiliki record SPK Instalasi
-            if ($hasTicketInstId) {
-                WorkOrder::whereIn('ticket_id', function ($sub) {
-                    $sub->select('id')->from('tickets')->whereNotNull('installation_id');
-                })->delete();
-            }
-
-            $allTickets = Ticket::withoutGlobalScopes()
-                ->with(['customer' => fn ($q) => $q->withoutGlobalScopes()])
-                ->whereNotIn('category', ['installation', 'psb'])
-                ->when($hasTicketInstId, function ($q) {
-                    $q->whereNull('installation_id');
-                })
-                ->when($user->isTechnician() && !$this->isManagerOrAdmin($user), function ($q) use ($user, $hasTicketTechIds) {
-                    $q->where(function ($sub) use ($user, $hasTicketTechIds) {
-                        $sub->where('assigned_to', $user->id)
-                            ->orWhereNull('assigned_to');
-                        if ($hasTicketTechIds) {
-                            $sub->orWhereJsonContains('technician_ids', $user->id);
-                        }
-                    });
-                })
-                ->whereIn('status', ['open', 'in_progress', 'assigned', 'pending_customer', 'resolved', 'closed'])
-                ->latest('updated_at')
-                ->limit(50)
-                ->get();
-
-            foreach ($allTickets as $t) {
-                $isTicketCompleted = in_array($t->status, ['resolved', 'closed']);
-                $ticketStatus = $isTicketCompleted ? 'completed' : ($t->status === 'in_progress' ? 'in_progress' : ($t->assigned_to ? 'assigned' : 'pending'));
-
-                $ticketPayload = method_exists($t, 'getNotificationPayload') ? $t->getNotificationPayload() : [];
-                $custName = $ticketPayload['customer_name'] ?? ($t->customer?->name ?? null);
-                if (($custName === 'Pelanggan' || empty($custName)) && !empty($ticketPayload['object_name'])) {
-                    $custName = $ticketPayload['object_name'];
-                }
-
-                $ticketWoData = [
-                    'company_id' => $user->company_id,
-                    'branch_id' => $t->branch_id ?: ($t->customer?->branch_id ?: $user->branch_id),
-                    'reseller_id' => $t->reseller_id ?? $t->customer?->reseller_id,
-                    'type' => $t->category ?? 'troubleshooting',
-                    'source_type' => 'ticket',
-                    'source_id' => $t->id,
-                    'customer_id' => $t->customer_id ?? $t->user_id,
-                    'assigned_to' => $t->assigned_to ?? $user->id,
-                    'status' => $ticketStatus,
-                    'title' => $t->title ?? ($custName ?: ($t->ticket_number . ' - ' . ($t->subject ?? 'Tiket Perbaikan'))),
-                    'description' => $t->description ?? '',
-                    'notes' => $t->resolution_notes ?? null,
-                    'priority' => $t->priority ?? 'medium',
-                    'scheduled_at' => $t->created_at,
-                    'completed_at' => $isTicketCompleted ? ($t->resolved_at ?: $t->updated_at) : null,
-                ];
-
-                if ($hasWoTechIds && isset($t->technician_ids)) {
-                    $ticketWoData['technician_ids'] = $t->technician_ids;
-                }
-
-                WorkOrder::updateOrCreate(
-                    ['ticket_id' => $t->id],
-                    array_merge(['uuid' => (string) Str::uuid()], $ticketWoData)
-                );
-            }
-
-            // 3. Sync Pemeliharaan Jaringan (Network Maintenance Schedules - Khusus Pemeliharaan Preventif Mandiri)
-            if (\Illuminate\Support\Facades\Schema::hasTable('support_maintenances')) {
-                // Bersihkan duplikat WorkOrder maintenance yang berasal dari tiket (karena sudah diwakili oleh SPK Tiket)
-                $hasTicketIdCol = \Illuminate\Support\Facades\Schema::hasColumn('support_maintenances', 'ticket_id');
-                if ($hasTicketIdCol) {
-                    WorkOrder::where('source_type', 'maintenance')
-                        ->whereIn('source_id', function ($sub) {
-                            $sub->select('id')->from('support_maintenances')->whereNotNull('ticket_id');
-                        })
-                        ->delete();
-                }
-
-                $maintQuery = \Illuminate\Support\Facades\DB::table('support_maintenances');
-                if ($hasTicketIdCol) {
-                    $maintQuery->whereNull('ticket_id');
-                }
-                if ($user->isTechnician() && !$this->isManagerOrAdmin($user)) {
-                    $maintQuery->where(function ($q) use ($user) {
-                        $q->where('assigned_to', $user->id)
-                          ->orWhereNull('assigned_to');
-                    });
-                }
-                $maintenances = $maintQuery->whereIn('status', ['scheduled', 'in_progress', 'completed'])
-                    ->latest('updated_at')
-                    ->limit(50)
-                    ->get();
-
-                foreach ($maintenances as $mt) {
-                    $isCompleted = $mt->status === 'completed';
-                    $status = $isCompleted ? 'completed' : ($mt->status === 'in_progress' ? 'in_progress' : ($mt->assigned_to ? 'assigned' : 'pending'));
-                    $schedStr = trim(($mt->scheduled_date ?? '') . ' ' . ($mt->scheduled_time ?? '09:00'));
-                    $schedAt = null;
-                    try {
-                        $schedAt = !empty($mt->scheduled_date) ? \Carbon\Carbon::parse($schedStr) : now();
-                    } catch (\Throwable) {
-                        $schedAt = now();
-                    }
-
-                    $maintWoData = [
-                        'company_id' => $user->company_id,
-                        'branch_id' => $user->branch_id,
-                        'type' => 'maintenance',
-                        'source_type' => 'maintenance',
-                        'source_id' => $mt->id,
-                        'assigned_to' => $mt->assigned_to ?: $user->id,
-                        'status' => $status,
-                        'title' => 'Pemeliharaan: ' . ($mt->title ?: ($mt->device_name ?: 'Jaringan')),
-                        'description' => $mt->notes ?: 'Jadwal pemeliharaan berkala jaringan ISP.',
-                        'notes' => $mt->resolution_notes ?? null,
-                        'priority' => $mt->priority ?? 'medium',
-                        'scheduled_at' => $schedAt,
-                        'completed_at' => $isCompleted ? ($mt->completed_at ? \Carbon\Carbon::parse($mt->completed_at) : now()) : null,
-                    ];
-
-                    WorkOrder::updateOrCreate(
-                        ['source_type' => 'maintenance', 'source_id' => $mt->id],
-                        array_merge(['uuid' => (string) Str::uuid()], $maintWoData)
-                    );
-                }
-            }
-
-            // 4. Sync Survey Coveran (CRM Surveys)
-            if (\Illuminate\Support\Facades\Schema::hasTable('surveys')) {
-                $surveyQuery = \App\Models\CRM\Survey::with(['prospect', 'odp']);
-                if ($user->isTechnician() && !$this->isManagerOrAdmin($user)) {
-                    $surveyQuery->where(function ($q) use ($user) {
-                        $q->where('assigned_to', $user->id)
-                          ->orWhereNull('assigned_to');
-                    });
-                }
-                $surveys = $surveyQuery->whereIn('status', ['scheduled', 'in_progress', 'completed'])
-                    ->latest('updated_at')
-                    ->limit(50)
-                    ->get();
-
-                foreach ($surveys as $sv) {
-                    $isCompleted = $sv->status === 'completed';
-                    $status = $isCompleted ? 'completed' : ($sv->status === 'in_progress' ? 'in_progress' : ($sv->assigned_to ? 'assigned' : 'pending'));
-
-                    $prospectName = $sv->prospect?->name ?: 'Calon Pelanggan';
-                    $prospectAddress = $sv->prospect?->address ?: 'Alamat survey';
-
-                    $surveyWoData = [
-                        'company_id' => $user->company_id,
-                        'branch_id' => $user->branch_id,
-                        'type' => 'survey',
-                        'source_type' => 'survey',
-                        'source_id' => $sv->id,
-                        'assigned_to' => $sv->assigned_to ?: $user->id,
-                        'status' => $status,
-                        'title' => 'Survey: ' . $prospectName,
-                        'description' => 'Survey kelayakan jaringan dan jarak ODP untuk ' . $prospectName . ' (' . $prospectAddress . ')',
-                        'notes' => $sv->notes ?? null,
-                        'priority' => 'medium',
-                        'scheduled_at' => $sv->scheduled_at ?: now(),
-                        'completed_at' => $isCompleted ? ($sv->completed_at ?: now()) : null,
-                    ];
-
-                    WorkOrder::updateOrCreate(
-                        ['source_type' => 'survey', 'source_id' => $sv->id],
-                        array_merge(['uuid' => (string) Str::uuid()], $surveyWoData)
-                    );
-                }
-            }
+            app(\App\Services\Workforce\UnifiedFieldService::class)->reconcileAllActiveJobs($user);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('[WorkforceApi] Gagal sync active tasks ke WorkOrders: ' . $e->getMessage());
+            \Illuminate\Support\Facades\Log::warning('[WorkforceApi] Gagal rekonsiliasi UnifiedFieldService: ' . $e->getMessage());
         }
     }
 
@@ -1716,6 +1486,9 @@ class MobileWorkforceApiController extends Controller
             'sla_status' => $wo->sla_status,
             'sla_due_at' => $wo->sla_due_at?->toIso8601String(),
             'sla_target_minutes' => $wo->sla_target_minutes,
+            'auto_close_status' => $wo->auto_close_status,
+            'auto_close_notes' => $wo->auto_close_notes,
+            'auto_close_evaluated_at' => $wo->auto_close_evaluated_at?->toIso8601String(),
             'permissions' => [
                 'can_start' => ($isAssignedTech || $isManager) && in_array($wo->status, ['pending', 'assigned']),
                 'can_request_approval' => ($isAssignedTech || $isManager) && $wo->status === 'in_progress',

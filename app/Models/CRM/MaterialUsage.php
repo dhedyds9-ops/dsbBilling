@@ -1,43 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models\CRM;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Models\Workforce\MaterialUsage as WorkforceMaterialUsage;
 
-class MaterialUsage extends Model
+/**
+ * Backward compatibility proxy for CRM namespace.
+ * Delegates directly to SSOT App\Models\Workforce\MaterialUsage.
+ */
+class MaterialUsage extends WorkforceMaterialUsage
 {
-    use HasFactory, SoftDeletes;
-
-    protected $fillable = [
-        'uuid',
-        'installation_id',
-        'work_order_id',
-        'item_id',
-        'material_id',
-        'material_name',
-        'quantity',
-        'serial_number',
-        'notes',
-    ];
-
-    protected $casts = [
-        'quantity' => 'integer',
-    ];
-
-    public function installation()
-    {
-        return $this->belongsTo(Installation::class);
-    }
-
-    public function workOrder()
-    {
-        return $this->belongsTo(\App\Models\Workforce\WorkOrder::class, 'work_order_id');
-    }
-
-    public function item()
-    {
-        return $this->belongsTo(\App\Models\Inventory\Item::class, 'item_id');
-    }
+    // Inherits all unified fields, casts, and relations from App\Models\Workforce\MaterialUsage
 }

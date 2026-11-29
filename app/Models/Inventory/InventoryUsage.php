@@ -34,6 +34,7 @@ class InventoryUsage extends Model
         'optical_power',
         'notes',
         'branch_id',
+        'work_order_id',
     ];
 
     protected $casts = [
@@ -118,5 +119,10 @@ class InventoryUsage extends Model
     public function items(): HasMany
     {
         return $this->hasMany(InventoryUsageItem::class, 'usage_id');
+    }
+
+    public function workOrder(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Workforce\WorkOrder::class, 'work_order_id');
     }
 }

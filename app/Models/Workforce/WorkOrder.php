@@ -48,6 +48,10 @@ class WorkOrder extends Model
         'sla_warning_sent_at',
         'sla_breached_sent_at',
         'estimated_hours',
+        'idempotency_key',
+        'auto_close_status',
+        'auto_close_notes',
+        'auto_close_evaluated_at',
     ];
 
     protected $casts = [
@@ -55,6 +59,7 @@ class WorkOrder extends Model
         'started_at' => 'datetime',
         'completed_at' => 'datetime',
         'approved_at' => 'datetime',
+        'auto_close_evaluated_at' => 'datetime',
         'optical_rx_power' => 'decimal:2',
         'optical_tx_power' => 'decimal:2',
         'evidence_photos' => 'array',
@@ -66,6 +71,15 @@ class WorkOrder extends Model
         'sla_breached_sent_at' => 'datetime',
         'estimated_hours' => 'float',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (WorkOrder $model) {
+            if (empty($model->uuid)) {
+                $model->uuid = (string) \Illuminate\Support\Str::uuid();
+            }
+        });
+    }
 
     public function formatEstimatedDuration(): string
     {

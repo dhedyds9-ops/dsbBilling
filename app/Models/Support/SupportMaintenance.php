@@ -108,4 +108,17 @@ class SupportMaintenance extends Model
     {
         return $this->belongsTo(User::class, 'qc_verified_by');
     }
+
+    public function workOrder(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(\App\Models\Workforce\WorkOrder::class, 'source_id')
+            ->where('source_type', 'maintenance')
+            ->latestOfMany();
+    }
+
+    public function workOrders(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(\App\Models\Workforce\WorkOrder::class, 'source_id')
+            ->where('source_type', 'maintenance');
+    }
 }
