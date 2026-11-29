@@ -24,7 +24,7 @@ class MonitoringService
             'router_up' => Router::where('status', 'online')->count(),
             'router_down' => Router::where('status', '!=', 'online')->count(),
             'pppoe_online' => PppActiveSession::count(),
-            'hotspot_online' => OnlineSession::where('type', 'hotspot')->count(),
+            'hotspot_online' => OnlineSession::hotspot()->count(),
             'total_bandwidth_mbps' => round((PppActiveSession::sum('upload_rate') + PppActiveSession::sum('download_rate')) / 1_000_000, 2),
             'alarms_active' => Alarm::whereNull('acknowledged_at')->whereNull('resolved_at')->count(),
             'ticket_open' => \App\Models\Support\Ticket::whereNotIn('status', ['resolved', 'closed'])->count(),
@@ -91,7 +91,7 @@ class MonitoringService
     public function hotspotOnline(array $filters, string $search, string $sortField, string $sortDirection, int $perPage)
     {
         $query = OnlineSession::with(['router', 'hotspotUser.customer'])
-            ->where('type', 'hotspot');
+            ->where('protocol', 'hotspot');
 
         if (!empty($filters['router_id'])) {
             $query->where('router_id', $filters['router_id']);
@@ -243,9 +243,9 @@ class MonitoringService
     public function killAllSessions(int $userId): array
     {
         $pppoe = PppActiveSession::count();
-        $hotspot = OnlineSession::where('type', 'hotspot')->count();
+        $hotspot = OnlineSession::hotspot()->count();
         PppActiveSession::truncate();
-        OnlineSession::where('type', 'hotspot')->delete();
+        OnlineSession::hotspot()->delete();
         Event::dispatch(RouterAlertEvent::create(
             '0',
             'ALL',

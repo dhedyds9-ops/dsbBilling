@@ -13,6 +13,15 @@ class Survey extends Model
 {
     use HasFactory, SoftDeletes;
 
+    protected static function booted(): void
+    {
+        static::creating(function (Survey $model) {
+            if (empty($model->uuid)) {
+                $model->uuid = (string) \Illuminate\Support\Str::uuid();
+            }
+        });
+    }
+
     protected $fillable = [
         'uuid',
         'prospect_id',
@@ -82,5 +91,15 @@ class Survey extends Model
     public function updatedBy()
     {
         return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    public function getCustomerNameAttribute(): string
+    {
+        return $this->prospect?->name ?? 'Pelanggan';
+    }
+
+    public function getSurveyDateAttribute()
+    {
+        return $this->scheduled_at;
     }
 }

@@ -35,16 +35,24 @@ class Edit extends AdminComponent
             'address' => 'required|string',
             'survey_date' => 'required|date',
             'notes' => 'nullable|string',
-            'status' => 'required|in:scheduled,in_progress,completed,cancelled',
+            'status' => 'required|string|in:scheduled,in_progress,completed,canceled,cancelled,activated',
         ]);
 
-        $survey = Survey::findOrFail($this->surveyId);
+        $status = in_array(strtolower($this->status), ['canceled', 'cancelled'], true) ? 'canceled' : $this->status;
+
+        $survey = Survey::with('prospect')->findOrFail($this->surveyId);
+        if ($survey->prospect) {
+            $survey->prospect->update([
+                'name' => $this->customer_name,
+                'address' => $this->address,
+            ]);
+        }
         $survey->update([
-            'customer_name' => $this->customer_name,
             'address' => $this->address,
-            'survey_date' => $this->survey_date,
+            'scheduled_at' => $this->survey_date,
             'notes' => $this->notes,
-            'status' => $this->status,
+            'status' => $status,
+            'updated_by' => auth()->id(),
         ]);
 
         session()->flash('success', 'Survey berhasil diperbarui!');

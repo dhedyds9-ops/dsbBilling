@@ -28,15 +28,27 @@ class Create extends AdminComponent
             'address' => 'required|string',
             'survey_date' => 'required|date',
             'notes' => 'nullable|string',
-            'status' => 'required|in:scheduled,in_progress,completed,cancelled',
+            'status' => 'required|string|in:scheduled,in_progress,completed,canceled,cancelled,activated',
+        ]);
+
+        $status = in_array(strtolower($this->status), ['canceled', 'cancelled'], true) ? 'canceled' : $this->status;
+
+        $prospect = \App\Models\CRM\Prospect::create([
+            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'name' => $this->customer_name,
+            'phone' => '0000000000',
+            'address' => $this->address,
+            'status' => 'survey_scheduled',
+            'created_by' => auth()->id(),
         ]);
 
         Survey::create([
-            'customer_name' => $this->customer_name,
+            'prospect_id' => $prospect->id,
             'address' => $this->address,
-            'survey_date' => $this->survey_date,
+            'scheduled_at' => $this->survey_date,
             'notes' => $this->notes,
-            'status' => $this->status,
+            'status' => $status,
+            'created_by' => auth()->id(),
         ]);
 
         session()->flash('success', 'Survey berhasil dibuat!');

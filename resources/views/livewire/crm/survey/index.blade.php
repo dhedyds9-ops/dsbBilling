@@ -118,10 +118,10 @@
                                 <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold
                                     @if($item->status === 'scheduled') bg-amber-100 dark:bg-amber-900/50 text-amber-700
                                     @elseif($item->status === 'in_progress') bg-blue-100 dark:bg-blue-900/50 text-blue-700
-                                    @elseif($item->status === 'completed') bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700
+                                    @elseif($item->status === 'completed' || $item->status === 'activated') bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700
                                     @else bg-red-100 dark:bg-red-900/50 text-red-700
                                     @endif">
-                                    {{ ucfirst($item->status) }}
+                                    {{ in_array($item->status, ['canceled', 'cancelled']) ? 'Dibatalkan' : ($item->status === 'activated' ? 'Teraktivasi' : ucfirst($item->status)) }}
                                 </span>
                             </td>
                         @endif
@@ -142,6 +142,12 @@
                                         <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">assignment_turned_in</span>
                                         {{ $activeTab === 'completed' ? 'Edit Hasil' : 'Input Hasil' }}
                                     </button>
+                                    @if(!in_array($item->status, ['completed', 'activated', 'canceled', 'cancelled']) && auth()->user()->job_function !== 'TECHNICIAN')
+                                    <button wire:click="cancelSurvey({{ $item->id }})" wire:confirm="Yakin ingin membatalkan jadwal survei ini?" class="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-600 hover:bg-amber-100 dark:bg-amber-900/50 flex items-center gap-1 transition-colors text-xs font-semibold" title="Batalkan Survei">
+                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">block</span>
+                                        Batal
+                                    </button>
+                                    @endif
                                 @endif
                                 
                                 @if(auth()->user()->job_function !== 'TECHNICIAN')

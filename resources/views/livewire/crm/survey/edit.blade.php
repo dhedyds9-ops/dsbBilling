@@ -43,7 +43,7 @@
                         <option value="scheduled">Dijadwalkan</option>
                         <option value="in_progress">Berlangsung</option>
                         <option value="completed">Selesai</option>
-                        <option value="cancelled">Dibatalkan</option>
+                        <option value="canceled">Dibatalkan</option>
                     </select>
                     @error('status')
                         <p class="mt-1 text-sm text-red-600">{{ $message }}</p>

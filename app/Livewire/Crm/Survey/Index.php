@@ -178,6 +178,19 @@ class Index extends BaseCrmComponent
         session()->flash('success', 'Hasil survey berhasil disimpan!');
     }
 
+    public function cancelSurvey($id, ?string $reason = null)
+    {
+        abort_if(auth()->user()->job_function === \App\Enums\JobFunction::TECHNICIAN->value, 403, 'Akses ditolak: Teknisi tidak diizinkan membatalkan survei.');
+
+        $survey = Survey::findOrFail($id);
+        $survey->update([
+            'status' => 'canceled',
+            'notes' => trim(($survey->notes ? $survey->notes . "\n" : '') . '[DIBATALKAN]' . ($reason ? ": {$reason}" : '')),
+        ]);
+
+        session()->flash('success', 'Survei berhasil dibatalkan!');
+    }
+
     public function delete($id)
     {
         abort_if(auth()->user()->job_function === \App\Enums\JobFunction::TECHNICIAN->value, 403, 'Akses ditolak: Teknisi tidak diizinkan menghapus data.');
@@ -221,9 +234,9 @@ class Index extends BaseCrmComponent
             }
 
             if ($this->activeTab === 'scheduled') {
-                $query->whereNotIn('status', ['completed', 'cancelled']);
+                $query->whereNotIn('status', ['completed', 'cancelled', 'canceled', 'activated']);
             } elseif ($this->activeTab === 'completed') {
-                $query->whereIn('status', ['completed', 'cancelled']);
+                $query->whereIn('status', ['completed', 'cancelled', 'canceled', 'activated']);
             }
 
             $items = $query->latest()->paginate($this->perPage === 'all' ? 999999 : $this->perPage);
@@ -231,8 +244,8 @@ class Index extends BaseCrmComponent
 
         $stats = [
             'prospects' => \App\Models\CRM\Prospect::whereDoesntHave('surveys')->count(),
-            'scheduled' => Survey::whereNotIn('status', ['completed', 'cancelled'])->count(),
-            'completed' => Survey::whereIn('status', ['completed', 'cancelled'])->count(),
+            'scheduled' => Survey::whereNotIn('status', ['completed', 'cancelled', 'canceled', 'activated'])->count(),
+            'completed' => Survey::whereIn('status', ['completed', 'cancelled', 'canceled', 'activated'])->count(),
         ];
 
         // Ambil staf dengan fungsi pekerjaan Teknisi atau NOC
