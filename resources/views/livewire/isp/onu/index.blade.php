@@ -1,4 +1,4 @@
-<div class="max-w-7xl mx-auto p-3" x-data="{ quickModalOpen: false, activeItem: {} }">
+<div class="max-w-7xl mx-auto p-3" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
     <x-admin.breadcrumbs :breadcrumbs="$this->breadcrumbs" />
 
     <div class="mb-3">

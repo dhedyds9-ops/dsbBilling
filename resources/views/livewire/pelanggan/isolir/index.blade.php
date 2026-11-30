@@ -16,7 +16,14 @@
     return "<span class='inline-flex items-center px-2 py-0.5 text-[11px] font-medium rounded-full {$cls}'>" . ($days > 0 ? "Isolir {$days}h" : 'Isolir') . "</span>";
   };
 @endphp
-<div x-data="{ quickModalOpen: false, activeItem: {} }">
+<div x-data="{
+    quickModalOpen: false,
+    activeItem: {},
+    closeQuickModal() {
+        this.quickModalOpen = false;
+        this.activeItem = {};
+    }
+}">
   <!-- Header -->
   <div class="mb-6 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
       <div>

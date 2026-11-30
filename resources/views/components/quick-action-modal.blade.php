@@ -1,30 +1,36 @@
 @props([
     'id' => 'quickActionModal',
     'maxWidth' => 'max-w-md',
+    'model' => 'quickModalOpen',
+    'onClose' => null,
 ])
+
+@php
+    $closeExpr = $onClose ? $onClose : "if (typeof closeQuickModal === 'function') { closeQuickModal(); } else { {$model} = false; }";
+@endphp
 
 {{-- Global Reusable Quick Action Modal Component (dsBilling SSOT) --}}
 <div x-cloak
-     x-show="quickModalOpen"
+     x-show="{{ $model }}"
      x-transition:enter="ease-out duration-200"
      x-transition:enter-start="opacity-0"
      x-transition:enter-end="opacity-100"
      x-transition:leave="ease-in duration-150"
      x-transition:leave-start="opacity-100"
      x-transition:leave-end="opacity-0"
-     @keydown.escape.window="closeQuickModal()"
+     @keydown.escape.window="{{ $closeExpr }}"
      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
      role="dialog"
      aria-modal="true">
 
-    <div x-show="quickModalOpen"
+    <div x-show="{{ $model }}"
          x-transition:enter="ease-out duration-200"
          x-transition:enter-start="opacity-0 scale-95"
          x-transition:enter-end="opacity-100 scale-100"
          x-transition:leave="ease-in duration-150"
          x-transition:leave-start="opacity-100 scale-100"
          x-transition:leave-end="opacity-0 scale-95"
-         @click.outside="closeQuickModal()"
+         @click.outside="{{ $closeExpr }}"
          class="bg-white dark:bg-slate-800 w-full {{ $maxWidth }} rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col max-h-[90vh]">
         
         <!-- 1. Header Dinamis -->
@@ -42,7 +48,7 @@
                     <p x-text="activeItem.subtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5"></p>
                 </template>
             </div>
-            <button type="button" @click="closeQuickModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg transition-colors cursor-pointer" title="Tutup">
+            <button type="button" @click="{{ $closeExpr }}" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg transition-colors cursor-pointer" title="Tutup">
                 <span class="material-symbols-outlined notranslate text-lg" translate="no">close</span>
             </button>
         </div>
@@ -67,7 +73,7 @@
         <!-- 4. Footer Standar -->
         <div class="flex items-center justify-end gap-2 px-5 py-3 bg-slate-50 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-700">
             {{ $footer ?? '' }}
-            <button type="button" @click="closeQuickModal()" class="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/60 rounded-lg transition-colors cursor-pointer">
+            <button type="button" @click="{{ $closeExpr }}" class="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/60 rounded-lg transition-colors cursor-pointer">
                 Tutup
             </button>
         </div>
