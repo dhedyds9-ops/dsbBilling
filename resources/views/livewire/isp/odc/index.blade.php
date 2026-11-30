@@ -3,7 +3,12 @@
     <span class="text-lg">Data ODC</span>
 @endsection
 
-<div class="space-y-5 pb-10">
+<div x-data="{
+    quickModalOpen: false,
+    activeItem: {},
+    openQuickModal(item) { this.activeItem = item; this.quickModalOpen = true; },
+    closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; }
+}" class="space-y-5 pb-10">
 
     {{-- SESSION FLASH --}}
     @if(session('success'))
@@ -104,7 +109,7 @@
                         <th scope="col" class="px-4 py-3 text-left w-10">
                             <input type="checkbox" wire:model.live="selectAll" class="w-4 h-4 text-indigo-600 border-slate-300 dark:border-slate-600 rounded focus:ring-indigo-500 dark:bg-slate-900" />
                         </th>
-                        <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">Aksi</th>
+                        <th scope="col" class="w-[95px] px-2 py-3 text-center whitespace-nowrap">Aksi</th>
                         <th scope="col" class="px-4 py-3 text-left whitespace-nowrap">Status</th>
                         <th scope="col" class="px-4 py-3 text-left whitespace-nowrap">Kode & Nama ODC</th>
                         <th scope="col" class="px-4 py-3 text-left whitespace-nowrap">OLT / POP</th>
@@ -119,24 +124,28 @@
                             <td class="px-4 py-3.5 whitespace-nowrap">
                                 <input type="checkbox" wire:model.live="selectedOdcs" value="{{ $odc->id }}" class="w-4 h-4 text-indigo-600 border-slate-300 dark:border-slate-600 rounded focus:ring-indigo-500 dark:bg-slate-900" @if($odc->trashed()) disabled @endif />
                             </td>
-                            <td class="px-4 py-3.5 whitespace-nowrap text-center">
-                                <div class="flex items-center justify-center gap-1.5">
-                                    @if(!$odc->trashed())
-                                        <a href="{{ route('isp.odcs.show', $odc->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 dark:text-blue-400 transition-colors" title="Detail">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">visibility</span>
-                                        </a>
-                                        <a href="{{ route('isp.odcs.edit', $odc->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 dark:text-emerald-400 transition-colors" title="Edit">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">edit</span>
-                                        </a>
-                                        <button type="button" wire:click="delete({{ $odc->id }})" wire:confirm="Yakin ingin menghapus ODC ini?" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-red-50 hover:bg-red-100 text-red-600 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 transition-colors cursor-pointer" title="Hapus">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
-                                        </button>
-                                    @else
-                                        <button type="button" wire:click="restore({{ $odc->id }})" wire:confirm="Pulihkan ODC ini?" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 dark:text-emerald-400 transition-colors cursor-pointer" title="Pulihkan">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">restore</span>
-                                        </button>
-                                    @endif
-                                </div>
+                            <td class="w-[95px] px-2 py-3.5 whitespace-nowrap text-center">
+                                <button type="button" 
+                                        @click="openQuickModal({
+                                            id: {{ $odc->id }},
+                                            code: '{{ addslashes($odc->code) }}',
+                                            title: '{{ addslashes($odc->name) }}',
+                                            olt_pop: '{{ addslashes(($odc->olt?->name ? 'OLT: '.$odc->olt->name : '') . ($odc->pop?->name ? ' | POP: '.$odc->pop->name : '')) ?: '-' }}',
+                                            branch: '{{ addslashes($odc->branch?->name ?? 'Global') }}',
+                                            port_count: '{{ $odc->port_count ?? '-' }}',
+                                            address: '{{ addslashes($odc->address ?? '-') }}',
+                                            is_trashed: {{ $odc->trashed() ? 'true' : 'false' }},
+                                            status: '{{ $odc->status }}',
+                                            status_label: '{{ $odc->trashed() ? 'Dihapus' : ($odc->status === 'active' ? 'Aktif' : 'Nonaktif') }}',
+                                            status_badge_class: '{{ $odc->trashed() ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400' : ($odc->status === 'active' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400') }}',
+                                            status_class: '{{ $odc->trashed() ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400' : ($odc->status === 'active' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400') }}',
+                                            status_dot_class: '{{ $odc->trashed() ? 'bg-red-500' : ($odc->status === 'active' ? 'bg-emerald-500' : 'bg-slate-400') }}',
+                                            detail_url: '{{ route('isp.odcs.show', $odc->id) }}',
+                                            edit_url: '{{ route('isp.odcs.edit', $odc->id) }}'
+                                        })"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
                             </td>
                             <td class="px-4 py-3.5 whitespace-nowrap">
                                 @if($odc->trashed())
@@ -214,4 +223,62 @@
             </div>
         @endif
     </div>
+
+    {{-- Quick Action Modal ODC --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        badge-code="activeItem.code"
+        status-pill="activeItem.status_label"
+        status-class="activeItem.status_class"
+        title="activeItem.title"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3">
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">OLT / POP:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.olt_pop"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Cabang / Wilayah:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.branch"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Kapasitas Port:</span>
+                    <span class="font-mono font-bold text-indigo-600 dark:text-indigo-400" x-text="activeItem.port_count + ' Port'"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Alamat:</span>
+                    <span class="font-medium text-slate-700 dark:text-slate-300 truncate max-w-[200px]" x-text="activeItem.address"></span>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <button type="button" 
+                        x-show="activeItem.is_trashed"
+                        @click="$wire.restore(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs">
+                    ♻️ Pulihkan ODC Ini
+                </button>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a x-show="!activeItem.is_trashed" :href="activeItem.detail_url" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                👁️ Detail ODC
+            </a>
+            <a x-show="!activeItem.is_trashed" :href="activeItem.edit_url" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                ✏️ Edit ODC
+            </a>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button" 
+                    x-show="!activeItem.is_trashed"
+                    @click="if(confirm('Yakin ingin menghapus ODC ini?')) { $wire.delete(activeItem.id); closeQuickModal(); }" 
+                    class="text-red-600 hover:text-red-700 hover:underline font-medium cursor-pointer">
+                🗑️ Hapus
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>

@@ -5,7 +5,12 @@
     </div>
 @endsection
 
-<div class="space-y-5 pb-10">
+<div x-data="{
+    quickModalOpen: false,
+    activeItem: {},
+    openQuickModal(item) { this.activeItem = item; this.quickModalOpen = true; },
+    closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; }
+}" class="space-y-5 pb-10">
     {{-- Flash Messages --}}
     @if(session()->has('success'))
         <div class="mb-3 px-4 py-3 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 rounded-xl text-sm">{{ session('success') }}</div>
@@ -104,7 +109,7 @@
                     <th class="px-4 py-3 font-semibold w-10 text-center">
                         <input type="checkbox" wire:model.live="selectAll" class="w-4 h-4 text-primary-600 border-slate-300 dark:border-slate-600 rounded dark:bg-slate-900 dark:text-slate-100">
                     </th>
-                    <th class="px-4 py-3 font-semibold whitespace-nowrap text-center">Aksi</th>
+                    <th class="w-[95px] px-2 py-3 font-semibold whitespace-nowrap text-center">Aksi</th>
                     <th class="px-4 py-3 font-semibold whitespace-nowrap">Status</th>
                     <th class="px-4 py-3 font-semibold whitespace-nowrap">Nama Paket</th>
                     <th class="px-4 py-3 font-semibold whitespace-nowrap">Jenis</th>
@@ -128,27 +133,27 @@
                         <td class="px-4 py-3 text-center">
                             <input type="checkbox" wire:model.live="selectedPackages" value="{{ $profile->id }}" class="w-4 h-4 text-primary-600 border-slate-300 dark:border-slate-600 rounded" @disabled($profile->trashed())>
                         </td>
-                        <td class="px-4 py-3 text-center whitespace-nowrap">
-                            <div class="flex items-center justify-center gap-1.5">
-                                @if(!$profile->trashed())
-                                    <a href="{{ route('isp.service-profiles.edit', $profile->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:hover:bg-amber-900/50 dark:text-amber-400 transition-colors" title="Edit">
-                                        <span class="material-symbols-outlined notranslate" style="font-size:18px">edit</span>
-                                    </a>
-                                    <button type="button" wire:click="toggleStatus({{ $profile->id }})" wire:loading.attr="disabled" class="inline-flex items-center justify-center w-8 h-8 rounded-md {{ $profile->status === 'active' ? 'bg-orange-50 hover:bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:hover:bg-orange-900/50 dark:text-orange-400' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 dark:text-emerald-400' }} transition-colors cursor-pointer" title="{{ $profile->status === 'active' ? 'Nonaktifkan' : 'Aktifkan' }}">
-                                        <span class="material-symbols-outlined notranslate" style="font-size:18px">{{ $profile->status === 'active' ? 'power_settings_new' : 'check_circle' }}</span>
-                                    </button>
-                                    <button type="button" wire:click="duplicate({{ $profile->id }})" wire:loading.attr="disabled" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 dark:text-blue-400 transition-colors cursor-pointer" title="Duplikat Paket">
-                                        <span class="material-symbols-outlined notranslate" style="font-size:18px">content_copy</span>
-                                    </button>
-                                    <button type="button" wire:click="delete({{ $profile->id }})" wire:loading.attr="disabled" wire:confirm="Hapus paket ini?" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-red-50 hover:bg-red-100 text-red-600 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 transition-colors cursor-pointer" title="Hapus">
-                                        <span class="material-symbols-outlined notranslate" style="font-size:18px">delete</span>
-                                    </button>
-                                @else
-                                    <button type="button" wire:click="restore({{ $profile->id }})" wire:loading.attr="disabled" wire:confirm="Pulihkan paket ini?" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 dark:text-emerald-400 transition-colors cursor-pointer" title="Pulihkan">
-                                        <span class="material-symbols-outlined notranslate" style="font-size:18px">restore</span>
-                                    </button>
-                                @endif
-                            </div>
+                        <td class="w-[95px] px-2 py-3 text-center whitespace-nowrap">
+                            <button type="button" 
+                                    @click="openQuickModal({
+                                        id: {{ $profile->id }},
+                                        code: '{{ addslashes($profile->code ?? 'PKG-'.$profile->id) }}',
+                                        title: '{{ addslashes($profile->name) }}',
+                                        service_type: '{{ strtoupper($profile->service_type ?? 'PPPOE') }}',
+                                        bandwidth: '{{ ($profile->download_speed ?? 0) }} Mbps / {{ ($profile->upload_speed ?? 0) }} Mbps',
+                                        harga_jual: '{{ 'Rp ' . number_format($profile->base_price ?? 0, 0, ',', '.') }}',
+                                        harga_reseller: '{{ 'Rp ' . number_format($profile->reseller_price ?? 0, 0, ',', '.') }}',
+                                        is_trashed: {{ $profile->trashed() ? 'true' : 'false' }},
+                                        status: '{{ $profile->status }}',
+                                        status_label: '{{ $profile->trashed() ? 'Dihapus' : ($profile->status === 'active' ? 'Aktif' : 'Nonaktif') }}',
+                                        status_badge_class: '{{ $profile->trashed() ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400' : ($profile->status === 'active' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400') }}',
+                                        status_class: '{{ $profile->trashed() ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400' : ($profile->status === 'active' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400') }}',
+                                        status_dot_class: '{{ $profile->trashed() ? 'bg-red-500' : ($profile->status === 'active' ? 'bg-emerald-500' : 'bg-slate-400') }}',
+                                        edit_url: '{{ route('isp.service-profiles.edit', $profile->id) }}'
+                                    })"
+                                    class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                ⚡ Kelola
+                            </button>
                         </td>
                         <td class="px-4 py-3 whitespace-nowrap">
                             @if($profile->trashed())
@@ -346,4 +351,74 @@
             </div>
         </div>
     @endif
+
+    {{-- Quick Action Modal Service Profile --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        badge-code="activeItem.code"
+        status-pill="activeItem.status_label"
+        status-class="activeItem.status_class"
+        title="activeItem.title"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3">
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Jenis Layanan:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="activeItem.service_type"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Bandwidth:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.bandwidth"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Harga Jual:</span>
+                    <span class="font-bold text-emerald-600 dark:text-emerald-400" x-text="activeItem.harga_jual"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Harga Reseller:</span>
+                    <span class="font-medium text-slate-700 dark:text-slate-300" x-text="activeItem.harga_reseller"></span>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <button type="button" 
+                        x-show="!activeItem.is_trashed"
+                        @click="$wire.toggleStatus(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                        :class="activeItem.status === 'active' ? 'text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800' : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800'">
+                    <span x-text="activeItem.status === 'active' ? '⏸️ Nonaktifkan Paket' : '▶️ Aktifkan Paket'"></span>
+                </button>
+
+                <button type="button" 
+                        x-show="!activeItem.is_trashed"
+                        @click="$wire.duplicate(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-800 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs">
+                    📋 Duplikat Paket Ini
+                </button>
+
+                <button type="button" 
+                        x-show="activeItem.is_trashed"
+                        @click="$wire.restore(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs">
+                    ♻️ Pulihkan Paket Ini
+                </button>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a x-show="!activeItem.is_trashed" :href="activeItem.edit_url" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                ✏️ Edit Paket
+            </a>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button" 
+                    x-show="!activeItem.is_trashed"
+                    @click="if(confirm('Yakin ingin menghapus paket ini?')) { $wire.delete(activeItem.id); closeQuickModal(); }" 
+                    class="text-red-600 hover:text-red-700 hover:underline font-medium cursor-pointer">
+                🗑️ Hapus
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>

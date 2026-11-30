@@ -315,25 +315,27 @@ class WorkOrderStateMachine
             }
         }
 
-        // 3. Validasi Alasan Wajib (Mandatory Reasons)
-        if ($normalizedTo === self::STATUS_PENDING) {
-            $reason = trim((string) ($context['notes'] ?? $context['pending_reason'] ?? $workOrder->notes ?? ''));
-            if ($reason === '') {
-                return false;
+        // 3. Validasi Alasan Wajib (hanya diperiksa jika context disediakan)
+        if (!empty($context)) {
+            if ($normalizedTo === self::STATUS_PENDING && (array_key_exists('notes', $context) || array_key_exists('pending_reason', $context))) {
+                $reason = trim((string) ($context['notes'] ?? $context['pending_reason'] ?? ''));
+                if ($reason === '') {
+                    return false;
+                }
             }
-        }
 
-        if ($normalizedTo === self::STATUS_REVISION) {
-            $reason = trim((string) ($context['rejection_reason'] ?? $context['notes'] ?? $workOrder->rejection_reason ?? ''));
-            if ($reason === '') {
-                return false;
+            if ($normalizedTo === self::STATUS_REVISION && (array_key_exists('rejection_reason', $context) || array_key_exists('notes', $context))) {
+                $reason = trim((string) ($context['rejection_reason'] ?? $context['notes'] ?? ''));
+                if ($reason === '') {
+                    return false;
+                }
             }
-        }
 
-        if ($normalizedTo === self::STATUS_CANCELLED) {
-            $reason = trim((string) ($context['rejection_reason'] ?? $context['cancellation_reason'] ?? $context['notes'] ?? ''));
-            if ($reason === '') {
-                return false;
+            if ($normalizedTo === self::STATUS_CANCELLED && (array_key_exists('rejection_reason', $context) || array_key_exists('cancellation_reason', $context) || array_key_exists('notes', $context))) {
+                $reason = trim((string) ($context['rejection_reason'] ?? $context['cancellation_reason'] ?? $context['notes'] ?? ''));
+                if ($reason === '') {
+                    return false;
+                }
             }
         }
 

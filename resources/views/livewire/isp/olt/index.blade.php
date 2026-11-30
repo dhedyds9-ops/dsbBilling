@@ -403,7 +403,7 @@
                                             code: '{{ addslashes($olt->kode_olt ?? 'OLT-'.$olt->id) }}',
                                             title: '{{ addslashes($olt->name) }}',
                                             ip: '{{ $olt->ip_address }}',
-                                            vendor: '{{ addslashes($olt->vendor ?? '-') }}',
+                                            vendor: '{{ addslashes($olt->vendor?->name ?? '-') }}',
                                             pop: '{{ addslashes($olt->pop?->name ?? '-') }}',
                                             branch: '{{ addslashes($olt->branch?->name ?? '-') }}',
                                             onu_online: {{ $onuOnline }},
@@ -411,7 +411,9 @@
                                             is_trashed: {{ $olt->trashed() ? 'true' : 'false' }},
                                             status: '{{ $olt->status }}',
                                             status_label: '{{ $olt->trashed() ? 'Dihapus' : ($olt->status === 'active' ? 'Aktif' : 'Nonaktif') }}',
+                                            status_badge_class: '{{ $olt->trashed() ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400' : ($olt->status === 'active' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400') }}',
                                             status_class: '{{ $olt->trashed() ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400' : ($olt->status === 'active' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400') }}',
+                                            status_dot_class: '{{ $olt->trashed() ? 'bg-red-500' : ($olt->status === 'active' ? 'bg-emerald-500' : 'bg-slate-400') }}',
                                             onus_url: '{{ route('isp.onus.index', ['oltFilter' => $olt->id]) }}',
                                             detail_url: '{{ route('isp.olts.show', $olt->id) }}',
                                             edit_url: '{{ route('isp.olts.edit', $olt->id) }}'

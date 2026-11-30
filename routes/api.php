@@ -205,6 +205,7 @@ Route::prefix('mobile')->name('api.mobile.')->group(function () {
             Route::post('/work-orders/{id}/accept', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'acceptAssignment'])->where('id', '\d+')->name('work-orders.accept');
             Route::post('/work-orders/{id}/reject', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'rejectAssignment'])->where('id', '\d+')->name('work-orders.reject');
             Route::post('/work-orders/{id}/complete', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'completeWorkOrder'])->where('id', '\d+')->name('work-orders.complete');
+            Route::post('/work-orders/{id}/close', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'closeWorkOrder'])->where('id', '\d+')->name('work-orders.close');
             Route::post('/work-orders/{id}/materials', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'addMaterialUsage'])->where('id', '\d+')->name('work-orders.materials');
             // Phase 2C Field Service & Work Evidence
             Route::post('/work-orders/{id}/checklists', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'addChecklist'])->where('id', '\d+')->name('work-orders.checklists.add');
@@ -245,6 +246,7 @@ Route::prefix('mobile')->name('api.mobile.')->group(function () {
             Route::post('/{id}/accept', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'acceptAssignment'])->where('id', '\d+');
             Route::post('/{id}/reject', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'rejectAssignment'])->where('id', '\d+');
             Route::post('/{id}/complete', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'completeWorkOrder'])->where('id', '\d+');
+            Route::post('/{id}/close', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'closeWorkOrder'])->where('id', '\d+');
             Route::post('/{id}/materials', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'addMaterialUsage'])->where('id', '\d+');
             Route::post('/{id}/checklists', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'addChecklist'])->where('id', '\d+');
             Route::post('/{id}/checklists/{checklistId}/toggle', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'toggleChecklist'])->where('id', '\d+')->where('checklistId', '\d+');

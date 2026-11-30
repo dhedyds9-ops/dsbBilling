@@ -3,7 +3,12 @@
     <span class="text-lg">Data Joint Closure (FO Splice Box)</span>
 @endsection
 
-<div class="space-y-5 pb-10">
+<div x-data="{
+    quickModalOpen: false,
+    activeItem: {},
+    openQuickModal(item) { this.activeItem = item; this.quickModalOpen = true; },
+    closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; }
+}" class="space-y-5 pb-10">
     {{-- SESSION FLASH --}}
     @if(session('success'))
         <div class="flex items-center gap-3 px-4 py-3 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 rounded-xl text-emerald-700 dark:text-emerald-400 text-sm font-medium">
@@ -149,6 +154,7 @@
                         <th class="p-4 w-10">
                             <input type="checkbox" wire:model.live="selectAll" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
                         </th>
+                        <th class="w-[95px] px-2 py-4 text-center whitespace-nowrap">Aksi</th>
                         <th class="p-4">Identitas Closure</th>
                         <th class="p-4">Model & Tipe</th>
                         <th class="p-4">Kapasitas Core</th>
@@ -156,7 +162,6 @@
                         <th class="p-4">Downlink Cabang</th>
                         <th class="p-4">Lokasi & Tiang</th>
                         <th class="p-4">Status</th>
-                        <th class="p-4 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700/60 font-medium">
@@ -164,6 +169,28 @@
                         <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition-colors">
                             <td class="p-4">
                                 <input type="checkbox" wire:model.live="selectedClosures" value="{{ $c->id }}" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                            </td>
+                            <td class="w-[95px] px-2 py-4 whitespace-nowrap text-center">
+                                <button type="button" 
+                                        @click="openQuickModal({
+                                            id: {{ $c->id }},
+                                            code: '{{ addslashes($c->code) }}',
+                                            title: '{{ addslashes($c->name) }}',
+                                            type: '{{ addslashes($c->type ?: 'Dome') }}',
+                                            cores: '{{ $c->port_count ?: 24 }} Core',
+                                            address: '{{ addslashes($c->address ?? '-') }}',
+                                            is_trashed: {{ $c->trashed() ? 'true' : 'false' }},
+                                            status: '{{ $c->status }}',
+                                            status_label: '{{ $c->trashed() ? 'Dihapus' : ($c->status === 'active' ? 'Aktif' : 'Nonaktif') }}',
+                                            status_badge_class: '{{ $c->trashed() ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400' : ($c->status === 'active' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400') }}',
+                                            status_class: '{{ $c->trashed() ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400' : ($c->status === 'active' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400') }}',
+                                            status_dot_class: '{{ $c->trashed() ? 'bg-red-500' : ($c->status === 'active' ? 'bg-emerald-500' : 'bg-slate-400') }}',
+                                            detail_url: '{{ route('isp.joint-closures.show', $c->id) }}',
+                                            edit_url: '{{ route('isp.joint-closures.edit', $c->id) }}'
+                                        })"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
                             </td>
                             <td class="p-4">
                                 <a href="{{ route('isp.joint-closures.show', $c->id) }}" class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline block">
@@ -246,32 +273,10 @@
                                     </span>
                                 @endif
                             </td>
-                            <td class="p-4 text-right">
-                                <div class="inline-flex items-center gap-1">
-                                    <a href="{{ route('isp.joint-closures.show', $c->id) }}" class="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 hover:text-indigo-600 rounded-lg transition" title="Lihat Detail">
-                                        <span class="material-symbols-outlined text-sm">visibility</span>
-                                    </a>
-                                    <a href="{{ route('isp.joint-closures.edit', $c->id) }}" class="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 hover:text-amber-600 rounded-lg transition" title="Edit">
-                                        <span class="material-symbols-outlined text-sm">edit</span>
-                                    </a>
-                                    <button type="button" wire:click="duplicate({{ $c->id }})" class="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 hover:text-cyan-600 rounded-lg transition cursor-pointer" title="Duplikasi">
-                                        <span class="material-symbols-outlined text-sm">content_copy</span>
-                                    </button>
-                                    @if($c->trashed())
-                                        <button type="button" wire:click="restore({{ $c->id }})" class="p-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-600 rounded-lg transition cursor-pointer" title="Restore">
-                                            <span class="material-symbols-outlined text-sm">restore</span>
-                                        </button>
-                                    @else
-                                        <button type="button" wire:click="delete({{ $c->id }})" wire:confirm="Yakin ingin menghapus Joint Closure ini?" class="p-1.5 hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 rounded-lg transition cursor-pointer" title="Hapus">
-                                            <span class="material-symbols-outlined text-sm">delete</span>
-                                        </button>
-                                    @endif
-                                </div>
-                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="p-8 text-center text-slate-400">
+                            <td colspan="8" class="p-8 text-center text-slate-400">
                                 <span class="material-symbols-outlined text-4xl mb-2 text-slate-300 block">archive</span>
                                 <p class="text-sm font-semibold text-slate-600 dark:text-slate-300">Belum ada data Joint Closure</p>
                                 <p class="text-xs text-slate-400 mt-0.5">Tambahkan Joint Closure sambungan kabel optik pertama Anda.</p>
@@ -291,4 +296,64 @@
             </div>
         @endif
     </div>
+
+    {{-- Quick Action Modal Joint Closure --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        badge-code="activeItem.code"
+        status-pill="activeItem.status_label"
+        status-class="activeItem.status_class"
+        title="activeItem.title"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3">
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Tipe Closure:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.type"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Kapasitas Core:</span>
+                    <span class="font-mono font-bold text-indigo-600 dark:text-indigo-400" x-text="activeItem.cores"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Alamat / Lokasi:</span>
+                    <span class="font-medium text-slate-700 dark:text-slate-300 truncate max-w-[200px]" x-text="activeItem.address"></span>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <button type="button" 
+                        x-show="!activeItem.is_trashed"
+                        @click="$wire.duplicate(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/40 hover:bg-cyan-100 border border-cyan-200 dark:border-cyan-800 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs">
+                    📋 Duplikasi Joint Closure
+                </button>
+                <button type="button" 
+                        x-show="activeItem.is_trashed"
+                        @click="$wire.restore(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs">
+                    ♻️ Pulihkan Joint Closure Ini
+                </button>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a x-show="!activeItem.is_trashed" :href="activeItem.detail_url" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                👁️ Detail Joint Closure
+            </a>
+            <a x-show="!activeItem.is_trashed" :href="activeItem.edit_url" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                ✏️ Edit Joint Closure
+            </a>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button" 
+                    x-show="!activeItem.is_trashed"
+                    @click="if(confirm('Yakin ingin menghapus Joint Closure ini?')) { $wire.delete(activeItem.id); closeQuickModal(); }" 
+                    class="text-red-600 hover:text-red-700 hover:underline font-medium cursor-pointer">
+                🗑️ Hapus
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>
