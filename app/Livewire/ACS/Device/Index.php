@@ -41,21 +41,56 @@ class Index extends BaseACSComponent
                     if (!$uuid) continue;
 
                     try {
-                        $isOnline = false;
+                        $rec = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
+                            ->where('uuid', $uuid)
+                            ->first(['id', 'ip_address', 'serial_number', 'status', 'last_inform', 'last_contact', 'updated_at']);
+                        if (!$rec) continue;
 
-                        // 1. Cek last inform (toleransi 15 menit untuk interval standar inform 300-600 detik)
-                        if (!empty($d['_lastInform'])) {
-                            $lastInform = \Carbon\Carbon::parse($d['_lastInform']);
-                            if (abs($now->diffInMinutes($lastInform)) <= 15) {
-                                $isOnline = true;
+                        $snClean = strtoupper(trim((string)$rec->serial_number));
+                        $isOfflineConfirmed = \Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$uuid}")
+                            || (!empty($snClean) && \Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$snClean}"));
+
+                        // Cek apakah ONU fisik di OLT statusnya LOS atau inactive
+                        $hasActiveOnu = false;
+                        $isPhysicalLinkDown = false;
+                        if (!empty($snClean)) {
+                            $linkedOnu = \App\Models\ISP\Onu::withoutGlobalScopes()
+                                ->where('serial_number', $snClean)
+                                ->first(['id', 'status', 'operational_status', 'rx_power_dbm']);
+                            if ($linkedOnu) {
+                                if (in_array(strtolower((string)$linkedOnu->status), ['inactive', 'los', 'dismantled', 'replaced'], true)
+                                    || strtolower((string)$linkedOnu->operational_status) === 'los'
+                                    || ($linkedOnu->rx_power_dbm !== null && (float)$linkedOnu->rx_power_dbm <= -35.0)) {
+                                    $isPhysicalLinkDown = true;
+                                } elseif ($linkedOnu->status === 'active' && ($linkedOnu->rx_power_dbm !== null && (float)$linkedOnu->rx_power_dbm >= -35.0)) {
+                                    $hasActiveOnu = true;
+                                }
                             }
                         }
 
-                        // 2. Cek IP aktif di MikroTik session (toleransi hingga 45 menit jika PPPoE session aktif)
-                        $ip = $d['_ip'] ?? null;
-                        if (!$isOnline && !empty($ip) && isset($activeIpFlip[$ip])) {
-                            if (isset($lastInform) && abs($now->diffInMinutes($lastInform)) <= 45) {
+                        $lastInform = !empty($d['_lastInform']) ? \Carbon\Carbon::parse($d['_lastInform']) : null;
+                        $isOnline = false;
+
+                        // Jika offline telah dikonfirmasi (misal via summon gagal atau kabel optik tercabut)
+                        if ($isOfflineConfirmed || $isPhysicalLinkDown) {
+                            $isOnline = false;
+                        } elseif ($rec->status === 'offline') {
+                            // Jika saat ini offline, HANYA boleh kembali online jika ada Inform BARU yang masuk setelah status offline diset
+                            if ($lastInform && $rec->last_inform && $lastInform->greaterThan(\Carbon\Carbon::parse($rec->last_inform))) {
+                                $isOnline = abs($now->diffInMinutes($lastInform)) <= 15;
+                            } else {
+                                $isOnline = false;
+                            }
+                        } else {
+                            // Status saat ini online / belum diketahui: evaluasi inform dan OLT
+                            if ($lastInform && abs($now->diffInMinutes($lastInform)) <= 15) {
                                 $isOnline = true;
+                            } elseif ($hasActiveOnu && $lastInform && abs($now->diffInMinutes($lastInform)) <= 60) {
+                                $isOnline = true;
+                            } elseif (!empty($d['_ip']) && isset($activeIpFlip[$d['_ip']]) && $lastInform && abs($now->diffInMinutes($lastInform)) <= 45) {
+                                $isOnline = true;
+                            } else {
+                                $isOnline = false;
                             }
                         }
 
@@ -68,25 +103,7 @@ class Index extends BaseACSComponent
                             $updateData['status'] = 'online';
                             $updateData['last_contact'] = $lastInform ?? $now;
                         } else {
-                            // Cek apakah database mencatat link optik ONU aktif di OLT DAN inform masih dalam 60 menit
-                            $rec = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
-                                ->where('uuid', $uuid)
-                                ->first(['id', 'ip_address', 'serial_number', 'status']);
-                            if ($rec) {
-                                $hasActiveOnu = !empty($rec->serial_number) && \App\Models\ISP\Onu::withoutGlobalScopes()
-                                    ->where('serial_number', $rec->serial_number)
-                                    ->where('status', 'active')
-                                    ->whereNotNull('rx_power_dbm')
-                                    ->where('rx_power_dbm', '>=', -35.0)
-                                    ->exists();
-
-                                if ($hasActiveOnu && isset($lastInform) && abs($now->diffInMinutes($lastInform)) <= 60) {
-                                    $updateData['status'] = 'online';
-                                    $updateData['last_contact'] = $now;
-                                } else {
-                                    $updateData['status'] = 'offline';
-                                }
-                            }
+                            $updateData['status'] = 'offline';
                         }
 
                         \App\Models\ACS\ACSDevice::withoutGlobalScopes()

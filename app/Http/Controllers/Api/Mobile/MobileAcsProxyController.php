@@ -502,7 +502,10 @@ class MobileAcsProxyController extends Controller
             }
         }
 
-        // Convert and merge database records
+        // Convert and merge database records using Canonical Contract
+        $canonicalService = app(\App\Services\Network\CanonicalOnuDataService::class);
+        $matchedAcsBySn = $dbAcs->keyBy(fn($ad) => strtoupper(trim((string)$ad->serial_number)))->all();
+
         foreach ($dbOnus as $onu) {
             $sn = strtoupper(trim((string) $onu->serial_number));
             if (empty($sn) || isset($existingSns[$sn])) {
@@ -510,39 +513,9 @@ class MobileAcsProxyController extends Controller
             }
             $existingSns[$sn] = true;
 
-            $isInactive = in_array(strtolower((string) $onu->status), ['inactive', 'dismantled', 'replaced'], true);
-            $isOnline = !$isInactive && in_array(strtolower((string) $onu->status), ['online', 'active'], true)
-                && ($onu->last_seen_at && \Carbon\Carbon::parse($onu->last_seen_at)->diffInMinutes(now()) <= 5);
-
-            $customerName = $onu->customerService?->customer?->name ?? $onu->customer?->name ?? $onu->name;
-            $pppoeUser = $onu->customerService?->pppoeUser?->username ?? $onu->pppoe_username ?? '-';
-            $rxPower = $onu->rx_power_dbm !== null ? -abs((float) $onu->rx_power_dbm) : null;
-            $mfg = $onu->vendor?->name ?? (str_starts_with($sn, 'HWTC') ? 'Huawei' : (str_starts_with($sn, 'ZTEG') ? 'ZTE' : 'Modem'));
-            $model = $onu->model ?: ($onu->name ?: 'ONT');
-
-            $devices[] = [
-                '_id' => "{$mfg}-{$sn}",
-                '_deviceId' => [
-                    '_Manufacturer' => $mfg,
-                    '_ProductClass' => $model,
-                    '_SerialNumber' => $sn,
-                ],
-                '_lastInform' => $onu->last_seen_at ? \Carbon\Carbon::parse($onu->last_seen_at)->toISOString() : ($isOnline ? now()->toISOString() : now()->subHours(2)->toISOString()),
-                'is_online' => $isOnline,
-                'customer_name' => $customerName,
-                'pppoe_username' => $pppoeUser,
-                'ssid' => $onu->wifi_ssid ?: 'Wi-Fi',
-                'rx_power' => $rxPower,
-                'odp_name' => $onu->odp?->name ?? $onu->odp?->code,
-                'VirtualParameters' => [
-                    'RXPower' => (string) ($rxPower ?? -19.5),
-                    'redaman' => (string) ($rxPower ?? -19.5),
-                    'SSID' => (string) ($onu->wifi_ssid ?: 'Wi-Fi'),
-                    'pppoeUsername' => (string) $pppoeUser,
-                    'customerName' => (string) ($customerName ?: ''),
-                ],
-                'tags' => array_values(array_filter([$onu->odp?->name, $onu->olt?->name])),
-            ];
+            $matchedAcs = $matchedAcsBySn[$sn] ?? $onu->acsDevice ?? null;
+            $canonical = $canonicalService->format($onu, $matchedAcs);
+            $devices[] = $canonicalService->formatForAcsProxy($canonical);
         }
 
         foreach ($dbAcs as $ad) {
@@ -554,12 +527,12 @@ class MobileAcsProxyController extends Controller
 
             $isOffline = strtolower((string) $ad->status) === 'offline';
             $isOnline = !$isOffline && (strtolower((string) $ad->status) === 'online')
-                && ($ad->last_inform && \Carbon\Carbon::parse($ad->last_inform)->diffInMinutes(now()) <= 5);
+                && ($ad->last_inform && \Carbon\Carbon::parse($ad->last_inform)->diffInMinutes(now()) <= 120);
 
             $customerName = $ad->customerService?->customer?->name;
             $pppoeUser = $ad->pppoe_username ?? '-';
             $rxPower = $ad->signal !== null ? -abs((float) $ad->signal) : null;
-            $mfg = $ad->manufacturer ?: (str_starts_with($sn, 'HWTC') ? 'Huawei' : (str_starts_with($sn, 'ZTEG') ? 'ZTE' : 'Modem'));
+            $mfg = $ad->manufacturer ?: (str_starts_with($sn, 'HWTC') ? 'Huawei' : (str_starts_with($sn, 'ZTEG') ? 'ZTE' : 'ZTE'));
             $model = $ad->model ?: ($ad->product_class ?: 'ONT');
 
             $devices[] = [
@@ -569,16 +542,25 @@ class MobileAcsProxyController extends Controller
                     '_ProductClass' => $model,
                     '_SerialNumber' => $sn,
                 ],
-                '_lastInform' => $ad->last_inform ? \Carbon\Carbon::parse($ad->last_inform)->toISOString() : ($isOnline ? now()->toISOString() : now()->subHours(2)->toISOString()),
+                '_lastInform' => $ad->last_inform ? \Carbon\Carbon::parse($ad->last_inform)->toISOString() : null,
                 'is_online' => $isOnline,
+                'status' => $isOnline ? 'online' : 'offline',
+                'status_label' => $isOnline ? 'ONLINE' : 'OFFLINE',
+                'pon_status' => $isOnline ? 'online' : 'unknown',
+                'tr069_status' => $isOnline ? 'online' : 'offline',
+                'management_status' => $isOnline ? 'ONLINE' : 'OFFLINE',
                 'customer_name' => $customerName,
+                'customer_code' => $ad->customerService?->customer?->code,
                 'pppoe_username' => $pppoeUser,
                 'ssid' => $ad->wifi_ssid ?: 'Wi-Fi',
                 'rx_power' => $rxPower,
+                'tx_power' => null,
                 'odp_name' => $ad->odp?->name ?? $ad->odp?->code,
+                'olt_id' => $ad->olt_id,
+                'olt_name' => $ad->olt?->name,
                 'VirtualParameters' => [
-                    'RXPower' => (string) ($rxPower ?? -19.5),
-                    'redaman' => (string) ($rxPower ?? -19.5),
+                    'RXPower' => $rxPower !== null ? (string)$rxPower : null,
+                    'redaman' => $rxPower !== null ? (string)$rxPower : null,
                     'SSID' => (string) ($ad->wifi_ssid ?: 'Wi-Fi'),
                     'pppoeUsername' => (string) $pppoeUser,
                     'customerName' => (string) ($customerName ?: ''),
@@ -591,7 +573,6 @@ class MobileAcsProxyController extends Controller
         if (!empty($devices)) {
             $candidateSns = [];
             foreach ($devices as $d) {
-                if (!empty($d['customer_name'])) continue;
                 $devSn = strtoupper(trim((string) ($d['serial_number'] ?? ($d['_id'] ?? ''))));
                 if ($devSn !== '') {
                     $candidateSns[] = $devSn;
@@ -618,15 +599,29 @@ class MobileAcsProxyController extends Controller
                 $dbOnus = \App\Models\ISP\Onu::withoutGlobalScopes()
                     ->whereIn('serial_number', $candidateSns)
                     ->with(['odp' => fn($q) => $q->withoutGlobalScopes(), 'customer' => fn($q) => $q->withoutGlobalScopes()])
-                    ->get()
-                    ->keyBy(fn($o) => strtoupper($o->serial_number));
+                    ->get();
+                $dbOnuMap = [];
+                foreach ($dbOnus as $o) {
+                    $dbOnuMap[strtoupper(trim((string)$o->serial_number))] = $o;
+                }
 
                 $dbAcsList = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
-                    ->whereIn('serial_number', $candidateSns)
-                    ->orWhereIn('uuid', $candidateSns)
+                    ->where(function ($q) use ($candidateSns) {
+                        $q->whereIn('serial_number', $candidateSns)
+                          ->orWhereIn('uuid', $candidateSns);
+                    })
                     ->with(['odp' => fn($q) => $q->withoutGlobalScopes(), 'customerService.customer' => fn($q) => $q->withoutGlobalScopes()])
-                    ->get()
-                    ->keyBy(fn($a) => strtoupper($a->serial_number ?: $a->uuid));
+                    ->get();
+
+                $dbAcsMap = [];
+                foreach ($dbAcsList as $a) {
+                    if (!empty($a->serial_number)) {
+                        $dbAcsMap[strtoupper(trim((string)$a->serial_number))] = $a;
+                    }
+                    if (!empty($a->uuid)) {
+                        $dbAcsMap[strtoupper(trim((string)$a->uuid))] = $a;
+                    }
+                }
 
                 $metaMap = [];
                 foreach ($custServices as $cs) {
@@ -653,23 +648,42 @@ class MobileAcsProxyController extends Controller
                     $snShort = end($snParts);
                     
                     $matched = $metaMap[$devSn] ?? ($metaMap[$snShort] ?? null);
-                    $dbOnu = $dbOnus->get($devSn) ?? $dbOnus->get($snShort);
-                    $dbAcs = $dbAcsList->get($devSn) ?? $dbAcsList->get($snShort);
+                    $dbOnu = $dbOnuMap[$devSn] ?? ($dbOnuMap[$snShort] ?? null);
+                    $dbAcs = $dbAcsMap[$devSn] ?? ($dbAcsMap[$snShort] ?? null);
+
+                    $isOfflineConfirmed = \Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$devSn}")
+                        || \Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$snShort}");
 
                     // Sinkronisasi status online/offline real-time dengan basis data lokal dsBilling
-                    if ($dbAcs && strtolower((string) $dbAcs->status) === 'offline') {
+                    if ($isOfflineConfirmed || ($dbAcs && strtolower((string) $dbAcs->status) === 'offline')) {
                         $d['is_online'] = false;
                         $d['status'] = 'offline';
+                        $d['status_label'] = 'OFFLINE';
+                        $d['management_status'] = 'OFFLINE';
+                        $d['tr069_status'] = 'offline';
                     } elseif ($dbOnu && in_array(strtolower((string) $dbOnu->status), ['inactive', 'dismantled', 'replaced'], true)) {
                         $d['is_online'] = false;
                         $d['status'] = 'offline';
+                        $d['status_label'] = 'OFFLINE';
+                        $d['management_status'] = 'OFFLINE';
+                        $d['tr069_status'] = 'offline';
+                    } elseif ($dbOnu && ($dbOnu->status === 'los' || ($dbOnu->rx_power_dbm !== null && (float)$dbOnu->rx_power_dbm <= -35.0))) {
+                        $d['is_online'] = false;
+                        $d['status'] = 'offline';
+                        $d['status_label'] = 'LOS';
+                        $d['management_status'] = 'LOS';
+                        $d['pon_status'] = 'los';
                     } elseif (!isset($d['is_online'])) {
                         $lastInform = $d['_lastInform'] ?? null;
                         $diffSec = $lastInform ? abs(now()->diffInSeconds(\Carbon\Carbon::parse($lastInform))) : 999999;
-                        $d['is_online'] = $diffSec <= 300;
+                        $d['is_online'] = $diffSec <= (\App\Services\Network\CanonicalOnuDataService::TR069_FRESH_MINUTES * 60);
                         $d['status'] = $d['is_online'] ? 'online' : 'offline';
+                        $d['status_label'] = $d['is_online'] ? 'ONLINE' : 'OFFLINE';
+                        $d['management_status'] = $d['is_online'] ? 'ONLINE' : 'OFFLINE';
                     } else {
                         $d['status'] = !empty($d['is_online']) ? 'online' : 'offline';
+                        $d['status_label'] = !empty($d['is_online']) ? 'ONLINE' : 'OFFLINE';
+                        $d['management_status'] = !empty($d['is_online']) ? 'ONLINE' : 'OFFLINE';
                     }
 
                     if (empty($d['customer_name'])) {
@@ -746,13 +760,28 @@ class MobileAcsProxyController extends Controller
 
         // Pastikan seluruh item perangkat memiliki atribut real-time is_online dan status eksplisit
         foreach ($devices as &$devItem) {
-            if (!isset($devItem['is_online'])) {
+            $itemSn = strtoupper(trim((string) ($devItem['serial_number'] ?? ($devItem['_id'] ?? ''))));
+            $itemParts = explode('-', $itemSn);
+            $itemSnShort = end($itemParts);
+
+            if (\Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$itemSn}") || \Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$itemSnShort}")) {
+                $devItem['is_online'] = false;
+                $devItem['status'] = 'offline';
+                $devItem['status_label'] = 'OFFLINE';
+                $devItem['management_status'] = 'OFFLINE';
+            } elseif (!isset($devItem['is_online'])) {
                 $li = $devItem['_lastInform'] ?? null;
                 $diffSec = $li ? abs(now()->diffInSeconds(\Carbon\Carbon::parse($li))) : 999999;
-                $devItem['is_online'] = $diffSec <= 300;
+                $devItem['is_online'] = $diffSec <= (\App\Services\Network\CanonicalOnuDataService::TR069_FRESH_MINUTES * 60);
             }
             if (!isset($devItem['status'])) {
                 $devItem['status'] = !empty($devItem['is_online']) ? 'online' : 'offline';
+            }
+            if (!isset($devItem['status_label'])) {
+                $devItem['status_label'] = !empty($devItem['is_online']) ? 'ONLINE' : 'OFFLINE';
+            }
+            if (!isset($devItem['management_status'])) {
+                $devItem['management_status'] = $devItem['status_label'];
             }
         }
         unset($devItem);
@@ -1001,20 +1030,33 @@ class MobileAcsProxyController extends Controller
             $params['wlans'] = $wlans;
 
             // Calculate real-time online status
+            $isOfflineConfirmed = \Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$cleanUpper}")
+                || \Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$candidateSn}");
+
             $isDeviceOnline = false;
-            if ($ad) {
+            if ($isOfflineConfirmed) {
+                $isDeviceOnline = false;
+            } elseif ($ad && strtolower((string)$ad->status) === 'offline') {
+                $isDeviceOnline = false;
+            } elseif ($onu && in_array(strtolower((string)$onu->status), ['inactive', 'dismantled', 'replaced'], true)) {
+                $isDeviceOnline = false;
+            } elseif ($onu && ($onu->status === 'los' || ($onu->rx_power_dbm !== null && (float)$onu->rx_power_dbm <= -35.0))) {
+                $isDeviceOnline = false;
+            } elseif ($ad) {
                 $isDeviceOnline = strtolower((string)$ad->status) === 'online'
-                    && ($ad->last_inform && \Carbon\Carbon::parse($ad->last_inform)->diffInMinutes(now()) <= 5);
+                    && ($ad->last_inform && \Carbon\Carbon::parse($ad->last_inform)->diffInMinutes(now()) <= \App\Services\Network\CanonicalOnuDataService::TR069_FRESH_MINUTES);
             } elseif ($onu) {
                 $isDeviceOnline = in_array(strtolower((string)$onu->status), ['online', 'active'], true)
-                    && ($onu->last_seen_at && \Carbon\Carbon::parse($onu->last_seen_at)->diffInMinutes(now()) <= 5);
+                    && ($onu->last_seen_at && \Carbon\Carbon::parse($onu->last_seen_at)->diffInMinutes(now()) <= \App\Services\Network\CanonicalOnuDataService::TR069_FRESH_MINUTES);
             } elseif (!empty($params['_lastInform'])) {
                 $diffSec = abs(now()->diffInSeconds(\Carbon\Carbon::parse($params['_lastInform'])));
-                $isDeviceOnline = $diffSec <= 300;
+                $isDeviceOnline = $diffSec <= (\App\Services\Network\CanonicalOnuDataService::TR069_FRESH_MINUTES * 60);
             }
 
             $params['is_online'] = $isDeviceOnline;
             $params['status'] = $isDeviceOnline ? 'online' : 'offline';
+            $params['status_label'] = $isDeviceOnline ? 'ONLINE' : 'OFFLINE';
+            $params['management_status'] = $isDeviceOnline ? 'ONLINE' : 'OFFLINE';
 
             return response()->json([
                 'success' => true,
@@ -1131,6 +1173,14 @@ class MobileAcsProxyController extends Controller
                     'status' => $status === 'online' ? 'active' : 'inactive',
                     'last_seen_at' => $status === 'online' ? $now : $now->copy()->subHours(1),
                 ]);
+
+            foreach ($targetSns as $snKey) {
+                if ($status === 'offline') {
+                    \Illuminate\Support\Facades\Cache::put("acs_offline_confirmed_{$snKey}", $now->timestamp, 900);
+                } else {
+                    \Illuminate\Support\Facades\Cache::forget("acs_offline_confirmed_{$snKey}");
+                }
+            }
 
             if ($status === 'offline') {
                 event(new \App\Events\ISP\Tr069StatusChanged($cleanUpper, 'online', 'offline', $now));

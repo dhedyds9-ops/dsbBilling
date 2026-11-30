@@ -375,11 +375,12 @@ class MobileWorkforceApiController extends Controller
                     }
                     $photoCount = count($woPhotos);
                     $isInstallation = in_array(strtolower((string)$workOrder->type), ['installation', 'psb', 'install']);
+                    $hasSignature = !empty($workOrder->customer_signature);
 
-                    if ($isInstallation && $photoCount < 2) {
+                    if ($isInstallation && ($photoCount < 1 || ($photoCount < 2 && !$hasSignature))) {
                         return response()->json([
                             'success' => false,
-                            'message' => 'Dokumentasi PSB belum lengkap: Harap unggah foto bukti pekerjaan (sebelum, ODP/ONT, dan sesudah) sebelum menyelesaikan SPK.',
+                            'message' => 'Dokumentasi PSB belum lengkap: Harap unggah foto bukti pekerjaan (sebelum, ODP/ONT, dan sesudah) atau tanda tangan pelanggan sebelum menyelesaikan SPK.',
                             'required_evidence' => true,
                             'current_photos_count' => $photoCount,
                         ], 422);
@@ -395,8 +396,14 @@ class MobileWorkforceApiController extends Controller
             }
         }
 
+        $updates = [
+            'status' => $targetStatus,
+        ];
+
         // Auto log GPS if provided during status transition
         if ($request->filled('latitude') && $request->filled('longitude')) {
+            $updates['latitude'] = (float) $request->input('latitude');
+            $updates['longitude'] = (float) $request->input('longitude');
             try {
                 GPSLog::create([
                     'uuid' => (string) Str::uuid(),
@@ -408,10 +415,6 @@ class MobileWorkforceApiController extends Controller
                 ]);
             } catch (\Throwable $e) {}
         }
-
-        $updates = [
-            'status' => $targetStatus,
-        ];
 
         if ($notes) {
             $updates['notes'] = $workOrder->notes ? ($workOrder->notes . "\n[" . now()->toDateTimeString() . " {$user->name}]: " . $notes) : $notes;
@@ -543,14 +546,19 @@ class MobileWorkforceApiController extends Controller
 
         if ($workOrder->source_type === 'maintenance' && $workOrder->source_id && \Illuminate\Support\Facades\Schema::hasTable('support_maintenances')) {
             $maintStatus = in_array($targetStatus, ['completed', 'pending_approval']) ? 'completed' : ($targetStatus === 'in_progress' ? 'in_progress' : ($targetStatus === 'cancelled' ? 'cancelled' : 'scheduled'));
+            $maintUpdates = [
+                'status' => $maintStatus,
+                'resolution_notes' => $notes ?: null,
+                'completed_at' => in_array($targetStatus, ['completed', 'pending_approval']) ? now() : null,
+                'updated_at' => now(),
+            ];
+            if ($request->filled('latitude') && $request->filled('longitude')) {
+                $maintUpdates['latitude'] = (float) $request->input('latitude');
+                $maintUpdates['longitude'] = (float) $request->input('longitude');
+            }
             \Illuminate\Support\Facades\DB::table('support_maintenances')
                 ->where('id', $workOrder->source_id)
-                ->update([
-                    'status' => $maintStatus,
-                    'resolution_notes' => $notes ?: null,
-                    'completed_at' => in_array($targetStatus, ['completed', 'pending_approval']) ? now() : null,
-                    'updated_at' => now(),
-                ]);
+                ->update($maintUpdates);
 
             // Two-way sync: jika maintenance ini terikat pada tiket, selesaikan tiketnya juga
             $maintRow = \Illuminate\Support\Facades\DB::table('support_maintenances')->where('id', $workOrder->source_id)->first();
@@ -562,6 +570,18 @@ class MobileWorkforceApiController extends Controller
                         'resolved_at' => now(),
                         'resolution_notes' => $notes ?: null,
                     ]);
+            }
+
+            // Phase 4: Recurring Maintenance Spawn on completion
+            if ($targetStatus === 'completed') {
+                $maintModel = \App\Models\Support\SupportMaintenance::withoutGlobalScopes()->find($workOrder->source_id);
+                if ($maintModel && $maintModel->is_recurring) {
+                    try {
+                        app(\App\Services\Support\MaintenanceService::class)->spawnNextRecurringMaintenance($maintModel);
+                    } catch (\Throwable $re) {
+                        \Illuminate\Support\Facades\Log::warning("[MobileWorkforceApiController] Recurring maintenance spawn warning: {$re->getMessage()}");
+                    }
+                }
             }
         }
 
@@ -779,6 +799,167 @@ class MobileWorkforceApiController extends Controller
                 'root_causes' => config('ticket.root_causes', []),
                 'resolution_codes' => config('ticket.resolution_codes', []),
                 'priorities' => config('ticket.priorities', []),
+            ],
+        ]);
+    }
+
+    /**
+     * Get Maintenance standard options for mobile client (Types, Objects, Checklists, Periods, Inspection Results).
+     */
+    public function maintenanceOptions(Request $request): JsonResponse
+    {
+        /** @var \App\Services\Support\MaintenanceService $service */
+        $service = app(\App\Services\Support\MaintenanceService::class);
+        return response()->json([
+            'success' => true,
+            'data' => $service->getMaintenanceOptions(),
+        ]);
+    }
+
+    /**
+     * Get Maintenance history per asset or device.
+     */
+    public function assetMaintenanceHistory(Request $request): JsonResponse
+    {
+        $deviceId = $request->query('device_id') ?? $request->query('asset_id');
+        if (!$deviceId) {
+            return response()->json(['success' => false, 'message' => 'Parameter device_id atau asset_id wajib disertakan.'], 422);
+        }
+        $deviceType = $request->query('device_type');
+        /** @var \App\Services\Support\MaintenanceService $service */
+        $service = app(\App\Services\Support\MaintenanceService::class);
+        $history = $service->getAssetMaintenanceHistory($deviceId, $deviceType);
+        return response()->json([
+            'success' => true,
+            'data' => $history,
+        ]);
+    }
+
+    /**
+     * Submit checklist results for a maintenance work order.
+     */
+    public function saveMaintenanceChecklist(Request $request, int $id): JsonResponse
+    {
+        $user = $request->user();
+        $workOrder = WorkOrder::findOrFail($id);
+
+        if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
+            return $authCheck;
+        }
+
+        $request->validate([
+            'checklist_results' => 'required|array',
+        ]);
+
+        $results = $request->input('checklist_results');
+        $workOrder->update(['checklist_results' => $results]);
+
+        if ($workOrder->source_type === 'maintenance' && $workOrder->source_id) {
+            \App\Models\Support\SupportMaintenance::withoutGlobalScopes()
+                ->where('id', $workOrder->source_id)
+                ->update(['checklist_results' => json_encode($results)]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Hasil checklist maintenance berhasil disimpan.',
+            'data' => $workOrder->fresh(),
+        ]);
+    }
+
+    /**
+     * Submit inspection, measurements, photos, recommendations, and critical issue escalation for a maintenance work order.
+     */
+    public function saveMaintenanceInspection(Request $request, int $id): JsonResponse
+    {
+        $user = $request->user();
+        $workOrder = WorkOrder::findOrFail($id);
+
+        if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
+            return $authCheck;
+        }
+
+        $request->validate([
+            'inspection_result' => 'required|in:pass,warning,fail,needs_action',
+            'measurements' => 'nullable|array',
+            'recommendations' => 'nullable|string|max:1000',
+            'before_photos' => 'nullable|array',
+            'after_photos' => 'nullable|array',
+            'has_critical_issue' => 'nullable|boolean',
+            'critical_issue_title' => 'nullable|string|max:255',
+            'critical_issue_description' => 'nullable|string|max:1000',
+        ]);
+
+        $inspectionResult = $request->input('inspection_result');
+        $measurements = $request->input('measurements', []);
+        $recommendations = $request->input('recommendations');
+        $beforePhotos = $request->input('before_photos', []);
+        $afterPhotos = $request->input('after_photos', []);
+        $hasCritical = (bool) $request->input('has_critical_issue', false);
+        if ($inspectionResult === 'fail') {
+            $hasCritical = true;
+        }
+
+        $updatePayload = [
+            'inspection_result' => $inspectionResult,
+            'measurements' => $measurements,
+            'recommendations' => $recommendations,
+            'before_photos' => $beforePhotos,
+            'after_photos' => $afterPhotos,
+            'has_critical_issue' => $hasCritical,
+        ];
+
+        if (isset($measurements['optical_power_rx']) && is_numeric($measurements['optical_power_rx'])) {
+            $updatePayload['optical_rx_power'] = (float) $measurements['optical_power_rx'];
+        }
+        if (isset($measurements['optical_power_tx']) && is_numeric($measurements['optical_power_tx'])) {
+            $updatePayload['optical_tx_power'] = (float) $measurements['optical_power_tx'];
+        }
+
+        $workOrder->update($updatePayload);
+
+        $correctiveTicket = null;
+        $correctiveWorkOrder = null;
+
+        // Sync to SupportMaintenance if linked
+        if ($workOrder->source_type === 'maintenance' && $workOrder->source_id) {
+            $maint = \App\Models\Support\SupportMaintenance::withoutGlobalScopes()->find($workOrder->source_id);
+            if ($maint) {
+                $maint->update([
+                    'inspection_result' => $inspectionResult,
+                    'measurements' => $measurements,
+                    'recommendations' => $recommendations,
+                    'before_photos' => $beforePhotos,
+                    'after_photos' => $afterPhotos,
+                    'has_critical_issue' => $hasCritical,
+                ]);
+
+                if ($hasCritical) {
+                    /** @var \App\Services\Support\MaintenanceService $service */
+                    $service = app(\App\Services\Support\MaintenanceService::class);
+                    $correctiveTicket = $service->escalateCriticalIssue(
+                        $maint,
+                        [
+                            'title' => $request->input('critical_issue_title') ?: 'Kerusakan Kritis Terdeteksi di Lapangan',
+                            'description' => $request->input('critical_issue_description') ?: 'Ditemukan anomali kritis saat pemeliharaan.',
+                            'notes' => $recommendations,
+                        ],
+                        $user->id
+                    );
+                    $correctiveWorkOrder = WorkOrder::withoutGlobalScopes()->where('ticket_id', $correctiveTicket->id)->first();
+                }
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => $hasCritical
+                ? 'Inspeksi tersimpan. Kerusakan kritis telah dieskalasi menjadi Tiket Korektif & SPK Lapangan.'
+                : 'Hasil inspeksi dan pengukuran maintenance berhasil disimpan.',
+            'data' => [
+                'work_order' => $workOrder->fresh(),
+                'corrective_ticket' => $correctiveTicket,
+                'corrective_work_order' => $correctiveWorkOrder,
             ],
         ]);
     }

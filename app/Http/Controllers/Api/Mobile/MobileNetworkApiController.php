@@ -1100,38 +1100,33 @@ class MobileNetworkApiController extends Controller
 
         // Validasi ketersediaan stok fisik / custody teknisi sebelum provisioning dimulai
         if (!$isAdmin && $user && ($user->isTechnician() || $user->hasRole('technician') || $user->hasRole('teknisi'))) {
-            $userHasAnyCustody = \Illuminate\Support\Facades\Schema::hasTable('inventory_custodies') 
-                && \App\Models\Inventory\InventoryCustody::where('holder_id', $user->id)->exists();
+            $hasCustody = false;
+            $itemSerial = \App\Models\Inventory\ItemSerial::where('serial_number', $sn)->first();
+            if ($itemSerial) {
+                $hasCustody = \App\Models\Inventory\InventoryCustody::where('item_serial_id', $itemSerial->id)
+                    ->where('holder_id', $user->id)
+                    ->where('status', 'in_custody')
+                    ->exists();
+            }
+            if (!$hasCustody) {
+                $hasCustody = \App\Models\Inventory\InventoryCustody::where('holder_id', $user->id)
+                    ->where('status', 'in_custody')
+                    ->whereHas('item', function ($q) {
+                        $q->where('name', 'like', '%ONU%')
+                          ->orWhere('name', 'like', '%ONT%')
+                          ->orWhere('name', 'like', '%Modem%')
+                          ->orWhere('sku', 'like', '%ONU%')
+                          ->orWhere('sku', 'like', '%ONT%');
+                    })
+                    ->whereRaw('(quantity - used_quantity - returned_quantity) >= 1')
+                    ->exists();
+            }
 
-            if ($userHasAnyCustody) {
-                $hasCustody = false;
-                $itemSerial = \App\Models\Inventory\ItemSerial::where('serial_number', $sn)->first();
-                if ($itemSerial) {
-                    $hasCustody = \App\Models\Inventory\InventoryCustody::where('item_serial_id', $itemSerial->id)
-                        ->where('holder_id', $user->id)
-                        ->where('status', 'in_custody')
-                        ->exists();
-                }
-                if (!$hasCustody) {
-                    $hasCustody = \App\Models\Inventory\InventoryCustody::where('holder_id', $user->id)
-                        ->where('status', 'in_custody')
-                        ->whereHas('item', function ($q) {
-                            $q->where('name', 'like', '%ONU%')
-                              ->orWhere('name', 'like', '%ONT%')
-                              ->orWhere('name', 'like', '%Modem%')
-                              ->orWhere('sku', 'like', '%ONU%')
-                              ->orWhere('sku', 'like', '%ONT%');
-                        })
-                        ->whereRaw('(quantity - used_quantity - returned_quantity) >= 1')
-                        ->exists();
-                }
-
-                if (!$hasCustody) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => "Aktivasi PSB ditolak: Perangkat ONT [{$sn}] tidak ditemukan dalam custody/bagasi aktif Anda. Ambil material terlebih dahulu dari gudang sebelum melakukan aktivasi.",
-                    ], 422);
-                }
+            if (!$hasCustody) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Aktivasi PSB ditolak: Perangkat ONT [{$sn}] tidak ditemukan dalam custody/bagasi aktif Anda. Ambil material terlebih dahulu dari gudang sebelum melakukan aktivasi.",
+                ], 422);
             }
         }
 
@@ -1839,6 +1834,8 @@ class MobileNetworkApiController extends Controller
             }
 
             // 5. Injeksi OMCI WAN & TR-069 IP Host ke OLT C-Data / GPON jika OLT ditentukan
+            $serviceType = strtolower($serviceProfile?->service_type ?? 'pppoe');
+            $npVlan = (int) ($validated['tr069_vlan'] ?? ($serviceProfile?->vlan_id ?? ($onu->olt?->vlan_id ?? 200)));
             $enableTr069 = $validated['enable_tr069_iphost'] ?? true;
             $oltWarning = null;
             if ($enableTr069 && !empty($validated['olt_id'])) {
@@ -1848,8 +1845,8 @@ class MobileNetworkApiController extends Controller
                         $driver = app(\App\Services\Adapters\Provisioning\OltRegistry::class)->forOlt($oltModel);
                         $acsSettings = \App\Models\Setting::getValue('connection.acs', []);
                         $driver->pushOnuWanConfig($onu, [
-                            'mode' => ($serviceType ?? 'pppoe') === 'hotspot' ? 'dhcp' : 'pppoe',
-                            'vlan_id' => 200,
+                            'mode' => $serviceType === 'hotspot' ? 'dhcp' : 'pppoe',
+                            'vlan_id' => $npVlan,
                             'username' => $credUser ?? ('onu_' . strtolower(substr($sn, -6))),
                             'password' => $credPass ?? 'pppoe',
                             'tr069_mode' => $validated['tr069_mode'] ?? 'dhcp',
@@ -1880,8 +1877,6 @@ class MobileNetworkApiController extends Controller
             $wifiSsid = $onu->wifi_ssid ?: trim((string)($validated['wifi_ssid'] ?? ''));
             $wifiPass = $onu->wifi_password ?: trim((string)($validated['wifi_password'] ?? ''));
             $wifiSecMode = $validated['wifi_security_mode'] ?? (!empty($wifiPass) ? 'wpa2' : 'open');
-            $serviceType = strtolower($serviceProfile?->service_type ?? 'pppoe');
-            $npVlan = (int) ($validated['tr069_vlan'] ?? ($onu->olt?->vlan_id ?? 200));
 
             if ($serviceType === 'hotspot') {
                 try {
@@ -2416,89 +2411,10 @@ class MobileNetworkApiController extends Controller
      */
     private function formatOnuDevice(Onu $onu, bool $withDetails = false): array
     {
-        $rx = $onu->rx_power_dbm !== null ? (float) $onu->rx_power_dbm : null;
-        $tx = $onu->tx_power_dbm !== null ? (float) $onu->tx_power_dbm : null;
-
-        $qual = 'Belum Diukur';
-        if ($rx !== null) {
-            if ($rx >= -23.0 && $rx <= -14.0) {
-                $qual = 'Optimal';
-            } elseif ($rx < -26.0 || $rx > -8.0) {
-                $qual = 'Loss/Kritis';
-            } else {
-                $qual = 'Toleransi';
-            }
-        }
-
-        // Try finding connected customer
-        $cs = CustomerService::withoutGlobalScopes()
-            ->where('onu_id', $onu->id)
-            ->first();
-
-        $customerName = null;
-        $customerCode = null;
-        if ($cs && $cs->customer_id) {
-            $cust = Customer::withoutGlobalScopes()->find($cs->customer_id)
-                 ?? \App\Models\User::withoutGlobalScopes()->find($cs->customer_id);
-            if ($cust) {
-                $customerName = $cust->name;
-                $customerCode = $cust->code ?? $cust->customer_code ?? null;
-            }
-        }
-
-        // Evaluasi Murni Status Hardware Perangkat (OLT, DDM Optical, TR-069 Inform)
-        // JANGAN mengambil sesi aktif PPPoE atau Hotspot
-        $hasOpticalSignal = ($rx !== null && $rx !== 0.0 && $rx > -35.0);
-        $isOltActive = in_array(strtolower((string) $onu->operational_status), ['active', 'online', 'up', 'working'])
-            || in_array(strtolower((string) $onu->status), ['active', 'online', 'up', 'working']);
-        $isOnline = $isOltActive || $hasOpticalSignal;
-
-        $stLabel = 'OFFLINE';
-        if ($rx !== null && ($rx <= -30.0 || $rx === -40.0)) {
-            $stLabel = 'LOS';
-        } elseif ($rx !== null && $rx < -27.0) {
-            $stLabel = 'LOW_RX';
-        } elseif ($isOnline) {
-            $stLabel = 'ONLINE';
-        }
-
-        $res = [
-            'id' => $onu->id,
-            'serial_number' => $onu->serial_number,
-            'mac_address' => $onu->mac_address ?: '-',
-            'ip_address' => $onu->ip_address ?? $cs?->ip_address ?? $cs?->pppoeUser?->ip_address ?? '-',
-            'model' => $onu->model ?: 'ONT',
-            'name' => $onu->name,
-            'code' => $onu->code,
-            'status' => $onu->status ?: 'active',
-            'status_label' => $stLabel,
-            'condition' => $onu->condition ?: 'good',
-            'audit_status' => $onu->audit_status ?: 'pending',
-            'operational_status' => $isOnline ? 'online' : ($onu->operational_status ?: 'offline'),
-            'is_online' => $isOnline,
-            'provision_status' => $onu->provision_status ?: 'unprovisioned',
-            'rx_power_dbm' => $rx,
-            'tx_power_dbm' => $tx,
-            'rx_tx_power' => ($rx !== null ? "{$rx} dBm" : "-") . ' / ' . ($tx !== null ? "{$tx} dBm" : "-"),
-            'optical_quality' => $qual,
-            'wifi_ssid' => $onu->wifi_ssid,
-            'odp_id' => $onu->odp_id,
-            'odp_code' => $onu->odp?->code,
-            'odp_name' => $onu->odp?->name,
-            'olt_id' => $onu->olt_id,
-            'olt_name' => $onu->olt?->name ?: 'OLT',
-            'olt_code' => $onu->olt?->code,
-            'pon_port_id' => $onu->pon_port_id,
-            'pon_port_number' => $onu->ponPort?->port_number,
-            'olt_pon' => ($onu->olt?->name ?: 'OLT') . ' / ' . ($onu->ponPort?->name ?: ($onu->pon_port ? 'PON ' . $onu->pon_port : ($onu->ponPort?->port_number ? 'PON ' . $onu->ponPort->port_number : 'PON 1'))),
-            'branch_name' => $onu->branch?->name ?? $cs?->branch?->name ?? 'Cabang',
-            'customer_name' => $customerName,
-            'customer_code' => $customerCode,
-            'pppoe_username' => $cs?->pppoeUser?->username ?: ($cs?->username ?: null),
-            'last_seen_at' => $onu->last_seen_at ? $onu->last_seen_at->format('Y-m-d H:i:s') : null,
-        ];
-
-        return $res;
+        $canonical = app(\App\Services\Network\CanonicalOnuDataService::class)->format($onu);
+        $canonical['condition'] = $onu->condition ?: 'good';
+        $canonical['audit_status'] = $onu->audit_status ?: 'pending';
+        return $canonical;
     }
 
     /**

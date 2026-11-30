@@ -17,7 +17,12 @@
   };
 @endphp
 
-<div class="space-y-6">
+<div class="space-y-6" x-data="{
+    quickModalOpen: false,
+    activeItem: {},
+    openQuickModal(item) { this.activeItem = item; this.quickModalOpen = true; },
+    closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; }
+}">
   {{-- Flash Alerts --}}
   @if(session('success'))
     <div class="px-4 py-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 rounded-2xl text-sm font-medium flex items-center justify-between gap-3">
@@ -177,7 +182,7 @@
         <table class="w-full text-left text-sm border-collapse">
           <thead>
             <tr class="bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800">
-              <th class="px-4 py-3.5 text-center text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap w-32">
+              <th class="w-[95px] px-2 py-3.5 text-center text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">
                 Aksi
               </th>
               <th class="px-4 py-3.5 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">
@@ -216,29 +221,24 @@
                 [$tc, $tl] = $typeBadge($r->type ?? 'preventive');
               @endphp
               <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
-                {{-- Action buttons --}}
-                <td class="px-4 py-3.5 text-center whitespace-nowrap">
-                  <div class="flex items-center justify-center gap-1">
-                    <button wire:click="rowDetail({{ $r->id }})" title="Lihat Detail" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white border border-blue-200 dark:bg-blue-900/40 dark:hover:bg-blue-600 dark:text-blue-300 dark:hover:text-white dark:border-blue-700 transition-all shadow-xs cursor-pointer">
-                      <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">visibility</span>
-                    </button>
-                    <button wire:click="openEdit({{ $r->id }})" title="Edit Jadwal / Penugasan" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white border border-indigo-200 dark:bg-indigo-900/40 dark:hover:bg-indigo-600 dark:text-indigo-300 dark:hover:text-white dark:border-indigo-700 transition-all shadow-xs cursor-pointer">
-                      <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">edit</span>
-                    </button>
-                    @if(($r->status ?? 'scheduled') === 'scheduled')
-                      <button wire:click="rowStart({{ $r->id }})" title="Mulai Pekerjaan" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-600 text-amber-600 hover:text-white border border-amber-200 dark:bg-amber-900/40 dark:hover:bg-amber-600 dark:text-amber-300 dark:hover:text-white dark:border-amber-700 transition-all shadow-xs cursor-pointer">
-                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">play_arrow</span>
-                      </button>
-                    @endif
-                    @if(in_array($r->status ?? 'scheduled', ['scheduled', 'in_progress']))
-                      <button wire:click="rowComplete({{ $r->id }})" title="Selesaikan & Isi Laporan" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-600 hover:text-white border border-emerald-200 dark:bg-emerald-900/40 dark:hover:bg-emerald-600 dark:text-emerald-300 dark:hover:text-white dark:border-emerald-700 transition-all shadow-xs cursor-pointer">
-                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">check_circle</span>
-                      </button>
-                    @endif
-                    <button wire:click="rowDelete({{ $r->id }})" title="Hapus Jadwal" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:bg-rose-900/40 dark:hover:bg-rose-600 dark:text-rose-300 dark:hover:text-white dark:border-rose-700 transition-all shadow-xs cursor-pointer">
-                      <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
-                    </button>
-                  </div>
+                {{-- Action button --}}
+                <td class="w-[95px] px-2 py-3.5 text-center whitespace-nowrap">
+                  <button type="button" 
+                          @click="openQuickModal({
+                              id: {{ $r->id }},
+                              code: '#MT-{{ $r->id }}',
+                              title: '{{ addslashes($r->title ?? 'Maintenance #' . $r->id) }}',
+                              subtitle: '{{ addslashes($r->device_name ?? '-') }} • {{ addslashes($r->location_name ?? '-') }}',
+                              status: '{{ $r->status ?? 'scheduled' }}',
+                              status_label: '{{ $sl }}',
+                              status_badge_class: '{{ $sc }}',
+                              technician: '{{ addslashes($r->technician_name ?? 'Belum Ditugaskan') }}',
+                              device: '{{ addslashes($r->device_name ?? '-') }}',
+                              location: '{{ addslashes($r->location_name ?? '-') }}'
+                          })"
+                          class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                    ⚡ Kelola
+                  </button>
                 </td>
 
                 {{-- Kode --}}
@@ -1092,6 +1092,53 @@
       </div>
     </div>
   @endif
+
+  {{-- QUICK ACTION MODAL --}}
+  <x-quick-action-modal>
+    <div class="space-y-3">
+      <template x-if="activeItem.status === 'scheduled'">
+        <button type="button" @click="closeQuickModal(); $wire.rowStart(activeItem.id)" class="w-full flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition shadow-sm cursor-pointer">
+          <span class="material-symbols-outlined notranslate text-base" translate="no">play_arrow</span>
+          <span>▶️ Mulai Kerjakan</span>
+        </button>
+      </template>
+      <template x-if="activeItem.status === 'scheduled' || activeItem.status === 'in_progress'">
+        <button type="button" @click="closeQuickModal(); $wire.rowComplete(activeItem.id)" class="w-full flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition shadow-sm cursor-pointer">
+          <span class="material-symbols-outlined notranslate text-base" translate="no">check_circle</span>
+          <span>✅ Selesaikan & Isi Laporan</span>
+        </button>
+      </template>
+      <div class="p-3 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-200 dark:border-slate-700 text-xs space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-slate-500 dark:text-slate-400">Teknisi:</span>
+          <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.technician || 'Belum Ditugaskan'"></span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-500 dark:text-slate-400">Perangkat:</span>
+          <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.device || '-'"></span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-500 dark:text-slate-400">Lokasi:</span>
+          <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.location || '-'"></span>
+        </div>
+      </div>
+    </div>
+
+    <x-slot:utility>
+      <button type="button" @click="closeQuickModal(); $wire.rowDetail(activeItem.id)" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+        <span>👁️ Detail Jadwal</span>
+      </button>
+      <button type="button" @click="closeQuickModal(); $wire.openEdit(activeItem.id)" class="text-slate-600 dark:text-slate-300 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+        <span>✏️ Edit Jadwal</span>
+      </button>
+    </x-slot:utility>
+
+    <x-slot:destructive>
+      <button type="button" @click="closeQuickModal(); $wire.rowDelete(activeItem.id)" class="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+        <span>🗑️ Hapus</span>
+      </button>
+    </x-slot:destructive>
+  </x-quick-action-modal>
 
   @include('partials.enterprise.confirm-modal')
 </div>

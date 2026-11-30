@@ -262,6 +262,13 @@ class UnifiedFieldService
                 : ($isProgress ? WorkOrderStateMachine::STATUS_IN_PROGRESS
                 : ($maintenance->assigned_to ? WorkOrderStateMachine::STATUS_ASSIGNED : WorkOrderStateMachine::STATUS_OPEN));
 
+            if (empty($maintenance->sla_due_at)) {
+                try {
+                    app(\App\Services\Support\SlaTrackingService::class)->initializeSla($maintenance);
+                    $maintenance->refresh();
+                } catch (\Throwable) {}
+            }
+
             $schedAt = null;
             if ($maintenance->scheduled_date) {
                 try {
@@ -295,6 +302,21 @@ class UnifiedFieldService
                 'sla_target_minutes' => $maintenance->sla_target_minutes,
                 'sla_status' => $maintenance->sla_status ?: 'normal',
                 'estimated_hours' => $maintenance->estimated_hours,
+                'checklist' => $maintenance->checklist,
+                'checklist_results' => $maintenance->checklist_results,
+                'measurements' => $maintenance->measurements,
+                'inspection_result' => $maintenance->inspection_result,
+                'has_critical_issue' => (bool) $maintenance->has_critical_issue,
+                'corrective_ticket_id' => $maintenance->corrective_ticket_id,
+                'corrective_work_order_id' => $maintenance->corrective_work_order_id,
+                'recommendations' => $maintenance->recommendations,
+                'before_photos' => $maintenance->before_photos,
+                'after_photos' => $maintenance->after_photos,
+                'latitude' => $maintenance->latitude,
+                'longitude' => $maintenance->longitude,
+                'rejection_reason' => $maintenance->rejection_reason,
+                'acknowledged_at' => $maintenance->acknowledged_at,
+                'acknowledged_by' => $maintenance->acknowledged_by,
             ];
 
             if ($workOrder) {
@@ -307,6 +329,14 @@ class UnifiedFieldService
 
             return $workOrder;
         });
+    }
+
+    /**
+     * Alias untuk syncMaintenance (Parity dengan syncTicketToWorkOrder & syncInstallationToWorkOrder).
+     */
+    public function syncMaintenanceToWorkOrder(SupportMaintenance $maintenance, ?int $actorId = null): WorkOrder
+    {
+        return $this->syncMaintenance($maintenance, $actorId);
     }
 
     /**

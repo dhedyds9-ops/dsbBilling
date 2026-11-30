@@ -1142,20 +1142,30 @@ class StockMutationService
             $custody = null;
             $snClean = $serialNumber ? strtoupper(trim($serialNumber)) : null;
 
-            // Prioritas 1: Jika materialIdOrCustodyId adalah ID custody
+            // Prioritas 1: Jika materialIdOrCustodyId adalah item_id (Item Katalog) atau ID custody
             if (is_numeric($materialIdOrCustodyId) && (int) $materialIdOrCustodyId > 0) {
+                // 1a. Cek apakah materialIdOrCustodyId adalah item_id di bagasi teknisi
                 $custody = InventoryCustody::with(['item', 'itemSerial'])
-                    ->where('id', (int) $materialIdOrCustodyId)
+                    ->where('item_id', (int) $materialIdOrCustodyId)
                     ->where('holder_id', $technicianId)
+                    ->whereRaw('(quantity - COALESCE(used_quantity, 0) - COALESCE(returned_quantity, 0)) >= ?', [$quantity])
                     ->lockForUpdate()
                     ->first();
 
-                // Jika tidak ketemu dengan custody ID, cek apakah materialIdOrCustodyId adalah item_id
+                // 1b. Jika tidak ketemu via item_id dengan stok cukup, cari via item_id saja (untuk validasi saldo nanti)
                 if (!$custody) {
                     $custody = InventoryCustody::with(['item', 'itemSerial'])
                         ->where('item_id', (int) $materialIdOrCustodyId)
                         ->where('holder_id', $technicianId)
-                        ->whereRaw('(quantity - COALESCE(used_quantity, 0) - COALESCE(returned_quantity, 0)) >= ?', [$quantity])
+                        ->lockForUpdate()
+                        ->first();
+                }
+
+                // 1c. Jika masih tidak ketemu via item_id, cek apakah materialIdOrCustodyId adalah ID baris InventoryCustody langsung
+                if (!$custody) {
+                    $custody = InventoryCustody::with(['item', 'itemSerial'])
+                        ->where('id', (int) $materialIdOrCustodyId)
+                        ->where('holder_id', $technicianId)
                         ->lockForUpdate()
                         ->first();
                 }

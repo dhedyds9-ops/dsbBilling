@@ -218,6 +218,12 @@ Route::prefix('mobile')->name('api.mobile.')->group(function () {
             Route::post('/tickets', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'createTicket'])->name('tickets.create');
             Route::post('/tickets/{id}/evidence', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'uploadTicketEvidence'])->where('id', '\d+')->name('tickets.evidence');
             Route::post('/gps/log', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'logGPS'])->name('gps.log');
+
+            // Phase 4 Maintenance SOP Routes
+            Route::get('/maintenance/options', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'maintenanceOptions'])->name('maintenance.options');
+            Route::get('/maintenance/asset-history', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'assetMaintenanceHistory'])->name('maintenance.asset-history');
+            Route::post('/work-orders/{id}/maintenance/checklist', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'saveMaintenanceChecklist'])->where('id', '\d+')->name('work-orders.maintenance.checklist');
+            Route::post('/work-orders/{id}/maintenance/inspection', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'saveMaintenanceInspection'])->where('id', '\d+')->name('work-orders.maintenance.inspection');
         });
 
         // Direct aliases for /api/mobile/tickets & /api/mobile/vouchers
@@ -245,6 +251,8 @@ Route::prefix('mobile')->name('api.mobile.')->group(function () {
             Route::post('/{id}/measurements', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'saveMeasurements'])->where('id', '\d+');
             Route::post('/{id}/evidence', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'uploadEvidence'])->where('id', '\d+');
             Route::post('/{id}/sign', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'saveSignature'])->where('id', '\d+');
+            Route::post('/{id}/maintenance/checklist', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'saveMaintenanceChecklist'])->where('id', '\d+');
+            Route::post('/{id}/maintenance/inspection', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'saveMaintenanceInspection'])->where('id', '\d+');
         });
 
         // Inventory & Material Management (Phase 2B)

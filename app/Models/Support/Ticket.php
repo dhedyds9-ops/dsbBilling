@@ -20,6 +20,8 @@ class Ticket extends Model
         'description',
         'resolution_notes',
         'category',
+        'source',
+        'parent_id',
         'priority',
         'status',
         'assigned_to',

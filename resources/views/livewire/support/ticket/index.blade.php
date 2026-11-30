@@ -26,7 +26,12 @@ $statusLabels = [
     'closed' => 'Closed',
 ];
 ?>
-<div class="flex flex-col h-full min-h-0 bg-slate-50 dark:bg-slate-900">
+<div class="flex flex-col h-full min-h-0 bg-slate-50 dark:bg-slate-900" x-data="{
+    quickModalOpen: false,
+    activeItem: {},
+    openQuickModal(item) { this.activeItem = item; this.quickModalOpen = true; },
+    closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; }
+}">
 
     @include('partials.enterprise.list-toolbar', [
         'title' => '',
@@ -279,27 +284,20 @@ $statusLabels = [
                             </div>
 
                             <div class="flex items-center gap-1.5 shrink-0">
-                                <button type="button" wire:click="rowDetail({{ $t->id }})" class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white border border-blue-200/80 dark:bg-blue-900/30 dark:hover:bg-blue-600 dark:text-blue-300 dark:hover:text-white dark:border-blue-700/60 transition-all duration-150 shadow-2xs cursor-pointer" title="Detail / Timeline">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                                </button>
-                                <button type="button" wire:click="rowEdit({{ $t->id }})" class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white border border-indigo-200/80 dark:bg-indigo-900/30 dark:hover:bg-indigo-600 dark:text-indigo-300 dark:hover:text-white dark:border-indigo-700/60 transition-all duration-150 shadow-2xs cursor-pointer" title="Edit Tiket">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                                </button>
-                                <button type="button" wire:click="rowAssign({{ $t->id }})" class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-amber-50 hover:bg-amber-600 text-amber-600 hover:text-white border border-amber-200/80 dark:bg-amber-900/30 dark:hover:bg-amber-600 dark:text-amber-300 dark:hover:text-white dark:border-amber-700/60 transition-all duration-150 shadow-2xs cursor-pointer" title="Tugaskan Teknisi">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
-                                </button>
-                                @if (!in_array($t->status, ['resolved','closed']))
-                                    <button type="button" wire:click="rowResolve({{ $t->id }})" class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-600 hover:text-white border border-emerald-200/80 dark:bg-emerald-900/30 dark:hover:bg-emerald-600 dark:text-emerald-300 dark:hover:text-white dark:border-emerald-700/60 transition-all duration-150 shadow-2xs cursor-pointer" title="Selesaikan (Resolve)">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                                    </button>
-                                @endif
-                                @if ($t->status !== 'closed')
-                                    <button type="button" wire:click="rowClose({{ $t->id }})" class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-600 text-slate-600 hover:text-white border border-slate-300/80 dark:bg-slate-800 dark:hover:bg-slate-600 dark:text-slate-300 dark:hover:text-white dark:border-slate-700 transition-all duration-150 shadow-2xs cursor-pointer" title="Tutup Tiket (Close)">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                                    </button>
-                                @endif
-                                <button type="button" wire:click="rowDelete({{ $t->id }})" class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200/80 dark:bg-rose-900/30 dark:hover:bg-rose-600 dark:text-rose-300 dark:hover:text-white dark:border-rose-700/60 transition-all duration-150 shadow-2xs cursor-pointer" title="Hapus Tiket">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3"/></svg>
+                                <button type="button" 
+                                        @click="openQuickModal({
+                                            id: {{ $t->id }},
+                                            code: '#{{ $t->id }} · {{ $t->ticket_code }}',
+                                            title: '{{ addslashes($t->title) }}',
+                                            status: '{{ $t->status }}',
+                                            status_label: '{{ ucfirst($t->status) }}',
+                                            status_class: '{{ in_array($t->status, ['resolved','closed']) ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300' : ($t->status === 'in_progress' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300' : 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300') }}',
+                                            customer: '{{ addslashes($t->customer->name ?? $t->reseller->name ?? 'Non-Pelanggan') }}',
+                                            priority: '{{ ucfirst($t->priority) }}',
+                                            assignee: '{{ addslashes($t->technician->name ?? $t->assignedUser->name ?? '-') }}'
+                                        })"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
                                 </button>
                             </div>
                         </div>
@@ -318,7 +316,7 @@ $statusLabels = [
                     <thead class="bg-slate-100 dark:bg-slate-800 sticky top-0 z-10">
                         <tr class="text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wide">
                             <th class="w-10 px-3 py-2"><input type="checkbox" wire:model.live="selectAll" class="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"></th>
-                            <th class="px-3 py-2 text-center w-52 font-semibold">Aksi</th>
+                            <th class="w-[95px] px-2 py-2 text-center font-semibold whitespace-nowrap">Aksi</th>
                             <th class="px-3 py-2 text-left cursor-pointer" wire:click="sortBy('id')">Ticket ID</th>
                             <th class="px-3 py-2 text-left">Title</th>
                             <th class="px-3 py-2 text-left">Customer / Reseller</th>
@@ -334,31 +332,22 @@ $statusLabels = [
                         @forelse ($pageRows as $t)
                             <tr class="hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-700/40">
                                 <td class="px-3 py-2"><input type="checkbox" wire:model.live="selected" value="{{ (string) $t->id }}" class="rounded border-slate-300 dark:border-slate-600"></td>
-                                <td class="px-3 py-2 text-center whitespace-nowrap">
-                                    <div class="inline-flex items-center justify-center gap-1.5">
-                                        <button type="button" wire:click="rowDetail({{ $t->id }})" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white border border-blue-200 dark:bg-blue-900/40 dark:hover:bg-blue-600 dark:text-blue-300 dark:hover:text-white dark:border-blue-700 transition-all shadow-xs cursor-pointer" title="Detail / Timeline">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">visibility</span>
-                                        </button>
-                                        <button type="button" wire:click="rowEdit({{ $t->id }})" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white border border-indigo-200 dark:bg-indigo-900/40 dark:hover:bg-indigo-600 dark:text-indigo-300 dark:hover:text-white dark:border-indigo-700 transition-all shadow-xs cursor-pointer" title="Edit Tiket">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">edit</span>
-                                        </button>
-                                        <button type="button" wire:click="rowAssign({{ $t->id }})" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-600 text-amber-600 hover:text-white border border-amber-200 dark:bg-amber-900/40 dark:hover:bg-amber-600 dark:text-amber-300 dark:hover:text-white dark:border-amber-700 transition-all shadow-xs cursor-pointer" title="Tugaskan Teknisi">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">person_add</span>
-                                        </button>
-                                        @if (!in_array($t->status, ['resolved','closed']))
-                                            <button type="button" wire:click="rowResolve({{ $t->id }})" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-600 hover:text-white border border-emerald-200 dark:bg-emerald-900/40 dark:hover:bg-emerald-600 dark:text-emerald-300 dark:hover:text-white dark:border-emerald-700 transition-all shadow-xs cursor-pointer" title="Selesaikan (Resolve)">
-                                                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">check_circle</span>
-                                            </button>
-                                        @endif
-                                        @if ($t->status !== 'closed')
-                                            <button type="button" wire:click="rowClose({{ $t->id }})" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-600 text-slate-700 hover:text-white border border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-600 dark:text-slate-300 dark:hover:text-white dark:border-slate-600 transition-all shadow-xs cursor-pointer" title="Tutup Tiket (Close)">
-                                                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">lock</span>
-                                            </button>
-                                        @endif
-                                        <button type="button" wire:click="rowDelete({{ $t->id }})" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:bg-rose-900/40 dark:hover:bg-rose-600 dark:text-rose-300 dark:hover:text-white dark:border-rose-700 transition-all shadow-xs cursor-pointer" title="Hapus Tiket">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
-                                        </button>
-                                    </div>
+                                <td class="w-[95px] px-2 py-2 text-center whitespace-nowrap">
+                                    <button type="button" 
+                                            @click="openQuickModal({
+                                                id: {{ $t->id }},
+                                                code: '#{{ $t->id }} · {{ $t->ticket_code }}',
+                                                title: '{{ addslashes($t->title) }}',
+                                                status: '{{ $t->status }}',
+                                                status_label: '{{ ucfirst($t->status) }}',
+                                                status_class: '{{ in_array($t->status, ['resolved','closed']) ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300' : ($t->status === 'in_progress' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300' : 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300') }}',
+                                                customer: '{{ addslashes($t->customer->name ?? $t->reseller->name ?? 'Non-Pelanggan') }}',
+                                                priority: '{{ ucfirst($t->priority) }}',
+                                                assignee: '{{ addslashes($t->technician->name ?? $t->assignedUser->name ?? '-') }}'
+                                            })"
+                                            class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                        ⚡ Kelola
+                                    </button>
                                 </td>
                                 <td class="px-3 py-2 font-mono text-xs">
                                     <div class="font-bold text-slate-700 dark:text-slate-200">#{{ $t->id }}</div>
@@ -1089,4 +1078,71 @@ $statusLabels = [
             </div>
         </div>
     @endif
+
+    {{-- Quick Action Modal Support Tiket --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        badge-code="activeItem.code"
+        status-pill="activeItem.status_label"
+        status-class="activeItem.status_class"
+        title="activeItem.title"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3">
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Pelanggan:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.customer"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Prioritas:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="activeItem.priority"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Teknisi Bertugas:</span>
+                    <span class="font-medium text-indigo-600 dark:text-indigo-400" x-text="activeItem.assignee"></span>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <button type="button" 
+                        x-show="!['resolved','closed'].includes(activeItem.status)"
+                        @click="$wire.rowResolve(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs">
+                    ✅ Selesaikan Tiket (Resolve)
+                </button>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" 
+                            @click="$wire.rowAssign(activeItem.id); closeQuickModal()" 
+                            class="py-2.5 px-3 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">
+                        👤 Tugaskan
+                    </button>
+                    <button type="button" 
+                            x-show="activeItem.status !== 'closed'"
+                            @click="$wire.rowClose(activeItem.id); closeQuickModal()" 
+                            class="py-2.5 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">
+                        🔒 Tutup (Close)
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <button type="button" @click="$wire.rowDetail(activeItem.id); closeQuickModal()" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                👁️ Detail
+            </button>
+            <button type="button" @click="$wire.rowEdit(activeItem.id); closeQuickModal()" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                ✏️ Edit
+            </button>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button" 
+                    @click="if(confirm('Yakin ingin menghapus tiket ini?')) { $wire.rowDelete(activeItem.id); closeQuickModal(); }" 
+                    class="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:underline font-medium cursor-pointer">
+                🗑️ Hapus
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>

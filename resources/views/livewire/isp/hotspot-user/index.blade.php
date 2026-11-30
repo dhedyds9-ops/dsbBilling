@@ -3,7 +3,18 @@
     <span class="text-lg">Daftar Hotspot</span>
 @endsection
 
-<div class="space-y-5 pb-10">
+<div class="space-y-5 pb-10"
+     x-data="{
+         quickModalOpen: false,
+         activeItem: {},
+         openQuickModal(item) {
+             this.activeItem = item;
+             this.quickModalOpen = true;
+         },
+         closeQuickModal() {
+             this.quickModalOpen = false;
+         }
+     }">
     {{-- SESSION FLASH --}}
     @if(session('success'))
         <div class="flex items-center gap-3 px-4 py-3 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 rounded-xl text-emerald-700 dark:text-emerald-400 text-sm font-medium">
@@ -165,7 +176,7 @@
                         <th class="px-4 py-3 text-left font-semibold">
                             <input type="checkbox" wire:model.live="selectAll" class="rounded border-slate-300 text-indigo-600 shadow-sm focus:ring-indigo-500 dark:bg-slate-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
                         </th>
-                        <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Aksi</th>
+                        <th class="w-[95px] px-2 py-3 text-center font-semibold whitespace-nowrap">Aksi</th>
                         <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Status</th>
                         <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">
                             <button wire:click="sortBy('id')" class="flex items-center gap-1 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer">
@@ -203,6 +214,7 @@
                             $loginDate = $user->latestAccounting?->acct_start_time ?? $user->activeSession?->session_started_at;
                             $tglLogin = $loginDate ? $loginDate->format('d-m-Y H:i') : '-';
                             $tglLogout = $user->latestAccounting?->acct_stop_time ? $user->latestAccounting->acct_stop_time->format('d-m-Y H:i') : '-';
+                            $onuDevice = $user->onu_device;
                             
                             $rowBg = 'hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors';
                             $textPrimary = 'text-slate-900 dark:text-slate-100 font-medium';
@@ -220,32 +232,28 @@
                             <td class="px-4 py-3">
                                 <input type="checkbox" wire:model.live="selectedIds" value="{{ $user->id }}" class="rounded border-slate-300 text-indigo-600 shadow-sm focus:ring-indigo-500 dark:bg-slate-700 dark:border-slate-600">
                             </td>
-                            <td class="px-4 py-3 text-center whitespace-nowrap">
-                                <div class="flex items-center justify-center gap-1">
-                                    @php
-                                        $onuDevice = $user->onu_device;
-                                    @endphp
-                                    @if($onuDevice && !empty($onuDevice['sn']))
-                                        <a href="{{ route('acs.devices.show', $onuDevice['acs_device_id'] ?? $onuDevice['sn']) }}" 
-                                           target="_blank" 
-                                           rel="noopener noreferrer"
-                                           class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 transition-colors" 
-                                           title="Lihat Detail GenieACS ONU (SN: {{ $onuDevice['sn'] }})">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">router</span>
-                                        </a>
-                                    @endif
-                                    <a href="{{ route('isp.hotspot-users.edit', $user->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 transition-colors" title="Edit">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">edit</span>
-                                    </a>
-                                    @if(isset($cust->id))
-                                        <a href="{{ route('crm.customers.show', $cust->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/30 dark:hover:bg-amber-900/50 text-amber-600 dark:text-amber-400 transition-colors" title="Portal Customer 360">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">account_circle</span>
-                                        </a>
-                                    @endif
-                                    <button wire:click="delete({{ $user->id }})" wire:confirm="Yakin ingin menghapus user ini?" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-rose-50 hover:bg-rose-100 dark:bg-rose-900/30 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 transition-colors cursor-pointer" title="Hapus">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
-                                    </button>
-                                </div>
+                            <td class="w-[95px] px-2 py-3 text-center whitespace-nowrap">
+                                <button type="button" 
+                                        @click="openQuickModal({
+                                            id: {{ $user->id }},
+                                            code: '{{ addslashes($user->username) }}',
+                                            title: '{{ addslashes($cust->name ?? $user->username) }}',
+                                            customer_id: '{{ $cust->id ?? '' }}',
+                                            customer_url: '{{ isset($cust->id) ? route('crm.customers.show', $cust->id) : '' }}',
+                                            edit_url: '{{ route('isp.hotspot-users.edit', $user->id) }}',
+                                            onu_url: '{{ ($onuDevice && !empty($onuDevice['sn'])) ? route('acs.devices.show', $onuDevice['acs_device_id'] ?? $onuDevice['sn']) : '' }}',
+                                            onu_sn: '{{ $onuDevice['sn'] ?? '' }}',
+                                            package_name: '{{ addslashes($user->profile ?? '-') }}',
+                                            ip_address: '{{ $user->ip_address ?? '-' }}',
+                                            owner_name: '{{ addslashes($user->customer?->reseller?->name ?? $user->reseller?->name ?? 'HQ') }}',
+                                            is_online: {{ $isOnline ? 'true' : 'false' }},
+                                            is_suspended: {{ $isSuspend ? 'true' : 'false' }},
+                                            status_label: '{{ $isSuspend ? 'Suspended' : ($isOnline ? 'Online' : 'Offline') }}',
+                                            status_class: '{{ $isSuspend ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400' : ($isOnline ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300') }}'
+                                        })"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
                             </td>
                             <td class="px-4 py-3 text-center whitespace-nowrap">
                                 @if($isSuspend)
@@ -422,4 +430,65 @@
         </div>
     @endif
 
+    {{-- Quick Action Modal Hotspot --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        badge-code="activeItem.code"
+        status-pill="activeItem.status_label"
+        status-class="activeItem.status_class"
+        title="activeItem.title"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3">
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Paket Hotspot:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="activeItem.package_name"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">IP Address:</span>
+                    <span class="font-mono text-slate-700 dark:text-slate-300" x-text="activeItem.ip_address"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Owner / Reseller:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.owner_name"></span>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <button type="button" 
+                        @click="$wire.toggleStatus(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs text-white"
+                        :class="activeItem.is_suspended ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-600 hover:bg-amber-700'">
+                    <span x-text="activeItem.is_suspended ? '🔓 Buka Isolir / Aktifkan Hotspot' : '🔒 Isolir / Suspend Hotspot'"></span>
+                </button>
+
+                <button type="button" 
+                        @click="$wire.renew(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-300 dark:border-indigo-800 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">
+                    🔄 Terbitkan Invoice Renew
+                </button>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a x-show="activeItem.customer_url" :href="activeItem.customer_url" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                👤 Profil
+            </a>
+            <a :href="activeItem.edit_url" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                ✏️ Edit
+            </a>
+            <a x-show="activeItem.onu_url" :href="activeItem.onu_url" target="_blank" class="text-emerald-600 dark:text-emerald-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                📟 ONU
+            </a>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button" 
+                    @click="if(confirm('Yakin ingin menghapus user Hotspot ini?')) { $wire.delete(activeItem.id); closeQuickModal(); }" 
+                    class="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:underline font-medium cursor-pointer">
+                🗑️ Hapus
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>

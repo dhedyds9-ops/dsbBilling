@@ -378,6 +378,10 @@ JS,
                     ?? $onu->genieacs_device_id;
             }
 
+            if (empty($deviceId)) {
+                $deviceId = $onu->serial_number;
+            }
+
             $vendor = $onu->vendor?->name ?? 'default';
             
             // Send SSID, Password, Security Mode, and Hidden SSID to GenieACS

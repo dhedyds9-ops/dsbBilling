@@ -9,7 +9,18 @@
     default => ['bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400', $s ?: '-'],
   };
 @endphp
-<div class="flex flex-col h-full min-h-0 bg-slate-50 dark:bg-slate-900">
+<div class="flex flex-col h-full min-h-0 bg-slate-50 dark:bg-slate-900"
+     x-data="{
+         quickModalOpen: false,
+         activeItem: {},
+         openQuickModal(item) {
+             this.activeItem = item;
+             this.quickModalOpen = true;
+         },
+         closeQuickModal() {
+             this.quickModalOpen = false;
+         }
+     }">
   {{-- 1. Main Toolbar with single unified Tabs --}}
   @include('partials.enterprise.list-toolbar', [
     'title' => 'Support Instalasi',
@@ -64,7 +75,7 @@
         <thead class="bg-slate-50 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400">
           <tr>
             <th class="w-10 px-3 py-2.5 text-left"><input type="checkbox" wire:model.live="selectAll" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"></th>
-            <th class="px-3 py-2.5 text-center text-xs font-semibold uppercase tracking-wider whitespace-nowrap">Aksi</th>
+            <th class="w-[95px] px-2 py-2.5 text-center text-xs font-semibold uppercase tracking-wider whitespace-nowrap">Aksi</th>
             <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer" wire:click="sortBy('id')">Kode WO{!! $sortIcon('id') !!}</th>
             <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider">Pelanggan</th>
             <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider">Paket / Alamat</th>
@@ -79,33 +90,25 @@
             @php [$sc, $sl] = $statusBadge($r->status ?? 'pending'); @endphp
             <tr class="hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-900/40 transition-colors">
               <td class="px-3 py-2"><input type="checkbox" value="{{ $r->id }}" wire:model.live="selected" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600"></td>
-              <td class="px-3 py-2 text-center whitespace-nowrap">
-                <div class="flex items-center justify-center gap-1">
-                  <button wire:click="rowDetail({{$r->id}})" title="Detail" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white border border-blue-200 dark:bg-blue-900/40 dark:hover:bg-blue-600 dark:text-blue-300 dark:hover:text-white dark:border-blue-700 transition-all shadow-xs cursor-pointer">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">visibility</span>
-                  </button>
-                  <button wire:click="rowAssign({{$r->id}})" title="Tugaskan Teknisi" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white border border-indigo-200 dark:bg-indigo-900/40 dark:hover:bg-indigo-600 dark:text-indigo-300 dark:hover:text-white dark:border-indigo-700 transition-all shadow-xs cursor-pointer">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">person_add</span>
-                  </button>
-                  @if(($r->status??'pending')==='scheduled' || ($r->status??'pending')==='pending')
-                    <button wire:click="rowStart({{$r->id}})" title="Mulai Pengerjaan" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-600 text-amber-600 hover:text-white border border-amber-200 dark:bg-amber-900/40 dark:hover:bg-amber-600 dark:text-amber-300 dark:hover:text-white dark:border-amber-700 transition-all shadow-xs cursor-pointer">
-                      <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">play_arrow</span>
-                    </button>
-                  @endif
-                  @if(($r->status??'pending')==='in_progress')
-                    <button wire:click="rowComplete({{$r->id}})" title="Tandai Selesai" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-600 hover:text-white border border-emerald-200 dark:bg-emerald-900/40 dark:hover:bg-emerald-600 dark:text-emerald-300 dark:hover:text-white dark:border-emerald-700 transition-all shadow-xs cursor-pointer">
-                      <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">check_circle</span>
-                    </button>
-                  @endif
-                  @if(!in_array(strtolower((string)($r->status ?? '')), ['canceled', 'cancelled', 'completed']))
-                    <button wire:click="rowCancel({{$r->id}})" title="Batalkan WO" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-600 text-amber-600 hover:text-white border border-amber-200 dark:bg-amber-900/40 dark:hover:bg-amber-600 dark:text-amber-300 dark:hover:text-white dark:border-amber-700 transition-all shadow-xs cursor-pointer">
-                      <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">block</span>
-                    </button>
-                  @endif
-                  <button wire:click="rowDelete({{$r->id}})" title="Hapus WO & SPK" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:bg-rose-900/40 dark:hover:bg-rose-600 dark:text-rose-300 dark:hover:text-white dark:border-rose-700 transition-all shadow-xs cursor-pointer">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
-                  </button>
-                </div>
+              <td class="w-[95px] px-2 py-2 text-center whitespace-nowrap">
+                <button type="button" 
+                        @click="openQuickModal({
+                            id: {{ $r->id }},
+                            code: '{{ addslashes($r->code ?? 'WO-'.$r->id) }}',
+                            title: '{{ addslashes($r->customer_name ?? $r->customer?->name ?? 'Work Order #'.$r->id) }}',
+                            customer_name: '{{ addslashes($r->customer_name ?? $r->customer?->name ?? '-') }}',
+                            customer_phone: '{{ $r->customer?->phone ?? $r->customer_phone ?? '-' }}',
+                            address: '{{ addslashes($r->installation_address ?? $r->address ?? '-') }}',
+                            technician: '{{ addslashes($r->technician?->name ?? $r->assignedTo?->name ?? 'Belum Ditugaskan') }}',
+                            status: '{{ $r->status ?? 'pending' }}',
+                            status_label: '{{ $sl }}',
+                            status_class: '{{ $sc }}',
+                            priority: '{{ ucfirst($r->priority ?? 'medium') }}',
+                            scheduled_date: '{{ $r->scheduled_date ?? '-' }}'
+                        })"
+                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                    ⚡ Kelola
+                </button>
               </td>
               <td class="px-3 py-2 font-mono font-semibold text-blue-600 dark:text-blue-400">{{ $r->code ?? 'WO-'.$r->id }}</td>
               <td class="px-3 py-2">
@@ -564,6 +567,85 @@
       </div>
     </div>
   @endif
+
+  {{-- Quick Action Modal Instalasi --}}
+  <x-quick-action-modal
+      model="quickModalOpen"
+      badge-code="activeItem.code"
+      status-pill="activeItem.status_label"
+      status-class="activeItem.status_class"
+      title="activeItem.title"
+      on-close="closeQuickModal()"
+  >
+      <div class="space-y-3">
+          <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+              <div class="flex justify-between">
+                  <span class="text-slate-500 dark:text-slate-400">Pelanggan:</span>
+                  <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="activeItem.customer_name"></span>
+              </div>
+              <div class="flex justify-between">
+                  <span class="text-slate-500 dark:text-slate-400">Telepon / WA:</span>
+                  <span class="font-mono text-slate-700 dark:text-slate-300" x-text="activeItem.customer_phone"></span>
+              </div>
+              <div class="flex justify-between">
+                  <span class="text-slate-500 dark:text-slate-400">Alamat:</span>
+                  <span class="font-medium text-slate-800 dark:text-slate-200 text-right truncate max-w-[200px]" x-text="activeItem.address"></span>
+              </div>
+              <div class="flex justify-between">
+                  <span class="text-slate-500 dark:text-slate-400">Teknisi Bertugas:</span>
+                  <span class="font-medium text-indigo-600 dark:text-indigo-400" x-text="activeItem.technician"></span>
+              </div>
+              <div class="flex justify-between">
+                  <span class="text-slate-500 dark:text-slate-400">Jadwal & Prioritas:</span>
+                  <span class="font-medium text-slate-800 dark:text-slate-200"><span x-text="activeItem.scheduled_date"></span> &bull; <span x-text="activeItem.priority"></span></span>
+              </div>
+          </div>
+
+          <div class="space-y-2">
+              <button type="button" 
+                      x-show="['scheduled', 'pending'].includes(activeItem.status)"
+                      @click="$wire.rowStart(activeItem.id); closeQuickModal()" 
+                      class="w-full py-2.5 px-3 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs">
+                  ▶️ Mulai Pengerjaan
+              </button>
+
+              <button type="button" 
+                      x-show="activeItem.status === 'in_progress'"
+                      @click="$wire.rowComplete(activeItem.id); closeQuickModal()" 
+                      class="w-full py-2.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs">
+                  ✅ Tandai Selesai
+              </button>
+
+              <div class="grid grid-cols-2 gap-2">
+                  <button type="button" 
+                          @click="$wire.rowAssign(activeItem.id); closeQuickModal()" 
+                          class="py-2.5 px-3 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-300 dark:border-indigo-800 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">
+                      👤 Tugaskan
+                  </button>
+                  <button type="button" 
+                          x-show="!['canceled', 'cancelled', 'completed'].includes(activeItem.status)"
+                          @click="$wire.rowCancel(activeItem.id); closeQuickModal()" 
+                          class="py-2.5 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">
+                      🚫 Batalkan
+                  </button>
+              </div>
+          </div>
+      </div>
+
+      <x-slot:utility>
+          <button type="button" @click="$wire.rowDetail(activeItem.id); closeQuickModal()" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+              👁️ Detail WO
+          </button>
+      </x-slot:utility>
+
+      <x-slot:destructive>
+          <button type="button" 
+                  @click="if(confirm('Yakin ingin menghapus Work Order ini?')) { $wire.rowDelete(activeItem.id); closeQuickModal(); }" 
+                  class="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:underline font-medium cursor-pointer">
+              🗑️ Hapus
+          </button>
+      </x-slot:destructive>
+  </x-quick-action-modal>
 
   @include('partials.enterprise.confirm-modal')
 </div>

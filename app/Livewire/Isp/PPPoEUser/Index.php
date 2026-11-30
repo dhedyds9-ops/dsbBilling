@@ -143,6 +143,19 @@ class Index extends BaseNetworkComponent
         }
     }
 
+    public function kickSession($id, PPPoEService $service)
+    {
+        Log::info(__METHOD__, ['pppoe_user_id' => $id]);
+        try {
+            $pppoeUser = PPPoEUser::findOrFail($id);
+            $service->kickActiveSession($pppoeUser);
+            session()->flash('success', "Sesi PPPoE user {$pppoeUser->username} berhasil di-kick dari Router!");
+        } catch (Throwable $e) {
+            Log::error('Kick PPPoE session failed', ['id' => $id, 'err' => $e->getMessage()]);
+            session()->flash('error', 'Gagal melakukan kick session: ' . $e->getMessage());
+        }
+    }
+
     public function renew($id, \App\Services\Billing\InvoiceService $invoiceService)
     {
         $pppoeUser = PPPoEUser::with('customerService.contract')->findOrFail($id);

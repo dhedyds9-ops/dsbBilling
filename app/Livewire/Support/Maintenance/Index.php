@@ -152,6 +152,11 @@ class Index extends BaseEnterpriseList
             'notes' => '',
             'priority' => 'medium',
             'estimated_hours' => 2,
+            'is_recurring' => false,
+            'recurrence_interval_days' => 30,
+            'recurrence_period' => 'monthly',
+            'asset_id' => null,
+            'checklist' => null,
         ];
     }
 
@@ -409,18 +414,24 @@ class Index extends BaseEnterpriseList
                 'cancelled' => 'Dibatalkan',
             ],
             'types' => [
-                'preventive' => 'Preventive (Pencegahan)',
-                'corrective' => 'Corrective (Perbaikan)',
+                'preventive' => 'Preventive (Pencegahan Berkala)',
+                'corrective' => 'Corrective (Perbaikan Gangguan)',
+                'emergency' => 'Emergency (Darurat / Force Majeure)',
+                'scheduled' => 'Scheduled (Terjadwal / Maintenance Window)',
                 'predictive' => 'Predictive (Prediksi)',
-                'emergency' => 'Emergency (Darurat)',
             ],
             'technicians' => $techs,
             'device_types' => [
-                'router' => 'Router / Mikrotik',
-                'olt' => 'OLT (Fiber)',
-                'onu' => 'ONU / ONT',
-                'odp' => 'ODP (Optical Distribution Point)',
+                'router' => 'Router / MikroTik Core',
+                'mikrotik' => 'MikroTik / Core Router',
+                'olt' => 'OLT (Optical Line Terminal)',
                 'odc' => 'ODC (Optical Distribution Cabinet)',
+                'odp' => 'ODP (Optical Distribution Point)',
+                'splitter' => 'Splitter Optik (Passive Splitter)',
+                'closure' => 'Joint Closure FO',
+                'cable_fo' => 'Kabel FO (Feeder / Distribusi / Dropcore)',
+                'onu' => 'ONU / ONT Pelanggan',
+                'network_infrastructure' => 'Infrastruktur Jaringan (POP / Tower / Power)',
                 'pop' => 'POP / Hub Wilayah',
                 'tower' => 'Tower / Tiang Utama',
                 'server' => 'Server / Data Center',
@@ -1029,6 +1040,12 @@ class Index extends BaseEnterpriseList
             $assignedTo = !empty($this->newMaint['technician_id']) ? (int) $this->newMaint['technician_id'] : null;
             $schedDate = $this->newMaint['scheduled_date'] ?: now()->toDateString();
             $schedTime = $this->newMaint['scheduled_time'] ?: '09:00';
+            $deviceType = $this->newMaint['device_type'] ?? 'router';
+
+            // Auto-attach standard checklist jika belum ditentukan
+            $checklist = !empty($this->newMaint['checklist'])
+                ? $this->newMaint['checklist']
+                : config("maintenance.checklists.{$deviceType}", []);
 
             $insertData = [
                 'title' => trim((string) $this->newMaint['title']),
@@ -1036,13 +1053,18 @@ class Index extends BaseEnterpriseList
                 'status' => 'scheduled',
                 'priority' => $this->newMaint['priority'] ?? 'medium',
                 'estimated_hours' => (!empty($this->newMaint['estimated_hours']) && is_numeric($this->newMaint['estimated_hours']) && (float) $this->newMaint['estimated_hours'] > 0) ? (float) $this->newMaint['estimated_hours'] : 2,
-                'device_type' => $this->newMaint['device_type'] ?? 'router',
+                'device_type' => $deviceType,
                 'device_name' => trim((string) ($this->newMaint['device_name'] ?? '')) ?: null,
                 'location_name' => trim((string) ($this->newMaint['location_name'] ?? '')) ?: null,
                 'scheduled_date' => $schedDate,
                 'scheduled_time' => $schedTime,
                 'assigned_to' => $assignedTo,
                 'notes' => trim((string) ($this->newMaint['notes'] ?? '')),
+                'is_recurring' => !empty($this->newMaint['is_recurring']),
+                'recurrence_interval_days' => !empty($this->newMaint['recurrence_interval_days']) ? (int) $this->newMaint['recurrence_interval_days'] : null,
+                'recurrence_period' => $this->newMaint['recurrence_period'] ?? null,
+                'asset_id' => !empty($this->newMaint['asset_id']) ? (int) $this->newMaint['asset_id'] : null,
+                'checklist' => !empty($checklist) ? json_encode($checklist) : null,
                 'created_by' => $uid,
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -1058,7 +1080,10 @@ class Index extends BaseEnterpriseList
             if ($maintModel) {
                 try {
                     app(\App\Services\Support\SlaTrackingService::class)->initializeSla($maintModel);
-                } catch (\Throwable) {}
+                    app(\App\Services\Workforce\UnifiedFieldService::class)->syncMaintenance($maintModel);
+                } catch (\Throwable $se) {
+                    Log::warning('UnifiedFieldService syncMaintenance error', ['e' => $se->getMessage()]);
+                }
             }
 
             $this->notifyAssignedTechnician($assignedTo, (int) $id, $insertData['title'], $schedDate, $schedTime);
@@ -1158,6 +1183,7 @@ class Index extends BaseEnterpriseList
             if ($maintModel) {
                 try {
                     app(\App\Services\Support\SlaTrackingService::class)->initializeSla($maintModel, force: true);
+                    app(\App\Services\Workforce\UnifiedFieldService::class)->syncMaintenance($maintModel);
                 } catch (\Throwable) {}
             }
 

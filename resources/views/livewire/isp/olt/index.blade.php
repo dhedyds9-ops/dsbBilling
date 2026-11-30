@@ -3,7 +3,18 @@
     <span class="text-lg">Data OLT</span>
 @endsection
 
-<div class="space-y-5 pb-10">
+<div class="space-y-5 pb-10"
+     x-data="{
+         quickModalOpen: false,
+         activeItem: {},
+         openQuickModal(item) {
+             this.activeItem = item;
+             this.quickModalOpen = true;
+         },
+         closeQuickModal() {
+             this.quickModalOpen = false;
+         }
+     }">
 
     {{-- SESSION FLASH --}}
     @if(session('success'))
@@ -365,7 +376,7 @@
                         <th scope="col" class="px-4 py-3 text-left w-10">
                             <input type="checkbox" wire:model.live="selectAll" class="w-4 h-4 text-indigo-600 border-slate-300 dark:border-slate-600 rounded focus:ring-indigo-500 dark:bg-slate-900" />
                         </th>
-                        <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">Aksi</th>
+                        <th scope="col" class="w-[95px] px-2 py-3 text-center whitespace-nowrap">Aksi</th>
                         <th scope="col" class="px-4 py-3 text-left whitespace-nowrap">Status</th>
                         <th scope="col" class="px-4 py-3 text-left whitespace-nowrap">Kode & Nama OLT</th>
                         <th scope="col" class="px-4 py-3 text-left whitespace-nowrap">IP Address</th>
@@ -385,30 +396,29 @@
                             <td class="px-4 py-3.5 whitespace-nowrap">
                                 <input type="checkbox" wire:model.live="selectedOlts" value="{{ $olt->id }}" class="w-4 h-4 text-indigo-600 border-slate-300 dark:border-slate-600 rounded focus:ring-indigo-500 dark:bg-slate-900" @if($olt->trashed()) disabled @endif />
                             </td>
-                            <td class="px-4 py-3.5 whitespace-nowrap text-center">
-                                <div class="flex items-center justify-center gap-1.5">
-                                    @if(!$olt->trashed())
-                                        <button type="button" wire:click="rowSync({{ $olt->id }})" wire:loading.attr="disabled" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 dark:text-indigo-400 transition-colors cursor-pointer" title="Sinkronkan OLT Sekarang">
-                                            <span class="material-symbols-outlined notranslate" wire:loading.class="animate-spin" wire:target="rowSync({{ $olt->id }})" translate="no" style="font-size:18px">sync</span>
-                                        </button>
-                                        <a href="{{ route('isp.onus.index', ['oltFilter' => $olt->id]) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-purple-50 hover:bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:hover:bg-purple-900/50 dark:text-purple-400 transition-colors" title="Lihat ONU Terpasang">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">router</span>
-                                        </a>
-                                        <a href="{{ route('isp.olts.show', $olt->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 dark:text-blue-400 transition-colors" title="Detail">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">visibility</span>
-                                        </a>
-                                        <a href="{{ route('isp.olts.edit', $olt->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 dark:text-emerald-400 transition-colors" title="Edit">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">edit</span>
-                                        </a>
-                                        <button type="button" wire:click="delete({{ $olt->id }})" wire:confirm="Yakin ingin menghapus OLT ini?" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-red-50 hover:bg-red-100 text-red-600 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 transition-colors cursor-pointer" title="Hapus">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
-                                        </button>
-                                    @else
-                                        <button type="button" wire:click="restore({{ $olt->id }})" wire:confirm="Pulihkan OLT ini?" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 dark:text-emerald-400 transition-colors cursor-pointer" title="Pulihkan">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">restore</span>
-                                        </button>
-                                    @endif
-                                </div>
+                            <td class="w-[95px] px-2 py-3.5 whitespace-nowrap text-center">
+                                <button type="button" 
+                                        @click="openQuickModal({
+                                            id: {{ $olt->id }},
+                                            code: '{{ addslashes($olt->kode_olt ?? 'OLT-'.$olt->id) }}',
+                                            title: '{{ addslashes($olt->name) }}',
+                                            ip: '{{ $olt->ip_address }}',
+                                            vendor: '{{ addslashes($olt->vendor ?? '-') }}',
+                                            pop: '{{ addslashes($olt->pop?->name ?? '-') }}',
+                                            branch: '{{ addslashes($olt->branch?->name ?? '-') }}',
+                                            onu_online: {{ $onuOnline }},
+                                            onu_offline: {{ $onuOffline }},
+                                            is_trashed: {{ $olt->trashed() ? 'true' : 'false' }},
+                                            status: '{{ $olt->status }}',
+                                            status_label: '{{ $olt->trashed() ? 'Dihapus' : ($olt->status === 'active' ? 'Aktif' : 'Nonaktif') }}',
+                                            status_class: '{{ $olt->trashed() ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400' : ($olt->status === 'active' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400') }}',
+                                            onus_url: '{{ route('isp.onus.index', ['oltFilter' => $olt->id]) }}',
+                                            detail_url: '{{ route('isp.olts.show', $olt->id) }}',
+                                            edit_url: '{{ route('isp.olts.edit', $olt->id) }}'
+                                        })"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
                             </td>
                             <td class="px-4 py-3.5 whitespace-nowrap">
                                 @if($olt->trashed())
@@ -511,4 +521,78 @@
             </div>
         @endif
     </div>
+
+    {{-- Quick Action Modal OLT --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        badge-code="activeItem.code"
+        status-pill="activeItem.status_label"
+        status-class="activeItem.status_class"
+        title="activeItem.title"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3">
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">IP Address:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.ip"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Vendor & POP:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200"><span x-text="activeItem.vendor"></span> &bull; <span x-text="activeItem.pop"></span></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Cabang / Wilayah:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.branch"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Status ONU:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200">
+                        <span class="text-emerald-600 dark:text-emerald-400" x-text="activeItem.onu_online + ' Online'"></span> / 
+                        <span class="text-slate-500 dark:text-slate-400" x-text="activeItem.onu_offline + ' Offline'"></span>
+                    </span>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <button type="button" 
+                        x-show="!activeItem.is_trashed"
+                        @click="$wire.rowSync(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-300 dark:border-indigo-800 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs">
+                    🔄 Sinkronkan OLT Sekarang
+                </button>
+
+                <a x-show="!activeItem.is_trashed" 
+                   :href="activeItem.onus_url" 
+                   class="w-full py-2.5 px-3 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 dark:bg-purple-900/30 dark:text-purple-300 dark:border-purple-800 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs">
+                    📟 Lihat ONU Terpasang
+                </a>
+
+                <button type="button" 
+                        x-show="activeItem.is_trashed"
+                        @click="$wire.restore(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs">
+                    ♻️ Pulihkan OLT Ini
+                </button>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a x-show="!activeItem.is_trashed" :href="activeItem.detail_url" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                👁️ Detail
+            </a>
+            <a x-show="!activeItem.is_trashed" :href="activeItem.edit_url" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                ✏️ Edit
+            </a>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button" 
+                    x-show="!activeItem.is_trashed"
+                    @click="if(confirm('Yakin ingin menghapus OLT ini?')) { $wire.delete(activeItem.id); closeQuickModal(); }" 
+                    class="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:underline font-medium cursor-pointer">
+                🗑️ Hapus
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>

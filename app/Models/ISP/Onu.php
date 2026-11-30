@@ -347,9 +347,11 @@ class Onu extends Model
     {
         return Attribute::make(
             get: function (): ?string {
-                return $this->acsDevice?->ip_address
-                    ?? $this->customerService?->pppoeUser?->static_ip
-                    ?? $this->customerService?->pppoeUser?->ipAllocation?->ip_address
+                $acs = $this->relationLoaded('acsDevice') ? $this->acsDevice : null;
+                $cs = $this->relationLoaded('customerService') ? $this->customerService : null;
+                return $acs?->ip_address
+                    ?? $cs?->pppoeUser?->static_ip
+                    ?? $cs?->pppoeUser?->ipAllocation?->ip_address
                     ?? ($this->attributes['ip_address'] ?? null);
             }
         );
