@@ -300,8 +300,10 @@ class MobileWorkforceApiController extends Controller
         }
 
         $request->validate([
-            'status' => 'required|string|in:draft,open,verified,assigned,accepted,on_the_way,checked_in,in_progress,pending,submitted,qc_review,pending_approval,completed,revision,rejected,cancelled',
+            'status' => 'required|string|in:draft,open,verified,assigned,accepted,on_the_way,checked_in,in_progress,pending,submitted,qc_review,pending_approval,completed,closed,revision,rejected,cancelled',
             'notes' => 'nullable|string|max:1000',
+            'pending_reason' => 'nullable|string|max:500',
+            'cancellation_reason' => 'nullable|string|max:500',
             'root_cause' => 'nullable|string|max:100',
             'resolution_code' => 'nullable|string|max:100',
             'rejection_reason' => 'nullable|string|max:500',
@@ -348,9 +350,16 @@ class MobileWorkforceApiController extends Controller
 
         // State Machine validation & Documentation Gate
         try {
-            \App\Services\Workforce\WorkOrderStateMachine::validateTransition($workOrder->status, $targetStatus, $user, $workOrder);
+            \App\Services\Workforce\WorkOrderStateMachine::validateTransition(
+                $workOrder->status,
+                $targetStatus,
+                $user,
+                $workOrder,
+                $request->only(['notes', 'pending_reason', 'cancellation_reason', 'rejection_reason', 'root_cause', 'resolution_code'])
+            );
         } catch (\Illuminate\Validation\ValidationException $e) {
-            return response()->json(['success' => false, 'message' => $e->validator->errors()->first('status')], 422);
+            $firstMsg = $e->validator->errors()->first();
+            return response()->json(['success' => false, 'message' => $firstMsg ?: 'Transisi status tidak valid.'], 422);
         }
 
         if (!$isManager) {
@@ -524,6 +533,26 @@ class MobileWorkforceApiController extends Controller
                     }
                 }
             }
+        } elseif ($targetStatus === 'closed') {
+            $updates['completed_at'] = $workOrder->completed_at ?? now();
+            $updates['approved_by'] = $workOrder->approved_by ?? $user->id;
+            $updates['approved_at'] = $workOrder->approved_at ?? now();
+
+            if ($workOrder->ticket_id) {
+                Ticket::withoutGlobalScopes()
+                    ->where('id', $workOrder->ticket_id)
+                    ->update([
+                        'status' => 'closed',
+                        'closed_at' => now(),
+                    ]);
+            }
+        } elseif ($targetStatus === 'pending') {
+            $pendingReason = $request->input('pending_reason') ?: $notes;
+            if ($pendingReason) {
+                $updates['notes'] = $workOrder->notes
+                    ? ($workOrder->notes . "\n[" . now()->toDateTimeString() . " PENDING - {$user->name}]: " . $pendingReason)
+                    : $pendingReason;
+            }
         } elseif ($targetStatus === 'cancelled') {
             if ($workOrder->ticket_id) {
                 Ticket::withoutGlobalScopes()
@@ -659,6 +688,15 @@ class MobileWorkforceApiController extends Controller
     public function completeWorkOrder(Request $request, int $id): JsonResponse
     {
         $request->merge(['status' => 'completed']);
+        return $this->updateStatus($request, $id);
+    }
+
+    /**
+     * Close work order (supervisor permanent closure).
+     */
+    public function closeWorkOrder(Request $request, int $id): JsonResponse
+    {
+        $request->merge(['status' => 'closed']);
         return $this->updateStatus($request, $id);
     }
 

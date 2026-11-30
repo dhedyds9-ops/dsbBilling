@@ -32,7 +32,10 @@
             <div>
                 <div class="flex items-center gap-2">
                     <span x-text="activeItem.code || '-'" class="text-xs font-mono font-semibold text-blue-600 dark:text-blue-400"></span>
-                    <span x-text="activeItem.status_label || '-'" :class="activeItem.status_badge_class || 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200'" class="px-2 py-0.5 text-[11px] font-medium rounded-full"></span>
+                    <span :class="activeItem.status_badge_class || activeItem.status_class || 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200'" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold rounded-full uppercase tracking-wider">
+                        <span x-show="activeItem.status_dot_class" :class="activeItem.status_dot_class" class="w-1.5 h-1.5 rounded-full inline-block"></span>
+                        <span x-text="activeItem.status_label || activeItem.status || '-'"></span>
+                    </span>
                 </div>
                 <h3 x-text="activeItem.title || 'Kelola Data'" class="text-base font-semibold text-slate-800 dark:text-slate-100 mt-1"></h3>
                 <template x-if="activeItem.subtitle">

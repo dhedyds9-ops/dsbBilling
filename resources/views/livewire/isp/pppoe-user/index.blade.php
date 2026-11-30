@@ -243,13 +243,15 @@
                                             edit_url: '{{ route('isp.pppoe-users.edit', $user->id) }}',
                                             onu_url: '{{ ($onuDevice && !empty($onuDevice['sn'])) ? route('acs.devices.show', $onuDevice['acs_device_id'] ?? $onuDevice['sn']) : '' }}',
                                             onu_sn: '{{ $onuDevice['sn'] ?? '' }}',
-                                            package_name: '{{ addslashes($user->profile ?? '-') }}',
-                                            ip_address: '{{ $user->ip_address ?? '-' }}',
-                                            router_name: '{{ addslashes($user->router?->name ?? '-') }}',
+                                            package_name: '{{ addslashes($user->resolved_service_profile?->name ?? $user->serviceProfile?->name ?? '-') }}',
+                                            ip_address: '{{ $user->ip_address ? ($user->ip_address . ($user->static_ip ? '' : ' (Dynamic)')) : ($user->static_ip ?? 'Dynamic') }}',
+                                            router_name: '{{ addslashes($user->resolved_router?->name ?? $user->router?->name ?? '-') }}',
                                             is_online: {{ $isOnline ? 'true' : 'false' }},
                                             is_suspended: {{ $isSuspend ? 'true' : 'false' }},
-                                            status_label: '{{ $isSuspend ? 'Suspended' : ($isOnline ? 'Online' : 'Offline') }}',
-                                            status_class: '{{ $isSuspend ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400' : ($isOnline ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300') }}'
+                                            status_label: '{{ $isSuspend ? 'Suspend' : ($isOnline ? 'Online' : 'Offline') }}',
+                                            status_badge_class: '{{ $isSuspend ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400' : ($isOnline ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300') }}',
+                                            status_class: '{{ $isSuspend ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400' : ($isOnline ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300') }}',
+                                            status_dot_class: '{{ $isSuspend ? 'bg-rose-500' : ($isOnline ? 'bg-emerald-500' : 'bg-slate-400') }}'
                                         })"
                                         class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
                                     ⚡ Kelola
@@ -317,10 +319,22 @@
                                 </span>
                             </td>
                             <td class="px-4 py-3 {{ $textSecondary }}">
-                                {{ $user->serviceProfile->name ?? '-' }}
+                                {{ $user->resolved_service_profile?->name ?? $user->serviceProfile?->name ?? '-' }}
                             </td>
                             <td class="px-4 py-3 {{ $textSecondary }} font-mono text-xs" style="text-decoration: none !important;">
-                                <x-ui.ip-link :ip="$user->static_ip ?? $user->ip_address ?? 'Dynamic'" fallback="Dynamic" />
+                                @php
+                                    $currentIp = $user->ip_address ?? $user->static_ip;
+                                @endphp
+                                @if($currentIp)
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <x-ui.ip-link :ip="$currentIp" />
+                                        @if(empty($user->static_ip))
+                                            <span class="text-[10px] text-slate-400 dark:text-slate-500 font-sans">(dyn)</span>
+                                        @endif
+                                    </div>
+                                @else
+                                    <span class="text-slate-400 dark:text-slate-500 font-sans italic">Dynamic</span>
+                                @endif
                             </td>
                             <td class="px-4 py-3">
                                 @php

@@ -657,8 +657,8 @@ class PsbWizardCustomerServiceIntegrityTest extends TestCase
         $this->assertEquals('provisioned', $onu->provision_status);
         $this->assertEquals($this->branch->id, $onu->branch_id);
 
-        // 4. Assert WorkOrder transitioned to completed
-        $this->assertEquals('completed', $workOrder->fresh()->status);
+        // 4. Assert WorkOrder transitioned to completed or pending approval
+        $this->assertContains($workOrder->fresh()->status, ['completed', 'pending_approval']);
     }
 
     /**

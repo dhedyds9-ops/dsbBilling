@@ -17,7 +17,8 @@ class WorkOrderStateMachineTest extends TestCase
 
     public function test_normalize_status_maps_legacy_statuses_correctly(): void
     {
-        $this->assertEquals(WorkOrderStateMachine::STATUS_OPEN, WorkOrderStateMachine::normalizeStatus('pending'));
+        $this->assertEquals(WorkOrderStateMachine::STATUS_PENDING, WorkOrderStateMachine::normalizeStatus('pending'));
+        $this->assertEquals(WorkOrderStateMachine::STATUS_OPEN, WorkOrderStateMachine::normalizeStatus('unassigned'));
         $this->assertEquals(WorkOrderStateMachine::STATUS_ON_THE_WAY, WorkOrderStateMachine::normalizeStatus('otw'));
         $this->assertEquals(WorkOrderStateMachine::STATUS_CHECKED_IN, WorkOrderStateMachine::normalizeStatus('checkin'));
         $this->assertEquals(WorkOrderStateMachine::STATUS_IN_PROGRESS, WorkOrderStateMachine::normalizeStatus('progress'));

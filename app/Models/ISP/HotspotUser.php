@@ -126,7 +126,15 @@ class HotspotUser extends Model
             return true;
         }
 
-        // 2. Cek sesi RADIUS accounting yang masih aktif dan fresh (update dalam 30 menit terakhir)
+        // 2. Cek unified online_sessions store
+        if (\Illuminate\Support\Facades\DB::table('online_sessions')
+            ->where('protocol', 'hotspot')
+            ->where('username', 'like', $rawUname)
+            ->exists()) {
+            return true;
+        }
+
+        // 3. Cek sesi RADIUS accounting yang masih aktif dan fresh (update dalam 30 menit terakhir)
         $freshThreshold = now()->subMinutes(30);
         return $this->radiusAccountings()
             ->whereNull('acct_stop_time')
@@ -144,6 +152,64 @@ class HotspotUser extends Model
                       ->orWhere('created_at', '>=', $freshThreshold);
                 })
                 ->exists();
+    }
+
+    public function getIpAddressAttribute(): ?string
+    {
+        if (!empty($this->static_ip)) {
+            return $this->static_ip;
+        }
+
+        if ($this->relationLoaded('activeSession') && !empty($this->activeSession?->address)) {
+            return $this->activeSession->address;
+        }
+
+        $rawUname = trim((string)$this->username);
+        if ($rawUname === '') {
+            return null;
+        }
+
+        $active = \App\Models\ISP\HotspotActiveSession::where('user', $rawUname)->latest('session_started_at')->first();
+        if ($active?->address) {
+            return $active->address;
+        }
+
+        $online = \App\Models\ISP\OnlineSession::where('username', $rawUname)->where('protocol', 'hotspot')->first();
+        if ($online?->address || $online?->ip_address) {
+            return $online->address ?: $online->ip_address;
+        }
+
+        if ($this->relationLoaded('latestAccounting') && !empty($this->latestAccounting?->framed_ip_address) && empty($this->latestAccounting?->acct_stop_time)) {
+            return $this->latestAccounting->framed_ip_address;
+        }
+
+        $radiusAcct = $this->radiusAccountings()
+            ->whereNull('acct_stop_time')
+            ->latest('acct_start_time')
+            ->first();
+        if ($radiusAcct?->framed_ip_address) {
+            return $radiusAcct->framed_ip_address;
+        }
+
+        $fallbackRa = \App\Models\ISP\RadiusAccounting::where('username', $rawUname)->whereNull('acct_stop_time')->latest('acct_start_time')->first();
+        if ($fallbackRa?->framed_ip_address) {
+            return $fallbackRa->framed_ip_address;
+        }
+
+        return null;
+    }
+
+    public function getResolvedRouterAttribute()
+    {
+        return $this->router 
+            ?? $this->activeSession?->router 
+            ?? $this->customerService?->router;
+    }
+
+    public function getResolvedServiceProfileAttribute()
+    {
+        return $this->serviceProfile 
+            ?? $this->customerService?->serviceProfile;
     }
 
     public function activeSession()

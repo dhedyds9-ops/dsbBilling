@@ -316,11 +316,16 @@ class Index extends BaseNetworkComponent
             'customerService.customer.reseller',
             'customerService.onu.acsDevice',
             'customerService.acsDevice',
+            'customerService.serviceProfile',
+            'customerService.router',
             'reseller',
             'serviceProfile',
             'subscription',
             'createdBy',
             'latestAccounting',
+            'activeSession.router',
+            'router',
+            'ipAllocation',
         ])
             ->when($this->showTrashed, fn($q) => $q->withTrashed())
             ->when($this->search, function($q) {

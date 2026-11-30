@@ -128,7 +128,16 @@ class PPPoEUser extends Model
             return true;
         }
 
-        // 2. Cek sesi RADIUS accounting yang masih aktif dan fresh (update dalam 30 menit terakhir)
+        // 2. Cek unified online_sessions store
+        if (\Illuminate\Support\Facades\DB::table('online_sessions')
+            ->where('protocol', 'pppoe')
+            ->where(function ($q) use ($rawUname, $stripped) {
+                $q->where('username', 'like', $rawUname)->orWhere('username', 'like', $stripped);
+            })->exists()) {
+            return true;
+        }
+
+        // 3. Cek sesi RADIUS accounting yang masih aktif dan fresh (update dalam 30 menit terakhir)
         $freshThreshold = now()->subMinutes(30);
         return $this->radiusAccountings()
             ->whereNull('acct_stop_time')
@@ -147,6 +156,82 @@ class PPPoEUser extends Model
                     ->orWhere('created_at', '>=', $freshThreshold);
               })
               ->exists();
+    }
+
+    public function getIpAddressAttribute(): ?string
+    {
+        // 1. Static IP explicitly configured
+        if (!empty($this->static_ip)) {
+            return $this->static_ip;
+        }
+
+        // 2. IP Allocation assigned
+        if ($this->relationLoaded('ipAllocation') && !empty($this->ipAllocation?->ip_address)) {
+            return $this->ipAllocation->ip_address;
+        }
+
+        // 3. Eager loaded activeSession from MikroTik polling
+        if ($this->relationLoaded('activeSession') && !empty($this->activeSession?->address)) {
+            return $this->activeSession->address;
+        }
+
+        $rawUname = trim((string)$this->username);
+        if ($rawUname === '') {
+            return null;
+        }
+        $stripped = str_contains($rawUname, '@') ? explode('@', $rawUname)[0] : $rawUname;
+
+        // 4. Query active session directly if not loaded
+        $active = \App\Models\ISP\PppActiveSession::where(function($q) use ($rawUname, $stripped) {
+            $q->where('name', $rawUname)->orWhere('name', $stripped);
+        })->latest('session_started_at')->first();
+        if ($active?->address) {
+            return $active->address;
+        }
+
+        // 5. Query unified online_sessions store
+        $online = \App\Models\ISP\OnlineSession::where(function($q) use ($rawUname, $stripped) {
+            $q->where('username', $rawUname)->orWhere('username', $stripped);
+        })->where('protocol', 'pppoe')->first();
+        if ($online?->address || $online?->ip_address) {
+            return $online->address ?: $online->ip_address;
+        }
+
+        // 6. Eager loaded latest RADIUS accounting if active
+        if ($this->relationLoaded('latestAccounting') && !empty($this->latestAccounting?->framed_ip_address) && empty($this->latestAccounting?->acct_stop_time)) {
+            return $this->latestAccounting->framed_ip_address;
+        }
+
+        // 7. Active RADIUS accounting record
+        $radiusAcct = $this->radiusAccountings()
+            ->whereNull('acct_stop_time')
+            ->latest('acct_start_time')
+            ->first();
+        if ($radiusAcct?->framed_ip_address) {
+            return $radiusAcct->framed_ip_address;
+        }
+
+        $fallbackRa = \App\Models\ISP\RadiusAccounting::where(function($q) use ($rawUname, $stripped) {
+            $q->where('username', $rawUname)->orWhere('username', $stripped);
+        })->whereNull('acct_stop_time')->latest('acct_start_time')->first();
+        if ($fallbackRa?->framed_ip_address) {
+            return $fallbackRa->framed_ip_address;
+        }
+
+        return null;
+    }
+
+    public function getResolvedRouterAttribute()
+    {
+        return $this->router 
+            ?? $this->activeSession?->router 
+            ?? $this->customerService?->router;
+    }
+
+    public function getResolvedServiceProfileAttribute()
+    {
+        return $this->serviceProfile 
+            ?? $this->customerService?->serviceProfile;
     }
 
     public function activeSession()
