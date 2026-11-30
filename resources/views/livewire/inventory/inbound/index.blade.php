@@ -1,4 +1,16 @@
-<div class="space-y-6">
+<div class="space-y-6"
+     x-data="{
+        quickModalOpen: false,
+        activeItem: {},
+        openQuickModal(item) {
+            this.activeItem = item;
+            this.quickModalOpen = true;
+        },
+        closeQuickModal() {
+            this.quickModalOpen = false;
+            this.activeItem = {};
+        }
+     }">
     {{-- Header & Title --}}
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -98,6 +110,7 @@
             <table class="w-full text-left border-collapse">
                 <thead>
                     <tr class="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/75 dark:bg-slate-900/40 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <th class="w-[95px] px-2 py-3 whitespace-nowrap text-center">Aksi</th>
                         <th class="py-3 px-4">No. Dokumen</th>
                         <th class="py-3 px-4">Tanggal Masuk</th>
                         <th class="py-3 px-4">Gudang Penerima</th>
@@ -105,12 +118,31 @@
                         <th class="py-3 px-4">Referensi Faktur/PO</th>
                         <th class="py-3 px-4">Nama / Rincian Barang</th>
                         <th class="py-3 px-4">Penerima</th>
-                        <th class="py-3 px-4 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50 text-xs sm:text-sm">
                     @forelse($inbounds as $inbound)
                         <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-700/20 transition-colors">
+                            <td class="w-[95px] px-2 py-3.5 whitespace-nowrap text-center">
+                                <button type="button" 
+                                        @click="openQuickModal({
+                                            id: {{ $inbound->id }},
+                                            code: '{{ addslashes($inbound->inbound_number) }}',
+                                            title: '{{ addslashes($inbound->supplier_name ?: 'Penerimaan ' . $inbound->inbound_number) }}',
+                                            date: '{{ \Carbon\Carbon::parse($inbound->received_date)->translatedFormat('d M Y') }}',
+                                            warehouse: '{{ addslashes($inbound->warehouse?->name ?? '-') }}',
+                                            supplier: '{{ addslashes($inbound->supplier_name ?: 'Pengadaan Internal') }}',
+                                            ref_doc: '{{ addslashes($inbound->reference_doc ?: '-') }}',
+                                            receiver: '{{ addslashes($inbound->receiver?->name ?? 'System') }}',
+                                            items_count: '{{ $inbound->items->count() }} item',
+                                            status_label: 'Selesai',
+                                            status_class: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400',
+                                            status_dot_class: 'bg-emerald-500'
+                                        })"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
+                            </td>
                             <td class="py-3.5 px-4">
                                 <span class="font-mono font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800 text-xs">
                                     {{ $inbound->inbound_number }}
@@ -160,29 +192,6 @@
                             </td>
                             <td class="py-3.5 px-4 text-slate-600 dark:text-slate-400 text-xs">
                                 {{ $inbound->receiver?->name ?? 'System' }}
-                            </td>
-                            <td class="py-3.5 px-4 text-right">
-                                <div class="flex items-center justify-end gap-1.5">
-                                    <button wire:click="showDetail({{ $inbound->id }})"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-semibold text-xs rounded-lg transition-colors"
-                                            title="Lihat Rincian Barang">
-                                        <span class="material-symbols-outlined text-sm">visibility</span>
-                                        <span class="hidden sm:inline">Detail</span>
-                                    </button>
-                                    <button wire:click="openEditModal({{ $inbound->id }})"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-semibold text-xs rounded-lg border border-indigo-200 dark:border-indigo-800 transition-colors"
-                                            title="Edit Info Surat Jalan / Supplier / Tanggal">
-                                        <span class="material-symbols-outlined text-sm">edit</span>
-                                        <span class="hidden sm:inline">Edit</span>
-                                    </button>
-                                    <button wire:confirm="Apakah Anda yakin ingin membatalkan penerimaan ini? Seluruh saldo stok fisik di gudang akan dikurangi kembali dan nomor serial yang terdaftar akan dibatalkan."
-                                            wire:click="cancelInbound({{ $inbound->id }})"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 font-semibold text-xs rounded-lg border border-rose-200 dark:border-rose-800 transition-colors"
-                                            title="Batalkan Dokumen & Kembalikan Stok">
-                                        <span class="material-symbols-outlined text-sm">undo</span>
-                                        <span class="hidden sm:inline">Batal</span>
-                                    </button>
-                                </div>
                             </td>
                         </tr>
                     @empty
@@ -668,4 +677,68 @@
             </div>
         </div>
     @endif
+
+    {{-- Quick Action Modal Penerimaan Inbound --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        badge-code="activeItem.code"
+        status-pill="activeItem.status_label"
+        status-class="activeItem.status_class"
+        title="activeItem.title"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3">
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Tanggal Masuk:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.date"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Gudang Penerima:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.warehouse"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Sumber / Supplier:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.supplier"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Ref Faktur/PO:</span>
+                    <span class="font-mono text-slate-700 dark:text-slate-300" x-text="activeItem.ref_doc"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Penerima:</span>
+                    <span class="font-medium text-slate-700 dark:text-slate-300" x-text="activeItem.receiver"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Rincian Barang:</span>
+                    <span class="font-bold text-emerald-600 dark:text-emerald-400" x-text="activeItem.items_count"></span>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <button type="button" 
+                        @click="$wire.showDetail(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs">
+                    <span class="material-symbols-outlined text-sm">visibility</span>
+                    <span>Lihat Rincian Barang & Serial</span>
+                </button>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <button type="button" 
+                    @click="$wire.openEditModal(activeItem.id); closeQuickModal()" 
+                    class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                ✏️ Edit Dokumen
+            </button>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button" 
+                    @click="if(confirm('Apakah Anda yakin ingin membatalkan penerimaan ini? Seluruh saldo stok fisik di gudang akan dikurangi kembali dan nomor serial yang terdaftar akan dibatalkan.')) { $wire.cancelInbound(activeItem.id); closeQuickModal(); }" 
+                    class="text-red-600 hover:text-red-700 hover:underline font-medium cursor-pointer">
+                ↩️ Batalkan Penerimaan
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>

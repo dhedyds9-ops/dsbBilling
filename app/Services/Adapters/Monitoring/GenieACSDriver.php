@@ -721,20 +721,23 @@ class GenieACSDriver
     {
         $realDeviceId = $this->resolveDeviceId($deviceId);
         $encodedId = urlencode($realDeviceId);
+        $standardTimeout = max(10, $this->timeout);
+        $crTimeout = max(15, $this->timeout);
 
         if ($tryConnectionRequest) {
             try {
                 return Http::withBasicAuth($this->username, $this->password)
-                    ->timeout(10)
+                    ->timeout($crTimeout)
                     ->asJson()
                     ->post("{$this->baseUrl}/devices/{$encodedId}/tasks?connection_request", $payload);
-            } catch (ConnectionException $ce) {
+            } catch (\Throwable $ce) {
+                $msg = strtolower($ce->getMessage());
                 // Jika connection_request timeout (modem di balik NAT/firewall tidak merespons pemicu port 7547),
                 // antrikan task TANPA ?connection_request ke GenieACS agar tetap tersimpan dan dieksekusi saat modem Inform.
-                if (str_contains(strtolower($ce->getMessage()), 'timeout') || str_contains(strtolower($ce->getMessage()), 'timed out')) {
-                    \Illuminate\Support\Facades\Log::warning("GenieACS connection_request timed out for device {$realDeviceId}. Fallbacking to queue task without connection_request.");
+                if (str_contains($msg, 'timeout') || str_contains($msg, 'timed out') || str_contains($msg, 'curl error 28') || str_contains($msg, 'connection')) {
+                    \Illuminate\Support\Facades\Log::warning("GenieACS connection_request timed out or unreachable for device {$realDeviceId}. Fallbacking to queue task without connection_request. Error: " . $ce->getMessage());
                     return Http::withBasicAuth($this->username, $this->password)
-                        ->timeout(10)
+                        ->timeout($standardTimeout)
                         ->asJson()
                         ->post("{$this->baseUrl}/devices/{$encodedId}/tasks", $payload);
                 }
@@ -743,7 +746,7 @@ class GenieACSDriver
         }
 
         return Http::withBasicAuth($this->username, $this->password)
-            ->timeout(10)
+            ->timeout($standardTimeout)
             ->asJson()
             ->post("{$this->baseUrl}/devices/{$encodedId}/tasks", $payload);
     }
@@ -2078,15 +2081,16 @@ JS;
         return preg_replace('/\.WLANConfiguration\.\d+\./', ".WLANConfiguration.{$wlanIndex}.", $path) ?? $path;
     }
 
-    public function addProvisionTask(string $deviceId, string $provisionName): bool
+    public function addProvisionTask(string $deviceId, string $provisionName, array $args = []): bool
     {
         try {
             $this->lastError = null;
             // In GenieACS (v1.2+ CWMP session engine), task name is 'provisions' (plural)
-            // with array of provision names in 'provisions'.
+            // with array of provision invocations in 'provisions', where each invocation is an array: [provisionName, ...args]
+            $provisionEntry = array_merge([$provisionName], $args);
             $payload = [
                 'name' => 'provisions',
-                'provisions' => [$provisionName],
+                'provisions' => [$provisionEntry],
             ];
             $response = $this->postTaskWithFallback($deviceId, $payload, true);
             if (!$response->successful()) {

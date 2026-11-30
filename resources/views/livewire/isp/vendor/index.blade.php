@@ -3,7 +3,19 @@
     <span class="text-lg">Data Vendor</span>
 @endsection
 
-<div class="space-y-5 pb-10">
+<div class="space-y-5 pb-10"
+     x-data="{
+        quickModalOpen: false,
+        activeItem: {},
+        openQuickModal(item) {
+            this.activeItem = item;
+            this.quickModalOpen = true;
+        },
+        closeQuickModal() {
+            this.quickModalOpen = false;
+            this.activeItem = {};
+        }
+     }">
 
     {{-- SESSION FLASH --}}
     @if(session('success'))
@@ -104,7 +116,7 @@
                         <th scope="col" class="px-4 py-3 text-left w-10">
                             <input type="checkbox" wire:model.live="selectAll" class="w-4 h-4 text-indigo-600 border-slate-300 dark:border-slate-600 rounded focus:ring-indigo-500 dark:bg-slate-900" />
                         </th>
-                        <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">Aksi</th>
+                        <th scope="col" class="w-[95px] px-2 py-3 text-center whitespace-nowrap">Aksi</th>
                         <th scope="col" class="px-4 py-3 text-left whitespace-nowrap">Status</th>
                         <th scope="col" class="px-4 py-3 text-left whitespace-nowrap">Kode & Nama Vendor</th>
                         <th scope="col" class="px-4 py-3 text-left whitespace-nowrap">Kontak</th>
@@ -117,24 +129,27 @@
                             <td class="px-4 py-3.5 whitespace-nowrap">
                                 <input type="checkbox" wire:model.live="selectedVendors" value="{{ $vendor->id }}" class="w-4 h-4 text-indigo-600 border-slate-300 dark:border-slate-600 rounded focus:ring-indigo-500 dark:bg-slate-900" @if($vendor->trashed()) disabled @endif />
                             </td>
-                            <td class="px-4 py-3.5 whitespace-nowrap text-center">
-                                <div class="flex items-center justify-center gap-1.5">
-                                    @if(!$vendor->trashed())
-                                        <a href="{{ route('isp.vendors.show', $vendor->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 dark:text-blue-400 transition-colors" title="Detail">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">visibility</span>
-                                        </a>
-                                        <a href="{{ route('isp.vendors.edit', $vendor->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 dark:text-emerald-400 transition-colors" title="Edit">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">edit</span>
-                                        </a>
-                                        <button type="button" wire:click="delete({{ $vendor->id }})" wire:confirm="Yakin ingin menghapus Vendor ini?" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-red-50 hover:bg-red-100 text-red-600 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 transition-colors cursor-pointer" title="Hapus">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
-                                        </button>
-                                    @else
-                                        <button type="button" wire:click="restore({{ $vendor->id }})" wire:confirm="Pulihkan Vendor ini?" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 dark:text-emerald-400 transition-colors cursor-pointer" title="Pulihkan">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">restore</span>
-                                        </button>
-                                    @endif
-                                </div>
+                            <td class="w-[95px] px-2 py-3.5 whitespace-nowrap text-center">
+                                <button type="button" 
+                                        @click="openQuickModal({
+                                            id: {{ $vendor->id }},
+                                            code: '{{ addslashes($vendor->code) }}',
+                                            title: '{{ addslashes($vendor->name) }}',
+                                            contact: '{{ addslashes($vendor->contact_person ?: '-') }}',
+                                            phone: '{{ addslashes($vendor->phone ?: '-') }}',
+                                            email: '{{ addslashes($vendor->email ?: '-') }}',
+                                            description: '{{ addslashes($vendor->description ?: '-') }}',
+                                            is_trashed: {{ $vendor->trashed() ? 'true' : 'false' }},
+                                            status: '{{ $vendor->status }}',
+                                            status_label: '{{ $vendor->trashed() ? 'Dihapus' : ($vendor->status === 'active' ? 'Aktif' : 'Nonaktif') }}',
+                                            status_class: '{{ $vendor->trashed() ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400' : ($vendor->status === 'active' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400') }}',
+                                            status_dot_class: '{{ $vendor->trashed() ? 'bg-red-500' : ($vendor->status === 'active' ? 'bg-emerald-500' : 'bg-slate-400') }}',
+                                            detail_url: '{{ route('isp.vendors.show', $vendor->id) }}',
+                                            edit_url: '{{ route('isp.vendors.edit', $vendor->id) }}'
+                                        })"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
                             </td>
                             <td class="px-4 py-3.5 whitespace-nowrap">
                                 @if($vendor->trashed())
@@ -198,4 +213,62 @@
             </div>
         @endif
     </div>
+
+    {{-- Quick Action Modal Vendor --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        badge-code="activeItem.code"
+        status-pill="activeItem.status_label"
+        status-class="activeItem.status_class"
+        title="activeItem.title"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3">
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Kontak Person:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.contact"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">No. Telepon:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.phone"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Email:</span>
+                    <span class="text-indigo-600 dark:text-indigo-400" x-text="activeItem.email"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Deskripsi:</span>
+                    <span class="font-medium text-slate-700 dark:text-slate-300 truncate max-w-[200px]" x-text="activeItem.description"></span>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <button type="button" 
+                        x-show="activeItem.is_trashed"
+                        @click="$wire.restore(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs">
+                    ♻️ Pulihkan Vendor Ini
+                </button>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a x-show="!activeItem.is_trashed" :href="activeItem.detail_url" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                👁️ Detail Vendor
+            </a>
+            <a x-show="!activeItem.is_trashed" :href="activeItem.edit_url" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                ✏️ Edit Vendor
+            </a>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button" 
+                    x-show="!activeItem.is_trashed"
+                    @click="if(confirm('Yakin ingin menghapus Vendor ini?')) { $wire.delete(activeItem.id); closeQuickModal(); }" 
+                    class="text-red-600 hover:text-red-700 hover:underline font-medium cursor-pointer">
+                🗑️ Hapus
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>

@@ -1,4 +1,16 @@
-<div class="space-y-6">
+<div class="space-y-6"
+     x-data="{
+        quickModalOpen: false,
+        activeItem: {},
+        openQuickModal(item) {
+            this.activeItem = item;
+            this.quickModalOpen = true;
+        },
+        closeQuickModal() {
+            this.quickModalOpen = false;
+            this.activeItem = {};
+        }
+     }">
     {{-- Header & Title --}}
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -92,13 +104,13 @@
             <table class="w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
                     <tr class="border-b border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold uppercase text-[10px] tracking-wider">
+                        <th class="w-[95px] px-2 py-3.5 whitespace-nowrap text-center">Aksi</th>
                         <th class="px-4 py-3.5">SKU & Kode</th>
                         <th class="px-4 py-3.5">Nama Barang & Spek</th>
                         <th class="px-4 py-3.5">Kategori</th>
                         <th class="px-4 py-3.5 text-right">Stok Fisik</th>
                         <th class="px-4 py-3.5">Tipe Pelacakan</th>
                         <th class="px-4 py-3.5 text-right">Harga Beli</th>
-                        <th class="px-4 py-3.5 text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50">
@@ -110,6 +122,27 @@
                             $isOut = $totalStock <= 0;
                         @endphp
                         <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-700/30 transition-colors">
+                            <td class="w-[95px] px-2 py-3 whitespace-nowrap text-center">
+                                <button type="button" 
+                                        @click="openQuickModal({
+                                            id: {{ $item->id }},
+                                            code: '{{ addslashes($item->sku) }}',
+                                            title: '{{ addslashes($item->name) }}',
+                                            category: '{{ addslashes($item->category) }}',
+                                            brand_model: '{{ addslashes(trim(($item->brand ? $item->brand . ' ' : '') . ($item->model ?: '')) ?: '-') }}',
+                                            branch: '{{ addslashes($item->branch?->name ?? '-') }}',
+                                            stock: '{{ number_format($totalStock, 0, ',', '.') }} {{ $item->unit }} (Min: {{ $minStock }})',
+                                            tracking: '{{ $item->is_serialized ? 'Serial Number (SN)' : 'Non-Serial' }}{{ $item->is_reusable ? ' • Reusable' : '' }}',
+                                            is_serialized: {{ $item->is_serialized ? 'true' : 'false' }},
+                                            price: '{{ $item->cost_price ? 'Rp' . number_format($item->cost_price, 0, ',', '.') : '-' }}',
+                                            status_label: '{{ $isOut ? 'Habis' : ($isLow ? 'Menipis' : 'Tersedia') }}',
+                                            status_class: '{{ $isOut ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400' : ($isLow ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400') }}',
+                                            status_dot_class: '{{ $isOut ? 'bg-red-500' : ($isLow ? 'bg-amber-500' : 'bg-emerald-500') }}'
+                                        })"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
+                            </td>
                             <td class="px-4 py-3 font-mono font-bold text-indigo-600 dark:text-indigo-400">
                                 {{ $item->sku }}
                             </td>
@@ -155,26 +188,6 @@
                             </td>
                             <td class="px-4 py-3 text-right text-slate-700 dark:text-slate-300 font-medium">
                                 {{ $item->cost_price ? 'Rp' . number_format($item->cost_price, 0, ',', '.') : '-' }}
-                            </td>
-                            <td class="px-4 py-3 text-center">
-                                <div class="flex items-center justify-center gap-1">
-                                    @if($item->is_serialized)
-                                        <button wire:click="openSerialsModal({{ $item->id }})" type="button" title="Lihat Daftar Serial Number"
-                                                class="p-1.5 text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/50 rounded-lg transition-colors">
-                                            <span class="material-symbols-outlined" style="font-size:18px">devices</span>
-                                        </button>
-                                    @endif
-
-                                    <button wire:click="openEditModal({{ $item->id }})" type="button" title="Edit Barang"
-                                            class="p-1.5 text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-lg transition-colors">
-                                        <span class="material-symbols-outlined" style="font-size:18px">edit</span>
-                                    </button>
-
-                                    <button wire:click="deleteItem({{ $item->id }})" wire:confirm="Hapus barang '{{ $item->name }}' dari katalog?" type="button" title="Hapus Barang"
-                                            class="p-1.5 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors">
-                                        <span class="material-symbols-outlined" style="font-size:18px">delete</span>
-                                    </button>
-                                </div>
                             </td>
                         </tr>
                     @empty
@@ -814,4 +827,69 @@
             };
         }
     </script>
+
+    {{-- Quick Action Modal Master Barang --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        badge-code="activeItem.code"
+        status-pill="activeItem.status_label"
+        status-class="activeItem.status_class"
+        title="activeItem.title"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3">
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Kategori:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.category"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Merek / Model:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.brand_model"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Stok Fisik:</span>
+                    <span class="font-bold text-slate-900 dark:text-slate-100" x-text="activeItem.stock"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Harga Beli:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.price"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Pelacakan:</span>
+                    <span class="font-medium text-purple-600 dark:text-purple-400" x-text="activeItem.tracking"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Cabang:</span>
+                    <span class="font-medium text-slate-700 dark:text-slate-300" x-text="activeItem.branch"></span>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <button type="button" 
+                        x-show="activeItem.is_serialized"
+                        @click="$wire.openSerialsModal(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 border border-purple-200 dark:border-purple-800 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs">
+                    <span class="material-symbols-outlined text-sm">devices</span>
+                    <span>Lihat Daftar Serial Number (SN)</span>
+                </button>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <button type="button" 
+                    @click="$wire.openEditModal(activeItem.id); closeQuickModal()" 
+                    class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                ✏️ Edit Barang
+            </button>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button" 
+                    @click="if(confirm('Hapus barang ini dari katalog?')) { $wire.deleteItem(activeItem.id); closeQuickModal(); }" 
+                    class="text-red-600 hover:text-red-700 hover:underline font-medium cursor-pointer">
+                🗑️ Hapus
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>

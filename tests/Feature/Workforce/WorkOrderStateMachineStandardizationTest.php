@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Workforce;
 
-use App\Models\Company;
 use App\Models\Master\Branch;
 use App\Models\User;
 use App\Models\Workforce\WorkOrder;
@@ -24,7 +23,6 @@ class WorkOrderStateMachineStandardizationTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected Company $company;
     protected Branch $branch;
     protected User $supervisor;
     protected User $technician;
@@ -34,28 +32,33 @@ class WorkOrderStateMachineStandardizationTest extends TestCase
     {
         parent::setUp();
 
-        $this->company = Company::factory()->create();
-        $this->branch = Branch::factory()->create(['company_id' => $this->company->id]);
+        $this->branch = Branch::create([
+            'name' => 'Cabang Utama',
+            'code' => 'CBG-01',
+            'is_active' => true,
+        ]);
 
         $this->supervisor = User::factory()->create([
-            'company_id' => $this->company->id,
             'branch_id' => $this->branch->id,
             'job_function' => 'NOC',
-            'role' => 'noc',
         ]);
 
         $this->technician = User::factory()->create([
-            'company_id' => $this->company->id,
             'branch_id' => $this->branch->id,
             'job_function' => 'technician',
-            'role' => 'technician',
         ]);
 
         $this->otherTechnician = User::factory()->create([
-            'company_id' => $this->company->id,
             'branch_id' => $this->branch->id,
             'job_function' => 'technician',
-            'role' => 'technician',
+        ]);
+
+        \App\Models\Workforce\Attendance::create([
+            'technician_id' => $this->technician->id,
+            'date' => \Carbon\Carbon::today(),
+            'checked_in_at' => \Carbon\Carbon::now()->subHour(),
+            'checked_out_at' => null,
+            'status' => \Src\Domain\Workforce\Enums\AttendanceStatus::CHECKED_IN,
         ]);
     }
 
@@ -113,7 +116,6 @@ class WorkOrderStateMachineStandardizationTest extends TestCase
     public function test_terminal_states_cannot_transition_to_any_status(): void
     {
         $closedWo = WorkOrder::create([
-            'company_id' => $this->company->id,
             'branch_id' => $this->branch->id,
             'title' => 'Closed WO',
             'status' => WorkOrderStateMachine::STATUS_CLOSED,
@@ -131,7 +133,6 @@ class WorkOrderStateMachineStandardizationTest extends TestCase
     public function test_cancelled_state_cannot_transition_to_any_status(): void
     {
         $cancelledWo = WorkOrder::create([
-            'company_id' => $this->company->id,
             'branch_id' => $this->branch->id,
             'title' => 'Cancelled WO',
             'status' => WorkOrderStateMachine::STATUS_CANCELLED,
@@ -149,7 +150,6 @@ class WorkOrderStateMachineStandardizationTest extends TestCase
     public function test_technician_cannot_cancel_work_order(): void
     {
         $wo = WorkOrder::create([
-            'company_id' => $this->company->id,
             'branch_id' => $this->branch->id,
             'title' => 'Assigned WO',
             'status' => WorkOrderStateMachine::STATUS_IN_PROGRESS,
@@ -177,7 +177,6 @@ class WorkOrderStateMachineStandardizationTest extends TestCase
     public function test_technician_cannot_directly_complete_or_close_work_order(): void
     {
         $wo = WorkOrder::create([
-            'company_id' => $this->company->id,
             'branch_id' => $this->branch->id,
             'title' => 'In Progress WO',
             'status' => WorkOrderStateMachine::STATUS_IN_PROGRESS,
@@ -213,7 +212,6 @@ class WorkOrderStateMachineStandardizationTest extends TestCase
     public function test_supervisor_can_cancel_with_mandatory_reason(): void
     {
         $wo = WorkOrder::create([
-            'company_id' => $this->company->id,
             'branch_id' => $this->branch->id,
             'title' => 'Open WO',
             'status' => WorkOrderStateMachine::STATUS_OPEN,
@@ -247,7 +245,6 @@ class WorkOrderStateMachineStandardizationTest extends TestCase
     public function test_transition_to_pending_requires_mandatory_delay_reason(): void
     {
         $wo = WorkOrder::create([
-            'company_id' => $this->company->id,
             'branch_id' => $this->branch->id,
             'title' => 'In Progress WO',
             'status' => WorkOrderStateMachine::STATUS_IN_PROGRESS,
@@ -282,7 +279,6 @@ class WorkOrderStateMachineStandardizationTest extends TestCase
     public function test_transition_to_revision_requires_mandatory_revision_reason(): void
     {
         $wo = WorkOrder::create([
-            'company_id' => $this->company->id,
             'branch_id' => $this->branch->id,
             'title' => 'Submitted WO',
             'status' => WorkOrderStateMachine::STATUS_SUBMITTED,
@@ -317,7 +313,6 @@ class WorkOrderStateMachineStandardizationTest extends TestCase
     public function test_unassigned_technician_cannot_transition_work_order(): void
     {
         $wo = WorkOrder::create([
-            'company_id' => $this->company->id,
             'branch_id' => $this->branch->id,
             'title' => 'Assigned WO',
             'status' => WorkOrderStateMachine::STATUS_ASSIGNED,
@@ -345,7 +340,6 @@ class WorkOrderStateMachineStandardizationTest extends TestCase
     public function test_supervisor_can_transition_submitted_to_completed_and_closed(): void
     {
         $wo = WorkOrder::create([
-            'company_id' => $this->company->id,
             'branch_id' => $this->branch->id,
             'title' => 'Submitted WO',
             'status' => WorkOrderStateMachine::STATUS_SUBMITTED,
@@ -389,7 +383,6 @@ class WorkOrderStateMachineStandardizationTest extends TestCase
     public function test_mobile_api_status_transition_enforces_pending_reason_and_supervisor_closure(): void
     {
         $wo = WorkOrder::create([
-            'company_id' => $this->company->id,
             'branch_id' => $this->branch->id,
             'title' => 'API In Progress WO',
             'status' => WorkOrderStateMachine::STATUS_IN_PROGRESS,

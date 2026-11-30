@@ -1,4 +1,16 @@
-<div class="space-y-6">
+<div class="space-y-6"
+     x-data="{
+        quickModalOpen: false,
+        activeItem: {},
+        openQuickModal(item) {
+            this.activeItem = item;
+            this.quickModalOpen = true;
+        },
+        closeQuickModal() {
+            this.quickModalOpen = false;
+            this.activeItem = {};
+        }
+     }">
     {{-- Header & Title --}}
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -82,6 +94,7 @@
             <table class="w-full text-left border-collapse">
                 <thead>
                     <tr class="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/75 dark:bg-slate-900/40 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <th class="w-[95px] px-2 py-3 whitespace-nowrap text-center">Aksi</th>
                         <th class="py-3 px-4">No. Pemakaian</th>
                         <th class="py-3 px-4">Tanggal</th>
                         <th class="py-3 px-4">Teknisi</th>
@@ -89,12 +102,32 @@
                         <th class="py-3 px-4">Jenis Pekerjaan</th>
                         <th class="py-3 px-4">Redaman Optik</th>
                         <th class="py-3 px-4">Material Terpasang</th>
-                        <th class="py-3 px-4 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50 text-xs sm:text-sm">
                     @forelse($usages as $usg)
                         <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-700/20 transition-colors">
+                            <td class="w-[95px] px-2 py-3.5 whitespace-nowrap text-center">
+                                <button type="button" 
+                                        @click="openQuickModal({
+                                            id: {{ $usg->id }},
+                                            code: '{{ addslashes($usg->usage_number) }}',
+                                            title: '{{ addslashes($usg->customer?->name ?: 'Pemakaian ' . $usg->usage_number) }}',
+                                            date: '{{ $usg->usage_date->format('d/m/Y') }}',
+                                            technician: '{{ addslashes($usg->technician?->name ?? '-') }}',
+                                            customer: '{{ addslashes($usg->customer?->name ?? '-') }}',
+                                            phone: '{{ addslashes($usg->customer?->phone ?? '-') }}',
+                                            work_order: '{{ strtoupper($usg->work_order_type) }}',
+                                            optical_power: '{{ addslashes($usg->optical_power ?: '-') }}',
+                                            items_count: '{{ $usg->items->count() }} item',
+                                            status_label: 'Tercatat',
+                                            status_class: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-400',
+                                            status_dot_class: 'bg-indigo-500'
+                                        })"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
+                            </td>
                             <td class="py-3.5 px-4">
                                 <span class="font-mono font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-md border border-indigo-200 dark:border-indigo-800 text-xs">
                                     {{ $usg->usage_number }}
@@ -132,13 +165,6 @@
                                         </div>
                                     @endforeach
                                 </div>
-                            </td>
-                            <td class="py-3.5 px-4 text-right">
-                                <button wire:click="showDetail({{ $usg->id }})"
-                                        class="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs rounded-lg transition-colors">
-                                    <span class="material-symbols-outlined text-sm">visibility</span>
-                                    <span>Detail</span>
-                                </button>
                             </td>
                         </tr>
                     @empty
@@ -416,4 +442,60 @@
             </div>
         </div>
     @endif
+
+    {{-- Quick Action Modal Pemakaian Material --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        badge-code="activeItem.code"
+        status-pill="activeItem.status_label"
+        status-class="activeItem.status_class"
+        title="activeItem.title"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3">
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Tanggal:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.date"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Teknisi:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.technician"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Pelanggan:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.customer"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Jenis Pekerjaan:</span>
+                    <span class="font-medium text-indigo-600 dark:text-indigo-400" x-text="activeItem.work_order"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Redaman Optik:</span>
+                    <span class="font-mono font-bold text-slate-800 dark:text-slate-200" x-text="activeItem.optical_power"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Material Terpasang:</span>
+                    <span class="font-bold text-emerald-600 dark:text-emerald-400" x-text="activeItem.items_count"></span>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <button type="button" 
+                        @click="$wire.showDetail(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs">
+                    <span class="material-symbols-outlined text-sm">visibility</span>
+                    <span>Lihat Rincian Material & Serial</span>
+                </button>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <button type="button" 
+                    @click="$wire.showDetail(activeItem.id); closeQuickModal()" 
+                    class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                👁️ Detail Pemakaian
+            </button>
+        </x-slot:utility>
+    </x-quick-action-modal>
 </div>

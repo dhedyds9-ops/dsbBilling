@@ -124,7 +124,9 @@ class GenieAcsWanManagerTest extends TestCase
         $this->assertNotNull($interceptedTaskPayload, 'GenieACS task should have been dispatched.');
         $this->assertEquals('provisions', $interceptedTaskPayload['name']);
         $this->assertIsArray($interceptedTaskPayload['provisions']);
-        $this->assertStringStartsWith('temp_migrate_wan_', $interceptedTaskPayload['provisions'][0]);
+        $firstEntry = $interceptedTaskPayload['provisions'][0];
+        $provName = is_array($firstEntry) ? ($firstEntry[0] ?? '') : $firstEntry;
+        $this->assertStringStartsWith('temp_migrate_wan_', $provName);
     }
 
     public function test_driver_add_provision_task_uses_provisions_task_name(): void
@@ -144,7 +146,7 @@ class GenieAcsWanManagerTest extends TestCase
         $this->assertTrue($result);
         $this->assertNotNull($interceptedBody);
         $this->assertEquals('provisions', $interceptedBody['name']);
-        $this->assertEquals(['dsBilling_Setup_WAN'], $interceptedBody['provisions']);
+        $this->assertEquals([['dsBilling_Setup_WAN']], $interceptedBody['provisions']);
     }
 
     public function test_reboot_device_sends_reboot_task(): void
