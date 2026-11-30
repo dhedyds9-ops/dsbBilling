@@ -1,4 +1,26 @@
-<div class="space-y-6">
+<div class="space-y-6"
+     x-data="{
+         quickModalOpen: false,
+         activeItem: {
+             id: null,
+             code: '',
+             title: '',
+             date: '',
+             warehouse: '',
+             recipient: '',
+             method: '',
+             customer: '',
+             items_count: '',
+             print_url: ''
+         },
+         openQuickModal(item) {
+             this.activeItem = item;
+             this.quickModalOpen = true;
+         },
+         closeQuickModal() {
+             this.quickModalOpen = false;
+         }
+     }">
     {{-- Header & Title --}}
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -83,6 +105,7 @@
             <table class="w-full text-left border-collapse">
                 <thead>
                     <tr class="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/75 dark:bg-slate-900/40 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <th class="w-[95px] px-2 py-3 text-center whitespace-nowrap">Aksi</th>
                         <th class="py-3 px-4">No. Pengeluaran</th>
                         <th class="py-3 px-4">Tanggal & Waktu</th>
                         <th class="py-3 px-4">Gudang Asal</th>
@@ -90,12 +113,29 @@
                         <th class="py-3 px-4">Penerima Fisik (Custody)</th>
                         <th class="py-3 px-4">Metode Distribusi</th>
                         <th class="py-3 px-4">Pelanggan</th>
-                        <th class="py-3 px-4 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50 text-xs sm:text-sm">
                     @forelse($dispatches as $dsp)
                         <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-700/20 transition-colors">
+                            <td class="w-[95px] px-2 py-3.5 whitespace-nowrap text-center">
+                                <button type="button" 
+                                        @click="openQuickModal({
+                                            id: {{ $dsp->id }},
+                                            code: '{{ addslashes($dsp->dispatch_number) }}',
+                                            title: '{{ addslashes($dsp->recipient?->name ?? 'Pengeluaran #'.$dsp->id) }}',
+                                            date: '{{ $dsp->dispatched_at->format('d/m/Y H:i') }}',
+                                            warehouse: '{{ addslashes($dsp->warehouse?->name ?? '-') }}',
+                                            recipient: '{{ addslashes($dsp->recipient?->name ?? '-') }} ({{ $dsp->recipient_type === 'reseller' ? 'Reseller' : 'Teknisi' }})',
+                                            method: '{{ $dsp->distribution_method === 'pickup_reseller' ? 'Ambil Reseller (A)' : 'Teknisi Langsung (B)' }}',
+                                            customer: '{{ addslashes($dsp->customer?->name ?? 'Stok Operasional') }}',
+                                            items_count: '{{ $dsp->items->count() }} Item',
+                                            print_url: '{{ route('inventory.dispatches.print', $dsp->id) }}'
+                                        })"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
+                            </td>
                             <td class="py-3.5 px-4">
                                 <span class="font-mono font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-md border border-blue-200 dark:border-blue-800 text-xs">
                                     {{ $dsp->dispatch_number }}
@@ -163,21 +203,6 @@
                                     {{ $dsp->customer?->name ?? 'Stok Operasional' }}
                                 </div>
                                 <div class="text-[10px] text-slate-400">Petugas: {{ $dsp->dispatcher?->name ?? 'System' }}</div>
-                            </td>
-                            <td class="py-3.5 px-4 text-right">
-                                <div class="inline-flex items-center gap-1.5 justify-end">
-                                    <a href="{{ route('inventory.dispatches.print', $dsp->id) }}" target="_blank"
-                                       class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 font-semibold text-xs rounded-lg transition-colors border border-blue-200 dark:border-blue-800"
-                                       title="Cetak Surat Jalan (PDF / Print)">
-                                        <span class="material-symbols-outlined text-sm">print</span>
-                                        <span class="hidden sm:inline">Surat Jalan</span>
-                                    </a>
-                                    <button wire:click="showDetail({{ $dsp->id }})"
-                                            class="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-semibold text-xs rounded-lg transition-colors">
-                                        <span class="material-symbols-outlined text-sm">visibility</span>
-                                        <span>Detail</span>
-                                    </button>
-                                </div>
                             </td>
                         </tr>
                     @empty
@@ -684,4 +709,62 @@
             </div>
         </div>
     @endif
+
+    {{-- Quick Action Modal Dispatch --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        badge-code="activeItem.code"
+        status-pill="activeItem.method"
+        status-class="'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'"
+        title="activeItem.title"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3">
+            <div class="p-3.5 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 text-xs space-y-2.5">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Waktu Keluar:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="activeItem.date"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Gudang Asal:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.warehouse"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Penerima Fisik:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="activeItem.recipient"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Peruntukan:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.customer"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Total Item:</span>
+                    <span class="font-bold text-blue-600 dark:text-blue-400" x-text="activeItem.items_count"></span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+                <a :href="activeItem.print_url" target="_blank"
+                   class="w-full py-2.5 px-3 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-800 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">
+                    <span class="material-symbols-outlined text-sm">print</span>
+                    Surat Jalan
+                </a>
+                <button type="button" 
+                        @click="$wire.showDetail(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-200 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">
+                    <span class="material-symbols-outlined text-sm">visibility</span>
+                    Lihat Detail
+                </button>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a :href="activeItem.print_url" target="_blank" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                🖨️ Cetak PDF
+            </a>
+            <button type="button" @click="$wire.showDetail(activeItem.id); closeQuickModal()" class="text-slate-600 dark:text-slate-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                👁️ Rincian Item
+            </button>
+        </x-slot:utility>
+    </x-quick-action-modal>
 </div>

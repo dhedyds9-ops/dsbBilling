@@ -181,20 +181,49 @@ class PPPoEUser extends Model
         }
         $stripped = str_contains($rawUname, '@') ? explode('@', $rawUname)[0] : $rawUname;
 
-        // 4. Query active session directly if not loaded
+        // 4. Query active session directly with robust matching
         $active = \App\Models\ISP\PppActiveSession::where(function($q) use ($rawUname, $stripped) {
-            $q->where('name', $rawUname)->orWhere('name', $stripped);
-        })->latest('session_started_at')->first();
+            $q->where('name', $rawUname)
+              ->orWhere('name', $stripped)
+              ->orWhere('name', 'like', $rawUname)
+              ->orWhere('name', 'like', $stripped)
+              ->orWhere('name', 'like', "{$stripped}@%");
+        })
+        ->whereNotNull('address')
+        ->where('address', '!=', '')
+        ->where('address', '!=', '0.0.0.0')
+        ->orderByDesc('id')
+        ->first();
         if ($active?->address) {
             return $active->address;
         }
 
         // 5. Query unified online_sessions store
-        $online = \App\Models\ISP\OnlineSession::where(function($q) use ($rawUname, $stripped) {
-            $q->where('username', $rawUname)->orWhere('username', $stripped);
-        })->where('protocol', 'pppoe')->first();
-        if ($online?->address || $online?->ip_address) {
-            return $online->address ?: $online->ip_address;
+        $online = \App\Models\ISP\OnlineSession::where('protocol', 'pppoe')
+            ->where(function($q) use ($rawUname, $stripped) {
+                if ($this->id) {
+                    $q->where('pppoe_user_id', $this->id)
+                      ->orWhere('customer_service_id', $this->customer_service_id);
+                }
+                $q->orWhere('username', $rawUname)
+                  ->orWhere('username', $stripped)
+                  ->orWhere('username', 'like', $rawUname)
+                  ->orWhere('username', 'like', $stripped)
+                  ->orWhere('username', 'like', "{$stripped}@%");
+            })
+            ->where(function($q) {
+                $q->whereNotNull('address')->where('address', '!=', '')->where('address', '!=', '0.0.0.0')
+                  ->orWhere(function($sq) {
+                      $sq->whereNotNull('ip_address')->where('ip_address', '!=', '')->where('ip_address', '!=', '0.0.0.0');
+                  });
+            })
+            ->orderByDesc('id')
+            ->first();
+        if (!empty($online?->address)) {
+            return $online->address;
+        }
+        if (!empty($online?->ip_address)) {
+            return $online->ip_address;
         }
 
         // 6. Eager loaded latest RADIUS accounting if active
@@ -205,15 +234,28 @@ class PPPoEUser extends Model
         // 7. Active RADIUS accounting record
         $radiusAcct = $this->radiusAccountings()
             ->whereNull('acct_stop_time')
-            ->latest('acct_start_time')
+            ->whereNotNull('framed_ip_address')
+            ->where('framed_ip_address', '!=', '')
+            ->where('framed_ip_address', '!=', '0.0.0.0')
+            ->orderByDesc('id')
             ->first();
         if ($radiusAcct?->framed_ip_address) {
             return $radiusAcct->framed_ip_address;
         }
 
         $fallbackRa = \App\Models\ISP\RadiusAccounting::where(function($q) use ($rawUname, $stripped) {
-            $q->where('username', $rawUname)->orWhere('username', $stripped);
-        })->whereNull('acct_stop_time')->latest('acct_start_time')->first();
+            $q->where('username', $rawUname)
+              ->orWhere('username', $stripped)
+              ->orWhere('username', 'like', $rawUname)
+              ->orWhere('username', 'like', $stripped)
+              ->orWhere('username', 'like', "{$stripped}@%");
+        })
+        ->whereNull('acct_stop_time')
+        ->whereNotNull('framed_ip_address')
+        ->where('framed_ip_address', '!=', '')
+        ->where('framed_ip_address', '!=', '0.0.0.0')
+        ->orderByDesc('id')
+        ->first();
         if ($fallbackRa?->framed_ip_address) {
             return $fallbackRa->framed_ip_address;
         }
@@ -236,12 +278,12 @@ class PPPoEUser extends Model
 
     public function activeSession()
     {
-        return $this->hasOne(\App\Models\ISP\PppActiveSession::class, 'name', 'username')->latestOfMany('session_started_at');
+        return $this->hasOne(\App\Models\ISP\PppActiveSession::class, 'name', 'username')->latestOfMany('id');
     }
 
     public function latestAccounting()
     {
-        return $this->hasOne(\App\Models\ISP\RadiusAccounting::class, 'username', 'username')->latestOfMany('acct_start_time');
+        return $this->hasOne(\App\Models\ISP\RadiusAccounting::class, 'username', 'username')->latestOfMany('id');
     }
 }
 

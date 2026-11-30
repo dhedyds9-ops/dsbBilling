@@ -1,4 +1,27 @@
-<div class="space-y-6">
+<div class="space-y-6"
+     x-data="{
+         quickModalOpen: false,
+         activeItem: {
+             id: null,
+             code: '',
+             title: '',
+             date: '',
+             returner: '',
+             warehouse: '',
+             status: '',
+             status_label: '',
+             status_class: '',
+             inspector: '',
+             can_qc: false
+         },
+         openQuickModal(item) {
+             this.activeItem = item;
+             this.quickModalOpen = true;
+         },
+         closeQuickModal() {
+             this.quickModalOpen = false;
+         }
+     }">
     {{-- Header & Title --}}
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -93,6 +116,7 @@
             <table class="w-full text-left border-collapse">
                 <thead>
                     <tr class="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/75 dark:bg-slate-900/40 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <th class="w-[95px] px-2 py-3 text-center whitespace-nowrap">Aksi</th>
                         <th class="py-3 px-4">No. Retur</th>
                         <th class="py-3 px-4">Tanggal Pengajuan</th>
                         <th class="py-3 px-4">Pihak Pengembali</th>
@@ -100,12 +124,30 @@
                         <th class="py-3 px-4">Gudang Tujuan</th>
                         <th class="py-3 px-4">Status QC</th>
                         <th class="py-3 px-4">Pemeriksa QC</th>
-                        <th class="py-3 px-4 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50 text-xs sm:text-sm">
                     @forelse($returns as $ret)
                         <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-700/20 transition-colors">
+                            <td class="w-[95px] px-2 py-3.5 whitespace-nowrap text-center">
+                                <button type="button" 
+                                        @click="openQuickModal({
+                                            id: {{ $ret->id }},
+                                            code: '{{ addslashes($ret->return_number) }}',
+                                            title: '{{ addslashes($ret->returner?->name ?? 'Retur #'.$ret->id) }}',
+                                            date: '{{ $ret->created_at->format('d/m/Y H:i') }}',
+                                            returner: '{{ addslashes($ret->returner?->name ?? '-') }} ({{ $ret->returner_type === 'reseller' ? 'Reseller' : 'Teknisi' }})',
+                                            warehouse: '{{ addslashes($ret->warehouse?->name ?? '-') }}',
+                                            status: '{{ $ret->status }}',
+                                            status_label: '{{ $ret->status === 'accepted' ? 'Diterima' : ($ret->status === 'pending_qc' ? 'Menunggu QC' : 'Ditolak') }}',
+                                            status_class: '{{ $ret->status === 'accepted' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : ($ret->status === 'pending_qc' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300') }}',
+                                            inspector: '{{ addslashes($ret->inspector?->name ?? '-') }}',
+                                            can_qc: {{ $ret->status === 'pending_qc' ? 'true' : 'false' }}
+                                        })"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
+                            </td>
                             <td class="py-3.5 px-4">
                                 <span class="font-mono font-bold text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/40 px-2 py-0.5 rounded-md border border-teal-200 dark:border-teal-800 text-xs">
                                     {{ $ret->return_number }}
@@ -169,23 +211,6 @@
                             </td>
                             <td class="py-3.5 px-4 text-slate-600 dark:text-slate-400 text-xs">
                                 {{ $ret->inspector?->name ?? '-' }}
-                            </td>
-                            <td class="py-3.5 px-4 text-right">
-                                <div class="inline-flex items-center gap-1.5">
-                                    <button wire:click="showDetail({{ $ret->id }})"
-                                            class="p-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg transition-colors"
-                                            title="Lihat Detail">
-                                        <span class="material-symbols-outlined text-sm">visibility</span>
-                                    </button>
-
-                                    @if($ret->status === 'pending_qc')
-                                        <button wire:click="openQCModal({{ $ret->id }})"
-                                                class="px-3 py-1 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-lg transition-colors flex items-center gap-1">
-                                            <span class="material-symbols-outlined text-xs">fact_check</span>
-                                            <span>Inspeksi QC</span>
-                                        </button>
-                                    @endif
-                                </div>
                             </td>
                         </tr>
                     @empty
@@ -535,4 +560,58 @@
             </div>
         </div>
     @endif
+
+    {{-- Quick Action Modal Returns --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        badge-code="activeItem.code"
+        status-pill="activeItem.status_label"
+        status-class="activeItem.status_class"
+        title="activeItem.title"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3">
+            <div class="p-3.5 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 text-xs space-y-2.5">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Tanggal Pengajuan:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="activeItem.date"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Pihak Pengembali:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="activeItem.returner"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Gudang Tujuan:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.warehouse"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Pemeriksa QC:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.inspector"></span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-2">
+                <div x-show="activeItem.can_qc">
+                    <button type="button" 
+                            @click="$wire.openQCModal(activeItem.id); closeQuickModal()" 
+                            class="w-full py-2.5 px-3 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs">
+                        <span class="material-symbols-outlined text-sm">fact_check</span>
+                        <span>Mulai Inspeksi QC Gudang</span>
+                    </button>
+                </div>
+                <button type="button" 
+                        @click="$wire.showDetail(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-200 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">
+                    <span class="material-symbols-outlined text-sm">visibility</span>
+                    Lihat Rincian Retur
+                </button>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <button type="button" @click="$wire.showDetail(activeItem.id); closeQuickModal()" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                👁️ Detail
+            </button>
+        </x-slot:utility>
+    </x-quick-action-modal>
 </div>

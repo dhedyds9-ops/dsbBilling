@@ -195,13 +195,13 @@
                             $layanan = '-';
                             if ($svc && $svc->pppoeUser) {
                                 $isOnline = $svc->pppoeUser->is_online ?? false;
-                                $ipAddress = $svc->pppoeUser->static_ip ?? 'Dynamic';
+                                $ipAddress = $svc->pppoeUser->ip_address ?? $svc->pppoeUser->static_ip ?? 'Dynamic';
                                 $username = $svc->pppoeUser->username ?? '-';
                                 $password = $svc->pppoeUser->password ?? '-';
                                 $layanan = 'PPPoE';
                             } elseif ($svc && $svc->hotspotUser) {
                                 $isOnline = $svc->hotspotUser->is_online ?? false;
-                                $ipAddress = $svc->hotspotUser->static_ip ?? 'Dynamic';
+                                $ipAddress = $svc->hotspotUser->ip_address ?? $svc->hotspotUser->static_ip ?? 'Dynamic';
                                 $username = $svc->hotspotUser->username ?? '-';
                                 $password = $svc->hotspotUser->password ?? '-';
                                 $layanan = 'Hotspot';
@@ -340,13 +340,37 @@
                             </td>
                             
                             {{-- Paket --}}
-                            <td class="px-4 py-3 whitespace-nowrap {{ $textSecondary }}">
-                                {{ $paket }}
+                            <td class="px-4 py-3 whitespace-nowrap">
+                                @if(!empty($paket) && $paket !== '-')
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/80 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+                                        {{ $paket }}
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs text-slate-400 bg-slate-100 dark:bg-slate-800 dark:text-slate-500">
+                                        -
+                                    </span>
+                                @endif
                             </td>
                             
                             {{-- Ip Address --}}
-                            <td class="px-4 py-3 whitespace-nowrap {{ $textSecondary }} font-mono text-xs" style="text-decoration: none !important;">
-                                <x-ui.ip-link :ip="$ipAddress" :icon="true" />
+                            <td class="px-4 py-3 whitespace-nowrap font-mono text-xs" style="text-decoration: none !important;">
+                                @if(!empty($ipAddress) && $ipAddress !== '-' && $ipAddress !== 'Dynamic')
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-medium {{ $isOnline ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800' : 'bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700' }}">
+                                        <span class="w-1.5 h-1.5 rounded-full {{ $isOnline ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
+                                        <x-ui.ip-link :ip="$ipAddress" />
+                                    </span>
+                                @elseif($isOnline)
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-sans font-medium bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                                        Dynamic (Online)
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-sans text-slate-400 bg-slate-100 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                                        Dynamic
+                                    </span>
+                                @endif
                             </td>
                             
                             {{-- Owner/Reseller --}}

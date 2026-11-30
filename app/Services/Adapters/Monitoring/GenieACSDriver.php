@@ -1112,6 +1112,8 @@ JS;
             'task_queued' => false,
             'connection_request_success' => false,
             'is_online' => false,
+            'last_inform' => null,
+            'last_inform_diff' => null,
             'error' => null,
         ];
 
@@ -1123,7 +1125,36 @@ JS;
             }
             $encodedId = urlencode($realDeviceId);
 
-            // 1. Antrikan tugas refresh parameter ke antrean GenieACS (tanpa pemicu langsung)
+            // 1. Periksa dulu telemetry terkini di GenieACS (terutama _lastInform)
+            $isOnlineViaInform = false;
+            $lastInformStr = null;
+            $lastInformDiff = null;
+
+            try {
+                $q = urlencode(json_encode(['_id' => $realDeviceId]));
+                $checkResp = Http::timeout(5)
+                    ->withBasicAuth($this->username, $this->password)
+                    ->get("{$this->baseUrl}/devices?query={$q}&projection=_id,_lastInform");
+
+                if ($checkResp->successful()) {
+                    $devArr = $checkResp->json();
+                    if (!empty($devArr[0]['_lastInform'])) {
+                        $lastInformStr = $devArr[0]['_lastInform'];
+                        $lastInformCarbon = Carbon::parse($lastInformStr);
+                        $lastInformDiff = $lastInformCarbon->diffForHumans();
+                        $result['last_inform'] = $lastInformStr;
+                        $result['last_inform_diff'] = $lastInformDiff;
+
+                        // Jika perangkat mengirim Inform dalam 20 menit terakhir, modem terkonfirmasi AKTIF/ONLINE di server
+                        if (abs(now()->diffInMinutes($lastInformCarbon)) <= 20) {
+                            $isOnlineViaInform = true;
+                            $result['is_online'] = true;
+                        }
+                    }
+                }
+            } catch (\Throwable) {}
+
+            // 2. Antrikan tugas refresh parameter ke antrean GenieACS (tanpa pemicu langsung)
             // Ini SELALU berhasil (HTTP 200/202) terlepas modem online, offline, atau di balik NAT
             $refreshObjects = [
                 'InternetGatewayDevice.LANDevice.1.Hosts',
@@ -1144,7 +1175,7 @@ JS;
             foreach ($refreshObjects as $obj) {
                 try {
                     $url = "{$this->baseUrl}/devices/{$encodedId}/tasks";
-                    $resp = Http::timeout(4)
+                    $resp = Http::timeout(5)
                         ->withBasicAuth($this->username, $this->password)
                         ->asJson()
                         ->post($url, ['name' => 'refreshObject', 'objectName' => $obj]);
@@ -1155,12 +1186,13 @@ JS;
                 } catch (\Throwable) {}
             }
 
-            // 2. Coba kirim Connection Request aktif (port 7547)
-            // Jika modem online dan terjangkau, GenieACS akan mengembalikan HTTP 200/202.
-            // Jika kabel tercabut, mati daya, atau unreach, GenieACS akan mengembalikan HTTP 502 / timeout.
+            // 3. Coba kirim Connection Request aktif (port 7547)
+            // Jika modem online dan terjangkau langsung, GenieACS akan mengembalikan HTTP 200/202.
+            // Jika modem di balik NAT / PPPoE firewall / CGNAT, Connection Request akan timeout atau HTTP 502.
             try {
+                $crTimeout = max(12, $this->timeout);
                 $crUrl = "{$this->baseUrl}/devices/{$encodedId}/tasks?connection_request";
-                $crResp = Http::timeout(4)
+                $crResp = Http::timeout($crTimeout)
                     ->withBasicAuth($this->username, $this->password)
                     ->asJson()
                     ->post($crUrl, [
@@ -1174,13 +1206,23 @@ JS;
                     $result['task_queued'] = true;
                 } else {
                     $result['connection_request_success'] = false;
-                    $result['is_online'] = false;
-                    $result['error'] = 'GenieACS connection request gagal (HTTP ' . $crResp->status() . '). Modem tidak merespons port 7547.';
+                    if ($isOnlineViaInform) {
+                        $result['is_online'] = true;
+                        $result['error'] = "Port 7547 di balik NAT/firewall (Modem terkonfirmasi ONLINE via Inform ACS {$lastInformDiff}). Tugas refresh telah diantrikan dan akan disinkronkan otomatis saat Inform berkala berikutnya.";
+                    } else {
+                        $result['is_online'] = false;
+                        $result['error'] = 'GenieACS connection request gagal (HTTP ' . $crResp->status() . '). Modem tidak merespons port 7547.';
+                    }
                 }
             } catch (\Throwable $ce) {
                 $result['connection_request_success'] = false;
-                $result['is_online'] = false;
-                $result['error'] = 'Connection request timeout/unreachable: ' . $ce->getMessage();
+                if ($isOnlineViaInform) {
+                    $result['is_online'] = true;
+                    $result['error'] = "Port 7547 di balik NAT/firewall (Modem terkonfirmasi ONLINE via Inform ACS {$lastInformDiff}). Tugas refresh telah diantrikan dan akan disinkronkan otomatis saat Inform berkala berikutnya.";
+                } else {
+                    $result['is_online'] = false;
+                    $result['error'] = 'Connection request timeout/unreachable: ' . $ce->getMessage();
+                }
             }
 
             return $result;
@@ -1193,7 +1235,7 @@ JS;
     public function summonDevice(string $deviceId): bool
     {
         $res = $this->summonDeviceResult($deviceId);
-        return !empty($res['connection_request_success']);
+        return !empty($res['connection_request_success']) || !empty($res['is_online']);
     }
 
     public function getTasks(string $deviceId, ?string $status = null): array

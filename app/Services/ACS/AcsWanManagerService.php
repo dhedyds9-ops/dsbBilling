@@ -283,9 +283,8 @@ let isFiberHome = ("{$vendor}".includes("fiberhome") || brand.indexOf("FiberHome
 
 if ({$vlanEnabledStr} && {$vlanId} > 0) {
     if (isFiberHome) {
-        declare(basePath + ".X_FH_WANGponLinkConfig.VLANIDMark", {value: now}, {value: {$vlanId}});
-        declare(basePath + ".X_FH_WANGponLinkConfig.VLANID", {value: now}, {value: {$vlanId}});
-        declare(basePath + ".X_FH_WANGponLinkConfig.Mode", {value: now}, {value: 1});
+        declare(pppPath + ".VLANEnable", {value: now}, {value: true});
+        declare(pppPath + ".VLANID", {value: now}, {value: {$vlanId}});
     } else if (isHuawei) {
         declare(basePath + ".WANEthernetLinkConfig.X_HW_VLAN", {value: now}, {value: {$vlanId}});
         declare(basePath + ".WANEthernetLinkConfig.Mode", {value: now}, {value: 2});
@@ -295,11 +294,16 @@ if ({$vlanEnabledStr} && {$vlanId} > 0) {
         declare(pppPath + ".X_ZTE-COM_VLANEnable", {value: now}, {value: 1});
         declare(basePath + ".X_ZTE-COM_VLANID", {value: now}, {value: {$vlanId}});
     } else {
+        declare(pppPath + ".VLANEnable", {value: now}, {value: true});
+        declare(pppPath + ".VLANID", {value: now}, {value: {$vlanId}});
         declare(basePath + ".WANEthernetLinkConfig.X_HW_VLAN", {value: now}, {value: {$vlanId}});
         declare(basePath + ".VLANID", {value: now}, {value: {$vlanId}});
     }
 } else {
-    if (isHuawei) {
+    if (isFiberHome) {
+        declare(pppPath + ".VLANEnable", {value: now}, {value: false});
+        declare(pppPath + ".VLANID", {value: now}, {value: 0});
+    } else if (isHuawei) {
         declare(basePath + ".WANEthernetLinkConfig.X_HW_VLAN", {value: now}, {value: 0});
         declare(basePath + ".WANEthernetLinkConfig.Mode", {value: now}, {value: 1});
     } else if (isZte) {
@@ -442,9 +446,8 @@ let isFiberHome = ("{$vendor}".includes("fiberhome") || brand.indexOf("FiberHome
 
 if ({$vlanEnabledStr} && {$vlanId} > 0) {
     if (isFiberHome) {
-        declare("{$parentPath}.X_FH_WANGponLinkConfig.VLANIDMark", {value: now}, {value: {$vlanId}});
-        declare("{$parentPath}.X_FH_WANGponLinkConfig.VLANID", {value: now}, {value: {$vlanId}});
-        declare("{$parentPath}.X_FH_WANGponLinkConfig.Mode", {value: now}, {value: 1});
+        declare(pppPath + ".VLANEnable", {value: now}, {value: true});
+        declare(pppPath + ".VLANID", {value: now}, {value: {$vlanId}});
     } else if (isHuawei) {
         declare("{$parentPath}.WANEthernetLinkConfig.X_HW_VLAN", {value: now}, {value: {$vlanId}});
         declare("{$parentPath}.WANEthernetLinkConfig.Mode", {value: now}, {value: 2});
@@ -453,6 +456,14 @@ if ({$vlanEnabledStr} && {$vlanId} > 0) {
         declare(pppPath + ".X_ZTE-COM_VLANID", {value: now}, {value: {$vlanId}});
         declare(pppPath + ".X_ZTE-COM_VLANEnable", {value: now}, {value: 1});
         declare("{$parentPath}.X_ZTE-COM_VLANID", {value: now}, {value: {$vlanId}});
+    } else {
+        declare(pppPath + ".VLANEnable", {value: now}, {value: true});
+        declare(pppPath + ".VLANID", {value: now}, {value: {$vlanId}});
+    }
+} else {
+    if (isFiberHome) {
+        declare(pppPath + ".VLANEnable", {value: now}, {value: false});
+        declare(pppPath + ".VLANID", {value: now}, {value: 0});
     }
 }
 JS;
@@ -545,9 +556,13 @@ JS;
                     $parameters["{$parentPath}.X_ZTE-COM_VLANID"] = $vlanId;
                 }
             } elseif ($isFiberHome) {
-                $parameters["{$parentPath}.X_FH_WANGponLinkConfig.VLANIDMark"] = $vlanId;
-                $parameters["{$parentPath}.X_FH_WANGponLinkConfig.VLANID"] = $vlanId;
-                $parameters["{$parentPath}.X_FH_WANGponLinkConfig.Mode"] = 1;
+                $parameters["{$fullPath}.VLANEnable"] = true;
+                $parameters["{$fullPath}.VLANID"] = $vlanId;
+                if ($this->pathExistsInTree($params, "{$parentPath}.X_FH_WANGponLinkConfig.VLANIDMark")) {
+                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.VLANIDMark"] = $vlanId;
+                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.VLANID"] = $vlanId;
+                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.Mode"] = 1;
+                }
             } else {
                 if ($this->pathExistsInTree($params, "{$parentPath}.WANEthernetLinkConfig.X_HW_VLAN")) {
                     $parameters["{$parentPath}.WANEthernetLinkConfig.X_HW_VLAN"] = $vlanId;
@@ -575,8 +590,12 @@ JS;
                     $parameters["{$parentPath}.X_ZTE-COM_VLANID"] = 0;
                 }
             } elseif ($isFiberHome) {
-                $parameters["{$parentPath}.X_FH_WANGponLinkConfig.VLANIDMark"] = 0;
-                $parameters["{$parentPath}.X_FH_WANGponLinkConfig.VLANID"] = 0;
+                $parameters["{$fullPath}.VLANEnable"] = false;
+                $parameters["{$fullPath}.VLANID"] = 0;
+                if ($this->pathExistsInTree($params, "{$parentPath}.X_FH_WANGponLinkConfig.VLANIDMark")) {
+                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.VLANIDMark"] = 0;
+                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.VLANID"] = 0;
+                }
             }
         }
 
@@ -590,7 +609,7 @@ JS;
             } elseif ($isZte) {
                 $expectedParams["{$fullPath}.X_ZTE-COM_VLANID"] = $vlanId;
             } elseif ($isFiberHome) {
-                $expectedParams["{$parentPath}.X_FH_WANGponLinkConfig.VLANID"] = $vlanId;
+                $expectedParams["{$fullPath}.VLANID"] = $vlanId;
             }
         }
 

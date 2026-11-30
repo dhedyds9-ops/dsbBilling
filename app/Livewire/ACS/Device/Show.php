@@ -574,6 +574,19 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 $this->loadDeviceStatus();
                 $this->loadConnectedDevices();
                 $this->dispatch('notify', ['type' => 'success', 'message' => 'Summon berhasil: modem merespons online.']);
+            } elseif (!empty($res['is_online'])) {
+                $this->device->update(['status' => 'online', 'last_contact' => now()]);
+                if ($this->device->onu_id) {
+                    \App\Models\ISP\Onu::withoutGlobalScopes()
+                        ->where('id', $this->device->onu_id)
+                        ->update(['status' => 'active', 'last_seen_at' => now()]);
+                }
+                $diff = $res['last_inform_diff'] ?? 'beberapa saat lalu';
+                session()->flash('success', "📡 Modem terverifikasi ONLINE di server ACS (Inform terakhir: {$diff}). Karena modem di balik NAT, tugas refresh telah diantrikan dan akan disinkronkan otomatis saat Inform berikutnya.");
+                $this->cachedDeviceParams = null;
+                $this->loadDeviceStatus();
+                $this->loadConnectedDevices();
+                $this->dispatch('notify', ['type' => 'success', 'message' => 'Modem online di ACS (tugas refresh telah diantrikan).']);
             } else {
                 $this->device->update(['status' => 'offline', 'last_contact' => now()->subHours(1)]);
                 if ($this->device->onu_id) {
@@ -584,7 +597,7 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 $this->device->refresh();
                 $this->cachedDeviceParams = null;
                 $this->loadDeviceStatus();
-                session()->flash('error', '⚠️ Perangkat tidak merespons Connection Request (Offline / Kabel optik tercabut / Modem mati). Status diperbarui ke OFFLINE.');
+                session()->flash('error', '⚠️ Perangkat tidak merespons Connection Request dan tidak aktif di ACS (Offline / Kabel optik tercabut / Modem mati). Status diperbarui ke OFFLINE.');
                 $this->dispatch('notify', ['type' => 'error', 'message' => 'Perangkat tidak merespons (Offline).']);
             }
         } catch (\Exception $e) {

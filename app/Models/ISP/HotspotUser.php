@@ -169,14 +169,43 @@ class HotspotUser extends Model
             return null;
         }
 
-        $active = \App\Models\ISP\HotspotActiveSession::where('user', $rawUname)->latest('session_started_at')->first();
+        $active = \App\Models\ISP\HotspotActiveSession::where(function($q) use ($rawUname) {
+            $q->where('user', $rawUname)
+              ->orWhere('user', 'like', $rawUname)
+              ->orWhere('user', 'like', "%{$rawUname}%");
+        })
+        ->whereNotNull('address')
+        ->where('address', '!=', '')
+        ->where('address', '!=', '0.0.0.0')
+        ->orderByDesc('id')
+        ->first();
         if ($active?->address) {
             return $active->address;
         }
 
-        $online = \App\Models\ISP\OnlineSession::where('username', $rawUname)->where('protocol', 'hotspot')->first();
-        if ($online?->address || $online?->ip_address) {
-            return $online->address ?: $online->ip_address;
+        $online = \App\Models\ISP\OnlineSession::where('protocol', 'hotspot')
+            ->where(function($q) use ($rawUname) {
+                if ($this->id) {
+                    $q->where('hotspot_user_id', $this->id)
+                      ->orWhere('customer_service_id', $this->customer_service_id);
+                }
+                $q->orWhere('username', $rawUname)
+                  ->orWhere('username', 'like', $rawUname)
+                  ->orWhere('username', 'like', "%{$rawUname}%");
+            })
+            ->where(function($q) {
+                $q->whereNotNull('address')->where('address', '!=', '')->where('address', '!=', '0.0.0.0')
+                  ->orWhere(function($sq) {
+                      $sq->whereNotNull('ip_address')->where('ip_address', '!=', '')->where('ip_address', '!=', '0.0.0.0');
+                  });
+            })
+            ->orderByDesc('id')
+            ->first();
+        if (!empty($online?->address)) {
+            return $online->address;
+        }
+        if (!empty($online?->ip_address)) {
+            return $online->ip_address;
         }
 
         if ($this->relationLoaded('latestAccounting') && !empty($this->latestAccounting?->framed_ip_address) && empty($this->latestAccounting?->acct_stop_time)) {
@@ -185,13 +214,26 @@ class HotspotUser extends Model
 
         $radiusAcct = $this->radiusAccountings()
             ->whereNull('acct_stop_time')
-            ->latest('acct_start_time')
+            ->whereNotNull('framed_ip_address')
+            ->where('framed_ip_address', '!=', '')
+            ->where('framed_ip_address', '!=', '0.0.0.0')
+            ->orderByDesc('id')
             ->first();
         if ($radiusAcct?->framed_ip_address) {
             return $radiusAcct->framed_ip_address;
         }
 
-        $fallbackRa = \App\Models\ISP\RadiusAccounting::where('username', $rawUname)->whereNull('acct_stop_time')->latest('acct_start_time')->first();
+        $fallbackRa = \App\Models\ISP\RadiusAccounting::where(function($q) use ($rawUname) {
+            $q->where('username', $rawUname)
+              ->orWhere('username', 'like', $rawUname)
+              ->orWhere('username', 'like', "%{$rawUname}%");
+        })
+        ->whereNull('acct_stop_time')
+        ->whereNotNull('framed_ip_address')
+        ->where('framed_ip_address', '!=', '')
+        ->where('framed_ip_address', '!=', '0.0.0.0')
+        ->orderByDesc('id')
+        ->first();
         if ($fallbackRa?->framed_ip_address) {
             return $fallbackRa->framed_ip_address;
         }
@@ -214,12 +256,12 @@ class HotspotUser extends Model
 
     public function activeSession()
     {
-        return $this->hasOne(\App\Models\ISP\HotspotActiveSession::class, 'user', 'username')->latestOfMany('session_started_at');
+        return $this->hasOne(\App\Models\ISP\HotspotActiveSession::class, 'user', 'username')->latestOfMany('id');
     }
 
     public function latestAccounting()
     {
-        return $this->hasOne(\App\Models\ISP\RadiusAccounting::class, 'username', 'username')->latestOfMany('acct_start_time');
+        return $this->hasOne(\App\Models\ISP\RadiusAccounting::class, 'username', 'username')->latestOfMany('id');
     }
 }
 

@@ -1,4 +1,22 @@
-<div class="space-y-6">
+<div class="space-y-6" x-data="{
+    quickModalOpen: false,
+    activeItem: {
+        id: null,
+        code: '',
+        title: '',
+        status: '',
+        statusRaw: '',
+        statusClass: '',
+        requester: '',
+        distribution: '',
+        dispatchUrl: '',
+        inboundUrl: '',
+        isProcurement: false,
+        canApprove: false,
+        canDispatch: false,
+        canConfirmReceipt: false
+    }
+}">
     {{-- Header & Title --}}
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -128,6 +146,7 @@
                 <table class="w-full text-left border-collapse">
                     <thead>
                         <tr class="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/75 dark:bg-slate-900/40 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <th class="w-[95px] px-2 py-3 text-center whitespace-nowrap">Aksi</th>
                             <th class="py-3 px-4">No. Pengajuan</th>
                             <th class="py-3 px-4">Pemohon</th>
                             <th class="py-3 px-4">Metode Distribusi</th>
@@ -135,12 +154,51 @@
                             <th class="py-3 px-4">Teknisi Ditunjuk</th>
                             <th class="py-3 px-4">Rincian Barang</th>
                             <th class="py-3 px-4">Status</th>
-                            <th class="py-3 px-4 text-right">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50 text-xs sm:text-sm">
                         @forelse($requisitions as $req)
+                            @php
+                                $badge = match($req->status) {
+                                    'pending' => 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800',
+                                    'approved' => 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-800',
+                                    'dispatched' => 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800',
+                                    'received' => 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-400 dark:border-teal-800',
+                                    'rejected' => 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-800',
+                                    default => 'bg-slate-100 text-slate-700 border-slate-200'
+                                };
+                                $lbl = match($req->status) {
+                                    'pending' => 'Menunggu Approval',
+                                    'approved' => 'Disetujui',
+                                    'dispatched' => 'Telah Dikeluarkan',
+                                    'received' => 'Diterima Pemohon',
+                                    'rejected' => 'Ditolak',
+                                    default => ucfirst($req->status)
+                                };
+                            @endphp
                             <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-700/20 transition-colors">
+                                <td class="w-[95px] px-2 py-3.5 text-center whitespace-nowrap">
+                                    <button type="button"
+                                            @click="activeItem = {
+                                                id: {{ $req->id }},
+                                                code: '{{ $req->requisition_number }}',
+                                                title: '{{ addslashes($req->customer?->name ?? ($req->work_order_type === 'stock_topup' ? 'Stok Cadangan Reseller' : 'Stok Operasional')) }}',
+                                                status: '{{ $lbl }}',
+                                                statusRaw: '{{ $req->status }}',
+                                                statusClass: '{{ $badge }}',
+                                                requester: '{{ addslashes($req->requester?->name ?? '-') }}',
+                                                distribution: '{{ $req->distribution_method === 'pickup_reseller' ? 'Reseller Ambil' : 'Gudang ke Teknisi' }}',
+                                                dispatchUrl: '{{ route('inventory.dispatches.index', ['requisition_id' => $req->id]) }}',
+                                                inboundUrl: '{{ route('inventory.inbounds.index') }}',
+                                                isProcurement: {{ $req->isProcurementRequest() ? 'true' : 'false' }},
+                                                canApprove: {{ ($canManageWarehouse && !$isReseller && $req->status === 'pending' && $req->requester_id !== auth()->id()) ? 'true' : 'false' }},
+                                                canDispatch: {{ ($canManageWarehouse && !$isReseller && $req->status === 'approved') ? 'true' : 'false' }},
+                                                canConfirmReceipt: {{ (($isReseller || $isTechnician) && $req->status === 'dispatched' && ($req->requester_id === auth()->id() || $req->designated_technician_id === auth()->id())) ? 'true' : 'false' }}
+                                            }; quickModalOpen = true;"
+                                            class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                        ⚡ Kelola
+                                    </button>
+                                </td>
                                 <td class="py-3.5 px-4">
                                     <div class="font-mono font-bold text-slate-800 dark:text-slate-200 text-xs">
                                         {{ $req->requisition_number }}
@@ -233,82 +291,9 @@
                                     </div>
                                 </td>
                                 <td class="py-3.5 px-4">
-                                    @php
-                                        $badge = match($req->status) {
-                                            'pending' => 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800',
-                                            'approved' => 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-800',
-                                            'dispatched' => 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800',
-                                            'received' => 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-400 dark:border-teal-800',
-                                            'rejected' => 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-800',
-                                            default => 'bg-slate-100 text-slate-700 border-slate-200'
-                                        };
-                                        $lbl = match($req->status) {
-                                            'pending' => 'Menunggu Approval',
-                                            'approved' => 'Disetujui',
-                                            'dispatched' => 'Telah Dikeluarkan',
-                                            'received' => 'Diterima Pemohon',
-                                            'rejected' => 'Ditolak',
-                                            default => ucfirst($req->status)
-                                        };
-                                    @endphp
                                     <span class="inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-md border text-[11px] {{ $badge }}">
                                         {{ $lbl }}
                                     </span>
-                                </td>
-                                <td class="py-3.5 px-4 text-right">
-                                    <div class="inline-flex items-center gap-1.5">
-                                        <button wire:click="showDetail({{ $req->id }})"
-                                                class="p-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg transition-colors"
-                                                title="Lihat Detail">
-                                            <span class="material-symbols-outlined text-sm">visibility</span>
-                                        </button>
-
-                                        {{-- Tombol Approval untuk Petugas Gudang / Manager --}}
-                                        @if($canManageWarehouse && !$isReseller)
-                                            @if($req->status === 'pending' && $req->requester_id !== auth()->id())
-                                                <button wire:click="openApprovalModal({{ $req->id }})"
-                                                        class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg transition-colors flex items-center gap-1 shadow-xs">
-                                                    <span class="material-symbols-outlined text-xs">done</span>
-                                                    <span>Proses</span>
-                                                </button>
-                                            @endif
-
-                                            @if($req->status === 'approved')
-                                                @if($req->isProcurementRequest())
-                                                    <a href="{{ route('inventory.inbounds.index') }}"
-                                                       class="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-lg transition-colors flex items-center gap-1 shadow-xs"
-                                                       title="Tindak lanjuti pembelian barang / Inbound dari vendor">
-                                                        <span class="material-symbols-outlined text-xs">add_shopping_cart</span>
-                                                        <span>Inbound</span>
-                                                    </a>
-                                                @else
-                                                    <a href="{{ route('inventory.dispatches.index', ['requisition_id' => $req->id]) }}"
-                                                       class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-lg transition-colors flex items-center gap-1 shadow-xs"
-                                                       title="Keluarkan fisik barang dari gudang">
-                                                        <span class="material-symbols-outlined text-xs">local_shipping</span>
-                                                        <span>Dispatch</span>
-                                                    </a>
-                                                    <button wire:click="openLinkDispatchModal({{ $req->id }})"
-                                                            type="button"
-                                                            class="px-2 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-xs rounded-lg transition-colors flex items-center gap-1 border border-slate-200 dark:border-slate-700 cursor-pointer"
-                                                            title="Tautkan jika barang sudah dikeluarkan secara manual di menu Barang Keluar">
-                                                        <span class="material-symbols-outlined text-xs">link</span>
-                                                        <span>Tautkan</span>
-                                                    </button>
-                                                @endif
-                                            @endif
-                                        @endif
-
-                                        {{-- Tombol Konfirmasi Terima untuk Reseller / Teknisi --}}
-                                        @if(($isReseller || $isTechnician) && $req->status === 'dispatched' && ($req->requester_id === auth()->id() || $req->designated_technician_id === auth()->id()))
-                                            <button wire:click="confirmReceipt({{ $req->id }})"
-                                                    class="px-2.5 py-1 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-lg transition-colors flex items-center gap-1 shadow-xs animate-pulse"
-                                                    title="Konfirmasi bahwa fisik barang telah Anda terima dari Gudang">
-                                                <span class="material-symbols-outlined text-xs">inventory_2</span>
-                                                <span>Terima</span>
-                                            </button>
-                                        @endif
-                                    </div>
                                 </td>
                             </tr>
                         @empty
@@ -938,4 +923,87 @@
             </div>
         </div>
     @endif
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        badge-code="activeItem.code"
+        status-pill="activeItem.status"
+        status-class="activeItem.statusClass"
+        title="activeItem.title"
+        on-close="quickModalOpen = false"
+    >
+        <div class="space-y-3">
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Pemohon:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="activeItem.requester"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Metode:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.distribution"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Status:</span>
+                    <span class="font-bold text-slate-800 dark:text-slate-200" x-text="activeItem.status"></span>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <template x-if="activeItem.canApprove">
+                    <button type="button" 
+                            @click="$wire.openApprovalModal(activeItem.id); quickModalOpen = false" 
+                            class="w-full flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition shadow-xs cursor-pointer">
+                        <span class="material-symbols-outlined text-sm">done</span>
+                        <span>Proses Persetujuan Gudang</span>
+                    </button>
+                </template>
+
+                <template x-if="activeItem.canDispatch">
+                    <div class="space-y-2">
+                        <template x-if="activeItem.isProcurement">
+                            <a :href="activeItem.inboundUrl" 
+                               class="w-full flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition shadow-xs cursor-pointer">
+                                <span class="material-symbols-outlined text-sm">add_shopping_cart</span>
+                                <span>Tindak Lanjut Inbound Pembelian</span>
+                            </a>
+                        </template>
+                        <template x-if="!activeItem.isProcurement">
+                            <div class="space-y-2">
+                                <a :href="activeItem.dispatchUrl" 
+                                   class="w-full flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition shadow-xs cursor-pointer">
+                                    <span class="material-symbols-outlined text-sm">local_shipping</span>
+                                    <span>Keluarkan Barang (Dispatch)</span>
+                                </a>
+                                <button type="button" 
+                                        @click="$wire.openLinkDispatchModal(activeItem.id); quickModalOpen = false" 
+                                        class="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 rounded-lg transition border border-slate-200 dark:border-slate-700 cursor-pointer">
+                                    <span class="material-symbols-outlined text-sm">link</span>
+                                    <span>Tautkan Pengeluaran Manual</span>
+                                </button>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+
+                <template x-if="activeItem.canConfirmReceipt">
+                    <button type="button" 
+                            @click="$wire.confirmReceipt(activeItem.id); quickModalOpen = false" 
+                            class="w-full flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition shadow-xs animate-pulse cursor-pointer">
+                        <span class="material-symbols-outlined text-sm">inventory_2</span>
+                        <span>Konfirmasi Terima Fisik Barang</span>
+                    </button>
+                </template>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <button type="button" 
+                    @click="$wire.showDetail(activeItem.id); quickModalOpen = false" 
+                    class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                <span class="material-symbols-outlined text-sm">visibility</span>
+                <span>Detail Pengajuan</span>
+            </button>
+        </x-slot:utility>
+    </x-quick-action-modal>
 </div>

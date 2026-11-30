@@ -581,9 +581,8 @@ if ("{$connObj}" === "WANIPConnection" && "{$connType}" === "IP_Routed") {
 // Vendor specific VLAN
 if ({$vlanEnabled} && {$vlanId} > 0) {
     if ("{$vendor}".includes("fiberhome")) {
-        declare(basePath + ".X_FH_WANGponLinkConfig.VLANIDMark", {value: now}, {value: {$vlanId}});
-        declare(basePath + ".X_FH_WANGponLinkConfig.VLANID", {value: now}, {value: {$vlanId}});
-        declare(basePath + ".X_FH_WANGponLinkConfig.Mode", {value: now}, {value: 1});
+        declare(pppPath + ".VLANEnable", {value: now}, {value: true});
+        declare(pppPath + ".VLANID", {value: now}, {value: {$vlanId}});
     } else if ("{$vendor}".includes("huawei") || "{$vendor}".includes("ecomtech")) {
         declare(basePath + ".WANEthernetLinkConfig.X_HW_VLAN", {value: now}, {value: {$vlanId}});
         declare(basePath + ".WANEthernetLinkConfig.Mode", {value: now}, {value: 2});
@@ -592,11 +591,16 @@ if ({$vlanEnabled} && {$vlanId} > 0) {
         declare(pppPath + ".X_ZTE-COM_VLANID", {value: now}, {value: {$vlanId}});
         declare(pppPath + ".X_ZTE-COM_VLANEnable", {value: now}, {value: 1});
     } else {
+        declare(pppPath + ".VLANEnable", {value: now}, {value: true});
+        declare(pppPath + ".VLANID", {value: now}, {value: {$vlanId}});
         declare(basePath + ".WANEthernetLinkConfig.X_HW_VLAN", {value: now}, {value: {$vlanId}});
         declare(basePath + ".VLANID", {value: now}, {value: {$vlanId}});
     }
 } else {
-    if ("{$vendor}".includes("huawei") || "{$vendor}".includes("ecomtech")) {
+    if ("{$vendor}".includes("fiberhome")) {
+        declare(pppPath + ".VLANEnable", {value: now}, {value: false});
+        declare(pppPath + ".VLANID", {value: now}, {value: 0});
+    } else if ("{$vendor}".includes("huawei") || "{$vendor}".includes("ecomtech")) {
         declare(basePath + ".WANEthernetLinkConfig.X_HW_VLAN", {value: now}, {value: 0});
         declare(basePath + ".WANEthernetLinkConfig.Mode", {value: now}, {value: 1});
     } else if ("{$vendor}".includes("zte")) {
@@ -739,9 +743,8 @@ if ("{$password}" !== "") {
 // 3. VLAN Tagging
 if ({$vlanEnabled} && {$vlanId} > 0) {
     if ("{$vendor}".includes("fiberhome")) {
-        declare(targetParent + ".X_FH_WANGponLinkConfig.VLANIDMark", {value: now}, {value: {$vlanId}});
-        declare(targetParent + ".X_FH_WANGponLinkConfig.VLANID", {value: now}, {value: {$vlanId}});
-        declare(targetParent + ".X_FH_WANGponLinkConfig.Mode", {value: now}, {value: 1});
+        declare(pppPath + ".VLANEnable", {value: now}, {value: true});
+        declare(pppPath + ".VLANID", {value: now}, {value: {$vlanId}});
     } else if ("{$vendor}".includes("huawei") || "{$vendor}".includes("ecomtech")) {
         declare(targetParent + ".WANEthernetLinkConfig.X_HW_VLAN", {value: now}, {value: {$vlanId}});
         declare(targetParent + ".WANEthernetLinkConfig.Mode", {value: now}, {value: 2});
@@ -750,11 +753,16 @@ if ({$vlanEnabled} && {$vlanId} > 0) {
         declare(pppPath + ".X_ZTE-COM_VLANID", {value: now}, {value: {$vlanId}});
         declare(pppPath + ".X_ZTE-COM_VLANEnable", {value: now}, {value: 1});
     } else {
+        declare(pppPath + ".VLANEnable", {value: now}, {value: true});
+        declare(pppPath + ".VLANID", {value: now}, {value: {$vlanId}});
         declare(targetParent + ".WANEthernetLinkConfig.X_HW_VLAN", {value: now}, {value: {$vlanId}});
         declare(targetParent + ".VLANID", {value: now}, {value: {$vlanId}});
     }
 } else {
-    if ("{$vendor}".includes("huawei") || "{$vendor}".includes("ecomtech")) {
+    if ("{$vendor}".includes("fiberhome")) {
+        declare(pppPath + ".VLANEnable", {value: now}, {value: false});
+        declare(pppPath + ".VLANID", {value: now}, {value: 0});
+    } else if ("{$vendor}".includes("huawei") || "{$vendor}".includes("ecomtech")) {
         declare(targetParent + ".WANEthernetLinkConfig.X_HW_VLAN", {value: now}, {value: 0});
         declare(targetParent + ".WANEthernetLinkConfig.Mode", {value: now}, {value: 1});
     } else if ("{$vendor}".includes("zte")) {
@@ -913,9 +921,13 @@ JS;
                     $parameters["{$parentPath}.X_ZTE-COM_VLANID"] = $vlanId;
                 }
             } elseif ($isFiberHome) {
-                $parameters["{$parentPath}.X_FH_WANGponLinkConfig.VLANIDMark"] = $vlanId;
-                $parameters["{$parentPath}.X_FH_WANGponLinkConfig.VLANID"] = $vlanId;
-                $parameters["{$parentPath}.X_FH_WANGponLinkConfig.Mode"] = 1;
+                $parameters["{$this->editFullPath}.VLANEnable"] = true;
+                $parameters["{$this->editFullPath}.VLANID"] = $vlanId;
+                if ($this->pathExistsInTree($this->rawParams, "{$parentPath}.X_FH_WANGponLinkConfig.VLANIDMark")) {
+                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.VLANIDMark"] = $vlanId;
+                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.VLANID"] = $vlanId;
+                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.Mode"] = 1;
+                }
             } else {
                 if ($this->pathExistsInTree($this->rawParams, "{$parentPath}.WANEthernetLinkConfig.X_HW_VLAN")) {
                     $parameters["{$parentPath}.WANEthernetLinkConfig.X_HW_VLAN"] = $vlanId;
@@ -951,8 +963,12 @@ JS;
                     $parameters["{$parentPath}.X_ZTE-COM_VLANID"] = 0;
                 }
             } elseif ($isFiberHome) {
-                $parameters["{$parentPath}.X_FH_WANGponLinkConfig.VLANIDMark"] = 0;
-                $parameters["{$parentPath}.X_FH_WANGponLinkConfig.VLANID"] = 0;
+                $parameters["{$this->editFullPath}.VLANEnable"] = false;
+                $parameters["{$this->editFullPath}.VLANID"] = 0;
+                if ($this->pathExistsInTree($this->rawParams, "{$parentPath}.X_FH_WANGponLinkConfig.VLANIDMark")) {
+                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.VLANIDMark"] = 0;
+                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.VLANID"] = 0;
+                }
             }
         }
 
@@ -1006,7 +1022,21 @@ JS;
             $res = $driver->summonDeviceResult($this->device->uuid);
             if (!empty($res['connection_request_success'])) {
                 $this->device->update(['status' => 'online', 'last_contact' => now()]);
+                if ($this->device->onu_id) {
+                    \App\Models\ISP\Onu::withoutGlobalScopes()
+                        ->where('id', $this->device->onu_id)
+                        ->update(['status' => 'active', 'last_seen_at' => now()]);
+                }
                 session()->flash('success', 'Trigger Connection Request berhasil diterima modem. Sinkronisasi data dimulai.');
+            } elseif (!empty($res['is_online'])) {
+                $this->device->update(['status' => 'online', 'last_contact' => now()]);
+                if ($this->device->onu_id) {
+                    \App\Models\ISP\Onu::withoutGlobalScopes()
+                        ->where('id', $this->device->onu_id)
+                        ->update(['status' => 'active', 'last_seen_at' => now()]);
+                }
+                $diff = $res['last_inform_diff'] ?? 'beberapa saat lalu';
+                session()->flash('success', "📡 Modem terverifikasi ONLINE di server ACS (Inform terakhir: {$diff}). Tugas refresh telah diantrikan.");
             } else {
                 $this->device->update(['status' => 'offline', 'last_contact' => now()->subHours(1)]);
                 if ($this->device->onu_id) {
@@ -1014,7 +1044,7 @@ JS;
                         ->where('id', $this->device->onu_id)
                         ->update(['status' => 'inactive', 'last_seen_at' => now()->subHours(1)]);
                 }
-                session()->flash('error', '⚠️ Modem tidak merespons pemicu Connection Request (Offline / Kabel optik tercabut / Modem mati). Status diperbarui ke OFFLINE.');
+                session()->flash('error', '⚠️ Modem tidak merespons Connection Request dan tidak aktif di ACS (Offline / Kabel optik tercabut / Modem mati). Status diperbarui ke OFFLINE.');
             }
             $this->loadWans();
         } catch (\Throwable $e) {

@@ -215,6 +215,8 @@
                             $tglLogin = $loginDate ? $loginDate->format('d-m-Y H:i') : '-';
                             $tglLogout = $user->latestAccounting?->acct_stop_time ? $user->latestAccounting->acct_stop_time->format('d-m-Y H:i') : '-';
                             $onuDevice = $user->onu_device;
+                            $currentIp = $user->ip_address ?? $user->static_ip;
+                            $packageName = $user->resolved_service_profile?->name ?? $user->serviceProfile?->name;
                             
                             $rowBg = 'hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors';
                             $textPrimary = 'text-slate-900 dark:text-slate-100 font-medium';
@@ -243,8 +245,8 @@
                                             edit_url: '{{ route('isp.pppoe-users.edit', $user->id) }}',
                                             onu_url: '{{ ($onuDevice && !empty($onuDevice['sn'])) ? route('acs.devices.show', $onuDevice['acs_device_id'] ?? $onuDevice['sn']) : '' }}',
                                             onu_sn: '{{ $onuDevice['sn'] ?? '' }}',
-                                            package_name: '{{ addslashes($user->resolved_service_profile?->name ?? $user->serviceProfile?->name ?? '-') }}',
-                                            ip_address: '{{ $user->ip_address ? ($user->ip_address . ($user->static_ip ? '' : ' (Dynamic)')) : ($user->static_ip ?? 'Dynamic') }}',
+                                            package_name: '{{ addslashes($packageName ?? '-') }}',
+                                            ip_address: '{{ $currentIp ? ($currentIp . (empty($user->static_ip) ? ' (Dynamic)' : ' (Static)')) : ($isOnline ? 'Dynamic (Online)' : 'Dynamic (Offline)') }}',
                                             router_name: '{{ addslashes($user->resolved_router?->name ?? $user->router?->name ?? '-') }}',
                                             is_online: {{ $isOnline ? 'true' : 'false' }},
                                             is_suspended: {{ $isSuspend ? 'true' : 'false' }},
@@ -259,17 +261,17 @@
                             </td>
                             <td class="px-4 py-3 text-center whitespace-nowrap">
                                 @if($isSuspend)
-                                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-medium uppercase tracking-wider bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400">
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold uppercase tracking-wider bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400">
                                         <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
                                         Suspend
                                     </span>
                                 @elseif($isOnline)
-                                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-medium uppercase tracking-wider bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400">
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold uppercase tracking-wider bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400">
                                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                                         Online
                                     </span>
                                 @else
-                                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-medium uppercase tracking-wider bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300">
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold uppercase tracking-wider bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300">
                                         <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
                                         Offline
                                     </span>
@@ -318,22 +320,39 @@
                                     {{ $layanan }}
                                 </span>
                             </td>
-                            <td class="px-4 py-3 {{ $textSecondary }}">
-                                {{ $user->resolved_service_profile?->name ?? $user->serviceProfile?->name ?? '-' }}
+                            <td class="px-4 py-3 whitespace-nowrap">
+                                @if($packageName)
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/80 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+                                        {{ $packageName }}
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs text-slate-400 bg-slate-100 dark:bg-slate-800 dark:text-slate-500">
+                                        -
+                                    </span>
+                                @endif
                             </td>
-                            <td class="px-4 py-3 {{ $textSecondary }} font-mono text-xs" style="text-decoration: none !important;">
-                                @php
-                                    $currentIp = $user->ip_address ?? $user->static_ip;
-                                @endphp
+                            <td class="px-4 py-3 whitespace-nowrap font-mono text-xs" style="text-decoration: none !important;">
                                 @if($currentIp)
-                                    <div class="inline-flex items-center gap-1.5">
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-medium {{ $isOnline ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800' : 'bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700' }}">
+                                        <span class="w-1.5 h-1.5 rounded-full {{ $isOnline ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
                                         <x-ui.ip-link :ip="$currentIp" />
                                         @if(empty($user->static_ip))
-                                            <span class="text-[10px] text-slate-400 dark:text-slate-500 font-sans">(dyn)</span>
+                                            <span class="text-[10px] font-sans opacity-70">(dyn)</span>
+                                        @else
+                                            <span class="text-[10px] font-sans opacity-70">(stat)</span>
                                         @endif
-                                    </div>
+                                    </span>
+                                @elseif($isOnline)
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-sans font-medium text-amber-700 bg-amber-50 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                                        Dynamic (Online)
+                                    </span>
                                 @else
-                                    <span class="text-slate-400 dark:text-slate-500 font-sans italic">Dynamic</span>
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-sans font-medium text-slate-500 bg-slate-100 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                                        Dynamic
+                                    </span>
                                 @endif
                             </td>
                             <td class="px-4 py-3">
@@ -454,17 +473,24 @@
         on-close="closeQuickModal()"
     >
         <div class="space-y-3">
-            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
-                <div class="flex justify-between">
-                    <span class="text-slate-500 dark:text-slate-400">Paket Layanan:</span>
-                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="activeItem.package_name"></span>
+            <div class="p-3.5 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 text-xs space-y-2.5">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Paket Layanan:</span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800">
+                        <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+                        <span x-text="activeItem.package_name"></span>
+                    </span>
                 </div>
-                <div class="flex justify-between">
-                    <span class="text-slate-500 dark:text-slate-400">IP Address:</span>
-                    <span class="font-mono text-slate-700 dark:text-slate-300" x-text="activeItem.ip_address"></span>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">IP Address:</span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-medium border"
+                          :class="activeItem.is_online ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800' : 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'">
+                        <span class="w-1.5 h-1.5 rounded-full" :class="activeItem.is_online ? 'bg-emerald-500' : 'bg-slate-400'"></span>
+                        <span x-text="activeItem.ip_address"></span>
+                    </span>
                 </div>
-                <div class="flex justify-between">
-                    <span class="text-slate-500 dark:text-slate-400">Router / NAS:</span>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Router / NAS:</span>
                     <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.router_name"></span>
                 </div>
             </div>

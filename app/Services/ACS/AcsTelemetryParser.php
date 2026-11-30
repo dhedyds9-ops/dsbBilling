@@ -2046,7 +2046,12 @@ class AcsTelemetryParser
         $vlanInt = ($vlan !== null && is_numeric($vlan)) ? (int)$vlan : null;
         $vlanEnabled = ($vlanInt !== null && $vlanInt > 0);
 
-        if (isset($node['X_ZTE-COM_VLANEnable']['_value'])) {
+        if (isset($node['VLANEnable']['_value'])) {
+            $vlanEnabled = (bool) $node['VLANEnable']['_value'];
+            if ($vlanInt !== null && $vlanInt > 0 && !$node['VLANEnable']['_value']) {
+                $vlanEnabled = false;
+            }
+        } elseif (isset($node['X_ZTE-COM_VLANEnable']['_value'])) {
             $vlanEnabled = (bool) $node['X_ZTE-COM_VLANEnable']['_value'];
             if ($vlanInt !== null && $vlanInt > 0 && !$node['X_ZTE-COM_VLANEnable']['_value']) {
                 $vlanEnabled = false;

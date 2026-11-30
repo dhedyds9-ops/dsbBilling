@@ -1,4 +1,26 @@
-<div class="space-y-6">
+<div class="space-y-6"
+     x-data="{
+         quickModalOpen: false,
+         activeItem: {
+             id: null,
+             code: '',
+             title: '',
+             holder: '',
+             holder_type: '',
+             item: '',
+             sn: '',
+             qty: '',
+             customer: '',
+             can_handover: false
+         },
+         openQuickModal(item) {
+             this.activeItem = item;
+             this.quickModalOpen = true;
+         },
+         closeQuickModal() {
+             this.quickModalOpen = false;
+         }
+     }">
     {{-- Header & Title --}}
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -103,18 +125,36 @@
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/75 dark:bg-slate-900/40 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                <th class="w-[95px] px-2 py-3 text-center whitespace-nowrap">Aksi</th>
                                 <th class="py-3 px-4">Pemegang Sementara</th>
                                 <th class="py-3 px-4">Barang / Material</th>
                                 <th class="py-3 px-4">Serial Number</th>
                                 <th class="py-3 px-4 text-right">Jumlah Dipegang</th>
                                 <th class="py-3 px-4">Pelanggan Tujuan</th>
                                 <th class="py-3 px-4">Status Aset</th>
-                                <th class="py-3 px-4 text-right">Aksi Serah Terima</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50 text-xs sm:text-sm">
                             @forelse($custodies as $c)
                                 <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-700/20 transition-colors">
+                                    <td class="w-[95px] px-2 py-3.5 whitespace-nowrap text-center">
+                                        <button type="button" 
+                                                @click="openQuickModal({
+                                                    id: {{ $c->id }},
+                                                    code: '{{ addslashes($c->item?->sku ?? 'CUST-'.$c->id) }}',
+                                                    title: '{{ addslashes($c->item?->name ?? 'Custody #'.$c->id) }}',
+                                                    holder: '{{ addslashes($c->holder?->name ?? '-') }}',
+                                                    holder_type: '{{ $c->holder_type }}',
+                                                    item: '{{ addslashes($c->item?->name ?? '-') }}',
+                                                    sn: '{{ addslashes($c->itemSerial?->serial_number ?? 'Non-Serial') }}',
+                                                    qty: '{{ number_format($c->available_quantity, 0) }} {{ $c->item?->unit ?? 'unit' }}',
+                                                    customer: '{{ addslashes($c->customer?->name ?? 'Stok Lapangan') }}',
+                                                    can_handover: {{ ($c->holder_type === 'reseller' && $c->available_quantity > 0) ? 'true' : 'false' }}
+                                                })"
+                                                class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                            ⚡ Kelola
+                                        </button>
+                                    </td>
                                     <td class="py-3.5 px-4">
                                         <div class="font-bold text-slate-900 dark:text-slate-100">{{ $c->holder?->name ?? '-' }}</div>
                                         <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded {{ $c->holder_type === 'reseller' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300' }}">
@@ -144,17 +184,6 @@
                                         <span class="inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded text-[11px] bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800">
                                             Titipan Sementara
                                         </span>
-                                    </td>
-                                    <td class="py-3.5 px-4 text-right">
-                                        @if($c->holder_type === 'reseller' && $c->available_quantity > 0)
-                                            <button wire:click="openHandoverModal({{ $c->id }})"
-                                                    class="inline-flex items-center gap-1 px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors">
-                                                <span class="material-symbols-outlined text-xs">handshake</span>
-                                                <span>Serahkan ke Teknisi</span>
-                                            </button>
-                                        @else
-                                            <span class="text-[11px] text-slate-400 font-semibold">Siap dipasang</span>
-                                        @endif
                                     </td>
                                 </tr>
                             @empty
@@ -408,4 +437,52 @@
             </div>
         </div>
     @endif
+
+    {{-- Quick Action Modal Custody --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        badge-code="activeItem.code"
+        status-pill="'Titipan Sementara'"
+        status-class="'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300'"
+        title="activeItem.title"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3">
+            <div class="p-3.5 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 text-xs space-y-2.5">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Pemegang Fisik:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="activeItem.holder + ' (' + activeItem.holder_type.toUpperCase() + ')'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Barang:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.item"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Serial Number:</span>
+                    <span class="font-mono font-bold text-emerald-600 dark:text-emerald-400" x-text="activeItem.sn"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Jumlah Dipegang:</span>
+                    <span class="font-black text-slate-900 dark:text-slate-100" x-text="activeItem.qty"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Peruntukan:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.customer"></span>
+                </div>
+            </div>
+
+            <div x-show="activeItem.can_handover">
+                <button type="button" 
+                        @click="$wire.openHandoverModal(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">
+                    <span class="material-symbols-outlined text-sm">handshake</span>
+                    Serahkan ke Teknisi
+                </button>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <span class="text-slate-400 text-xs">Aset Operasional Kantor</span>
+        </x-slot:utility>
+    </x-quick-action-modal>
 </div>

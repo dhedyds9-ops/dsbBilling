@@ -3,7 +3,31 @@
     <span class="text-lg">Data ONU</span>
 @endsection
 
-<div class="space-y-5 pb-10">
+<div class="space-y-5 pb-10"
+     x-data="{
+         quickModalOpen: false,
+         activeItem: {
+             id: null,
+             code: '',
+             title: '',
+             sn: '',
+             olt_pon: '',
+             rx_power: '',
+             rx_class: '',
+             customer_name: '',
+             status_label: '',
+             status_class: '',
+             show_url: '',
+             edit_url: ''
+         },
+         openQuickModal(item) {
+             this.activeItem = item;
+             this.quickModalOpen = true;
+         },
+         closeQuickModal() {
+             this.quickModalOpen = false;
+         }
+     }">
 
     {{-- SESSION FLASH --}}
     @if(session('success'))
@@ -181,7 +205,7 @@
             <table class="min-w-full divide-y divide-slate-200 dark:divide-slate-700">
                 <thead class="bg-slate-50/80 dark:bg-slate-800/80">
                     <tr class="border-b border-slate-200 dark:border-slate-700 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">Aksi</th>
+                        <th scope="col" class="w-[95px] px-2 py-3 text-center whitespace-nowrap">Aksi</th>
                         <th scope="col" class="px-4 py-3 text-left whitespace-nowrap cursor-pointer" wire:click="sort('status')">
                             Status {!! $sortField === 'status' ? ($sortDirection === 'asc' ? '&uarr;' : '&darr;') : '' !!}
                         </th>
@@ -221,21 +245,25 @@
                                 : 'text-slate-400';
                         @endphp
                         <tr wire:key="onu-{{ $onu->id }}" class="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
-                            <td class="px-4 py-3.5 whitespace-nowrap text-center">
-                                <div class="flex items-center justify-center gap-1.5">
-                                    <button type="button" wire:click="syncSingleOnu({{ $onu->id }})" wire:loading.attr="disabled" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 dark:text-indigo-400 transition-colors cursor-pointer" title="Sinkronkan ONU dari OLT">
-                                        <span class="material-symbols-outlined notranslate" wire:loading.class="animate-spin" wire:target="syncSingleOnu({{ $onu->id }})" translate="no" style="font-size:18px">sync</span>
-                                    </button>
-                                    <a href="{{ route('isp.onus.show', $onu->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 dark:text-blue-400 transition-colors" title="Detail">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">visibility</span>
-                                    </a>
-                                    <a href="{{ route('isp.onus.edit', $onu->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 dark:text-emerald-400 transition-colors" title="Edit">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">edit</span>
-                                    </a>
-                                    <button type="button" wire:click="deleteOnu({{ $onu->id }})" wire:confirm="Yakin ingin menghapus ONU {{ $onu->serial_number ?: ('#' . $onu->id) }}? Registrasi di perangkat fisik OLT juga akan otomatis dihapus." class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-red-50 hover:bg-red-100 text-red-600 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 transition-colors cursor-pointer" title="Hapus">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
-                                    </button>
-                                </div>
+                            <td class="w-[95px] px-2 py-3.5 whitespace-nowrap text-center">
+                                <button type="button" 
+                                        @click="openQuickModal({
+                                            id: {{ $onu->id }},
+                                            code: '{{ addslashes($onu->serial_number ?: ($onu->code ?: 'ONU-'.$onu->id)) }}',
+                                            title: '{{ addslashes($onu->name ?: ($onu->serial_number ?: 'ONU #'.$onu->id)) }}',
+                                            sn: '{{ addslashes($onu->serial_number ?: '-') }}',
+                                            olt_pon: '{{ addslashes(($onu->olt->name ?? '-') . ' (' . ($onu->pon_port ?: 'PON-') . ')') }}',
+                                            rx_power: '{{ $onu->rx_power_dbm !== null ? number_format($onu->rx_power_dbm, 2) . ' dBm' : 'N/A' }}',
+                                            rx_class: '{{ $rxClass }}',
+                                            customer_name: '{{ addslashes($onu->customer?->name ?? 'Belum Terpasang') }}',
+                                            status_label: '{{ str_replace('_', ' ', $st) }}',
+                                            status_class: '{{ $badgeClass }}',
+                                            show_url: '{{ route('isp.onus.show', $onu->id) }}',
+                                            edit_url: '{{ route('isp.onus.edit', $onu->id) }}'
+                                        })"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
                             </td>
                             <td class="px-4 py-3.5 whitespace-nowrap">
                                 <span class="px-2.5 py-1 inline-flex items-center gap-1.5 text-xs font-semibold rounded-full {{ $badgeClass }}">
@@ -473,4 +501,57 @@
             </div>
         </div>
     @endif
+
+    {{-- Quick Action Modal ONU --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        badge-code="activeItem.code"
+        status-pill="activeItem.status_label"
+        status-class="activeItem.status_class"
+        title="activeItem.title"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3">
+            <div class="p-3.5 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 text-xs space-y-2.5">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">OLT / PON:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="activeItem.olt_pon"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Redaman RX:</span>
+                    <span class="font-mono font-bold" :class="activeItem.rx_class" x-text="activeItem.rx_power"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Pelanggan:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.customer_name"></span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-2">
+                <button type="button" 
+                        @click="$wire.syncSingleOnu(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-300 dark:border-indigo-800 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">sync</span>
+                    Sinkronkan ONU dari OLT
+                </button>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a :href="activeItem.show_url" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                👁️ Detail
+            </a>
+            <a :href="activeItem.edit_url" class="text-emerald-600 dark:text-emerald-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                ✏️ Edit
+            </a>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button" 
+                    @click="if(confirm('Yakin ingin menghapus ONU ' + activeItem.code + '? Registrasi di OLT fisik juga akan dihapus.')) { $wire.deleteOnu(activeItem.id); closeQuickModal(); }" 
+                    class="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:underline font-medium cursor-pointer">
+                🗑️ Hapus
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>

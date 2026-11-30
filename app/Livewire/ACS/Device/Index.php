@@ -75,9 +75,9 @@ class Index extends BaseACSComponent
                         if ($isOfflineConfirmed || $isPhysicalLinkDown) {
                             $isOnline = false;
                         } elseif ($rec->status === 'offline') {
-                            // Jika saat ini offline, HANYA boleh kembali online jika ada Inform BARU yang masuk setelah status offline diset
-                            if ($lastInform && $rec->last_inform && $lastInform->greaterThan(\Carbon\Carbon::parse($rec->last_inform))) {
-                                $isOnline = abs($now->diffInMinutes($lastInform)) <= 15;
+                            // Jika saat ini tercatat offline, verifikasi apakah Inform terakhir masih aktif (<= 15 menit)
+                            if ($lastInform && abs($now->diffInMinutes($lastInform)) <= 15) {
+                                $isOnline = true;
                             } else {
                                 $isOnline = false;
                             }
@@ -685,11 +685,28 @@ class Index extends BaseACSComponent
                 $device = ACSDevice::where('uuid', $uuid)->orWhere('serial_number', $uuid)->first();
                 if ($device) {
                     $device->update(['status' => 'online', 'last_contact' => now()]);
+                    if ($device->onu_id) {
+                        \App\Models\ISP\Onu::withoutGlobalScopes()
+                            ->where('id', $device->onu_id)
+                            ->update(['status' => 'active', 'last_seen_at' => now()]);
+                    }
                 }
 
                 session()->flash('success', "Perangkat ($uuid) berhasil disummon dan langsung ONLINE! Data parameter terbaru telah diperbarui.");
+            } elseif (!empty($result['is_online'])) {
+                $device = ACSDevice::where('uuid', $uuid)->orWhere('serial_number', $uuid)->first();
+                if ($device) {
+                    $device->update(['status' => 'online', 'last_contact' => now()]);
+                    if ($device->onu_id) {
+                        \App\Models\ISP\Onu::withoutGlobalScopes()
+                            ->where('id', $device->onu_id)
+                            ->update(['status' => 'active', 'last_seen_at' => now()]);
+                    }
+                }
+                $diff = $result['last_inform_diff'] ?? 'beberapa saat lalu';
+                session()->flash('success', "📡 Perangkat ($uuid) terverifikasi ONLINE di server ACS (Inform terakhir: {$diff}). Tugas refresh telah diantrikan.");
             } else {
-                // Modem tidak merespons pemicu port 7547 (kabel optik tercabut / modem mati)
+                // Modem tidak merespons pemicu port 7547 dan tidak aktif di ACS
                 $device = ACSDevice::where('uuid', $uuid)->orWhere('serial_number', $uuid)->first();
                 if ($device) {
                     $device->update(['status' => 'offline', 'last_contact' => now()->subHours(1)]);
@@ -699,7 +716,7 @@ class Index extends BaseACSComponent
                             ->update(['status' => 'inactive', 'last_seen_at' => now()->subHours(1)]);
                     }
                 }
-                session()->flash('error', "Perangkat ($uuid) tidak merespons summon (Offline / Kabel optik tercabut / Modem mati). Status diperbarui ke OFFLINE.");
+                session()->flash('error', "Perangkat ($uuid) tidak merespons summon dan tidak aktif di ACS (Offline / Kabel optik tercabut / Modem mati). Status diperbarui ke OFFLINE.");
             }
         } catch (\Exception $e) {
             session()->flash('error', 'Error saat summon: ' . $e->getMessage());

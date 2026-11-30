@@ -258,7 +258,7 @@ class Show extends AdminComponent
                         ->update(['status' => 'inactive', 'last_seen_at' => now()->subHours(1)]);
                 }
                 $this->device->refresh();
-                session()->flash('error', '⚠️ Perangkat tidak merespons Connection Request (Offline / Kabel optik tercabut / Modem mati). Status diperbarui ke OFFLINE.');
+                session()->flash('error', '⚠️ Perangkat tidak merespons Connection Request dan tidak aktif di ACS (Offline / Kabel optik tercabut / Modem mati). Status diperbarui ke OFFLINE.');
                 $this->dispatch('notify', ['type' => 'error', 'message' => 'Perangkat tidak merespons (Offline).']);
             }
         } catch (\Throwable $e) {

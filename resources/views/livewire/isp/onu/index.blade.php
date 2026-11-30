@@ -1,4 +1,4 @@
-<div class="max-w-7xl mx-auto p-3">
+<div class="max-w-7xl mx-auto p-3" x-data="{ quickModalOpen: false, activeItem: {} }">
     <x-admin.breadcrumbs :breadcrumbs="$this->breadcrumbs" />
 
     <div class="mb-3">
@@ -158,7 +158,7 @@
                         <th scope="col" class="px-6 py-3 text-left">
                             <input type="checkbox" wire:model.live="selectAll" class="w-4 h-4 text-primary-600 border-gray-300 dark:border-slate-600 rounded focus:ring-primary-500 dark:bg-slate-900 dark:text-slate-100" />
                         </th>
-                        <th scope="col" class="px-6 py-3 text-center text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Aksi</th>
+                        <th scope="col" class="w-[95px] px-2 py-3 text-center text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">Aksi</th>
                         <th scope="col" class="px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Status</th>
                         <th scope="col" class="px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Nama ONU</th>
                         <th scope="col" class="px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Kode</th>
@@ -172,18 +172,22 @@
                             <td class="px-6 py-4 whitespace-nowrap">
                                 <input type="checkbox" wire:model.live="selectedOnus" value="{{ $onu->id }}" class="w-4 h-4 text-primary-600 border-gray-300 dark:border-slate-600 rounded focus:ring-primary-500" @if($onu->trashed()) disabled @endif />
                             </td>
-                            <td class="px-6 py-4 whitespace-nowrap text-center">
-                                <div class="flex items-center justify-center gap-1.5">
-                                    <a href="{{ route('isp.onus.show', $onu->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 dark:text-blue-400 transition-colors" title="Detail">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">visibility</span>
-                                    </a>
-                                    <a href="{{ route('isp.onus.edit', $onu->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 dark:text-emerald-400 transition-colors" title="Edit">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">edit</span>
-                                    </a>
-                                    <button wire:click="delete({{ $onu->id }})" wire:confirm="Yakin ingin menghapus ONU ini?" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-red-50 hover:bg-red-100 text-red-600 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 transition-colors" title="Hapus">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
-                                    </button>
-                                </div>
+                            <td class="w-[95px] px-2 py-4 whitespace-nowrap text-center">
+                                <button type="button"
+                                        @click="activeItem = {
+                                            id: {{ $onu->id }},
+                                            code: '{{ $onu->code }}',
+                                            title: '{{ addslashes($onu->name) }}',
+                                            status: '{{ $onu->status === 'active' ? 'Aktif' : 'Nonaktif' }}',
+                                            statusClass: '{{ $onu->status === 'active' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300' : 'bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-300' }}',
+                                            olt: '{{ addslashes($onu->olt->name ?? '-') }}',
+                                            vendor: '{{ addslashes($onu->vendor->name ?? '-') }}',
+                                            detailUrl: '{{ route('isp.onus.show', $onu->id) }}',
+                                            editUrl: '{{ route('isp.onus.edit', $onu->id) }}'
+                                        }; quickModalOpen = true;"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap">
                                 @if($onu->trashed())
@@ -278,4 +282,48 @@
             </div>
         </div>
     @endif
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        badge-code="activeItem.code"
+        status-pill="activeItem.status"
+        status-class="activeItem.statusClass"
+        title="activeItem.title"
+        on-close="quickModalOpen = false"
+    >
+        <div class="space-y-3">
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">OLT:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="activeItem.olt"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Vendor:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.vendor"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Status:</span>
+                    <span class="font-bold text-slate-800 dark:text-slate-200" x-text="activeItem.status"></span>
+                </div>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a :href="activeItem.detailUrl" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                👁️ Detail
+            </a>
+            <a :href="activeItem.editUrl" class="text-slate-600 dark:text-slate-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                ✏️ Edit
+            </a>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button" 
+                    @click="if(confirm('Yakin ingin menghapus ONU ini?')) { $wire.delete(activeItem.id); quickModalOpen = false; }" 
+                    class="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:underline font-medium cursor-pointer">
+                🗑️ Hapus
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>

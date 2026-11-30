@@ -1101,13 +1101,15 @@ class MobileAcsProxyController extends Controller
             $user = $request->user();
             Log::info("ACS Summon: User #{$user->id} ({$user->name}) summoned device {$cleanId}. Result: " . json_encode($res));
 
-            if ($crSuccess) {
+            if ($crSuccess || !empty($res['is_online'])) {
                 $this->markDeviceRealtimeState($cleanId, 'online');
 
                 return response()->json([
                     'success' => true,
                     'is_online' => true,
-                    'message' => 'Permintaan koneksi (Summon Live) berhasil dikirim ke perangkat.',
+                    'message' => $crSuccess 
+                        ? 'Permintaan koneksi (Summon Live) berhasil dikirim ke perangkat.'
+                        : 'Modem terverifikasi ONLINE di server ACS. Tugas refresh telah diantrikan ke antrean perangkat.',
                     'details' => $res,
                 ], 200);
             } else {
