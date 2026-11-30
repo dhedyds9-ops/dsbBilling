@@ -12,11 +12,12 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Asset extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, SoftDeletes, \App\Traits\HasBranchScope;
 
     protected $table = 'assets';
 
     protected $fillable = [
+        'branch_id',
         'code',
         'name',
         'description',
@@ -42,7 +43,9 @@ class Asset extends Model
         'assigned_to_id',
         'assigned_to_type',
         'assigned_at',
+        'customer_id',
         'installation_id',
+        'work_order_id',
         'installed_at',
         'barcode_path',
         'qrcode_path',
@@ -162,6 +165,49 @@ class Asset extends Model
     public function scopeByWarehouse($query, $warehouseId)
     {
         return $query->where('warehouse_id', $warehouseId);
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Master\Branch::class, 'branch_id');
+    }
+
+    public function workOrder(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Workforce\WorkOrder::class, 'work_order_id');
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\CRM\Customer::class, 'customer_id');
+    }
+
+    public function installation(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\CRM\Installation::class, 'installation_id');
+    }
+
+    /**
+     * Dapatkan rantai hierarki topologi dari aset ini ke root (misal: ONU -> Splitter -> ODP -> ODC -> OLT).
+     */
+    public function getTopologyChain(): array
+    {
+        $chain = [];
+        $current = $this;
+
+        while ($current) {
+            $chain[] = [
+                'id' => $current->id,
+                'code' => $current->code,
+                'name' => $current->name,
+                'type' => $current->type,
+                'serial_number' => $current->serial_number,
+                'status' => $current->status,
+            ];
+            $current = $current->parent;
+        }
+
+        return $chain;
     }
 }
 

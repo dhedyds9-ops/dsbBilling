@@ -29,18 +29,22 @@ class InventoryCustody extends Model
         'customer_id',
         'installation_id',
         'ticket_id',
+        'work_order_id',
         'quantity',
         'used_quantity',
         'returned_quantity',
         'status',
         'branch_id',
         'notes',
+        'acknowledged_at',
+        'acknowledged_by',
     ];
 
     protected $casts = [
         'quantity' => 'decimal:2',
         'used_quantity' => 'decimal:2',
         'returned_quantity' => 'decimal:2',
+        'acknowledged_at' => 'datetime',
     ];
 
     protected static function boot()
@@ -114,5 +118,10 @@ class InventoryCustody extends Model
     public function transfers(): HasMany
     {
         return $this->hasMany(InventoryCustodyTransfer::class, 'custody_id');
+    }
+
+    public function workOrder(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Workforce\WorkOrder::class, 'work_order_id');
     }
 }

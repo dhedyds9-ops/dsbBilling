@@ -317,7 +317,6 @@ class Index extends BaseNetworkComponent
             'customerService.onu.acsDevice',
             'customerService.acsDevice',
             'customerService.serviceProfile',
-            'customerService.router',
             'reseller',
             'serviceProfile',
             'subscription',
