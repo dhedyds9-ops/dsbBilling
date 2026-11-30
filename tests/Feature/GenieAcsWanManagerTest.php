@@ -221,4 +221,69 @@ class GenieAcsWanManagerTest extends TestCase
             ->assertSee('Koneksi TR-069 dilindungi')
             ->assertCount('wanConnections', 1);
     }
+
+    public function test_fiberhome_wan_uses_direct_vlan_enable_and_vlan_id_parameters(): void
+    {
+        $fhDevice = ACSDevice::create([
+            'device_id' => '000AC2-HG6145D2-FHTTC160DC8F',
+            'uuid' => '000AC2-HG6145D2-FHTTC160DC8F',
+            'serial_number' => 'FHTTC160DC8F',
+            'manufacturer' => 'FiberHome',
+            'product_class' => 'HG6145D2',
+            'status' => 'online',
+        ]);
+
+        $interceptedScript = null;
+        Http::fake([
+            '*/provisions/*' => function (\Illuminate\Http\Client\Request $request) use (&$interceptedScript) {
+                $interceptedScript = $request->body();
+                return Http::response('', 200);
+            },
+            '*/devices/*/tasks*' => Http::response(['_id' => 'task_fh_1'], 200),
+            '*/devices/*' => Http::response([
+                '_id' => '000AC2-HG6145D2-FHTTC160DC8F',
+                'InternetGatewayDevice' => [],
+            ], 200),
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(WanManager::class, ['device' => $fhDevice])
+            ->set('showWanModal', true)
+            ->set('isLoading', false)
+            ->set('isCreating', true)
+            ->set('formMode', 'pppoe_route')
+            ->set('formUsername', 'fh_client_pppoe')
+            ->set('formPassword', 'client123')
+            ->set('formVlanEnabled', true)
+            ->set('formVlan', '300')
+            ->call('saveNewWan')
+            ->assertSee('Perintah pembuatan WAN');
+
+        $this->assertNotNull($interceptedScript);
+        $this->assertStringContainsString('.VLANEnable', $interceptedScript);
+        $this->assertStringContainsString('.VLANID', $interceptedScript);
+        $this->assertStringContainsString('300', $interceptedScript);
+        $this->assertStringNotContainsString('X_FH_WANGponLinkConfig', $interceptedScript);
+    }
+
+    public function test_summon_device_when_nated_but_online_via_inform_does_not_mark_offline(): void
+    {
+        Http::fake([
+            '*/devices?query=*&projection=_id,_lastInform' => Http::response([
+                [
+                    '_id' => $this->device->uuid,
+                    '_lastInform' => now()->subMinutes(2)->toISOString(),
+                ]
+            ], 200),
+            '*/devices/*/tasks' => Http::response(['_id' => 'task_refresh_queued'], 200),
+            '*/devices/*/tasks?connection_request' => Http::response(['error' => 'Connection timeout on port 7547'], 502),
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(WanManager::class, ['device' => $this->device])
+            ->call('summonDevice');
+
+        $this->device->refresh();
+        $this->assertEquals('online', $this->device->status);
+    }
 }
