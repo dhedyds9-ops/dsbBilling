@@ -653,6 +653,33 @@ if ("{$bindString}" !== "") {
 {$credScript}
 JS;
 
+            // Dispatch AddObject so that hardware table instances are created on the ONT
+            try {
+                $wanDevices = $this->rawParams['InternetGatewayDevice']['WANDevice'] ?? [];
+                $maxIdx = 0;
+                $emptySlotIdx = null;
+
+                if (isset($wanDevices['1']['WANConnectionDevice']) && is_array($wanDevices['1']['WANConnectionDevice'])) {
+                    foreach ($wanDevices['1']['WANConnectionDevice'] as $cdIndex => $cdNode) {
+                        if (!is_numeric($cdIndex) || !is_array($cdNode)) continue;
+                        $idx = (int)$cdIndex;
+                        if ($idx > $maxIdx) $maxIdx = $idx;
+                        $hasPpp = !empty($cdNode['WANPPPConnection']) && is_array($cdNode['WANPPPConnection']);
+                        $hasIp = !empty($cdNode['WANIPConnection']) && is_array($cdNode['WANIPConnection']);
+                        if (!$hasPpp && !$hasIp && $emptySlotIdx === null) {
+                            $emptySlotIdx = $idx;
+                        }
+                    }
+                }
+
+                $targetWdIdx = ($emptySlotIdx !== null) ? $emptySlotIdx : max(1, $maxIdx + 1);
+
+                if ($emptySlotIdx === null) {
+                    $driver->addObject($this->device->uuid, 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice');
+                }
+                $driver->addObject($this->device->uuid, "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.{$targetWdIdx}.{$connObj}");
+            } catch (\Throwable) {}
+
             $provName = "temp_add_wan_" . $this->device->uuid;
             $driver->upsertProvision($provName, $script);
             $driver->addProvisionTask($this->device->uuid, $provName);
@@ -803,6 +830,10 @@ if ("{$escapedBind}" !== "") {
     }
 }
 JS;
+
+                try {
+                    $driver->addObject($this->device->uuid, "{$parentPath}.WANPPPConnection");
+                } catch (\Throwable) {}
 
                 $provName = "temp_migrate_wan_" . $this->device->uuid;
                 $driver->upsertProvision($provName, $script);

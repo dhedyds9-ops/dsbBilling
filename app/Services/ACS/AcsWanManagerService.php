@@ -226,6 +226,124 @@ if ("{$dns}" !== "") declare(pppPath + ".DNSServers", {value: now}, {value: "{$d
 STATIC;
         }
 
+        // Find existing WANConnectionDevice slots in $params
+        $wanDevices = $params['InternetGatewayDevice']['WANDevice'] ?? [];
+        $maxIdx = 0;
+        $emptySlotIdx = null;
+
+        if (isset($wanDevices['1']['WANConnectionDevice']) && is_array($wanDevices['1']['WANConnectionDevice'])) {
+            foreach ($wanDevices['1']['WANConnectionDevice'] as $cdIndex => $cdNode) {
+                if (!is_numeric($cdIndex) || !is_array($cdNode)) continue;
+                $idx = (int)$cdIndex;
+                if ($idx > $maxIdx) {
+                    $maxIdx = $idx;
+                }
+                $hasPpp = !empty($cdNode['WANPPPConnection']) && is_array($cdNode['WANPPPConnection']);
+                $hasIp = !empty($cdNode['WANIPConnection']) && is_array($cdNode['WANIPConnection']);
+                if (!$hasPpp && !$hasIp && $emptySlotIdx === null) {
+                    $emptySlotIdx = $idx;
+                }
+            }
+        }
+
+        if ($maxIdx === 0 && !empty($params)) {
+            $flat = \App\Services\ACS\AcsTelemetryParser::flatten($params);
+            foreach ($flat as $fKey => $fVal) {
+                if (preg_match('/InternetGatewayDevice\.WANDevice\.1\.WANConnectionDevice\.(\d+)/', $fKey, $m)) {
+                    $idx = (int)$m[1];
+                    if ($idx > $maxIdx) {
+                        $maxIdx = $idx;
+                    }
+                }
+            }
+        }
+
+        $needsNewWd = ($emptySlotIdx === null);
+        $targetWdIdx = $needsNewWd ? max(1, $maxIdx + 1) : $emptySlotIdx;
+        $basePath = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.{$targetWdIdx}";
+        $fullPath = "{$basePath}.{$connObj}.1";
+
+        // Pre-build setParameterValues payload
+        $wanName = "{$targetWdIdx}_" . strtoupper(explode(',', $serviceList)[0] ?? 'INTERNET') . "_" . ($connType === 'PPPoE_Routed' ? 'R' : 'B') . "_VID_{$vlanId}";
+        $parameterValues = [
+            ["{$fullPath}.Enable", true, "xsd:boolean"],
+            ["{$fullPath}.ConnectionType", $connType, "xsd:string"],
+            ["{$fullPath}.NATEnabled", $natEnabled, "xsd:boolean"],
+            ["{$fullPath}.Name", $wanName, "xsd:string"],
+        ];
+
+        if ($connObj === 'WANIPConnection' && $connType === 'IP_Routed' && $mode !== 'static_route') {
+            $parameterValues[] = ["{$fullPath}.AddressingType", "DHCP", "xsd:string"];
+        }
+
+        if ($mode === 'pppoe_route') {
+            $parameterValues[] = ["{$fullPath}.Username", (string)($data['username'] ?? ''), "xsd:string"];
+            if (!empty($data['password'])) {
+                $parameterValues[] = ["{$fullPath}.Password", (string)($data['password'] ?? ''), "xsd:string"];
+            }
+        }
+
+        if ($mode === 'static_route' && !empty($data['ip_address'])) {
+            $parameterValues[] = ["{$fullPath}.AddressingType", "Static", "xsd:string"];
+            $parameterValues[] = ["{$fullPath}.ExternalIPAddress", (string)$data['ip_address'], "xsd:string"];
+            $parameterValues[] = ["{$fullPath}.SubnetMask", (string)($data['subnet_mask'] ?? '255.255.255.0'), "xsd:string"];
+            if (!empty($data['gateway'])) {
+                $parameterValues[] = ["{$fullPath}.DefaultGateway", (string)$data['gateway'], "xsd:string"];
+            }
+            if (!empty($data['dns'])) {
+                $parameterValues[] = ["{$fullPath}.DNSServers", (string)$data['dns'], "xsd:string"];
+            }
+        }
+
+        if ($vlanEnabled && $vlanId > 0) {
+            if ($isFiberHome) {
+                $parameterValues[] = ["{$fullPath}.VLANEnable", true, "xsd:boolean"];
+                $parameterValues[] = ["{$fullPath}.VLANID", (int)$vlanId, "xsd:unsignedInt"];
+            } elseif ($isHuawei) {
+                $parameterValues[] = ["{$basePath}.WANEthernetLinkConfig.X_HW_VLAN", (int)$vlanId, "xsd:unsignedInt"];
+                $parameterValues[] = ["{$basePath}.WANEthernetLinkConfig.Mode", 2, "xsd:unsignedInt"];
+                $parameterValues[] = ["{$fullPath}.X_HW_VLAN", (int)$vlanId, "xsd:unsignedInt"];
+            } elseif ($isZte) {
+                $parameterValues[] = ["{$fullPath}.X_ZTE-COM_VLANID", (int)$vlanId, "xsd:unsignedInt"];
+                $parameterValues[] = ["{$fullPath}.X_ZTE-COM_VLANEnable", 1, "xsd:unsignedInt"];
+                $parameterValues[] = ["{$basePath}.X_ZTE-COM_VLANID", (int)$vlanId, "xsd:unsignedInt"];
+            } else {
+                $parameterValues[] = ["{$fullPath}.VLANEnable", true, "xsd:boolean"];
+                $parameterValues[] = ["{$fullPath}.VLANID", (int)$vlanId, "xsd:unsignedInt"];
+            }
+        } else {
+            if ($isFiberHome) {
+                $parameterValues[] = ["{$fullPath}.VLANEnable", false, "xsd:boolean"];
+                $parameterValues[] = ["{$fullPath}.VLANID", 0, "xsd:unsignedInt"];
+            } elseif ($isHuawei) {
+                $parameterValues[] = ["{$basePath}.WANEthernetLinkConfig.X_HW_VLAN", 0, "xsd:unsignedInt"];
+                $parameterValues[] = ["{$basePath}.WANEthernetLinkConfig.Mode", 1, "xsd:unsignedInt"];
+            } elseif ($isZte) {
+                $parameterValues[] = ["{$fullPath}.X_ZTE-COM_VLANEnable", 0, "xsd:unsignedInt"];
+                $parameterValues[] = ["{$fullPath}.X_ZTE-COM_VLANID", 0, "xsd:unsignedInt"];
+            }
+        }
+
+        if ($isFiberHome) {
+            $parameterValues[] = ["{$fullPath}.X_FH_ServiceList", $serviceList, "xsd:string"];
+        } elseif ($isHuawei) {
+            $parameterValues[] = ["{$fullPath}.X_HW_SERVICELIST", $serviceList, "xsd:string"];
+        } elseif ($isZte) {
+            $parameterValues[] = ["{$fullPath}.X_ZTE-COM_ServiceList", $serviceList, "xsd:string"];
+        }
+
+        if (!empty($bindString)) {
+            if ($isFiberHome) {
+                $parameterValues[] = ["{$fullPath}.X_FH_LanInterface", $bindString, "xsd:string"];
+            } elseif ($isHuawei) {
+                $parameterValues[] = ["{$fullPath}.X_HW_LANBIND", $bindString, "xsd:string"];
+                $parameterValues[] = ["{$fullPath}.X_HW_LANBinding", $bindString, "xsd:string"];
+            } elseif ($isZte) {
+                $parameterValues[] = ["{$fullPath}.X_ZTE-COM_LanInterface", $bindString, "xsd:string"];
+                $parameterValues[] = ["{$fullPath}.X_ZTE-COM_PortBind", $bindString, "xsd:string"];
+            }
+        }
+
         $vlanEnabledStr = ($vlanEnabled && $vlanId > 0) ? 'true' : 'false';
 
         $script = <<<JS
@@ -263,7 +381,7 @@ declare(pppPath, {path: 1}, {path: 1});
 declare(pppPath + ".ConnectionType", {value: now}, {value: "{$connType}"});
 declare(pppPath + ".NATEnabled", {value: now}, {value: {$natStr}});
 declare(pppPath + ".Enable", {value: now}, {value: true});
-declare(pppPath + ".Name", {value: now}, {value: "dsBilling_{$connType}_{$vlanId}"});
+declare(pppPath + ".Name", {value: now}, {value: "{$wanName}"});
 
 if ("{$connObj}" === "WANIPConnection" && "{$connType}" === "IP_Routed" && "{$mode}" !== "static_route") {
     declare(pppPath + ".AddressingType", {value: now}, {value: "DHCP"});
@@ -353,20 +471,60 @@ JS;
         $provName = "temp_add_wan_" . $cleanUuid;
         $this->driver->upsertProvision($provName, $script);
 
-        $expected = [];
-        if (!empty($username)) {
-            $expected['username'] = $username;
+        $expected = [
+            'username' => $username,
+            'vlan_id' => $vlanId,
+            "{$fullPath}.Enable" => true,
+        ];
+        if (!empty($username) && $mode === 'pppoe_route') {
+            $expected["{$fullPath}.Username"] = (string)($data['username'] ?? '');
         }
         if ($vlanEnabled && $vlanId > 0) {
-            $expected['vlan_id'] = $vlanId;
+            if ($isFiberHome) {
+                $expected["{$fullPath}.VLANID"] = (int)$vlanId;
+            } elseif ($isHuawei) {
+                $expected["{$fullPath}.X_HW_VLAN"] = (int)$vlanId;
+            } elseif ($isZte) {
+                $expected["{$fullPath}.X_ZTE-COM_VLANID"] = (int)$vlanId;
+            }
         }
 
         return $this->getVerificationEngine()->executeWithVerification(
             deviceId: $realDeviceId,
             taskType: 'wan_create',
             expectedChanges: $expected,
-            writeCallback: function () use ($realDeviceId, $provName) {
+            writeCallback: function () use ($realDeviceId, $needsNewWd, $targetWdIdx, $connObj, $parameterValues, $provName) {
+                // 1. Dispatch TR-069 AddObject if a new WANConnectionDevice container is required
+                if ($needsNewWd) {
+                    try {
+                        $this->driver->addObject($realDeviceId, 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice');
+                    } catch (\Throwable $e) {
+                        \Log::warning("AcsWanManagerService: addObject WANConnectionDevice warning: " . $e->getMessage());
+                    }
+                }
+
+                // 2. Dispatch TR-069 AddObject for connection object (WANPPPConnection or WANIPConnection)
+                try {
+                    $this->driver->addObject($realDeviceId, "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.{$targetWdIdx}.{$connObj}");
+                } catch (\Throwable $e) {
+                    \Log::warning("AcsWanManagerService: addObject {$connObj} warning: " . $e->getMessage());
+                }
+
+                // 3. Dispatch setParameterValues for immediate hardware application
+                try {
+                    $this->driver->setParameterValues($realDeviceId, $parameterValues);
+                } catch (\Throwable $e) {
+                    \Log::warning("AcsWanManagerService: setParameterValues warning: " . $e->getMessage());
+                }
+
+                // 4. Dispatch provision task for declarative persistence
                 $dispatched = $this->driver->addProvisionTask($realDeviceId, $provName);
+
+                // 5. Trigger instant connection request
+                try {
+                    $this->driver->summonDeviceResult($realDeviceId);
+                } catch (\Throwable) {}
+
                 $err = $dispatched ? null : (method_exists($this->driver, 'getLastError') ? $this->driver->getLastError() : null);
                 return [
                     'success' => $dispatched,
@@ -480,8 +638,17 @@ JS;
                     'username' => $username,
                     'vlan_id' => $vlanId,
                 ],
-                writeCallback: function () use ($realDeviceId, $provName) {
+                writeCallback: function () use ($realDeviceId, $provName, $parentPath) {
+                    try {
+                        $this->driver->addObject($realDeviceId, "{$parentPath}.WANPPPConnection");
+                    } catch (\Throwable) {}
+
                     $dispatched = $this->driver->addProvisionTask($realDeviceId, $provName);
+
+                    try {
+                        $this->driver->summonDeviceResult($realDeviceId);
+                    } catch (\Throwable) {}
+
                     $err = $dispatched ? null : (method_exists($this->driver, 'getLastError') ? $this->driver->getLastError() : null);
                     return [
                         'success' => $dispatched,
