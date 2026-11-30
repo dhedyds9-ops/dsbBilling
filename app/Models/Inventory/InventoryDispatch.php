@@ -30,6 +30,7 @@ class InventoryDispatch extends Model
         'customer_id',
         'installation_id',
         'ticket_id',
+        'work_order_id',
         'status',
         'dispatched_by',
         'dispatched_at',
@@ -120,5 +121,10 @@ class InventoryDispatch extends Model
     public function custodies(): HasMany
     {
         return $this->hasMany(InventoryCustody::class, 'dispatch_id');
+    }
+
+    public function workOrder(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Workforce\WorkOrder::class, 'work_order_id');
     }
 }

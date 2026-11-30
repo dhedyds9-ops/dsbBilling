@@ -225,6 +225,8 @@ Route::prefix('mobile')->name('api.mobile.')->group(function () {
             Route::get('/maintenance/asset-history', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'assetMaintenanceHistory'])->name('maintenance.asset-history');
             Route::post('/work-orders/{id}/maintenance/checklist', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'saveMaintenanceChecklist'])->where('id', '\d+')->name('work-orders.maintenance.checklist');
             Route::post('/work-orders/{id}/maintenance/inspection', [\App\Http\Controllers\Api\Mobile\MobileWorkforceApiController::class, 'saveMaintenanceInspection'])->where('id', '\d+')->name('work-orders.maintenance.inspection');
+            Route::post('/custody/acknowledge', [\App\Http\Controllers\Api\Mobile\MobileInventoryApiController::class, 'acknowledgeCustody'])->name('custody.acknowledge');
+            Route::post('/custody/return', [\App\Http\Controllers\Api\Mobile\MobileInventoryApiController::class, 'returnItems'])->name('custody.return');
         });
 
         // Direct aliases for /api/mobile/tickets & /api/mobile/vouchers
@@ -266,6 +268,9 @@ Route::prefix('mobile')->name('api.mobile.')->group(function () {
             Route::get('/requisitions', [\App\Http\Controllers\Api\Mobile\MobileInventoryApiController::class, 'requisitions'])->name('requisitions.index');
             Route::post('/requisitions/{id}/approve', [\App\Http\Controllers\Api\Mobile\MobileInventoryApiController::class, 'approveRequisition'])->where('id', '\d+')->name('requisitions.approve');
             Route::post('/custody/transfer', [\App\Http\Controllers\Api\Mobile\MobileInventoryApiController::class, 'transferCustody'])->name('custody.transfer');
+            Route::post('/custody/acknowledge', [\App\Http\Controllers\Api\Mobile\MobileInventoryApiController::class, 'acknowledgeCustody'])->name('custody.acknowledge');
+            Route::get('/reconciliation', [\App\Http\Controllers\Api\Mobile\MobileInventoryApiController::class, 'reconcileCustody'])->name('reconciliation');
+            Route::post('/assets/register', [\App\Http\Controllers\Api\Mobile\MobileInventoryApiController::class, 'registerAsset'])->name('assets.register');
             Route::post('/customer-usage', [\App\Http\Controllers\Api\Mobile\MobileInventoryApiController::class, 'recordCustomerUsage'])->name('customer-usage');
             Route::post('/returns', [\App\Http\Controllers\Api\Mobile\MobileInventoryApiController::class, 'returnItems'])->name('returns.create');
         });

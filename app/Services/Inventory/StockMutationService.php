@@ -21,6 +21,7 @@ use App\Models\Inventory\InventoryReturn;
 use App\Models\Inventory\InventoryReturnItem;
 use App\Models\Workforce\WorkOrder;
 use App\Models\Workforce\MaterialUsage;
+use App\Models\Inventory\Asset;
 use App\Models\User;
 use App\Models\AuditLog;
 use Illuminate\Support\Facades\DB;
@@ -1290,6 +1291,32 @@ class StockMutationService
                 'notes' => $notes ?: ($custody ? 'Potong dari bagasi teknisi' : 'Pemakaian material umum'),
             ]);
 
+            // Auto-register atau hubungkan Installed Asset jika material merupakan perangkat serial / aktif
+            $effectiveSn = $snClean ?: $custody?->itemSerial?->serial_number;
+            $isSerializedItem = $custody?->item?->is_serialized ?? false;
+            if (!empty($effectiveSn) || $isSerializedItem) {
+                try {
+                    $this->registerInstalledAsset([
+                        'work_order_id' => $workOrder->id,
+                        'customer_id' => $workOrder->customer_id,
+                        'installation_id' => $workOrder->installation_id,
+                        'branch_id' => $workOrder->branch_id ?: $techUser->branch_id,
+                        'name' => $effectiveName,
+                        'serial_number' => $effectiveSn,
+                        'status' => 'installed',
+                        'condition' => 'good',
+                        'latitude' => $workOrder->latitude,
+                        'longitude' => $workOrder->longitude,
+                        'custom_fields' => [
+                            'registered_from' => 'work_order_material_usage',
+                            'material_usage_id' => $materialUsage->id,
+                        ],
+                    ], $workOrder);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning("Auto-register installed asset failed: " . $e->getMessage());
+                }
+            }
+
             // 10. Catat Audit Log
             AuditLog::record(
                 $techUser,
@@ -2165,6 +2192,735 @@ class StockMutationService
             }
 
             return $usage;
+        });
+    }
+
+    /**
+     * Reservasi material untuk SPK (WorkOrder) dari Gudang.
+     * Menambah reserved_quantity pada inventory_stocks TANPA mengurangi stok fisik gudang (quantity).
+     *
+     * @param WorkOrder $workOrder
+     * @param int $warehouseId
+     * @param array $items Array of ['item_id' => int, 'quantity' => float, 'notes' => ?string]
+     * @param int|null $actorId
+     * @return InventoryRequisition
+     */
+    public function reserveWorkOrderMaterials(
+        WorkOrder $workOrder,
+        int $warehouseId,
+        array $items,
+        ?int $actorId = null
+    ): InventoryRequisition {
+        if (empty($items)) {
+            throw new \InvalidArgumentException("Daftar material yang direservasi tidak boleh kosong.");
+        }
+
+        return DB::transaction(function () use ($workOrder, $warehouseId, $items, $actorId) {
+            $warehouse = Warehouse::withoutGlobalScopes()->findOrFail($warehouseId);
+            $reqNumber = 'REQ-WO-' . date('Ymd') . '-' . strtoupper(Str::random(6));
+
+            $requisition = InventoryRequisition::create([
+                'uuid' => (string) Str::uuid(),
+                'requisition_number' => $reqNumber,
+                'requester_id' => $actorId ?: ($workOrder->technician_id ?: auth()->id() ?: 1),
+                'requester_type' => 'workforce',
+                'warehouse_id' => $warehouseId,
+                'branch_id' => $warehouse->branch_id ?: $workOrder->branch_id,
+                'customer_id' => $workOrder->customer_id,
+                'work_order_type' => $workOrder->type ?? 'installation',
+                'installation_id' => $workOrder->installation_id,
+                'ticket_id' => $workOrder->ticket_id,
+                'work_order_id' => $workOrder->id,
+                'designated_technician_id' => $workOrder->technician_id,
+                'status' => 'approved',
+                'approved_by' => $actorId ?: auth()->id(),
+                'approved_at' => now(),
+                'urgency' => 'normal',
+                'notes' => "Reservasi material untuk SPK #{$workOrder->id} ({$workOrder->ticket_no})",
+            ]);
+
+            foreach ($items as $itemRow) {
+                $itemId = (int) $itemRow['item_id'];
+                $qty = (float) $itemRow['quantity'];
+                $itemNotes = $itemRow['notes'] ?? null;
+
+                if ($qty <= 0) {
+                    throw new \InvalidArgumentException("Kuantitas reservasi harus lebih besar dari 0.");
+                }
+
+                $item = Item::withoutGlobalScopes()->findOrFail($itemId);
+
+                // Row-level lock pada stok gudang
+                $stock = InventoryStock::withoutGlobalScopes()
+                    ->where('warehouse_id', $warehouseId)
+                    ->where('item_id', $itemId)
+                    ->lockForUpdate()
+                    ->first();
+
+                $currentStock = $stock ? (float) $stock->quantity : 0.0;
+                $currentReserved = $stock ? (float) ($stock->reserved_quantity ?? 0) : 0.0;
+                $available = $currentStock - $currentReserved;
+
+                if ($available < $qty) {
+                    throw new \RuntimeException(
+                        "Stok gudang {$warehouse->name} tidak mencukupi untuk reservasi '{$item->name}'. " .
+                        "Tersedia: {$available} {$item->unit}, diminta reservasi: {$qty} {$item->unit}."
+                    );
+                }
+
+                // Update reserved_quantity TANPA memotong quantity fisik
+                if ($stock) {
+                    $stock->update([
+                        'reserved_quantity' => $currentReserved + $qty,
+                        'updated_at' => now(),
+                    ]);
+                } else {
+                    InventoryStock::create([
+                        'warehouse_id' => $warehouseId,
+                        'item_id' => $itemId,
+                        'quantity' => 0,
+                        'reserved_quantity' => $qty,
+                        'branch_id' => $warehouse->branch_id,
+                    ]);
+                }
+
+                InventoryRequisitionItem::create([
+                    'requisition_id' => $requisition->id,
+                    'item_id' => $itemId,
+                    'quantity_requested' => $qty,
+                    'quantity_approved' => $qty,
+                    'quantity_dispatched' => 0,
+                    'notes' => $itemNotes ?: "Reservasi SPK #{$workOrder->id}",
+                ]);
+            }
+
+            return $requisition;
+        });
+    }
+
+    /**
+     * Batalkan reservasi material untuk WorkOrder dan kembalikan reserved_quantity ke stok bebas.
+     */
+    public function releaseWorkOrderReservation(WorkOrder $workOrder, ?int $actorId = null): void
+    {
+        DB::transaction(function () use ($workOrder, $actorId) {
+            $requisitions = InventoryRequisition::withoutGlobalScopes()
+                ->where('work_order_id', $workOrder->id)
+                ->whereIn('status', ['pending', 'approved'])
+                ->get();
+
+            foreach ($requisitions as $requisition) {
+                foreach ($requisition->items as $reqItem) {
+                    $unDispatchedQty = (float) ($reqItem->quantity_approved ?? $reqItem->quantity_requested) - (float) $reqItem->quantity_dispatched;
+
+                    if ($unDispatchedQty > 0) {
+                        $stock = InventoryStock::withoutGlobalScopes()
+                            ->where('warehouse_id', $requisition->warehouse_id)
+                            ->where('item_id', $reqItem->item_id)
+                            ->lockForUpdate()
+                            ->first();
+
+                        if ($stock) {
+                            $newReserved = max(0.0, (float) ($stock->reserved_quantity ?? 0) - $unDispatchedQty);
+                            $stock->update([
+                                'reserved_quantity' => $newReserved,
+                                'updated_at' => now(),
+                            ]);
+                        }
+                    }
+                }
+
+                $requisition->update([
+                    'status' => 'cancelled',
+                    'notes' => ($requisition->notes ? $requisition->notes . ' | ' : '') . 'Reservasi dibatalkan otomatis.',
+                ]);
+            }
+        });
+    }
+
+    /**
+     * Pengeluaran fisik material dari gudang ke teknisi pelaksana SPK (Dispatch & Custody).
+     * Memotong kuantitas fisik gudang (quantity) dan melepaskan reserved_quantity jika ada reservasi sebelumnya.
+     *
+     * @param WorkOrder $workOrder
+     * @param int $warehouseId
+     * @param array $items Array of ['item_id' => int, 'quantity' => float, 'serials' => array, 'notes' => ?string]
+     * @param int $technicianId
+     * @param int|null $actorId
+     * @param string|null $notes
+     * @return InventoryDispatch
+     */
+    public function issueWorkOrderMaterials(
+        WorkOrder $workOrder,
+        int $warehouseId,
+        array $items,
+        int $technicianId,
+        ?int $actorId = null,
+        ?string $notes = null
+    ): InventoryDispatch {
+        if (empty($items)) {
+            throw new \InvalidArgumentException("Daftar material yang dikeluarkan tidak boleh kosong.");
+        }
+
+        return DB::transaction(function () use ($workOrder, $warehouseId, $items, $technicianId, $actorId, $notes) {
+            $warehouse = Warehouse::withoutGlobalScopes()->findOrFail($warehouseId);
+            $tech = User::findOrFail($technicianId);
+            $effectiveActorId = $actorId ?: auth()->id() ?: 1;
+
+            // Cari requisition yang terkait jika ada
+            $activeRequisition = InventoryRequisition::withoutGlobalScopes()
+                ->where('work_order_id', $workOrder->id)
+                ->where('warehouse_id', $warehouseId)
+                ->whereIn('status', ['pending', 'approved'])
+                ->first();
+
+            $dispatchNumber = 'DSP-WO-' . date('Ymd') . '-' . strtoupper(Str::random(6));
+
+            $dispatch = InventoryDispatch::create([
+                'uuid' => (string) Str::uuid(),
+                'dispatch_number' => $dispatchNumber,
+                'requisition_id' => $activeRequisition?->id,
+                'warehouse_id' => $warehouseId,
+                'branch_id' => $warehouse->branch_id ?: $workOrder->branch_id,
+                'distribution_method' => 'pickup',
+                'recipient_id' => $technicianId,
+                'recipient_type' => 'technician',
+                'customer_id' => $workOrder->customer_id,
+                'installation_id' => $workOrder->installation_id,
+                'ticket_id' => $workOrder->ticket_id,
+                'work_order_id' => $workOrder->id,
+                'status' => 'dispatched',
+                'dispatched_by' => $effectiveActorId,
+                'dispatched_at' => now(),
+                'notes' => $notes ?: "Pengeluaran material SPK #{$workOrder->id} ke teknisi {$tech->name}",
+            ]);
+
+            foreach ($items as $row) {
+                $itemId = (int) $row['item_id'];
+                $qty = (float) $row['quantity'];
+                $serials = $row['serials'] ?? [];
+                $itemNotes = $row['notes'] ?? null;
+
+                if ($qty <= 0) {
+                    throw new \InvalidArgumentException("Kuantitas pengeluaran harus lebih besar dari 0.");
+                }
+
+                $item = Item::withoutGlobalScopes()->findOrFail($itemId);
+
+                // Row-level lock pada stok gudang
+                $stock = InventoryStock::withoutGlobalScopes()
+                    ->where('warehouse_id', $warehouseId)
+                    ->where('item_id', $itemId)
+                    ->lockForUpdate()
+                    ->first();
+
+                $currentStock = $stock ? (float) $stock->quantity : 0.0;
+                if ($currentStock < $qty) {
+                    throw new \RuntimeException(
+                        "Stok fisik gudang {$warehouse->name} tidak mencukupi untuk '{$item->name}'. " .
+                        "Tersedia: {$currentStock} {$item->unit}, diminta: {$qty} {$item->unit}."
+                    );
+                }
+
+                // Kurangi kuantitas fisik dan reserved_quantity jika ada
+                $newQuantity = $currentStock - $qty;
+                $reservedDeduction = 0.0;
+                if ($stock && (float) ($stock->reserved_quantity ?? 0) > 0) {
+                    $reservedDeduction = min((float) $stock->reserved_quantity, $qty);
+                    $newReserved = max(0.0, (float) $stock->reserved_quantity - $reservedDeduction);
+                } else {
+                    $newReserved = (float) ($stock->reserved_quantity ?? 0);
+                }
+
+                $stock->update([
+                    'quantity' => $newQuantity,
+                    'reserved_quantity' => $newReserved,
+                    'updated_at' => now(),
+                ]);
+
+                // Catat InventoryStockMutation
+                InventoryStockMutation::create([
+                    'warehouse_id' => $warehouseId,
+                    'item_id' => $itemId,
+                    'type' => 'outbound_dispatch',
+                    'qty_in' => 0,
+                    'qty_out' => $qty,
+                    'balance_before' => $currentStock,
+                    'balance_after' => $newQuantity,
+                    'reference_type' => 'dispatch',
+                    'reference_id' => $dispatch->id,
+                    'notes' => "Dispatch SPK #{$workOrder->id} ({$dispatchNumber}) ke teknisi {$tech->name}",
+                    'actor_id' => $effectiveActorId,
+                    'branch_id' => $warehouse->branch_id,
+                    'created_at' => now(),
+                ]);
+
+                // Simpan InventoryDispatchItem
+                InventoryDispatchItem::create([
+                    'dispatch_id' => $dispatch->id,
+                    'item_id' => $itemId,
+                    'quantity' => $qty,
+                    'serials' => !empty($serials) ? $serials : null,
+                    'notes' => $itemNotes,
+                ]);
+
+                // Buat InventoryCustody untuk teknisi
+                if ($item->is_serialized && !empty($serials)) {
+                    foreach ($serials as $sn) {
+                        $snClean = strtoupper(trim((string) $sn));
+                        if (empty($snClean)) continue;
+
+                        $serial = ItemSerial::where('item_id', $itemId)
+                            ->where('serial_number', $snClean)
+                            ->lockForUpdate()
+                            ->first();
+
+                        if (!$serial) {
+                            $serial = ItemSerial::create([
+                                'item_id' => $itemId,
+                                'serial_number' => $snClean,
+                                'warehouse_id' => null,
+                                'custodian_id' => $technicianId,
+                                'custodian_type' => 'technician',
+                                'branch_id' => $warehouse->branch_id,
+                                'status' => 'in_custody_technician',
+                                'condition' => 'good',
+                                'created_by' => $effectiveActorId,
+                            ]);
+                        } else {
+                            $serial->update([
+                                'warehouse_id' => null,
+                                'custodian_id' => $technicianId,
+                                'custodian_type' => 'technician',
+                                'status' => 'in_custody_technician',
+                                'updated_by' => $effectiveActorId,
+                            ]);
+                        }
+
+                        InventoryCustody::create([
+                            'uuid' => (string) Str::uuid(),
+                            'dispatch_id' => $dispatch->id,
+                            'requisition_id' => $activeRequisition?->id,
+                            'item_id' => $itemId,
+                            'item_serial_id' => $serial->id,
+                            'holder_id' => $technicianId,
+                            'holder_type' => 'technician',
+                            'customer_id' => $workOrder->customer_id,
+                            'installation_id' => $workOrder->installation_id,
+                            'ticket_id' => $workOrder->ticket_id,
+                            'work_order_id' => $workOrder->id,
+                            'quantity' => 1,
+                            'used_quantity' => 0,
+                            'returned_quantity' => 0,
+                            'status' => 'in_custody',
+                            'branch_id' => $warehouse->branch_id,
+                            'notes' => "SN: {$snClean} via {$dispatchNumber}",
+                        ]);
+                    }
+                } else {
+                    InventoryCustody::create([
+                        'uuid' => (string) Str::uuid(),
+                        'dispatch_id' => $dispatch->id,
+                        'requisition_id' => $activeRequisition?->id,
+                        'item_id' => $itemId,
+                        'item_serial_id' => null,
+                        'holder_id' => $technicianId,
+                        'holder_type' => 'technician',
+                        'customer_id' => $workOrder->customer_id,
+                        'installation_id' => $workOrder->installation_id,
+                        'ticket_id' => $workOrder->ticket_id,
+                        'work_order_id' => $workOrder->id,
+                        'quantity' => $qty,
+                        'used_quantity' => 0,
+                        'returned_quantity' => 0,
+                        'status' => 'in_custody',
+                        'branch_id' => $warehouse->branch_id,
+                        'notes' => "Material SPK #{$workOrder->id} via {$dispatchNumber}",
+                    ]);
+                }
+
+                // Update requisition items if linked
+                if ($activeRequisition) {
+                    $reqItem = InventoryRequisitionItem::where('requisition_id', $activeRequisition->id)
+                        ->where('item_id', $itemId)
+                        ->first();
+                    if ($reqItem) {
+                        $reqItem->increment('quantity_dispatched', $qty);
+                    }
+                }
+            }
+
+            if ($activeRequisition) {
+                $allDispatched = true;
+                foreach ($activeRequisition->items as $ri) {
+                    $appQty = $ri->quantity_approved ?? $ri->quantity_requested;
+                    if ($ri->quantity_dispatched < $appQty) {
+                        $allDispatched = false;
+                        break;
+                    }
+                }
+                if ($allDispatched) {
+                    $activeRequisition->update(['status' => 'dispatched']);
+                }
+            }
+
+            return $dispatch;
+        });
+    }
+
+    /**
+     * Konfirmasi penerimaan barang di bagasi teknisi (Acknowledged).
+     *
+     * @param array|int $custodyIds
+     * @param int $technicianId
+     * @return array
+     */
+    public function acknowledgeCustodyReceipt(array|int $custodyIds, int $technicianId): array
+    {
+        $ids = is_array($custodyIds) ? $custodyIds : [$custodyIds];
+
+        return DB::transaction(function () use ($ids, $technicianId) {
+            $custodies = InventoryCustody::withoutGlobalScopes()
+                ->whereIn('id', $ids)
+                ->where('holder_id', $technicianId)
+                ->lockForUpdate()
+                ->get();
+
+            if ($custodies->isEmpty()) {
+                throw new \RuntimeException("Tidak ada data material custody yang valid untuk dikonfirmasi.");
+            }
+
+            $acknowledgedList = [];
+            $dispatchIds = [];
+
+            foreach ($custodies as $custody) {
+                $custody->update([
+                    'acknowledged_at' => now(),
+                    'acknowledged_by' => $technicianId,
+                    'status' => $custody->status === 'in_transit' ? 'in_custody' : $custody->status,
+                ]);
+
+                if ($custody->dispatch_id) {
+                    $dispatchIds[] = $custody->dispatch_id;
+                }
+
+                $acknowledgedList[] = $custody;
+            }
+
+            // Tandai dispatch sebagai received jika seluruh custodies sudah di-ack
+            if (!empty($dispatchIds)) {
+                $uniqueDispatchIds = array_unique($dispatchIds);
+                InventoryDispatch::withoutGlobalScopes()
+                    ->whereIn('id', $uniqueDispatchIds)
+                    ->whereNull('received_at')
+                    ->update([
+                        'received_at' => now(),
+                        'status' => 'received',
+                    ]);
+            }
+
+            return [
+                'success' => true,
+                'acknowledged_count' => count($acknowledgedList),
+                'custodies' => $acknowledgedList,
+                'message' => count($acknowledgedList) . " material berhasil dikonfirmasi masuk bagasi.",
+            ];
+        });
+    }
+
+    /**
+     * Pengembalian material sisa dari bagasi teknisi ke gudang.
+     * Mengembalikan kuantitas ke stok fisik gudang dan memvalidasi batas retur (anti-overreturn).
+     *
+     * @param int $custodyId
+     * @param float $quantity
+     * @param int $warehouseId
+     * @param string|null $notes
+     * @param int|null $actorId
+     * @param string $condition 'good' | 'damaged'
+     * @return InventoryReturn
+     */
+    public function returnCustodyToWarehouse(
+        int $custodyId,
+        float $quantity,
+        int $warehouseId,
+        ?string $notes = null,
+        ?int $actorId = null,
+        string $condition = 'good'
+    ): InventoryReturn {
+        if ($quantity <= 0) {
+            throw new \InvalidArgumentException("Kuantitas pengembalian harus lebih besar dari 0.");
+        }
+
+        return DB::transaction(function () use ($custodyId, $quantity, $warehouseId, $notes, $actorId, $condition) {
+            $custody = InventoryCustody::withoutGlobalScopes()->lockForUpdate()->findOrFail($custodyId);
+            $warehouse = Warehouse::withoutGlobalScopes()->findOrFail($warehouseId);
+            $effectiveActorId = $actorId ?: auth()->id() ?: $custody->holder_id ?: 1;
+
+            $availableInCustody = (float) $custody->quantity - (float) $custody->used_quantity - (float) $custody->returned_quantity;
+            if ($quantity > $availableInCustody) {
+                throw new \InvalidArgumentException(
+                    "Jumlah retur ({$quantity}) melebihi sisa material yang tersedia di bagasi ({$availableInCustody})."
+                );
+            }
+
+            $returnNumber = 'RET-WO-' . date('Ymd') . '-' . strtoupper(Str::random(6));
+
+            $return = InventoryReturn::create([
+                'uuid' => (string) Str::uuid(),
+                'return_number' => $returnNumber,
+                'returner_id' => $custody->holder_id,
+                'returner_type' => $custody->holder_type ?: 'technician',
+                'warehouse_id' => $warehouseId,
+                'branch_id' => $warehouse->branch_id ?: $custody->branch_id,
+                'work_order_id' => $custody->work_order_id,
+                'status' => 'completed',
+                'inspected_by' => $effectiveActorId,
+                'inspected_at' => now(),
+                'notes' => $notes ?: "Pengembalian material sisa bagasi ke {$warehouse->name}",
+            ]);
+
+            InventoryReturnItem::create([
+                'return_id' => $return->id,
+                'item_id' => $custody->item_id,
+                'custody_id' => $custody->id,
+                'item_serial_id' => $custody->item_serial_id,
+                'quantity' => $quantity,
+                'condition' => $condition,
+                'action_taken' => $condition === 'good' ? 'restock' : 'quarantine',
+                'qc_notes' => $notes,
+            ]);
+
+            // Update saldo custody
+            $newReturned = (float) $custody->returned_quantity + $quantity;
+            $newStatus = ((float) $custody->used_quantity + $newReturned >= (float) $custody->quantity) ? 'returned' : 'in_custody';
+            $custody->update([
+                'returned_quantity' => $newReturned,
+                'status' => $newStatus,
+            ]);
+
+            // Update stok fisik gudang jika kondisi 'good'
+            if ($condition === 'good') {
+                $stock = InventoryStock::withoutGlobalScopes()
+                    ->where('warehouse_id', $warehouseId)
+                    ->where('item_id', $custody->item_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                $balanceBefore = $stock ? (float) $stock->quantity : 0.0;
+                $balanceAfter = $balanceBefore + $quantity;
+
+                if ($stock) {
+                    $stock->update([
+                        'quantity' => $balanceAfter,
+                        'updated_at' => now(),
+                    ]);
+                } else {
+                    InventoryStock::create([
+                        'warehouse_id' => $warehouseId,
+                        'item_id' => $custody->item_id,
+                        'quantity' => $balanceAfter,
+                        'reserved_quantity' => 0,
+                        'branch_id' => $warehouse->branch_id,
+                    ]);
+                }
+
+                InventoryStockMutation::create([
+                    'warehouse_id' => $warehouseId,
+                    'item_id' => $custody->item_id,
+                    'type' => 'return_good',
+                    'qty_in' => $quantity,
+                    'qty_out' => 0,
+                    'balance_before' => $balanceBefore,
+                    'balance_after' => $balanceAfter,
+                    'reference_type' => 'return',
+                    'reference_id' => $return->id,
+                    'notes' => "Pengembalian material No. {$returnNumber} ({$condition})",
+                    'actor_id' => $effectiveActorId,
+                    'branch_id' => $warehouse->branch_id,
+                    'created_at' => now(),
+                ]);
+
+                if ($custody->item_serial_id) {
+                    $serial = ItemSerial::find($custody->item_serial_id);
+                    if ($serial) {
+                        $serial->update([
+                            'warehouse_id' => $warehouseId,
+                            'custodian_id' => null,
+                            'custodian_type' => null,
+                            'status' => 'in_warehouse',
+                            'condition' => 'good',
+                            'updated_by' => $effectiveActorId,
+                        ]);
+                    }
+                }
+            }
+
+            return $return;
+        });
+    }
+
+    /**
+     * Rekonsiliasi saldo custody teknisi:
+     * Membandingkan Issued = Consumed (material_usages) + Returned + Remaining
+     * Mendeteksi selisih / discrepancy jika ada selisih antara pencatatan custody dan material usage aktual.
+     *
+     * @param int $technicianId
+     * @param int|null $branchId
+     * @return array
+     */
+    public function reconcileTechnicianCustody(int $technicianId, ?int $branchId = null): array
+    {
+        $query = InventoryCustody::withoutGlobalScopes()
+            ->where('holder_id', $technicianId)
+            ->with(['item', 'itemSerial']);
+
+        if ($branchId) {
+            $query->where('branch_id', $branchId);
+        }
+
+        $custodies = $query->get();
+        $discrepancies = [];
+        $summaryByItem = [];
+        $isBalanced = true;
+
+        foreach ($custodies as $custody) {
+            $itemId = $custody->item_id;
+            $itemName = $custody->item?->name ?? "Item #{$itemId}";
+            $issuedQty = (float) $custody->quantity;
+            $usedQty = (float) $custody->used_quantity;
+            $returnedQty = (float) $custody->returned_quantity;
+            $remainingQty = max(0.0, $issuedQty - $usedQty - $returnedQty);
+
+            // Hitung pemakaian aktual dari tabel MaterialUsage
+            $actualMaterialUsageSum = (float) MaterialUsage::where('custody_id', $custody->id)->sum('quantity');
+
+            $hasUsageDiscrepancy = abs($actualMaterialUsageSum - $usedQty) > 0.0001;
+            $hasNegativeBalance = ($issuedQty - $usedQty - $returnedQty) < -0.0001;
+
+            if ($hasUsageDiscrepancy || $hasNegativeBalance) {
+                $isBalanced = false;
+                $discrepancies[] = [
+                    'custody_id' => $custody->id,
+                    'item_id' => $itemId,
+                    'item_name' => $itemName,
+                    'serial_number' => $custody->itemSerial?->serial_number,
+                    'issued_quantity' => $issuedQty,
+                    'custody_recorded_used' => $usedQty,
+                    'actual_material_usages' => $actualMaterialUsageSum,
+                    'returned_quantity' => $returnedQty,
+                    'remaining_quantity' => $remainingQty,
+                    'difference' => $usedQty - $actualMaterialUsageSum,
+                    'reason' => $hasNegativeBalance ? 'Negative remaining balance' : 'Mismatch between custody used_quantity and material_usages log',
+                ];
+            }
+
+            if (!isset($summaryByItem[$itemId])) {
+                $summaryByItem[$itemId] = [
+                    'item_id' => $itemId,
+                    'item_name' => $itemName,
+                    'total_issued' => 0.0,
+                    'total_used' => 0.0,
+                    'total_returned' => 0.0,
+                    'total_remaining' => 0.0,
+                ];
+            }
+
+            $summaryByItem[$itemId]['total_issued'] += $issuedQty;
+            $summaryByItem[$itemId]['total_used'] += $usedQty;
+            $summaryByItem[$itemId]['total_returned'] += $returnedQty;
+            $summaryByItem[$itemId]['total_remaining'] += $remainingQty;
+        }
+
+        return [
+            'technician_id' => $technicianId,
+            'total_custodies' => $custodies->count(),
+            'is_balanced' => $isBalanced,
+            'discrepancies_count' => count($discrepancies),
+            'discrepancies' => $discrepancies,
+            'summary_by_item' => array_values($summaryByItem),
+            'reconciled_at' => now()->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Registrasi aset terpasang di lapangan (ONU, router, switch, ODP, ODC, dll.)
+     * Menghubungkan ke WorkOrder, Customer, Lokasi GPS, dan Hierarki Topologi Parent.
+     *
+     * @param array $data
+     * @param WorkOrder|null $workOrder
+     * @return Asset
+     */
+    public function registerInstalledAsset(array $data, ?WorkOrder $workOrder = null): Asset
+    {
+        return DB::transaction(function () use ($data, $workOrder) {
+            $sn = !empty($data['serial_number']) ? strtoupper(trim($data['serial_number'])) : null;
+            $code = $data['code'] ?? ('AST-' . ($sn ?: strtoupper(Str::random(8))));
+
+            // Cek jika aset dengan SN sudah ada
+            $asset = null;
+            if ($sn) {
+                $asset = Asset::withoutGlobalScopes()
+                    ->where('serial_number', $sn)
+                    ->first();
+            }
+
+            $branchId = $data['branch_id'] ?? $workOrder?->branch_id;
+            $customerId = $data['customer_id'] ?? $workOrder?->customer_id;
+            $workOrderId = $data['work_order_id'] ?? $workOrder?->id;
+            $installationId = $data['installation_id'] ?? $workOrder?->installation_id;
+
+            $fields = [
+                'code' => $code,
+                'name' => $data['name'] ?? ($sn ? "Aset {$sn}" : "Perangkat Terpasang"),
+                'description' => $data['description'] ?? "Aset terpasang dari SPK #{$workOrderId}",
+                'type' => $data['type'] ?? 'onu',
+                'status' => $data['status'] ?? 'installed',
+                'condition' => $data['condition'] ?? 'good',
+                'serial_number' => $sn,
+                'mac_address' => $data['mac_address'] ?? null,
+                'latitude' => $data['latitude'] ?? $workOrder?->latitude,
+                'longitude' => $data['longitude'] ?? $workOrder?->longitude,
+                'branch_id' => $branchId,
+                'customer_id' => $customerId,
+                'work_order_id' => $workOrderId,
+                'installation_id' => $installationId,
+                'parent_asset_id' => $data['parent_asset_id'] ?? null,
+                'installed_at' => $data['installed_at'] ?? now(),
+                'custom_fields' => $data['custom_fields'] ?? null,
+            ];
+
+            if ($asset) {
+                $asset->update($fields);
+            } else {
+                $asset = Asset::create($fields);
+            }
+
+            return $asset;
+        });
+    }
+
+    /**
+     * Registrasi aset saldo awal terpasang di lapangan untuk ISP migrasi / existing network.
+     * Mendaftarkan OLT, ODC, Joint Closure, ODP, Splitter, atau ONU tanpa memotong stok gudang.
+     *
+     * @param array $data
+     * @param int|null $actorId
+     * @return Asset
+     */
+    public function registerOpeningInstalledAsset(array $data, ?int $actorId = null): Asset
+    {
+        return DB::transaction(function () use ($data, $actorId) {
+            $customFields = $data['custom_fields'] ?? [];
+            $customFields['is_opening_balance'] = true;
+            $customFields['registered_by'] = $actorId ?: auth()->id();
+            $customFields['registered_at'] = now()->toIso8601String();
+
+            $data['custom_fields'] = $customFields;
+            $data['status'] = $data['status'] ?? 'installed';
+            $data['condition'] = $data['condition'] ?? 'good';
+
+            return $this->registerInstalledAsset($data);
         });
     }
 }

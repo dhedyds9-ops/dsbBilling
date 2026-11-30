@@ -17,6 +17,7 @@ use App\Models\Inventory\Item;
 use App\Models\Inventory\Warehouse;
 use App\Models\ISP\Onu;
 use App\Models\User;
+use App\Services\Inventory\StockMutationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -990,5 +991,110 @@ class MobileInventoryApiController extends Controller
                 ],
             ]);
         });
+    }
+
+    /**
+     * Konfirmasi penerimaan material di bagasi teknisi (Phase 7 - Material Custody).
+     */
+    public function acknowledgeCustody(Request $request, StockMutationService $mutationService): JsonResponse
+    {
+        $validated = $request->validate([
+            'custody_id' => 'nullable|integer',
+            'custody_ids' => 'nullable|array',
+            'custody_ids.*' => 'integer',
+        ]);
+
+        $ids = [];
+        if (!empty($validated['custody_id'])) {
+            $ids[] = (int) $validated['custody_id'];
+        }
+        if (!empty($validated['custody_ids'])) {
+            $ids = array_merge($ids, array_map('intval', $validated['custody_ids']));
+        }
+        $ids = array_unique($ids);
+
+        if (empty($ids)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Harap sertakan minimal satu ID material custody.',
+            ], 422);
+        }
+
+        try {
+            $result = $mutationService->acknowledgeCustodyReceipt($ids, $request->user()->id);
+            return response()->json([
+                'success' => true,
+                'message' => $result['message'],
+                'data' => [
+                    'acknowledged_count' => $result['acknowledged_count'],
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    /**
+     * Rekonsiliasi saldo bagasi teknisi (Phase 7 - Custody Reconciliation).
+     */
+    public function reconcileCustody(Request $request, StockMutationService $mutationService): JsonResponse
+    {
+        $user = $request->user();
+        $branchId = $user->branch_id;
+
+        $report = $mutationService->reconcileTechnicianCustody($user->id, $branchId);
+
+        return response()->json([
+            'success' => true,
+            'message' => $report['is_balanced'] ? 'Saldo bagasi teknisi seimbang (Reconciled).' : 'Terdapat selisih pencatatan pada bagasi teknisi.',
+            'data' => $report,
+        ]);
+    }
+
+    /**
+     * Registrasi aset terpasang di lapangan dari Android Mobile (Phase 7 - Installed Asset).
+     */
+    public function registerAsset(Request $request, StockMutationService $mutationService): JsonResponse
+    {
+        $validated = $request->validate([
+            'serial_number' => 'nullable|string|max:100',
+            'code' => 'nullable|string|max:50',
+            'name' => 'nullable|string|max:150',
+            'type' => 'nullable|string|max:50',
+            'customer_id' => 'nullable|integer',
+            'work_order_id' => 'nullable|integer',
+            'parent_asset_id' => 'nullable|integer',
+            'latitude' => 'nullable|numeric',
+            'longitude' => 'nullable|numeric',
+            'condition' => 'nullable|string|in:good,fair,damaged',
+            'description' => 'nullable|string|max:500',
+        ]);
+
+        $user = $request->user();
+        $validated['branch_id'] = $user->branch_id;
+
+        try {
+            $asset = $mutationService->registerInstalledAsset($validated);
+            return response()->json([
+                'success' => true,
+                'message' => "Aset '{$asset->name}' (SN: {$asset->serial_number}) berhasil didaftarkan.",
+                'data' => [
+                    'id' => $asset->id,
+                    'code' => $asset->code,
+                    'name' => $asset->name,
+                    'serial_number' => $asset->serial_number,
+                    'status' => $asset->status,
+                    'topology_chain' => $asset->getTopologyChain(),
+                ],
+            ], 201);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal mendaftarkan aset: ' . $e->getMessage(),
+            ], 422);
+        }
     }
 }

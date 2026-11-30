@@ -25,6 +25,7 @@ class InventoryReturn extends Model
         'inspected_by',
         'inspected_at',
         'notes',
+        'work_order_id',
         'branch_id',
     ];
 
@@ -81,5 +82,10 @@ class InventoryReturn extends Model
     public function items(): HasMany
     {
         return $this->hasMany(InventoryReturnItem::class, 'return_id');
+    }
+
+    public function workOrder(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Workforce\WorkOrder::class, 'work_order_id');
     }
 }

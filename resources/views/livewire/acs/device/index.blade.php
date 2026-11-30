@@ -1,4 +1,11 @@
-<div class="{{ $isNocLayout ? 'noc-bg noc-text h-full flex flex-col w-full' : '' }}" style="{{ $isNocLayout ? 'background-color: #0a0e1a !important; min-height: 100vh;' : '' }}">
+<div x-data="{
+    quickModalOpen: false,
+    activeItem: {},
+    closeQuickModal() {
+        this.quickModalOpen = false;
+        this.activeItem = {};
+    }
+}" class="{{ $isNocLayout ? 'noc-bg noc-text h-full flex flex-col w-full' : '' }}" style="{{ $isNocLayout ? 'background-color: #0a0e1a !important; min-height: 100vh;' : '' }}">
     <!-- Flash Messages -->
     <div class="mb-4 px-4 sm:px-0">
         @if(session()->has('success'))
@@ -90,7 +97,7 @@
             <table class="w-full text-sm text-left">
                 <thead>
                     <tr class="border-b {{ $isNocLayout ? 'noc-border noc-text bg-black/20' : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-800/80' }} text-xs uppercase tracking-wider">
-                        <th class="px-4 py-3 font-semibold whitespace-nowrap text-center">Aksi</th>
+                        <th class="w-[95px] px-2 py-3 font-semibold whitespace-nowrap text-center">Aksi</th>
                         <th class="px-4 py-3 font-semibold whitespace-nowrap">Status</th>
                         <th class="px-4 py-3 font-semibold whitespace-nowrap">Nama Pelanggan</th>
                         <th class="px-4 py-3 font-semibold whitespace-nowrap">Serial Number</th>
@@ -104,48 +111,86 @@
                 </thead>
                 <tbody class="divide-y {{ $isNocLayout ? 'noc-divide noc-text' : 'divide-slate-100 dark:divide-slate-700/50 text-slate-700 dark:text-slate-300' }}">
                     @forelse($devices as $device)
-                        <tr class="{{ $isNocLayout ? 'hover:bg-emerald-900/10' : 'hover:bg-slate-50 dark:bg-slate-900/50/50 dark:hover:bg-slate-800/50' }} transition-colors">
-                            <td class="px-4 py-3 whitespace-nowrap text-center">
-                                <div class="flex items-center justify-center gap-1">
-                                    <button wire:click="summon('{{ $device->uuid }}')" wire:loading.attr="disabled" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/30 dark:hover:bg-amber-900/50 text-amber-600 dark:text-amber-400 transition-colors" title="Summon (Refresh Data)">
-                                        <span wire:loading.remove wire:target="summon('{{ $device->uuid }}')" class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">sensors</span>
-                                        <span wire:loading wire:target="summon('{{ $device->uuid }}')" class="material-symbols-outlined notranslate animate-spin" translate="no" style="font-size:18px">hourglass_empty</span>
-                                    </button>
-                                    <a href="{{ route('acs.devices.show', $device->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 transition-colors" title="Detail">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">info</span>
-                                    </a>
-                                    <a href="{{ route('acs.devices.edit', $device->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 transition-colors" title="Edit">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">edit</span>
-                                    </a>
-                                    <button wire:click="delete({{ $device->id }})" wire:confirm="Yakin ingin menghapus device ini?" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-rose-50 hover:bg-rose-100 dark:bg-rose-900/30 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 transition-colors" title="Hapus">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
-                                    </button>
-                                </div>
+                        @php
+                            $st = strtolower($device->status ?? '');
+                            $badge = match($st) {
+                                'online' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400',
+                                'stale' => 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
+                                default => 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400',
+                            };
+                            $dot = match($st) {
+                                'online' => 'bg-emerald-500',
+                                'stale' => 'bg-amber-500',
+                                default => 'bg-rose-500',
+                            };
+                            $cust = $device->resolved_customer ?? $device->customerService?->customer ?? $device->onu?->customer;
+                            $uname = $device->customerService?->username ?? $device->onu?->customerService?->username;
+                            $resolvedOlt = $device->olt ?? $device->onu?->olt ?? $device->resolved_olt;
+                            $resolvedOnu = $device->onu ?? $device->resolved_onu;
+                            $ponName = $resolvedOnu?->ponPort?->name 
+                                ?? ($resolvedOnu?->pon_port ? 'PON ' . $resolvedOnu->pon_port : null);
+
+                            $rawTr069 = $device->connection_request_url ? parse_url($device->connection_request_url, PHP_URL_HOST) : null;
+                            $tr069Ip = ($rawTr069 && $rawTr069 !== '0.0.0.0' && filter_var($rawTr069, FILTER_VALIDATE_IP)) ? $rawTr069 : null;
+                            $rawPpp = ($device->ip_address && $device->ip_address !== '0.0.0.0') ? $device->ip_address : null;
+                            $pppoeIp = ($rawPpp && $rawPpp !== $tr069Ip) ? $rawPpp : null;
+                            if (!$pppoeIp && $rawPpp && !$tr069Ip) {
+                                $pppoeIp = $rawPpp;
+                            }
+
+                            $sigVal = ($device->signal !== null && $device->signal !== '') ? (float) $device->signal : null;
+                            if ($sigVal === null || $sigVal == 0.0 || $sigVal > 0) {
+                                $onuRecord = $device->resolved_onu ?? $device->onu ?? $device->customerService?->onu;
+                                if (!empty($onuRecord?->rx_power_dbm) && (float)$onuRecord->rx_power_dbm < 0) {
+                                    $sigVal = (float) $onuRecord->rx_power_dbm;
+                                }
+                            }
+                            $sigFormatted = $sigVal !== null ? number_format($sigVal, 2) . ' dBm' : '-';
+
+                            $vendorName = $device->vendor?->name ?? (is_string($device->vendor) ? $device->vendor : null) ?? '-';
+                            $modelName = $device->model ?? '-';
+                            $oltPonStr = ($resolvedOlt ? $resolvedOlt->name : '-') . ($ponName ? ' (' . $ponName . ')' : '');
+                            $ipDisplay = ($pppoeIp ? 'PPP: ' . $pppoeIp : '') . ($pppoeIp && $tr069Ip ? ' | ' : '') . ($tr069Ip ? 'TR069: ' . $tr069Ip : '');
+                            if (empty($ipDisplay)) {
+                                $ipDisplay = '-';
+                            }
+                        @endphp
+                        <tr wire:key="acs-dev-{{ $device->id }}" class="{{ $isNocLayout ? 'hover:bg-emerald-900/10' : 'hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-800/50' }} transition-colors">
+                            <td class="w-[95px] px-2 py-3 whitespace-nowrap text-center">
+                                <button type="button"
+                                        @click="activeItem = {
+                                            id: {{ $device->id }},
+                                            uuid: '{{ $device->uuid }}',
+                                            code: '{{ $device->serial_number }}',
+                                            title: '{{ addslashes($cust?->name ?? $modelName) }}',
+                                            subtitle: '{{ addslashes($uname ? 'PPPoE: ' . $uname : ($device->mac_address ?? 'SN: ' . $device->serial_number)) }}',
+                                            status: '{{ strtoupper($device->status ?? 'UNKNOWN') }}',
+                                            status_class: '{{ $badge }}',
+                                            status_dot_class: '{{ $dot }}',
+                                            model: '{{ addslashes($modelName) }}',
+                                            vendor: '{{ addslashes($vendorName) }}',
+                                            mac: '{{ $device->mac_address ?? '-' }}',
+                                            olt_pon: '{{ addslashes($oltPonStr) }}',
+                                            ip: '{{ $ipDisplay }}',
+                                            rx_power: '{{ $sigFormatted }}',
+                                            software_version: '{{ addslashes($device->software_version ?? '-') }}',
+                                            has_customer: {{ $cust ? 'true' : 'false' }},
+                                            customer_name: '{{ addslashes($cust?->name ?? '') }}',
+                                            detail_url: '{{ route('acs.devices.show', $device->id) }}',
+                                            edit_url: '{{ route('acs.devices.edit', $device->id) }}',
+                                            onu_url: '{{ $resolvedOnu ? route('isp.onus.show', $resolvedOnu->id) : '' }}'
+                                        }; quickModalOpen = true;"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
                             </td>
                             <td class="px-4 py-3">
-                                @php
-                                    $st = strtolower($device->status ?? '');
-                                    $badge = match($st) {
-                                        'online' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400',
-                                        'stale' => 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
-                                        default => 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400',
-                                    };
-                                    $dot = match($st) {
-                                        'online' => 'bg-emerald-500',
-                                        'stale' => 'bg-amber-500',
-                                        default => 'bg-rose-500',
-                                    };
-                                @endphp
                                 <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-medium uppercase tracking-wider {{ $badge }}">
                                     <span class="w-1.5 h-1.5 rounded-full {{ $dot }}"></span>
                                     {{ $device->status }}
                                 </span>
                             </td>
                             <td class="px-4 py-3">
-                                @php
-                                    $cust = $device->resolved_customer ?? $device->customerService?->customer ?? $device->onu?->customer;
-                                    $uname = $device->customerService?->username ?? $device->onu?->customerService?->username;
-                                @endphp
                                 @if($cust)
                                     <div class="flex items-center justify-between gap-1 group">
                                         <div>
@@ -159,9 +204,6 @@
                                                 </div>
                                             @endif
                                         </div>
-                                        <button wire:click="unlinkCustomer({{ $device->id }})" wire:confirm="Lepaskan kaitan pelanggan dari perangkat ACS ini?" class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 dark:hover:bg-rose-900/30 transition-all" title="Lepaskan Kaitan Pelanggan">
-                                            <span class="material-symbols-outlined notranslate text-[16px]" translate="no">link_off</span>
-                                        </button>
                                     </div>
                                 @else
                                     <span class="inline-flex items-center gap-1 text-xs text-slate-400 dark:text-slate-500 italic">
@@ -280,5 +322,88 @@
         @endif
     </div>
   </div>
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3.5">
+            {{-- Quick Action Buttons --}}
+            <div class="grid grid-cols-2 gap-2.5">
+                <button type="button"
+                        @click="$wire.summon(activeItem.uuid); closeQuickModal();"
+                        class="flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition shadow-xs cursor-pointer">
+                    <span class="material-symbols-outlined notranslate text-base" translate="no">sensors</span>
+                    <span>Summon / Refresh</span>
+                </button>
+                <button type="button"
+                        @click="if(confirm('Yakin ingin restart / reboot modem ' + activeItem.code + ' via TR-069?')) { $wire.reboot(activeItem.uuid); closeQuickModal(); }"
+                        class="flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 rounded-lg transition cursor-pointer">
+                    <span class="material-symbols-outlined notranslate text-base" translate="no">restart_alt</span>
+                    <span>Reboot Modem</span>
+                </button>
+            </div>
+
+            <template x-if="activeItem.has_customer">
+                <button type="button"
+                        @click="if(confirm('Lepaskan kaitan pelanggan ' + activeItem.customer_name + ' dari perangkat ACS ini?')) { $wire.unlinkCustomer(activeItem.id); closeQuickModal(); }"
+                        class="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-medium text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 border border-rose-200 dark:border-rose-900/60 rounded-lg transition cursor-pointer">
+                    <span class="material-symbols-outlined notranslate text-base" translate="no">link_off</span>
+                    <span>Lepas Kaitan Pelanggan</span>
+                </button>
+            </template>
+
+            {{-- Device Specs & Telemetry Summary --}}
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Model / Vendor:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="(activeItem.model || '-') + ' / ' + (activeItem.vendor || '-')"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">MAC Address:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.mac || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">OLT / PON:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.olt_pon || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">IP Address:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.ip || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Redaman Optik (RX):</span>
+                    <span class="font-bold text-slate-800 dark:text-slate-200" x-text="activeItem.rx_power || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Software Version:</span>
+                    <span class="font-mono text-slate-700 dark:text-slate-300" x-text="activeItem.software_version || '-'"></span>
+                </div>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a :href="activeItem.detail_url" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                👁️ Detail
+            </a>
+            <a :href="activeItem.edit_url" class="text-slate-600 dark:text-slate-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                ✏️ Edit
+            </a>
+            <template x-if="activeItem.onu_url">
+                <a :href="activeItem.onu_url" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                    📟 Data ONU
+                </a>
+            </template>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button"
+                    @click="if(confirm('Yakin ingin menghapus device ' + activeItem.code + ' dari dsBilling dan GenieACS?')) { $wire.delete(activeItem.id); closeQuickModal(); }"
+                    class="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:underline font-medium cursor-pointer">
+                🗑️ Hapus
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>
 

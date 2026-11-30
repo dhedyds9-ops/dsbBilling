@@ -3,7 +3,14 @@
     <span class="text-lg">Devices GenieACS</span>
 @endsection
 
-<div class="space-y-5 pb-10 min-w-0 max-w-full overflow-x-hidden">
+<div x-data="{
+    quickModalOpen: false,
+    activeItem: {},
+    closeQuickModal() {
+        this.quickModalOpen = false;
+        this.activeItem = {};
+    }
+}" class="space-y-5 pb-10 min-w-0 max-w-full overflow-x-hidden">
     @if (session()->has('success'))
         <div class="p-4 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 rounded-xl flex items-center gap-3">
             <span class="material-symbols-outlined notranslate text-emerald-600 dark:text-emerald-400" translate="no">check_circle</span>
@@ -97,7 +104,7 @@
             <table class="w-full text-sm text-left min-w-[850px]">
                 <thead>
                     <tr class="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-800/80 text-xs uppercase tracking-wider">
-                        <th class="px-4 py-3 font-semibold whitespace-nowrap text-center">Aksi</th>
+                        <th class="w-[95px] px-2 py-3 font-semibold whitespace-nowrap text-center">Aksi</th>
                         <th class="px-4 py-3 font-semibold whitespace-nowrap">Status</th>
                         <th class="px-4 py-3 font-semibold whitespace-nowrap">Nama Pelanggan</th>
                         <th class="px-4 py-3 font-semibold whitespace-nowrap">Serial Number</th>
@@ -118,33 +125,36 @@
                             $signalRaw = ($device->signal !== null && $device->signal !== '' && (float)$device->signal < 0)
                                 ? $device->signal 
                                 : ($device->resolved_onu?->rx_power_dbm ?? $device->onu?->rx_power_dbm ?? $device->customerService?->onu?->rx_power_dbm);
+                            $sigFormatted = ($signalRaw !== null && $signalRaw !== '') ? $signalRaw . ' dBm' : '-';
+                            $rawTr069 = $device->connection_request_url ? parse_url($device->connection_request_url, PHP_URL_HOST) : null;
+                            $tr069Ip = ($rawTr069 && $rawTr069 !== '0.0.0.0' && filter_var($rawTr069, FILTER_VALIDATE_IP)) ? $rawTr069 : null;
+                            $ipDisplay = ($device->ip_address ? 'PPP: ' . $device->ip_address : '') . ($device->ip_address && $tr069Ip && $tr069Ip !== $device->ip_address ? ' | ' : '') . ($tr069Ip && $tr069Ip !== $device->ip_address ? 'TR069: ' . $tr069Ip : '');
+                            if (empty($ipDisplay)) {
+                                $ipDisplay = '-';
+                            }
                         @endphp
                         <tr wire:key="acs-dev-{{ $device->id }}" class="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
-                            <td class="px-4 py-3 whitespace-nowrap text-center">
-                                <div class="flex items-center justify-center gap-1">
-                                    <button type="button"
-                                            wire:click="summon({{ $device->id }})"
-                                            wire:loading.attr="disabled"
-                                            class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/30 dark:hover:bg-amber-900/50 text-amber-600 dark:text-amber-400 transition-colors cursor-pointer"
-                                            title="Summon (Refresh Data)">
-                                        <span wire:loading.remove wire:target="summon({{ $device->id }})" class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">sensors</span>
-                                        <span wire:loading wire:target="summon({{ $device->id }})" class="material-symbols-outlined notranslate animate-spin" translate="no" style="font-size:18px">hourglass_empty</span>
-                                    </button>
-                                    <a href="{{ route('reseller-portal.network.acs-devices.show', $device->id) }}"
-                                       class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 transition-colors cursor-pointer"
-                                       title="Detail Perangkat">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">info</span>
-                                    </a>
-                                    <button type="button"
-                                            wire:click="rebootDevice({{ $device->id }})"
-                                            wire:confirm="Yakin ingin me-reboot modem {{ $device->serial_number }} via TR-069?"
-                                            wire:loading.attr="disabled"
-                                            class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-rose-50 hover:bg-rose-100 dark:bg-rose-900/30 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
-                                            title="Reboot Modem (TR-069)">
-                                        <span wire:loading.remove wire:target="rebootDevice({{ $device->id }})" class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">restart_alt</span>
-                                        <span wire:loading wire:target="rebootDevice({{ $device->id }})" class="material-symbols-outlined notranslate animate-spin" translate="no" style="font-size:18px">hourglass_empty</span>
-                                    </button>
-                                </div>
+                            <td class="w-[95px] px-2 py-3 whitespace-nowrap text-center">
+                                <button type="button"
+                                        @click="activeItem = {
+                                            id: {{ $device->id }},
+                                            code: '{{ $device->serial_number }}',
+                                            title: '{{ addslashes($cust?->name ?? $device->model ?? '-') }}',
+                                            subtitle: '{{ addslashes($uname ? 'PPPoE: ' . $uname : ($device->mac_address ?? 'SN: ' . $device->serial_number)) }}',
+                                            status: '{{ strtoupper($device->status ?: 'OFFLINE') }}',
+                                            status_class: '{{ $device->status === 'online' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400' }}',
+                                            status_dot_class: '{{ $device->status === 'online' ? 'bg-emerald-500' : 'bg-rose-500' }}',
+                                            model: '{{ addslashes($device->model ?? '-') }}',
+                                            vendor: '{{ addslashes($vendorName) }}',
+                                            mac: '{{ $device->mac_address ?? '-' }}',
+                                            ip: '{{ $ipDisplay }}',
+                                            rx_power: '{{ $sigFormatted }}',
+                                            software_version: '{{ addslashes($device->software_version ?? '-') }}',
+                                            detail_url: '{{ route('reseller-portal.network.acs-devices.show', $device->id) }}'
+                                        }; quickModalOpen = true;"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
                             </td>
                             <td class="px-4 py-3 whitespace-nowrap">
                                 <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-medium uppercase tracking-wider {{ $device->status === 'online' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400' }}">
@@ -238,4 +248,59 @@
             </div>
         @endif
     </div>
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3.5">
+            {{-- Quick Action Buttons --}}
+            <div class="grid grid-cols-2 gap-2.5">
+                <button type="button"
+                        @click="$wire.summon(activeItem.id); closeQuickModal();"
+                        class="flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition shadow-xs cursor-pointer">
+                    <span class="material-symbols-outlined notranslate text-base" translate="no">sensors</span>
+                    <span>Summon / Refresh</span>
+                </button>
+                <button type="button"
+                        @click="if(confirm('Yakin ingin restart / reboot modem ' + activeItem.code + ' via TR-069?')) { $wire.rebootDevice(activeItem.id); closeQuickModal(); }"
+                        class="flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 rounded-lg transition cursor-pointer">
+                    <span class="material-symbols-outlined notranslate text-base" translate="no">restart_alt</span>
+                    <span>Reboot Modem</span>
+                </button>
+            </div>
+
+            {{-- Device Specs & Telemetry Summary --}}
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Model / Vendor:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="(activeItem.model || '-') + ' / ' + (activeItem.vendor || '-')"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">MAC Address:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.mac || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">IP Address:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.ip || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Redaman Optik (RX):</span>
+                    <span class="font-bold text-slate-800 dark:text-slate-200" x-text="activeItem.rx_power || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Software Version:</span>
+                    <span class="font-mono text-slate-700 dark:text-slate-300" x-text="activeItem.software_version || '-'"></span>
+                </div>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a :href="activeItem.detail_url" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                👁️ Detail
+            </a>
+        </x-slot:utility>
+    </x-quick-action-modal>
 </div>
+

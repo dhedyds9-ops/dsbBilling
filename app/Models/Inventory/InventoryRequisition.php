@@ -33,6 +33,7 @@ class InventoryRequisition extends Model
         'installation_id',
         'ticket_id',
         'designated_technician_id',
+        'work_order_id',
         'status',
         'approved_by',
         'approved_at',
@@ -123,6 +124,11 @@ class InventoryRequisition extends Model
     public function custodies(): HasMany
     {
         return $this->hasMany(InventoryCustody::class, 'requisition_id');
+    }
+
+    public function workOrder(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Workforce\WorkOrder::class, 'work_order_id');
     }
 
     public function isProcurementRequest(): bool
