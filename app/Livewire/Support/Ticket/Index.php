@@ -597,11 +597,37 @@ class Index extends BaseEnterpriseList
             $data['assigned_to'] = $primaryTechId;
             $data['technician_ids'] = !empty($selectedTechIds) ? $selectedTechIds : null;
             $data['reseller_id'] = $resellerId;
+
+            $preCreatedInst = null;
+            if ($isPsb && \Illuminate\Support\Facades\Schema::hasColumn('tickets', 'installation_id')) {
+                $preCreatedInst = $this->createInstallationForTicket(null, $psbInfo, $data, $userId);
+                if ($preCreatedInst) {
+                    $data['installation_id'] = $preCreatedInst->id;
+                }
+            }
+
             $ticket = $this->ticketService->create($data, $userId);
 
-            // Tiket PSB mengacu ke SPK Instalasi (Work Order PSB terintegrasi)
+            // Tautkan kembali ID tiket pada catatan Installation / WorkOrder jika dibuat sebelumnya
             if ($isPsb && $ticket) {
-                $this->createInstallationForTicket($ticket, $psbInfo, $data, $userId);
+                if ($preCreatedInst) {
+                    try {
+                        $prefix = 'Dari Tiket #' . $ticket->id . ': ' . $ticket->title;
+                        if (!str_contains((string) $preCreatedInst->notes, 'Dari Tiket #' . $ticket->id)) {
+                            $preCreatedInst->update([
+                                'notes' => trim($prefix . "\n" . ltrim((string) $preCreatedInst->notes)),
+                            ]);
+                        }
+                        \App\Models\Workforce\WorkOrder::withoutGlobalScopes()
+                            ->where('installation_id', $preCreatedInst->id)
+                            ->whereNull('ticket_id')
+                            ->update(['ticket_id' => $ticket->id]);
+                    } catch (\Throwable $e) {
+                        Log::warning('[Ticket->Installation] Gagal update referensi tiket #' . $ticket->id . ': ' . $e->getMessage());
+                    }
+                } else {
+                    $this->createInstallationForTicket($ticket, $psbInfo, $data, $userId);
+                }
             }
 
             session()->flash('success', 'Tiket berhasil dibuat' . ($isPsb ? ' dan SPK Instalasi baru telah diterbitkan.' : '.'));
@@ -630,23 +656,33 @@ class Index extends BaseEnterpriseList
     }
 
     /** Buat SPK Instalasi dari tiket PSB lalu tautkan lewat tickets.installation_id. */
-    protected function createInstallationForTicket(\App\Models\Support\Ticket $ticket, ?array $psbInfo, array $data, int $userId): void
+    protected function createInstallationForTicket(?\App\Models\Support\Ticket $ticket, ?array $psbInfo, array $data, int $userId): ?\App\Models\CRM\Installation
     {
         try {
-            $customer = $ticket->customer_id ? \App\Models\CRM\Customer::find($ticket->customer_id) : null;
+            $customerId = $ticket?->customer_id ?? ($data['customer_id'] ?? null);
+            $customer = $customerId ? \App\Models\CRM\Customer::withoutGlobalScopes()->find($customerId) : null;
+            $assignedTo = $ticket?->assigned_to ?: ($data['assigned_to'] ?? null);
+            $techIds = $ticket?->technician_ids ?? ($data['technician_ids'] ?? null);
+            $title = $ticket?->title ?? ($data['title'] ?? 'Instalasi PSB');
+            $description = $ticket?->description ?? ($data['description'] ?? '');
+            $priority = $ticket?->priority ?: ($data['priority'] ?? 'medium');
+            $resellerId = $ticket?->reseller_id ?? ($data['reseller_id'] ?? $customer?->reseller_id);
+            $branchId = $ticket?->branch_id ?? ($data['branch_id'] ?? ($customer?->branch_id ?? auth()->user()?->branch_id));
+
             $wo = new \App\Models\CRM\Installation();
             $wo->customer_id = $customer?->id;
             $wo->customer_name = $customer?->name ?? ($psbInfo['name'] ?? 'Calon Pelanggan');
             $wo->customer_phone = $customer?->phone ?? ($psbInfo['phone'] ?? null);
             $wo->installation_address = $customer?->address ?? ($psbInfo['address'] ?? null);
-            $wo->reseller_id = $ticket->reseller_id ?? $customer?->reseller_id;
-            $wo->technician_id = $ticket->assigned_to ?: null;
-            $wo->assigned_to = $ticket->assigned_to ?: null;
+            $wo->branch_id = $branchId;
+            $wo->reseller_id = $resellerId;
+            $wo->technician_id = $assignedTo ?: null;
+            $wo->assigned_to = $assignedTo ?: null;
             if (\Illuminate\Support\Facades\Schema::hasColumn('installations', 'technician_ids')) {
-                $wo->technician_ids = $ticket->technician_ids;
+                $wo->technician_ids = $techIds;
             }
-            $wo->priority = $ticket->priority ?: 'medium';
-            $wo->status = $ticket->assigned_to ? 'scheduled' : 'pending';
+            $wo->priority = $priority;
+            $wo->status = $assignedTo ? 'scheduled' : 'pending';
             $wo->scheduled_date = !empty($data['due_date']) ? $data['due_date'] : now()->addDay()->toDateString();
             $wo->scheduled_time = '09:00';
 
@@ -654,8 +690,8 @@ class Index extends BaseEnterpriseList
             $lng = $customer?->longitude ?: ($psbInfo['longitude'] ?? null);
             if ($lat === null || $lng === null) {
                 $coords = \App\Services\Support\CustomerFieldSanitizer::extractCoordinates($psbInfo['address'] ?? '');
-                if ($coords['latitude'] === null && !empty($ticket->description)) {
-                    $coords = \App\Services\Support\CustomerFieldSanitizer::extractCoordinates($ticket->description);
+                if ($coords['latitude'] === null && !empty($description)) {
+                    $coords = \App\Services\Support\CustomerFieldSanitizer::extractCoordinates($description);
                 }
                 if ($coords['latitude'] !== null) {
                     $lat = $coords['latitude'];
@@ -665,15 +701,16 @@ class Index extends BaseEnterpriseList
             $wo->latitude = $lat;
             $wo->longitude = $lng;
 
-            $wo->notes = trim('Dari Tiket #' . $ticket->id . ': ' . $ticket->title
+            $prefix = $ticket ? ('Dari Tiket #' . $ticket->id . ': ' . $title) : $title;
+            $wo->notes = trim($prefix
                 . ($wo->customer_phone ? "\nTelp: " . $wo->customer_phone : '')
                 . ($wo->installation_address ? ' | Alamat: ' . $wo->installation_address : '')
                 . ($lat !== null && $lng !== null ? " | GPS: {$lat}, {$lng}" : '')
-                . ($ticket->description ? "\n" . $ticket->description : ''));
+                . ($description ? "\n" . $description : ''));
             $wo->created_by = $userId ?: 0;
             $wo->save();
 
-            if (\Illuminate\Support\Facades\Schema::hasColumn('tickets', 'installation_id')) {
+            if ($ticket && \Illuminate\Support\Facades\Schema::hasColumn('tickets', 'installation_id')) {
                 $ticket->installation_id = $wo->id;
                 $ticket->save();
             }
@@ -685,8 +722,11 @@ class Index extends BaseEnterpriseList
                     Log::warning('[Ticket->Installation] Gagal notif teknisi: ' . $ne->getMessage());
                 }
             }
+
+            return $wo;
         } catch (\Throwable $e) {
-            Log::warning('[Ticket] Gagal membuat SPK Instalasi dari tiket #' . $ticket->id . ': ' . $e->getMessage());
+            Log::warning('[Ticket] Gagal membuat SPK Instalasi' . ($ticket ? ' dari tiket #' . $ticket->id : '') . ': ' . $e->getMessage());
+            return null;
         }
     }
 

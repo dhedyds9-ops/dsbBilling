@@ -43,8 +43,9 @@ class MobileWorkforceApiController extends Controller
         }
 
         // 2. Cross-branch and assignment authorization (Directive Section 6)
+        $techIds = array_map('intval', (array) ($workOrder->technician_ids ?? []));
         $isAssigned = ($workOrder->assigned_to && (int)$workOrder->assigned_to === (int)$user->id)
-            || in_array((int)$user->id, (array) ($workOrder->technician_ids ?? []));
+            || in_array((int)$user->id, $techIds, true);
         $isManagerOrAdmin = $this->isManagerOrAdmin($user);
 
         if ($user->branch_id && $workOrder->branch_id && (int)$user->branch_id !== (int)$workOrder->branch_id && !$user->isSuperAdmin()) {
@@ -67,6 +68,20 @@ class MobileWorkforceApiController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * Find WorkOrder bypassing branch/reseller global scopes so detail/action endpoints stay parity with workOrders() list,
+     * then rely on authorizeWorkOrderAccess() for RBAC/tenant/branch verification.
+     */
+    protected function findWorkOrderForMobile(int $id, array $with = []): WorkOrder
+    {
+        $query = WorkOrder::withoutGlobalScopes();
+        if (!empty($with)) {
+            $query->with($with);
+        }
+
+        return $query->findOrFail($id);
     }
 
     /**
@@ -102,7 +117,20 @@ class MobileWorkforceApiController extends Controller
         $this->syncActiveTasksToWorkOrders($user);
 
         $query = WorkOrder::withoutGlobalScopes()
-            ->with(['customer', 'technician', 'approver', 'ticket', 'checklists', 'materialUsages', 'installation.customer.reseller', 'installation.reseller', 'installation.survey.prospect'])
+            ->with([
+                'customer' => fn ($q) => $q->withoutGlobalScopes(),
+                'technician',
+                'approver',
+                'ticket' => fn ($q) => $q->withoutGlobalScopes()->with(['customer' => fn ($cq) => $cq->withoutGlobalScopes()->with('reseller'), 'reseller' => fn ($rq) => $rq->withoutGlobalScopes()]),
+                'checklists',
+                'materialUsages',
+                'installation' => fn ($q) => $q->withoutGlobalScopes()->with([
+                    'customer' => fn ($cq) => $cq->withoutGlobalScopes()->with('reseller'),
+                    'reseller' => fn ($rq) => $rq->withoutGlobalScopes(),
+                    'survey.prospect.reseller',
+                    'package',
+                ]),
+            ])
             ->orderByRaw("CASE 
                 WHEN priority = 'urgent' THEN 1 
                 WHEN priority = 'high' THEN 2 
@@ -198,7 +226,28 @@ class MobileWorkforceApiController extends Controller
             });
         }
 
-        $workOrders = $query->limit(100)->get();
+        $rawWorkOrders = $query->limit(100)->get();
+
+        // Filter out legacy/stale duplicate WorkOrders so 1 Ticket / PSB produces strictly 1 job card
+        $workOrders = $rawWorkOrders->filter(function (WorkOrder $wo) {
+            if ($wo->source_type === 'ticket' && $wo->ticket) {
+                $cat = strtolower((string) $wo->ticket->category);
+                if (in_array($cat, ['installation', 'psb'], true) && !empty($wo->ticket->installation_id)) {
+                    return false;
+                }
+            }
+
+            if ($wo->source_type === 'maintenance') {
+                $title = (string) $wo->title;
+                if (!empty($wo->ticket_id)
+                    || str_starts_with($title, 'Pemeliharaan: Perbaikan Gangguan:')
+                    || str_starts_with($title, 'Perbaikan Gangguan:')) {
+                    return false;
+                }
+            }
+
+            return true;
+        })->values();
 
         $formatted = $workOrders->map(fn(WorkOrder $wo) => $this->formatWorkOrder($wo, $user));
 
@@ -222,15 +271,21 @@ class MobileWorkforceApiController extends Controller
     public function show(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
-        $workOrder = WorkOrder::with([
-            'customer',
+        $workOrder = $this->findWorkOrderForMobile($id, [
+            'customer' => fn ($q) => $q->withoutGlobalScopes()->with('reseller'),
             'technician',
             'approver',
-            'ticket',
+            'ticket' => fn ($q) => $q->withoutGlobalScopes()->with(['customer' => fn ($cq) => $cq->withoutGlobalScopes()->with('reseller'), 'reseller' => fn ($rq) => $rq->withoutGlobalScopes()]),
+            'installation' => fn ($q) => $q->withoutGlobalScopes()->with([
+                'customer' => fn ($cq) => $cq->withoutGlobalScopes()->with('reseller'),
+                'reseller' => fn ($rq) => $rq->withoutGlobalScopes(),
+                'survey.prospect.reseller',
+                'package',
+            ]),
             'checklists',
             'materialUsages',
-            'branch'
-        ])->findOrFail($id);
+            'branch',
+        ]);
 
         if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
             return $authCheck;
@@ -256,7 +311,7 @@ class MobileWorkforceApiController extends Controller
             ], 403);
         }
 
-        $workOrder = WorkOrder::findOrFail($id);
+        $workOrder = $this->findWorkOrderForMobile($id);
 
         if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
             return $authCheck;
@@ -304,7 +359,7 @@ class MobileWorkforceApiController extends Controller
     public function updateStatus(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
-        $workOrder = WorkOrder::findOrFail($id);
+        $workOrder = $this->findWorkOrderForMobile($id);
 
         if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
             return $authCheck;
@@ -717,14 +772,14 @@ class MobileWorkforceApiController extends Controller
     public function acceptAssignment(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
-        $workOrder = WorkOrder::findOrFail($id);
+        $workOrder = $this->findWorkOrderForMobile($id);
 
         if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
             return $authCheck;
         }
 
         $isAssigned = (int) $workOrder->assigned_to === (int) $user->id
-            || (is_array($workOrder->technician_ids) && in_array($user->id, $workOrder->technician_ids, true));
+            || in_array((int) $user->id, array_map('intval', (array) ($workOrder->technician_ids ?? [])), true);
 
         if (!$isAssigned && !$this->isManagerOrAdmin($user)) {
             return response()->json([
@@ -781,7 +836,7 @@ class MobileWorkforceApiController extends Controller
     public function rejectAssignment(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
-        $workOrder = WorkOrder::findOrFail($id);
+        $workOrder = $this->findWorkOrderForMobile($id);
 
         if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
             return $authCheck;
@@ -794,7 +849,7 @@ class MobileWorkforceApiController extends Controller
         $reason = trim((string) $request->input('reason'));
 
         $isAssigned = (int) $workOrder->assigned_to === (int) $user->id
-            || (is_array($workOrder->technician_ids) && in_array($user->id, $workOrder->technician_ids, true));
+            || in_array((int) $user->id, array_map('intval', (array) ($workOrder->technician_ids ?? [])), true);
 
         if (!$isAssigned && !$this->isManagerOrAdmin($user)) {
             return response()->json([
@@ -890,7 +945,7 @@ class MobileWorkforceApiController extends Controller
     public function saveMaintenanceChecklist(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
-        $workOrder = WorkOrder::findOrFail($id);
+        $workOrder = $this->findWorkOrderForMobile($id);
 
         if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
             return $authCheck;
@@ -922,7 +977,7 @@ class MobileWorkforceApiController extends Controller
     public function saveMaintenanceInspection(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
-        $workOrder = WorkOrder::findOrFail($id);
+        $workOrder = $this->findWorkOrderForMobile($id);
 
         if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
             return $authCheck;
@@ -1054,7 +1109,7 @@ class MobileWorkforceApiController extends Controller
     public function addMaterialUsage(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
-        $workOrder = WorkOrder::findOrFail($id);
+        $workOrder = $this->findWorkOrderForMobile($id);
 
         if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
             return $authCheck;
@@ -1107,7 +1162,7 @@ class MobileWorkforceApiController extends Controller
     public function addChecklist(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
-        $workOrder = WorkOrder::findOrFail($id);
+        $workOrder = $this->findWorkOrderForMobile($id);
 
         if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
             return $authCheck;
@@ -1140,7 +1195,7 @@ class MobileWorkforceApiController extends Controller
     public function toggleChecklist(Request $request, int $id, int $checklistId): JsonResponse
     {
         $user = $request->user();
-        $workOrder = WorkOrder::findOrFail($id);
+        $workOrder = $this->findWorkOrderForMobile($id);
 
         if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
             return $authCheck;
@@ -1180,7 +1235,7 @@ class MobileWorkforceApiController extends Controller
     public function saveMeasurements(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
-        $workOrder = WorkOrder::findOrFail($id);
+        $workOrder = $this->findWorkOrderForMobile($id);
 
         if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
             return $authCheck;
@@ -1232,7 +1287,7 @@ class MobileWorkforceApiController extends Controller
     public function uploadEvidence(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
-        $workOrder = WorkOrder::findOrFail($id);
+        $workOrder = $this->findWorkOrderForMobile($id);
 
         if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
             return $authCheck;
@@ -1439,7 +1494,7 @@ class MobileWorkforceApiController extends Controller
         }
 
         // Sync to corresponding WorkOrder if exists
-        $linkedWo = WorkOrder::where('ticket_id', $id)->first();
+        $linkedWo = WorkOrder::withoutGlobalScopes()->where('ticket_id', $id)->first();
         if ($linkedWo) {
             $woPhotos = is_array($linkedWo->evidence_photos) ? $linkedWo->evidence_photos : [];
             $woPhotos[] = $photoData;
@@ -1463,7 +1518,7 @@ class MobileWorkforceApiController extends Controller
     public function saveSignature(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
-        $workOrder = WorkOrder::findOrFail($id);
+        $workOrder = $this->findWorkOrderForMobile($id);
 
         if ($authCheck = $this->authorizeWorkOrderAccess($user, $workOrder)) {
             return $authCheck;
@@ -1576,13 +1631,26 @@ class MobileWorkforceApiController extends Controller
                 'pppoe_username' => $customer->pppoe_username ?? null,
                 'onu_sn' => $customer->onu_sn ?? null,
             ];
-        } elseif ($wo->relationLoaded('installation') || $wo->installation) {
+        } elseif (!empty($wo->installation_id) || $wo->relationLoaded('installation') || $wo->installation) {
             $inst = $wo->installation;
+            if (!$inst && !empty($wo->installation_id)) {
+                $inst = Installation::withoutGlobalScopes()
+                    ->with(['customer' => fn ($q) => $q->withoutGlobalScopes()->with('reseller'), 'survey.prospect.reseller', 'reseller', 'package'])
+                    ->find($wo->installation_id);
+            }
             if ($inst) {
                 if (!$inst->relationLoaded('customer') || !$inst->relationLoaded('reseller') || !$inst->relationLoaded('survey')) {
-                    $inst->loadMissing(['customer.reseller', 'survey.prospect.reseller', 'reseller', 'package']);
+                    $inst->loadMissing([
+                        'customer' => fn ($q) => $q->withoutGlobalScopes()->with('reseller'),
+                        'survey.prospect.reseller',
+                        'reseller' => fn ($q) => $q->withoutGlobalScopes(),
+                        'package',
+                    ]);
                 }
                 $instCust = $inst->customer;
+                if (!$instCust && !empty($inst->customer_id)) {
+                    $instCust = \App\Models\CRM\Customer::withoutGlobalScopes()->with('reseller')->find($inst->customer_id);
+                }
 
                 // Smart Regex Fallback dari notes jika field di tabel masih kosong (kompatibilitas SPK lama)
                 $notesPhone = null;
@@ -1670,7 +1738,9 @@ class MobileWorkforceApiController extends Controller
 
         $ticket = $wo->ticket;
         if (!$ticket && !empty($wo->ticket_id)) {
-            $ticket = Ticket::withoutGlobalScopes()->with(['customer.reseller', 'reseller'])->find($wo->ticket_id);
+            $ticket = Ticket::withoutGlobalScopes()->with(['customer' => fn ($q) => $q->withoutGlobalScopes()->with('reseller'), 'reseller' => fn ($q) => $q->withoutGlobalScopes()])->find($wo->ticket_id);
+        } elseif (!$ticket && !empty($wo->installation_id) && \Illuminate\Support\Facades\Schema::hasColumn('tickets', 'installation_id')) {
+            $ticket = Ticket::withoutGlobalScopes()->with(['customer' => fn ($q) => $q->withoutGlobalScopes()->with('reseller'), 'reseller' => fn ($q) => $q->withoutGlobalScopes()])->where('installation_id', $wo->installation_id)->first();
         }
         $ticketPayload = [];
         if ($ticket && method_exists($ticket, 'getNotificationPayload')) {
@@ -1739,6 +1809,15 @@ class MobileWorkforceApiController extends Controller
             if (empty($customerData['reseller_name']) && $resellerName) {
                 $customerData['reseller_name'] = $resellerName;
                 $customerData['reseller_id'] = $resellerId;
+            }
+            if (empty($customerData['address']) && !empty($ticketPayload['address']) && $ticketPayload['address'] !== '-') {
+                $customerData['address'] = $ticketPayload['address'];
+            }
+            if (empty($customerData['phone']) && !empty($ticketPayload['contact_phone']) && $ticketPayload['contact_phone'] !== '-') {
+                $customerData['phone'] = $ticketPayload['contact_phone'];
+                if (empty($customerData['whatsapp'])) {
+                    $customerData['whatsapp'] = $ticketPayload['contact_phone'];
+                }
             }
             if (empty($customerData['latitude']) && $latitude) {
                 $customerData['latitude'] = $latitude;

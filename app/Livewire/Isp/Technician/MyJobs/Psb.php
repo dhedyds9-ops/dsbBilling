@@ -28,6 +28,7 @@ class Psb extends Component
                 'reseller' => fn ($q) => $q->withoutGlobalScopes(),
             ])
             ->whereIn('category', ['psb', 'installation'])
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('tickets', 'installation_id'), fn ($q) => $q->whereNull('installation_id'))
             ->when(!$isAdmin, function ($q) use ($user, $hasTicketTechIds) {
                 $q->where(function ($sub) use ($user, $hasTicketTechIds) {
                     $sub->where('assigned_to', $user->id);

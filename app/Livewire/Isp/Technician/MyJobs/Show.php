@@ -53,24 +53,26 @@ class Show extends Component
             [$prefix, $rawId] = explode('_', $id, 2);
         }
 
-        // 2. Cari di WorkOrder terlebih dahulu
-        $wo = WorkOrder::withoutGlobalScopes()
-            ->with(['customer', 'technician', 'installation', 'ticket', 'branch', 'checklists', 'materialUsages'])
-            ->where(function ($q) use ($id, $rawId, $prefix) {
-                $q->where('id', $rawId)
-                  ->orWhere('uuid', $id);
-                if ($prefix === 'wo') {
-                    $q->orWhere('id', $rawId);
-                }
-            })
-            ->first();
+        // 2. Cari di WorkOrder terlebih dahulu (kecuali ID explicitly bertipe inst_, ticket_, atau maint_)
+        if (!in_array($prefix, ['inst', 'ticket', 'maint'], true)) {
+            $wo = WorkOrder::withoutGlobalScopes()
+                ->with(['customer', 'technician', 'installation', 'ticket', 'branch', 'checklists', 'materialUsages'])
+                ->where(function ($q) use ($id, $rawId, $prefix) {
+                    $q->where('id', $rawId)
+                      ->orWhere('uuid', $id);
+                    if ($prefix === 'wo') {
+                        $q->orWhere('id', $rawId);
+                    }
+                })
+                ->first();
 
-        if ($wo) {
-            $this->authorizeJob($wo->assigned_to, $wo->technician_ids, $wo->branch_id);
-            $this->sourceType = 'work_order';
-            $this->sourceModel = $wo;
-            $this->jobData = $this->formatWorkOrderJob($wo);
-            return;
+            if ($wo) {
+                $this->authorizeJob($wo->assigned_to, $wo->technician_ids, $wo->branch_id);
+                $this->sourceType = 'work_order';
+                $this->sourceModel = $wo;
+                $this->jobData = $this->formatWorkOrderJob($wo);
+                return;
+            }
         }
 
         // 3. Cari di Installation jika prefix 'inst' atau id numerik
@@ -115,7 +117,7 @@ class Show extends Component
                 ->first();
 
             if ($maint) {
-                $this->authorizeJob($maint->technician_id, null, $maint->branch_id);
+                $this->authorizeJob($maint->assigned_to, null, $maint->branch_id);
                 $this->sourceType = 'maintenance';
                 $this->sourceModel = $maint;
                 $this->jobData = $this->formatMaintenanceJob($maint);
@@ -221,7 +223,7 @@ class Show extends Component
                             ->where('status', 'scheduled')
                             ->update([
                                 'status' => 'in_progress',
-                                'technician_id' => $user->id,
+                                'assigned_to' => $user->id,
                                 'started_at' => $now,
                             ]);
                     } catch (\Throwable) {}
@@ -231,7 +233,7 @@ class Show extends Component
                 $maint = $this->sourceModel;
                 $maint->update([
                     'status' => 'in_progress',
-                    'technician_id' => $maint->technician_id ?: $user->id,
+                    'assigned_to' => $maint->assigned_to ?: $user->id,
                     'started_at' => $maint->started_at ?: $now,
                 ]);
 
@@ -251,7 +253,7 @@ class Show extends Component
         if ($this->sourceType === 'work_order') {
             \App\Events\FieldService\WorkOrderOperationalEvent::dispatch('started', $this->sourceModel, $user->id);
         } elseif ($this->sourceType === 'installation') {
-            \App\Events\FieldService\InstallationOperationalEvent::dispatch('completed', $this->sourceModel, $user->id);
+            \App\Events\FieldService\InstallationOperationalEvent::dispatch('started', $this->sourceModel, $user->id);
         } elseif ($this->sourceType === 'maintenance') {
             \App\Events\FieldService\MaintenanceOperationalEvent::dispatch('started', $this->sourceModel, $user->id);
         }
@@ -443,12 +445,31 @@ class Show extends Component
         $canStart = in_array($status, ['pending', 'scheduled', 'assigned']);
         $canComplete = in_array($status, ['in_progress', 'pending_approval']);
 
-        $customer = $wo->customer;
-        $custName = $customer?->name ?? 'Pelanggan #' . $wo->customer_id;
-        $phone = $customer?->phone ?? '-';
-        $address = $customer?->address ?? 'Alamat tidak tersedia';
-        $lat = $customer?->latitude;
-        $lng = $customer?->longitude;
+        $customer = $wo->customer ?: ($wo->customer_id ? \App\Models\CRM\Customer::withoutGlobalScopes()->find($wo->customer_id) : null);
+        $inst = $wo->installation_id ? Installation::withoutGlobalScopes()->with(['customer' => fn ($q) => $q->withoutGlobalScopes(), 'survey.prospect'])->find($wo->installation_id) : null;
+        $ticket = $wo->ticket_id ? Ticket::withoutGlobalScopes()->with(['customer' => fn ($q) => $q->withoutGlobalScopes()])->find($wo->ticket_id) : null;
+        $ticketPayload = ($ticket && method_exists($ticket, 'getNotificationPayload')) ? $ticket->getNotificationPayload() : [];
+
+        if (!$customer && $inst?->customer) {
+            $customer = $inst->customer;
+        } elseif (!$customer && $ticket?->customer) {
+            $customer = $ticket->customer;
+        }
+
+        $sanitized = \App\Services\Support\CustomerFieldSanitizer::sanitize(
+            name: $customer?->name ?? ($inst?->customer_display_name ?? ($ticketPayload['customer_name'] ?? ($wo->title ?: 'Pelanggan Lapangan'))),
+            phone: $customer?->phone ?? ($inst?->customer_phone ?? ($inst?->survey?->prospect?->phone ?? ($ticketPayload['contact_phone'] ?? null))),
+            address: $customer?->address ?? ($inst?->installation_address ?? ($inst?->survey?->prospect?->address ?? ($ticketPayload['address'] ?? null))),
+            notesOrDesc: $inst?->notes ?? ($ticket?->description ?? $wo->description),
+            latitude: $wo->latitude ?? ($customer?->latitude ?? ($inst?->latitude ?? ($ticketPayload['latitude'] ?? null))),
+            longitude: $wo->longitude ?? ($customer?->longitude ?? ($inst?->longitude ?? ($ticketPayload['longitude'] ?? null)))
+        );
+
+        $custName = $sanitized['name'] ?? ($wo->customer_id ? ('Pelanggan #' . $wo->customer_id) : 'Pelanggan Lapangan');
+        $phone = $sanitized['phone'] ?: '-';
+        $address = $sanitized['address'] ?: 'Alamat tidak tersedia';
+        $lat = $sanitized['latitude'];
+        $lng = $sanitized['longitude'];
 
         return [
             'id' => $wo->id,
@@ -598,19 +619,19 @@ class Show extends Component
             'type_label' => 'Maintenance Jaringan',
             'badge_class' => 'bg-purple-100 text-purple-800 dark:bg-purple-900/60 dark:text-purple-300',
             'title' => $maint->title ?? 'Pemeliharaan Jaringan',
-            'description' => $maint->description,
-            'notes' => $maint->resolution_notes,
+            'description' => $maint->notes ?: ($maint->description ?? ''),
+            'notes' => $maint->resolution_notes ?: $maint->notes,
             'status' => $status,
             'status_label' => $this->getStatusLabel($status),
             'status_badge' => $this->getStatusBadgeClass($status),
             'priority' => $maint->priority ?? 'medium',
-            'customer_name' => '-',
-            'customer_phone' => '-',
-            'customer_address' => $maint->location ?? 'Lokasi Infrastruktur',
+            'customer_name' => $maint->customer_name ?? '-',
+            'customer_phone' => $maint->customer_phone ?? '-',
+            'customer_address' => $maint->location_name ?? ($maint->customer_address ?? 'Lokasi Infrastruktur'),
             'customer_code' => '-',
-            'customer_id' => null,
-            'latitude' => null,
-            'longitude' => null,
+            'customer_id' => $maint->customer_id,
+            'latitude' => $maint->latitude,
+            'longitude' => $maint->longitude,
             'scheduled_at' => $maint->scheduled_date,
             'started_at' => $maint->started_at,
             'completed_at' => $maint->completed_at,

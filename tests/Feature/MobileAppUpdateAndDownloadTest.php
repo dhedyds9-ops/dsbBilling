@@ -8,28 +8,28 @@ class MobileAppUpdateAndDownloadTest extends TestCase
 {
     public function test_check_update_reports_v1137_available_for_v1136_staff_clients(): void
     {
-        $response = $this->getJson('/api/mobile/app/check-update?app=staff&version_code=10137');
+        $response = $this->getJson('/api/mobile/app/check-update?app=staff&version_code=10138');
 
         $response->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.app', 'staff')
-            ->assertJsonPath('data.current_version_code', 10137)
-            ->assertJsonPath('data.latest_version_code', 10138)
-            ->assertJsonPath('data.latest_version_name', '1.1.38')
+            ->assertJsonPath('data.current_version_code', 10138)
+            ->assertJsonPath('data.latest_version_code', 10139)
+            ->assertJsonPath('data.latest_version_name', '1.1.39')
             ->assertJsonPath('data.update_available', true);
 
         $downloadUrl = (string) $response->json('data.download_url');
-        $this->assertStringEndsWith('/download-app/staff.apk?v=10138', $downloadUrl);
+        $this->assertStringEndsWith('/download-app/staff.apk?v=10139', $downloadUrl);
         $this->assertGreaterThan(500000, (int) $response->json('data.apk_size_bytes'));
     }
 
     public function test_check_update_reports_up_to_date_for_v1137_staff_clients(): void
     {
-        $response = $this->getJson('/api/mobile/app/check-update?app=staff&version_code=10138');
+        $response = $this->getJson('/api/mobile/app/check-update?app=staff&version_code=10139');
 
         $response->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.latest_version_code', 10138)
+            ->assertJsonPath('data.latest_version_code', 10139)
             ->assertJsonPath('data.update_available', false);
     }
 
@@ -50,11 +50,11 @@ class MobileAppUpdateAndDownloadTest extends TestCase
 
     public function test_canonical_staff_apk_download_sets_android_package_mime_and_no_cache_headers(): void
     {
-        $response = $this->get('/download-app/staff.apk?v=10138');
+        $response = $this->get('/download-app/staff.apk?v=10139');
 
         $response->assertOk();
         $this->assertSame('application/vnd.android.package-archive', $response->headers->get('Content-Type'));
-        $this->assertStringContainsString('dsbilling-staff-v1.1.38.apk', (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('dsbilling-staff-v1.1.39.apk', (string) $response->headers->get('Content-Disposition'));
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         $this->assertStringContainsString('no-cache', (string) $response->headers->get('Cache-Control'));
         $this->assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
@@ -84,7 +84,7 @@ class MobileAppUpdateAndDownloadTest extends TestCase
             $res = $this->get($uri);
             $res->assertOk();
             $this->assertSame('application/vnd.android.package-archive', $res->headers->get('Content-Type'), "Failed MIME check for {$uri}");
-            $this->assertStringContainsString('dsbilling-staff-v1.1.38.apk', (string) $res->headers->get('Content-Disposition'), "Failed filename check for {$uri}");
+            $this->assertStringContainsString('dsbilling-staff-v1.1.39.apk', (string) $res->headers->get('Content-Disposition'), "Failed filename check for {$uri}");
         }
 
         $customerAlias = $this->get('/downloads/dsbilling-customer-release.apk');

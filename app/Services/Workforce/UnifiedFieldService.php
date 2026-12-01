@@ -33,14 +33,30 @@ class UnifiedFieldService
     public function syncTicket(Ticket $ticket, ?int $actorId = null): WorkOrder
     {
         return DB::transaction(function () use ($ticket, $actorId) {
+            if (in_array(strtolower((string) $ticket->category), ['installation', 'psb'], true) && !empty($ticket->installation_id)) {
+                $installation = Installation::withoutGlobalScopes()->find($ticket->installation_id);
+                if ($installation) {
+                    WorkOrder::withoutGlobalScopes()
+                        ->where('source_type', 'ticket')
+                        ->where('source_id', $ticket->id)
+                        ->whereIn('status', ['open', 'pending', 'assigned', 'accepted'])
+                        ->delete();
+
+                    return $this->syncInstallation($installation, $actorId);
+                }
+            }
+
             // 1. Cari SPK yang sudah ada (Idempotent Pre-Check)
             /** @var WorkOrder|null $workOrder */
             $workOrder = WorkOrder::withoutGlobalScopes()
                 ->where(function ($q) use ($ticket) {
+                    $q->where('source_type', 'ticket')
+                        ->where('source_id', $ticket->id);
+                })
+                ->orWhere(function ($q) use ($ticket) {
                     $q->where('ticket_id', $ticket->id)
-                        ->orWhere(function ($sub) use ($ticket) {
-                            $sub->where('source_type', 'ticket')
-                                ->where('source_id', $ticket->id);
+                        ->where(function ($sub) {
+                            $sub->whereNull('source_type')->orWhere('source_type', 'ticket');
                         });
                 })
                 ->lockForUpdate()
@@ -248,6 +264,21 @@ class UnifiedFieldService
     public function syncMaintenance(SupportMaintenance $maintenance, ?int $actorId = null): WorkOrder
     {
         return DB::transaction(function () use ($maintenance, $actorId) {
+            if (!empty($maintenance->ticket_id) || strtolower((string) ($maintenance->source ?? '')) === 'ticket') {
+                WorkOrder::withoutGlobalScopes()
+                    ->where('source_type', 'maintenance')
+                    ->where('source_id', $maintenance->id)
+                    ->whereIn('status', ['open', 'pending', 'assigned', 'accepted'])
+                    ->delete();
+
+                if (!empty($maintenance->ticket_id)) {
+                    $ticket = Ticket::withoutGlobalScopes()->find($maintenance->ticket_id);
+                    if ($ticket) {
+                        return $this->syncTicket($ticket, $actorId);
+                    }
+                }
+            }
+
             /** @var WorkOrder|null $workOrder */
             $workOrder = WorkOrder::withoutGlobalScopes()
                 ->where('source_type', 'maintenance')
@@ -363,10 +394,14 @@ class UnifiedFieldService
             }
 
             // 2. Rekonsiliasi Tiket Gangguan Aktif terbaru yang belum memiliki WorkOrder
-            $tickets = Ticket::withoutGlobalScopes()
+            $ticketQuery = Ticket::withoutGlobalScopes()
                 ->whereDoesntHave('workOrders')
                 ->whereNotIn('category', ['installation', 'psb'])
-                ->whereIn('status', ['open', 'assigned', 'in_progress', 'pending_customer'])
+                ->whereIn('status', ['open', 'assigned', 'in_progress', 'pending_customer']);
+            if (\Illuminate\Support\Facades\Schema::hasColumn('tickets', 'installation_id')) {
+                $ticketQuery->whereNull('installation_id');
+            }
+            $tickets = $ticketQuery
                 ->orderByDesc('id')
                 ->limit(50)
                 ->get();
@@ -380,10 +415,16 @@ class UnifiedFieldService
             }
 
             // 3. Rekonsiliasi Pemeliharaan Mandiri Aktif terbaru
-            $maintenances = SupportMaintenance::withoutGlobalScopes()
+            $maintQuery = SupportMaintenance::withoutGlobalScopes()
                 ->whereDoesntHave('workOrders')
                 ->whereNull('ticket_id')
-                ->whereIn('status', ['scheduled', 'in_progress'])
+                ->whereIn('status', ['scheduled', 'in_progress']);
+            if (\Illuminate\Support\Facades\Schema::hasColumn('support_maintenances', 'source')) {
+                $maintQuery->where(function ($q) {
+                    $q->whereNull('source')->orWhere('source', '!=', 'ticket');
+                });
+            }
+            $maintenances = $maintQuery
                 ->orderByDesc('id')
                 ->limit(50)
                 ->get();

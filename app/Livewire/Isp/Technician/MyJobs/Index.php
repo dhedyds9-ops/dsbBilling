@@ -1125,12 +1125,19 @@ class Index extends Component
                 });
             }
 
+            $handledInstIds = $handledInstIds ?? [];
             if (!empty($handledTicketIds)) {
                 $ticketQuery->whereNotIn('id', $handledTicketIds);
             }
-            if (!empty($handledInstIds) && \Illuminate\Support\Facades\Schema::hasColumn('tickets', 'installation_id')) {
+            if (\Illuminate\Support\Facades\Schema::hasColumn('tickets', 'installation_id')) {
                 $ticketQuery->where(function ($q) use ($handledInstIds) {
-                    $q->whereNull('installation_id')->orWhereNotIn('installation_id', $handledInstIds);
+                    $q->whereNull('installation_id');
+                    if (!empty($handledInstIds)) {
+                        $q->orWhere(function ($sub) use ($handledInstIds) {
+                            $sub->whereNotIn('installation_id', $handledInstIds)
+                                ->whereNotIn('category', ['installation', 'psb']);
+                        });
+                    }
                 });
             }
 
@@ -1432,8 +1439,10 @@ class Index extends Component
             ->whereIn('status', ['completed', 'activated'])
             ->count();
 
-        // Active & History Tickets
+        // Active & History Tickets (exclude tickets already represented by an Installation SPK)
+        $hasTicketInstId = Schema::hasColumn('tickets', 'installation_id');
         $activeTickets = Ticket::withoutGlobalScopes()
+            ->when($hasTicketInstId, fn ($q) => $q->whereNull('installation_id'))
             ->when(!$isAllScope, function ($q) use ($userId, $hasTicketTechIds) {
                 $q->where(function ($sub) use ($userId, $hasTicketTechIds) {
                     $sub->where('assigned_to', $userId);
@@ -1446,6 +1455,7 @@ class Index extends Component
             ->count();
 
         $historyTickets = Ticket::withoutGlobalScopes()
+            ->when($hasTicketInstId, fn ($q) => $q->whereNull('installation_id'))
             ->when(!$isAllScope, function ($q) use ($userId, $hasTicketTechIds) {
                 $q->where(function ($sub) use ($userId, $hasTicketTechIds) {
                     $sub->where('assigned_to', $userId);

@@ -343,11 +343,18 @@ class MobileAcsProxyController extends Controller
             $deviceCompanyId = null;
             if ($cs) {
                 $deviceBranchId = $cs->branch_id ?? ($cs->customer_id ? \App\Models\CRM\Customer::withoutGlobalScopes()->where('id', $cs->customer_id)->value('branch_id') : null);
-                $deviceCompanyId = $cs->customer_id ? \App\Models\CRM\Customer::withoutGlobalScopes()->where('id', $cs->customer_id)->value('company_id') : null;
+                if (\Illuminate\Support\Facades\Schema::hasColumn('customer_services', 'company_id')) {
+                    $deviceCompanyId = $cs->company_id ?? null;
+                }
+                if (!$deviceCompanyId && $cs->customer_id && \Illuminate\Support\Facades\Schema::hasColumn('customers', 'company_id')) {
+                    $deviceCompanyId = \App\Models\CRM\Customer::withoutGlobalScopes()->where('id', $cs->customer_id)->value('company_id');
+                }
             }
             if (!$deviceBranchId && $dbOnu) {
                 $deviceBranchId = $dbOnu->branch_id;
-                $deviceCompanyId = $dbOnu->company_id;
+            }
+            if (!$deviceCompanyId && $dbOnu && \Illuminate\Support\Facades\Schema::hasColumn('onus', 'company_id')) {
+                $deviceCompanyId = $dbOnu->company_id ?? null;
             }
 
             // Strictly enforce multi-tenant company isolation

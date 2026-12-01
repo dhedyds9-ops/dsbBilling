@@ -2,12 +2,12 @@
 
 return [
     'staff' => [
-        'latest_version_code' => 10138,
-        'latest_version_name' => '1.1.38',
+        'latest_version_code' => 10139,
+        'latest_version_name' => '1.1.39',
         'minimum_supported_code' => 1,
         'apk_filename' => 'dsbilling-staff.apk',
         'download_url' => env('APP_URL', 'https://winets.mstore.id') . '/download-app/staff.apk',
-        'release_notes' => "dsBilling Staff & Reseller v1.1.38:\n- Perbaikan Tugas Lapangan & Tiket Gangguan: Seluruh kategori tiket baru (Internet, LOS, Gangguan, Kabel, Billing, dll.) langsung tampil sinkron di tab Semua Tugas & Tiket Gangguan Android.\n- Perbaikan Summon TR-069 Live: Eksekusi task paralel lebih cepat, timeout client diperpanjang (45 detik), URL encoding aman (%20), serta pesan error/offline akurat.\n- Notifikasi Instalasi, Gangguan & Tiket: Dukungan alert In-App + FCM Push untuk instalasi PSB, tiket baru, dan alarm outage.",
+        'release_notes' => "dsBilling Staff & Reseller v1.1.39:\n- Tampilan Tab Perangkat (GenieACS & ONU OLT): Penghapusan baris filter duplikat di bawah kolom pencarian; kartu ringkasan atas (Total Modem, Online, Offline, Redaman) kini berfungsi langsung sebagai filter.\n- Perbaikan Summon Live & Detail Work Order: Penghapusan query kolom company_id yang menyebabkan gagal summon serta pembukaan detail SPK lintas cabang tanpa error.\n- Deduplikasi 1 Tiket = 1 SPK: Pembuatan tiket PSB menghasilkan tepat 1 Work Order instalasi beserta alamat lengkap pelanggan.",
     ],
     'customer' => [
         'latest_version_code' => 10113,

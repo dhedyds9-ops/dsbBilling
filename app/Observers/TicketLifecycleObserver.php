@@ -14,6 +14,20 @@ class TicketLifecycleObserver
     {
         // Hindari sync tiket yang bertipe PSB murni jika sudah ada SPK Instalasi terkait
         if (in_array(strtolower((string) $ticket->category), ['installation', 'psb'], true) && $ticket->installation_id) {
+            try {
+                \App\Models\Workforce\WorkOrder::withoutGlobalScopes()
+                    ->where('source_type', 'ticket')
+                    ->where('source_id', $ticket->id)
+                    ->whereIn('status', ['open', 'pending', 'assigned', 'accepted'])
+                    ->delete();
+
+                $inst = \App\Models\CRM\Installation::withoutGlobalScopes()->find($ticket->installation_id);
+                if ($inst) {
+                    app(UnifiedFieldService::class)->syncInstallation($inst, auth()->id());
+                }
+            } catch (\Throwable $e) {
+                Log::warning("[TicketLifecycleObserver] Gagal cleanup duplikat SPK PSB Tiket #{$ticket->id}: {$e->getMessage()}");
+            }
             return;
         }
 

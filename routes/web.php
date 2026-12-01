@@ -153,12 +153,12 @@ Route::middleware(['auth'])->group(function () use ($cs) {
 
         Route::middleware(['workforce.checked_in'])->group(function () {
             Route::get('/technician-portal/my-jobs', \App\Livewire\Isp\Technician\MyJobs\Index::class)->name('technician.my-jobs.index');
+            Route::get('/technician-portal/my-jobs/psb', \App\Livewire\Isp\Technician\MyJobs\Psb::class)->name('technician.my-jobs.psb');
+            Route::get('/technician-portal/my-jobs/maintenance', \App\Livewire\Isp\Technician\MyJobs\Maintenance::class)->name('technician.my-jobs.maintenance');
             Route::get('/technician-portal/my-jobs/{job}', \App\Livewire\Isp\Technician\MyJobs\Show::class)->name('technician.my-jobs.show');
             Route::get('/technician-portal/installation/wizard', \App\Livewire\Isp\Technician\Installation\Wizard::class)->name('technician.installation.wizard');
             Route::get('/technician-portal/provisioning/{id}', \App\Livewire\Isp\Technician\Provisioning\Show::class)->name('technician.provisioning.show');
             Route::get('/technician-portal/audit', \App\Livewire\Isp\Technician\Audit\Form::class)->name('technician.audit.form');
-            Route::get('/technician-portal/my-jobs/psb', \App\Livewire\Isp\Technician\MyJobs\Psb::class)->name('technician.my-jobs.psb');
-            Route::get('/technician-portal/my-jobs/maintenance', \App\Livewire\Isp\Technician\MyJobs\Maintenance::class)->name('technician.my-jobs.maintenance');
             Route::get('/technician-portal/tickets', \App\Livewire\Isp\Technician\Tickets\Index::class)->name('technician.my-jobs.troubleshooting');
             Route::get('/technician-portal/installation/scan', \App\Livewire\Isp\Technician\Installation\Scan::class)->name('technician.installation.scan');
             Route::get('/technician-portal/installation/register', \App\Livewire\Isp\Technician\Installation\Register::class)->name('technician.installation.register');

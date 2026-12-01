@@ -710,4 +710,31 @@ class MobileAcsProxySecurityTest extends TestCase
             'status' => 'inactive',
         ]);
     }
+
+    /**
+     * Requirement 15: Branched staff summoning customer-linked device must not query missing company_id column.
+     */
+    public function test_staff_with_branch_id_can_summon_registered_customer_device_without_company_id_sql_error(): void
+    {
+        $token = $this->technicianBranch1->createToken('test-token')->plainTextToken;
+
+        $driverMock = Mockery::mock(GenieACSDriver::class);
+        $driverMock->shouldReceive('summonDeviceResult')
+            ->once()
+            ->with('ZTEGCRESELLER_A')
+            ->andReturn([
+                'connection_request_success' => true,
+                'task_queued' => true,
+            ]);
+        $this->app->instance(GenieACSDriver::class, $driverMock);
+
+        $response = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/mobile/acs/devices/ZTEGCRESELLER_A/summon');
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'is_online' => true,
+            ]);
+    }
 }
