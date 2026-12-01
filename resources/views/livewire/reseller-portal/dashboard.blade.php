@@ -1,23 +1,23 @@
-<div class="space-y-6 pb-10 min-w-0 max-w-full overflow-x-hidden">
+<div class="space-y-4 pb-10 min-w-0 max-w-full overflow-x-hidden">
 
     <!-- Page Header -->
     @section('page_title')
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 w-full">
         <div>
-            <h1 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Dashboard Reseller</h1>
-            <div class="flex items-center gap-1.5 mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <h1 class="text-base sm:text-xl font-bold text-slate-900 dark:text-white">Dashboard Reseller</h1>
+            <div class="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                 <span>Update Terakhir:</span>
                 <span class="font-semibold text-slate-700 dark:text-slate-300">{{ now()->format('d/m/Y H:i') }}</span>
             </div>
         </div>
-        <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-            <a href="{{ route('reseller-portal.finance.expenses') }}" class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-sm">
-                <span class="material-symbols-outlined notranslate text-base text-rose-500" translate="no">receipt_long</span>
-                Catat Pengeluaran
+        <div class="flex items-center gap-1.5 w-full sm:w-auto">
+            <a href="{{ route('reseller-portal.finance.expenses') }}" class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] sm:text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-xs whitespace-nowrap">
+                <span class="material-symbols-outlined notranslate text-sm text-rose-500" translate="no">receipt_long</span>
+                <span>Pengeluaran</span>
             </a>
-            <a href="{{ route('reseller-portal.finance.topup') }}" class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors shadow-sm">
-                <span class="material-symbols-outlined notranslate text-base" translate="no">add_card</span>
-                Top Up Saldo
+            <a href="{{ route('reseller-portal.finance.topup') }}" class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] sm:text-xs font-semibold transition-colors shadow-xs whitespace-nowrap">
+                <span class="material-symbols-outlined notranslate text-sm" translate="no">add_card</span>
+                <span>Top Up</span>
             </a>
         </div>
     </div>
@@ -26,183 +26,183 @@
     <!-- Tab Navigation -->
     <div class="flex items-center gap-1 bg-white dark:bg-slate-800 p-1 rounded-lg border border-slate-200 dark:border-slate-700 overflow-x-auto shadow-sm w-full sm:w-auto">
         <button wire:click="setTab('ringkasan')" type="button"
-                class="flex-1 sm:flex-initial px-4 py-2 rounded-md text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap text-center
+                class="flex-1 sm:flex-initial px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap text-center
                        {{ $activeTab === 'ringkasan' ? 'bg-primary-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700' }}">
             Ringkasan
         </button>
         <button wire:click="setTab('tagihan')" type="button"
-                class="flex-1 sm:flex-initial px-4 py-2 rounded-md text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap text-center
+                class="flex-1 sm:flex-initial px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap text-center
                        {{ $activeTab === 'tagihan' ? 'bg-primary-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700' }}">
             Tagihan
         </button>
         <button wire:click="setTab('aktivitas')" type="button"
-                class="flex-1 sm:flex-initial px-4 py-2 rounded-md text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap text-center
+                class="flex-1 sm:flex-initial px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap text-center
                        {{ $activeTab === 'aktivitas' ? 'bg-primary-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700' }}">
             Aktivitas
         </button>
     </div>
 
-    <!-- Top Stat Cards (Pelanggan vs Voucher Breakdown) -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
+    <!-- Top Stat Cards (Compact 2-kolom Mobile, 6 Simetris) -->
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
         <!-- Pendapatan Pelanggan -->
-        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 p-4 relative overflow-hidden group hover:shadow-md transition-all">
-            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-indigo-500 to-blue-500"></div>
-            <div class="flex items-start justify-between">
-                <div>
-                    <span class="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
-                        <span class="material-symbols-outlined notranslate text-sm" translate="no">account_circle</span>
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200/80 dark:border-slate-700 p-2.5 sm:p-3.5 relative overflow-hidden min-w-0 group hover:shadow-md transition-all">
+            <div class="absolute top-0 left-0 right-0 h-0.5 sm:h-1 bg-gradient-to-r from-indigo-500 to-blue-500"></div>
+            <div class="flex items-start justify-between gap-1.5">
+                <div class="min-w-0">
+                    <span class="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider truncate">
                         Pelanggan
                     </span>
-                    <p class="text-xl font-extrabold text-indigo-700 dark:text-indigo-300 mt-2">
+                    <p class="text-sm sm:text-base font-extrabold text-indigo-700 dark:text-indigo-300 mt-0.5 truncate">
                         Rp {{ number_format($mixData['income_pelanggan_hari_ini'] ?? 0, 0, ',', '.') }}
                     </p>
-                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                        Bulan ini: <span class="font-bold text-slate-700 dark:text-slate-200">Rp {{ number_format($mixData['income_pelanggan_bulan_ini'] ?? 0, 0, ',', '.') }}</span>
+                    <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                        Bln: <b class="text-slate-700 dark:text-slate-200">{{ number_format($mixData['income_pelanggan_bulan_ini'] ?? 0, 0, ',', '.') }}</b>
                     </p>
                 </div>
-                <div class="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400">
-                    <span class="material-symbols-outlined notranslate text-2xl" translate="no">supervised_user_circle</span>
+                <div class="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 shrink-0">
+                    <span class="material-symbols-outlined notranslate text-base sm:text-xl" translate="no">supervised_user_circle</span>
                 </div>
-            </div>
-            <div class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700/60 text-[10px] text-slate-400 flex items-center justify-between">
-                <span>Tagihan PPPoE & Hotspot</span>
-                <span class="font-semibold text-indigo-500">Hari ini</span>
             </div>
         </div>
 
         <!-- Pendapatan Voucher -->
-        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 p-4 relative overflow-hidden group hover:shadow-md transition-all">
-            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
-            <div class="flex items-start justify-between">
-                <div>
-                    <span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-                        <span class="material-symbols-outlined notranslate text-sm" translate="no">confirmation_number</span>
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200/80 dark:border-slate-700 p-2.5 sm:p-3.5 relative overflow-hidden min-w-0 group hover:shadow-md transition-all">
+            <div class="absolute top-0 left-0 right-0 h-0.5 sm:h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
+            <div class="flex items-start justify-between gap-1.5">
+                <div class="min-w-0">
+                    <span class="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider truncate">
                         Voucher
                     </span>
-                    <p class="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-2">
+                    <p class="text-sm sm:text-base font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">
                         Rp {{ number_format($mixData['income_voucher_hari_ini'] ?? 0, 0, ',', '.') }}
                     </p>
-                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                        Bulan ini: <span class="font-bold text-slate-700 dark:text-slate-200">Rp {{ number_format($mixData['income_voucher_bulan_ini'] ?? 0, 0, ',', '.') }}</span>
+                    <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                        Bln: <b class="text-slate-700 dark:text-slate-200">{{ number_format($mixData['income_voucher_bulan_ini'] ?? 0, 0, ',', '.') }}</b>
                     </p>
                 </div>
-                <div class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400">
-                    <span class="material-symbols-outlined notranslate text-2xl" translate="no">confirmation_number</span>
+                <div class="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 shrink-0">
+                    <span class="material-symbols-outlined notranslate text-base sm:text-xl" translate="no">confirmation_number</span>
                 </div>
-            </div>
-            <div class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700/60 text-[10px] text-slate-400 flex items-center justify-between">
-                <span>Voucher & E-Voucher</span>
-                <span class="font-semibold text-emerald-500">Hari ini</span>
             </div>
         </div>
 
         <!-- Tagihan Tertunggak -->
-        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 p-4 relative overflow-hidden group hover:shadow-md transition-all">
-            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-500 to-orange-500"></div>
-            <div class="flex items-start justify-between">
-                <div>
-                    <span class="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider">
-                        <span class="material-symbols-outlined notranslate text-sm" translate="no">receipt_long</span>
+        <a href="{{ route('reseller-portal.billing.invoices') }}" class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200/80 dark:border-slate-700 p-2.5 sm:p-3.5 relative overflow-hidden min-w-0 group hover:shadow-md transition-all block">
+            <div class="absolute top-0 left-0 right-0 h-0.5 sm:h-1 bg-gradient-to-r from-amber-500 to-orange-500"></div>
+            <div class="flex items-start justify-between gap-1.5">
+                <div class="min-w-0">
+                    <span class="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider truncate">
                         Tagihan
                     </span>
-                    <p class="text-xl font-extrabold text-amber-600 dark:text-amber-400 mt-2">
+                    <p class="text-base sm:text-lg font-extrabold text-amber-600 dark:text-amber-400 mt-0.5 leading-tight">
                         {{ number_format($mixData['invoice_data_tagihan'] ?? 0, 0, ',', '.') }}
-                        <span class="text-xs font-medium text-slate-400 ml-1">unit</span>
+                        <span class="text-[10px] font-medium text-slate-400">unit</span>
                     </p>
-                    <p class="text-[11px] text-amber-500 mt-1 font-semibold">
-                        Lewat tempo: {{ number_format($mixData['jatuh_tempo'] ?? 0, 0, ',', '.') }}
+                    <p class="text-[10px] text-amber-500 mt-0.5 font-semibold truncate">
+                        Tempo: {{ number_format($mixData['jatuh_tempo'] ?? 0, 0, ',', '.') }}
                     </p>
                 </div>
-                <div class="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400">
-                    <span class="material-symbols-outlined notranslate text-2xl" translate="no">receipt_long</span>
+                <div class="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 shrink-0">
+                    <span class="material-symbols-outlined notranslate text-base sm:text-xl" translate="no">receipt_long</span>
                 </div>
             </div>
-            <div class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700/60 text-[10px] text-slate-400">
-                <span>Total tagihan belum lunas</span>
-            </div>
-        </div>
+        </a>
 
         <!-- Total Pelanggan -->
-        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 p-4 relative overflow-hidden group hover:shadow-md transition-all">
-            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-sky-500 to-cyan-500"></div>
-            <div class="flex items-start justify-between">
-                <div>
-                    <span class="inline-flex items-center gap-1 text-[11px] font-bold text-sky-600 dark:text-sky-400 uppercase tracking-wider">
-                        <span class="material-symbols-outlined notranslate text-sm" translate="no">group</span>
-                        Total Pelanggan
+        <a href="{{ route('reseller-portal.customers.index') }}" class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200/80 dark:border-slate-700 p-2.5 sm:p-3.5 relative overflow-hidden min-w-0 group hover:shadow-md transition-all block">
+            <div class="absolute top-0 left-0 right-0 h-0.5 sm:h-1 bg-gradient-to-r from-sky-500 to-cyan-500"></div>
+            <div class="flex items-start justify-between gap-1.5">
+                <div class="min-w-0">
+                    <span class="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-sky-600 dark:text-sky-400 uppercase tracking-wider truncate">
+                        Pelanggan
                     </span>
-                    <p class="text-xl font-extrabold text-sky-600 dark:text-sky-400 mt-2">
+                    <p class="text-base sm:text-lg font-extrabold text-sky-600 dark:text-sky-400 mt-0.5 leading-tight">
                         {{ number_format(($mixData['hotspot_user'] ?? 0) + ($mixData['pppoe_user'] ?? 0), 0, ',', '.') }}
                     </p>
-                    <div class="flex flex-col gap-0.5 mt-1 text-[11px] font-medium">
-                        <span class="text-slate-500">PPPoE: <b class="text-slate-700 dark:text-slate-200">{{ number_format($mixData['pppoe_user'] ?? 0) }}</b> ({{ number_format($mixData['ppp_online'] ?? 0) }} On)</span>
-                        <span class="text-slate-500">Hotspot: <b class="text-slate-700 dark:text-slate-200">{{ number_format($mixData['hotspot_user'] ?? 0) }}</b> ({{ number_format($mixData['hotspot_online'] ?? 0) }} On)</span>
-                    </div>
+                    <p class="text-[10px] text-slate-500 mt-0.5 truncate">
+                        P:<b>{{ number_format($mixData['pppoe_user'] ?? 0) }}</b> · H:<b>{{ number_format($mixData['hotspot_user'] ?? 0) }}</b>
+                    </p>
                 </div>
-                <div class="p-2.5 rounded-xl bg-sky-50 dark:bg-sky-900/40 text-sky-600 dark:text-sky-400">
-                    <span class="material-symbols-outlined notranslate text-2xl" translate="no">lan</span>
+                <div class="p-1.5 rounded-lg bg-sky-50 dark:bg-sky-900/40 text-sky-600 dark:text-sky-400 shrink-0">
+                    <span class="material-symbols-outlined notranslate text-base sm:text-xl" translate="no">lan</span>
                 </div>
             </div>
-        </div>
+        </a>
+
+        <!-- Pelanggan Baru Bulan Ini -->
+        <a href="{{ route('reseller-portal.customers.index') }}" class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200/80 dark:border-slate-700 p-2.5 sm:p-3.5 relative overflow-hidden min-w-0 group hover:shadow-md transition-all block">
+            <div class="absolute top-0 left-0 right-0 h-0.5 sm:h-1 bg-gradient-to-r from-teal-500 to-cyan-400"></div>
+            <div class="flex items-start justify-between gap-1.5">
+                <div class="min-w-0">
+                    <span class="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-teal-600 dark:text-teal-400 uppercase tracking-wider truncate">
+                        Baru Bln Ini
+                    </span>
+                    <p class="text-base sm:text-lg font-extrabold text-teal-600 dark:text-teal-400 mt-0.5 leading-tight">
+                        {{ number_format($mixData['new_customers_this_month'] ?? 0, 0, ',', '.') }}
+                    </p>
+                    <p class="text-[10px] text-slate-500 mt-0.5 truncate">
+                        Pelanggan baru
+                    </p>
+                </div>
+                <div class="p-1.5 rounded-lg bg-teal-50 dark:bg-teal-900/40 text-teal-600 dark:text-teal-400 shrink-0">
+                    <span class="material-symbols-outlined notranslate text-base sm:text-xl" translate="no">person_add</span>
+                </div>
+            </div>
+        </a>
 
         <!-- Expired / Suspended -->
-        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 p-4 relative overflow-hidden group hover:shadow-md transition-all">
-            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-rose-500 to-pink-500"></div>
-            <div class="flex items-start justify-between">
-                <div>
-                    <span class="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider">
-                        <span class="material-symbols-outlined notranslate text-sm" translate="no">warning</span>
-                        Expired / Suspend
+        <a href="{{ route('reseller-portal.customers.isolated') }}" class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200/80 dark:border-slate-700 p-2.5 sm:p-3.5 relative overflow-hidden min-w-0 group hover:shadow-md transition-all block">
+            <div class="absolute top-0 left-0 right-0 h-0.5 sm:h-1 bg-gradient-to-r from-rose-500 to-pink-500"></div>
+            <div class="flex items-start justify-between gap-1.5">
+                <div class="min-w-0">
+                    <span class="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider truncate">
+                        Isolir / Exp
                     </span>
-                    <p class="text-xl font-extrabold text-rose-600 dark:text-rose-400 mt-2">
+                    <p class="text-base sm:text-lg font-extrabold text-rose-600 dark:text-rose-400 mt-0.5 leading-tight">
                         {{ number_format(($mixData['exp_voucher'] ?? 0) + ($mixData['exp_customer'] ?? 0), 0, ',', '.') }}
                     </p>
-                    <div class="flex gap-2 mt-1 text-[11px] font-medium">
-                        <span class="text-slate-500">Vc: <b class="text-slate-700 dark:text-slate-200">{{ number_format($mixData['exp_voucher'] ?? 0) }}</b></span>
-                        <span class="text-slate-500">Cust: <b class="text-slate-700 dark:text-slate-200">{{ number_format($mixData['exp_customer'] ?? 0) }}</b></span>
-                    </div>
+                    <p class="text-[10px] text-slate-500 mt-0.5 truncate">
+                        Vc:<b>{{ number_format($mixData['exp_voucher'] ?? 0) }}</b> · C:<b>{{ number_format($mixData['exp_customer'] ?? 0) }}</b>
+                    </p>
                 </div>
-                <div class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400">
-                    <span class="material-symbols-outlined notranslate text-2xl" translate="no">warning</span>
+                <div class="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 shrink-0">
+                    <span class="material-symbols-outlined notranslate text-base sm:text-xl" translate="no">warning</span>
                 </div>
             </div>
-            <div class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700/60 text-[10px] text-slate-400">
-                <span>Perlu tindak lanjut / isi ulang</span>
-            </div>
-        </div>
+        </a>
     </div>
 
-    <!-- Voucher Grid -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-        <div class="bg-white dark:bg-slate-800 rounded-xl p-4 flex items-center gap-3 border border-slate-100 dark:border-slate-700 shadow-sm">
-            <div class="p-2.5 bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 rounded-lg">
-                <span class="material-symbols-outlined notranslate text-2xl" translate="no">confirmation_number</span>
+    <!-- Voucher Grid (Compact 3 Kolom di Mobile) -->
+    <div class="grid grid-cols-3 gap-2 sm:gap-3">
+        <div class="bg-white dark:bg-slate-800 rounded-xl p-2.5 sm:p-3.5 flex items-center gap-2 sm:gap-3 border border-slate-200/80 dark:border-slate-700 shadow-sm min-w-0 overflow-hidden">
+            <div class="p-1.5 sm:p-2 bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 rounded-lg shrink-0 hidden sm:flex">
+                <span class="material-symbols-outlined notranslate text-xl" translate="no">confirmation_number</span>
             </div>
             <div class="flex-1 min-w-0">
-                <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">TOTAL VOUCHER</p>
-                <p class="text-xl font-extrabold text-slate-900 dark:text-white mt-0.5">
+                <p class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide truncate">Total Voucher</p>
+                <p class="text-sm sm:text-lg font-extrabold text-slate-900 dark:text-white mt-0.5 leading-tight">
                     {{ number_format($mixData['total_voucher'] ?? 0, 0, ',', '.') }}
                 </p>
             </div>
         </div>
-        <div class="bg-white dark:bg-slate-800 rounded-xl p-4 flex items-center gap-3 border border-slate-100 dark:border-slate-700 shadow-sm">
-            <div class="p-2.5 bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 rounded-lg">
-                <span class="material-symbols-outlined notranslate text-2xl" translate="no">print</span>
+        <div class="bg-white dark:bg-slate-800 rounded-xl p-2.5 sm:p-3.5 flex items-center gap-2 sm:gap-3 border border-slate-200/80 dark:border-slate-700 shadow-sm min-w-0 overflow-hidden">
+            <div class="p-1.5 sm:p-2 bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 rounded-lg shrink-0 hidden sm:flex">
+                <span class="material-symbols-outlined notranslate text-xl" translate="no">print</span>
             </div>
             <div class="flex-1 min-w-0">
-                <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Voucher Dibuat Hari Ini</p>
-                <p class="text-xl font-extrabold text-slate-900 dark:text-white mt-0.5">
+                <p class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide truncate">Dibuat Hari Ini</p>
+                <p class="text-sm sm:text-lg font-extrabold text-slate-900 dark:text-white mt-0.5 leading-tight">
                     {{ number_format($mixData['vc_created_today'] ?? 0, 0, ',', '.') }}
                 </p>
             </div>
         </div>
-        <div class="bg-white dark:bg-slate-800 rounded-xl p-4 flex items-center gap-3 border border-slate-100 dark:border-slate-700 shadow-sm">
-            <div class="p-2.5 bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 rounded-lg">
-                <span class="material-symbols-outlined notranslate text-2xl" translate="no">login</span>
+        <div class="bg-white dark:bg-slate-800 rounded-xl p-2.5 sm:p-3.5 flex items-center gap-2 sm:gap-3 border border-slate-200/80 dark:border-slate-700 shadow-sm min-w-0 overflow-hidden">
+            <div class="p-1.5 sm:p-2 bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 rounded-lg shrink-0 hidden sm:flex">
+                <span class="material-symbols-outlined notranslate text-xl" translate="no">login</span>
             </div>
             <div class="flex-1 min-w-0">
-                <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Voucher Online (Aktif)</p>
-                <p class="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                <p class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide truncate">Voucher Online</p>
+                <p class="text-sm sm:text-lg font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5 leading-tight">
                     {{ number_format($mixData['vc_login_today'] ?? 0, 0, ',', '.') }}
                 </p>
             </div>

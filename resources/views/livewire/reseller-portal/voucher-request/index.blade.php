@@ -1,20 +1,20 @@
-<div x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
+<div x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }" class="min-w-0 max-w-full overflow-x-hidden">
     @section('page_title')
-        <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-indigo-500/10 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-                <span class="material-symbols-outlined notranslate" translate="no">local_printshop</span>
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-indigo-500/10 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                <span class="material-symbols-outlined notranslate text-[20px] sm:text-[24px]" translate="no">local_printshop</span>
             </div>
-            <div>
-                <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100 leading-tight">Permintaan Cetak Voucher</h1>
-                <p class="text-xs text-slate-500 dark:text-slate-400">Ajukan pencetakan batch voucher fisik atau pembuatan voucher digital ke admin pusat</p>
+            <div class="min-w-0">
+                <h1 class="text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 leading-tight truncate">Permintaan Cetak Voucher</h1>
+                <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">Ajukan pencetakan batch voucher fisik atau pembuatan voucher digital ke admin pusat</p>
             </div>
         </div>
     @endsection
 
-    <div class="space-y-4">
+    <div class="space-y-3 sm:space-y-4">
         {{-- Flash Alert --}}
         @if (session()->has('success'))
-            <div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-sm flex items-center justify-between">
+            <div class="p-3 sm:p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs sm:text-sm flex items-center justify-between">
                 <div class="flex items-center gap-2">
                     <span class="material-symbols-outlined notranslate text-emerald-600" translate="no">check_circle</span>
                     <span>{{ session('success') }}</span>
@@ -23,7 +23,7 @@
             </div>
         @endif
         @if (session()->has('error'))
-            <div class="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-sm flex items-center justify-between">
+            <div class="p-3 sm:p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs sm:text-sm flex items-center justify-between">
                 <div class="flex items-center gap-2">
                     <span class="material-symbols-outlined notranslate text-rose-600" translate="no">error</span>
                     <span>{{ session('error') }}</span>
@@ -33,94 +33,94 @@
         @endif
 
         {{-- KPI STATS CARDS --}}
-        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3">
             {{-- Total --}}
-            <div wire:click="setTab('all')" class="relative overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700/60 shadow-sm bg-white dark:bg-slate-800 p-4 cursor-pointer hover:shadow transition-all {{ $activeTab === 'all' ? 'ring-2 ring-indigo-500' : '' }}">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Diajukan</span>
-                        <div class="text-2xl font-black text-slate-800 dark:text-slate-100 mt-1">{{ number_format($stats['total'] ?? 0) }}</div>
+            <div wire:click="setTab('all')" class="relative overflow-hidden min-w-0 rounded-xl border border-slate-200 dark:border-slate-700/60 shadow-sm bg-white dark:bg-slate-800 p-2.5 sm:p-3.5 cursor-pointer hover:shadow transition-all {{ $activeTab === 'all' ? 'ring-2 ring-indigo-500' : '' }}">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <span class="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block truncate">Total Diajukan</span>
+                        <div class="text-lg sm:text-2xl font-black text-slate-800 dark:text-slate-100 mt-0.5">{{ number_format($stats['total'] ?? 0) }}</div>
                     </div>
-                    <div class="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-500">
-                        <span class="material-symbols-outlined notranslate" translate="no">receipt_long</span>
+                    <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-500 shrink-0">
+                        <span class="material-symbols-outlined notranslate text-[18px] sm:text-[22px]" translate="no">receipt_long</span>
                     </div>
                 </div>
             </div>
 
             {{-- Pending --}}
-            <div wire:click="setTab('pending')" class="relative overflow-hidden rounded-xl border border-amber-200 dark:border-amber-800/60 shadow-sm bg-gradient-to-br from-amber-50/50 to-white dark:from-amber-950/30 dark:to-slate-800 p-4 cursor-pointer hover:shadow transition-all {{ $activeTab === 'pending' ? 'ring-2 ring-amber-500' : '' }}">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <span class="text-[11px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider">Menunggu Review</span>
-                        <div class="text-2xl font-black text-amber-700 dark:text-amber-300 mt-1">{{ number_format($stats['pending'] ?? 0) }}</div>
+            <div wire:click="setTab('pending')" class="relative overflow-hidden min-w-0 rounded-xl border border-amber-200 dark:border-amber-800/60 shadow-sm bg-gradient-to-br from-amber-50/50 to-white dark:from-amber-950/30 dark:to-slate-800 p-2.5 sm:p-3.5 cursor-pointer hover:shadow transition-all {{ $activeTab === 'pending' ? 'ring-2 ring-amber-500' : '' }}">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <span class="text-[10px] sm:text-[11px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider block truncate">Menunggu</span>
+                        <div class="text-lg sm:text-2xl font-black text-amber-700 dark:text-amber-300 mt-0.5">{{ number_format($stats['pending'] ?? 0) }}</div>
                     </div>
-                    <div class="w-10 h-10 rounded-lg bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center text-amber-600 dark:text-amber-400">
-                        <span class="material-symbols-outlined notranslate" translate="no">pending</span>
+                    <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+                        <span class="material-symbols-outlined notranslate text-[18px] sm:text-[22px]" translate="no">pending</span>
                     </div>
                 </div>
             </div>
 
             {{-- Printing / In Progress --}}
-            <div wire:click="setTab('in_progress')" class="relative overflow-hidden rounded-xl border border-indigo-200 dark:border-indigo-800/60 shadow-sm bg-gradient-to-br from-indigo-50/50 to-white dark:from-indigo-950/30 dark:to-slate-800 p-4 cursor-pointer hover:shadow transition-all {{ $activeTab === 'in_progress' ? 'ring-2 ring-indigo-500' : '' }}">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <span class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">Sedang Dicetak</span>
-                        <div class="text-2xl font-black text-indigo-700 dark:text-indigo-300 mt-1">{{ number_format($stats['printing'] ?? 0) }}</div>
+            <div wire:click="setTab('in_progress')" class="relative overflow-hidden min-w-0 rounded-xl border border-indigo-200 dark:border-indigo-800/60 shadow-sm bg-gradient-to-br from-indigo-50/50 to-white dark:from-indigo-950/30 dark:to-slate-800 p-2.5 sm:p-3.5 cursor-pointer hover:shadow transition-all {{ $activeTab === 'in_progress' ? 'ring-2 ring-indigo-500' : '' }}">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <span class="text-[10px] sm:text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider block truncate">Dicetak</span>
+                        <div class="text-lg sm:text-2xl font-black text-indigo-700 dark:text-indigo-300 mt-0.5">{{ number_format($stats['printing'] ?? 0) }}</div>
                     </div>
-                    <div class="w-10 h-10 rounded-lg bg-indigo-100 dark:bg-indigo-900/50 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-                        <span class="material-symbols-outlined notranslate" translate="no">print</span>
+                    <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-indigo-100 dark:bg-indigo-900/50 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                        <span class="material-symbols-outlined notranslate text-[18px] sm:text-[22px]" translate="no">print</span>
                     </div>
                 </div>
             </div>
 
             {{-- Ready --}}
-            <div class="relative overflow-hidden rounded-xl border border-cyan-200 dark:border-cyan-800/60 shadow-sm bg-gradient-to-br from-cyan-50/50 to-white dark:from-cyan-950/30 dark:to-slate-800 p-4">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <span class="text-[11px] font-bold text-cyan-600 dark:text-cyan-400 uppercase tracking-wider">Siap Ambil</span>
-                        <div class="text-2xl font-black text-cyan-700 dark:text-cyan-300 mt-1">{{ number_format($stats['ready'] ?? 0) }}</div>
+            <div class="relative overflow-hidden min-w-0 rounded-xl border border-cyan-200 dark:border-cyan-800/60 shadow-sm bg-gradient-to-br from-cyan-50/50 to-white dark:from-cyan-950/30 dark:to-slate-800 p-2.5 sm:p-3.5">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <span class="text-[10px] sm:text-[11px] font-bold text-cyan-600 dark:text-cyan-400 uppercase tracking-wider block truncate">Siap Ambil</span>
+                        <div class="text-lg sm:text-2xl font-black text-cyan-700 dark:text-cyan-300 mt-0.5">{{ number_format($stats['ready'] ?? 0) }}</div>
                     </div>
-                    <div class="w-10 h-10 rounded-lg bg-cyan-100 dark:bg-cyan-900/50 flex items-center justify-center text-cyan-600 dark:text-cyan-400">
-                        <span class="material-symbols-outlined notranslate" translate="no">inventory</span>
+                    <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-cyan-100 dark:bg-cyan-900/50 flex items-center justify-center text-cyan-600 dark:text-cyan-400 shrink-0">
+                        <span class="material-symbols-outlined notranslate text-[18px] sm:text-[22px]" translate="no">inventory</span>
                     </div>
                 </div>
             </div>
 
             {{-- Completed --}}
-            <div wire:click="setTab('completed')" class="relative overflow-hidden rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-sm bg-gradient-to-br from-emerald-50/50 to-white dark:from-emerald-950/30 dark:to-slate-800 p-4 cursor-pointer hover:shadow transition-all {{ $activeTab === 'completed' ? 'ring-2 ring-emerald-500' : '' }}">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Selesai / Diterima</span>
-                        <div class="text-2xl font-black text-emerald-700 dark:text-emerald-300 mt-1">{{ number_format($stats['completed'] ?? 0) }}</div>
+            <div wire:click="setTab('completed')" class="col-span-2 lg:col-span-1 relative overflow-hidden min-w-0 rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-sm bg-gradient-to-br from-emerald-50/50 to-white dark:from-emerald-950/30 dark:to-slate-800 p-2.5 sm:p-3.5 cursor-pointer hover:shadow transition-all {{ $activeTab === 'completed' ? 'ring-2 ring-emerald-500' : '' }}">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <span class="text-[10px] sm:text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block truncate">Selesai / Diterima</span>
+                        <div class="text-lg sm:text-2xl font-black text-emerald-700 dark:text-emerald-300 mt-0.5">{{ number_format($stats['completed'] ?? 0) }}</div>
                     </div>
-                    <div class="w-10 h-10 rounded-lg bg-emerald-100 dark:bg-emerald-900/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-                        <span class="material-symbols-outlined notranslate" translate="no">verified</span>
+                    <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-emerald-100 dark:bg-emerald-900/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                        <span class="material-symbols-outlined notranslate text-[18px] sm:text-[22px]" translate="no">verified</span>
                     </div>
                 </div>
             </div>
         </div>
 
         {{-- TOOLBAR --}}
-        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-slate-800 p-3 sm:p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
-            <div class="flex items-center gap-2 w-full sm:w-auto">
-                <button wire:click="openCreateModal" class="inline-flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors whitespace-nowrap">
-                    <span class="material-symbols-outlined notranslate mr-1.5" translate="no" style="font-size:18px">add_circle</span>
-                    Minta Cetak Voucher Baru
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-2.5 bg-white dark:bg-slate-800 p-2.5 sm:p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+                <button wire:click="openCreateModal" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] sm:text-xs font-semibold shadow-sm transition-colors whitespace-nowrap">
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">add_circle</span>
+                    <span>Minta Cetak Voucher Baru</span>
                 </button>
-                <a href="{{ route('reseller-portal.sales.voucher') }}" class="inline-flex items-center px-3.5 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 rounded-lg text-xs font-medium transition-colors whitespace-nowrap">
-                    <span class="material-symbols-outlined notranslate mr-1.5" translate="no" style="font-size:18px">confirmation_number</span>
-                    Voucher Saya
+                <a href="{{ route('reseller-portal.sales.voucher') }}" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 rounded-lg text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap">
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">confirmation_number</span>
+                    <span>Voucher Saya</span>
                 </a>
             </div>
 
             <div class="flex items-center gap-2 w-full sm:w-auto">
-                <div class="relative w-full sm:w-60">
+                <div class="relative flex-1 sm:w-60">
                     <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
-                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 18px">search</span>
+                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 16px">search</span>
                     </span>
                     <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari No. Request..." class="w-full pl-9 pr-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 </div>
-                <select wire:model.live="perPage" class="py-1.5 px-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300">
+                <select wire:model.live="perPage" class="py-1.5 px-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300">
                     <option value="10">10 / hal</option>
                     <option value="25">25 / hal</option>
                 </select>

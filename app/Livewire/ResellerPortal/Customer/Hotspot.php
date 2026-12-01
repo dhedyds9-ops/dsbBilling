@@ -202,6 +202,10 @@ class Hotspot extends AdminComponent
             'inactive' => $this->baseQuery()->where('status', 'inactive')->count(),
             'suspended' => $this->baseQuery()->where('status', 'suspended')->count(),
             'online' => $onlineCountQuery->count(),
+            'new_this_month' => $this->baseQuery()
+                ->whereMonth('created_at', now()->month)
+                ->whereYear('created_at', now()->year)
+                ->count(),
         ];
 
         return view('livewire.reseller-portal.customer.hotspot', compact('hotspotUsers', 'stats'));

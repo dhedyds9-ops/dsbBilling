@@ -3,112 +3,123 @@
     <span class="text-lg">Daftar PPPoE</span>
 @endsection
 
-<div class="space-y-5 pb-10" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
+<div class="space-y-4 pb-10 min-w-0 max-w-full overflow-x-hidden" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
     {{-- SESSION FLASH --}}
     @if(session('success'))
-        <div class="flex items-center gap-3 px-4 py-3 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 rounded-xl text-emerald-700 dark:text-emerald-400 text-sm font-medium">
-            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">check_circle</span>
-            {{ session('success') }}
+        <div class="flex items-center gap-2.5 px-3.5 py-2.5 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 rounded-xl text-emerald-700 dark:text-emerald-400 text-xs sm:text-sm font-medium">
+            <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:18px">check_circle</span>
+            <span>{{ session('success') }}</span>
         </div>
     @endif
     @if(session('error'))
-        <div class="flex items-center gap-3 px-4 py-3 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-700 rounded-xl text-red-700 dark:text-red-400 text-sm font-medium">
-            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">error</span>
-            {{ session('error') }}
+        <div class="flex items-center gap-2.5 px-3.5 py-2.5 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-700 rounded-xl text-red-700 dark:text-red-400 text-xs sm:text-sm font-medium">
+            <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:18px">error</span>
+            <span>{{ session('error') }}</span>
         </div>
     @endif
 
-    {{-- KPI CARDS --}}
-    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+    {{-- KPI CARDS (6 SIMETRIS, COMPACT DI MOBILE) --}}
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
         {{-- Total --}}
-        <div class="relative overflow-x-auto rounded-xl border border-indigo-200 dark:border-indigo-800/60 shadow-md bg-gradient-to-br from-indigo-50 to-white dark:from-indigo-950/50 dark:to-slate-800 group hover:shadow-lg transition-all">
-            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-indigo-500 to-blue-400 rounded-t-xl"></div>
-            <div class="absolute top-3 right-3 opacity-10 text-indigo-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">dialpad</span>
+        <div wire:click="$set('filters.status', '')" class="relative overflow-hidden min-w-0 rounded-xl border border-indigo-200 dark:border-indigo-800/60 shadow-sm bg-gradient-to-br from-indigo-50 to-white dark:from-indigo-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
+            <div class="absolute top-0 left-0 right-0 h-0.5 sm:h-1 bg-gradient-to-r from-indigo-500 to-blue-400"></div>
+            <div class="absolute top-2 right-2 opacity-10 text-indigo-400 group-hover:opacity-20 transition-all pointer-events-none">
+                <span class="material-symbols-outlined notranslate text-[26px] sm:text-[36px]" translate="no">dialpad</span>
             </div>
-            <div class="p-4 pt-5">
-                <h3 class="text-xs font-bold text-indigo-500 dark:text-indigo-400 uppercase tracking-widest mb-2">Total PPPoE</h3>
-                <div class="text-4xl font-black text-indigo-700 dark:text-indigo-300 mb-3">{{ number_format($stats['total'] ?? 0) }}</div>
-                <div class="text-xs text-slate-500 dark:text-slate-400">Semua User PPPoE</div>
+            <div class="p-2.5 sm:p-3.5 pt-3 sm:pt-4">
+                <h3 class="text-[10px] sm:text-xs font-bold text-indigo-500 dark:text-indigo-400 uppercase tracking-wider truncate">Total PPPoE</h3>
+                <div class="text-lg sm:text-2xl font-extrabold text-indigo-700 dark:text-indigo-300 mt-0.5 leading-tight">{{ number_format($stats['total'] ?? 0) }}</div>
+                <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Semua user</div>
             </div>
         </div>
         
         {{-- Aktif --}}
-        <div wire:click="$set('filters.status', 'active')" class="relative overflow-x-auto rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-md bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/50 dark:to-slate-800 group hover:shadow-lg transition-all cursor-pointer">
-            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-400 rounded-t-xl"></div>
-            <div class="absolute top-3 right-3 opacity-10 text-emerald-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">wifi</span>
+        <div wire:click="$set('filters.status', 'active')" class="relative overflow-hidden min-w-0 rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-sm bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
+            <div class="absolute top-0 left-0 right-0 h-0.5 sm:h-1 bg-gradient-to-r from-emerald-500 to-teal-400"></div>
+            <div class="absolute top-2 right-2 opacity-10 text-emerald-400 group-hover:opacity-20 transition-all pointer-events-none">
+                <span class="material-symbols-outlined notranslate text-[26px] sm:text-[36px]" translate="no">wifi</span>
             </div>
-            <div class="p-4 pt-5">
-                <h3 class="text-xs font-bold text-emerald-500 dark:text-emerald-400 uppercase tracking-widest mb-2">Aktif (Berlangganan)</h3>
-                <div class="text-4xl font-black text-emerald-700 dark:text-emerald-300 mb-3">{{ number_format($stats['active'] ?? 0) }}</div>
-                <div class="text-xs text-slate-500 dark:text-slate-400">Klik untuk memfilter</div>
+            <div class="p-2.5 sm:p-3.5 pt-3 sm:pt-4">
+                <h3 class="text-[10px] sm:text-xs font-bold text-emerald-500 dark:text-emerald-400 uppercase tracking-wider truncate">Aktif</h3>
+                <div class="text-lg sm:text-2xl font-extrabold text-emerald-700 dark:text-emerald-300 mt-0.5 leading-tight">{{ number_format($stats['active'] ?? 0) }}</div>
+                <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Berlangganan</div>
             </div>
         </div>
 
         {{-- Online (Jaringan) --}}
-        <div wire:click="$set('filters.status', 'online')" class="relative overflow-x-auto rounded-xl border border-cyan-200 cursor-pointer dark:border-cyan-800/60 shadow-md bg-gradient-to-br from-cyan-50 to-white dark:from-cyan-950/50 dark:to-slate-800 group transition-all">
-            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-cyan-500 to-blue-400 rounded-t-xl"></div>
-            <div class="absolute top-3 right-3 opacity-10 text-cyan-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">rss_feed</span>
+        <div wire:click="$set('filters.status', 'online')" class="relative overflow-hidden min-w-0 rounded-xl border border-cyan-200 cursor-pointer dark:border-cyan-800/60 shadow-sm bg-gradient-to-br from-cyan-50 to-white dark:from-cyan-950/50 dark:to-slate-800 group hover:shadow-md transition-all">
+            <div class="absolute top-0 left-0 right-0 h-0.5 sm:h-1 bg-gradient-to-r from-cyan-500 to-blue-400"></div>
+            <div class="absolute top-2 right-2 opacity-10 text-cyan-400 group-hover:opacity-20 transition-all pointer-events-none">
+                <span class="material-symbols-outlined notranslate text-[26px] sm:text-[36px]" translate="no">rss_feed</span>
             </div>
-            <div class="p-4 pt-5">
-                <h3 class="text-xs font-bold text-cyan-500 dark:text-cyan-400 uppercase tracking-widest mb-2">Online (Jaringan)</h3>
-                <div class="text-4xl font-black text-cyan-700 dark:text-cyan-300 mb-3">{{ number_format($stats['online'] ?? 0) }}</div>
-                <div class="text-xs text-slate-500 dark:text-slate-400">Live dari Mikrotik</div>
+            <div class="p-2.5 sm:p-3.5 pt-3 sm:pt-4">
+                <h3 class="text-[10px] sm:text-xs font-bold text-cyan-500 dark:text-cyan-400 uppercase tracking-wider truncate">Online</h3>
+                <div class="text-lg sm:text-2xl font-extrabold text-cyan-700 dark:text-cyan-300 mt-0.5 leading-tight">{{ number_format($stats['online'] ?? 0) }}</div>
+                <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Koneksi aktif</div>
             </div>
         </div>
 
         {{-- Offline (Jaringan) --}}
-        <div wire:click="$set('filters.status', 'offline')" class="relative overflow-x-auto rounded-xl border border-slate-200 cursor-pointer dark:border-slate-700/60 shadow-md bg-gradient-to-br from-slate-50 to-white dark:from-slate-900/50 dark:to-slate-800 group transition-all">
-            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-slate-400 to-slate-500 rounded-t-xl"></div>
-            <div class="absolute top-3 right-3 opacity-10 text-slate-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">wifi_off</span>
+        <div wire:click="$set('filters.status', 'offline')" class="relative overflow-hidden min-w-0 rounded-xl border border-slate-200 cursor-pointer dark:border-slate-700/60 shadow-sm bg-gradient-to-br from-slate-50 to-white dark:from-slate-900/50 dark:to-slate-800 group hover:shadow-md transition-all">
+            <div class="absolute top-0 left-0 right-0 h-0.5 sm:h-1 bg-gradient-to-r from-slate-400 to-slate-500"></div>
+            <div class="absolute top-2 right-2 opacity-10 text-slate-400 group-hover:opacity-20 transition-all pointer-events-none">
+                <span class="material-symbols-outlined notranslate text-[26px] sm:text-[36px]" translate="no">wifi_off</span>
             </div>
-            <div class="p-4 pt-5">
-                <h3 class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2">Offline (Jaringan)</h3>
-                <div class="text-4xl font-black text-slate-700 dark:text-slate-300 mb-3">{{ number_format(max(0, ($stats['active'] ?? 0) - ($stats['online'] ?? 0))) }}</div>
-                <div class="text-xs text-slate-500 dark:text-slate-400">Live dari Mikrotik</div>
+            <div class="p-2.5 sm:p-3.5 pt-3 sm:pt-4">
+                <h3 class="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Offline</h3>
+                <div class="text-lg sm:text-2xl font-extrabold text-slate-700 dark:text-slate-300 mt-0.5 leading-tight">{{ number_format(max(0, ($stats['active'] ?? 0) - ($stats['online'] ?? 0))) }}</div>
+                <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Tidak konek</div>
             </div>
         </div>
-        
-
 
         {{-- Suspend --}}
-        <div wire:click="$set('filters.status', 'suspended')" class="relative overflow-x-auto rounded-xl border border-red-200 dark:border-red-800/60 shadow-md bg-gradient-to-br from-red-50 to-white dark:from-red-950/50 dark:to-slate-800 group hover:shadow-lg transition-all cursor-pointer">
-            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-red-500 to-rose-400 rounded-t-xl"></div>
-            <div class="absolute top-3 right-3 opacity-10 text-red-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">gpp_bad</span>
+        <div wire:click="$set('filters.status', 'suspended')" class="relative overflow-hidden min-w-0 rounded-xl border border-red-200 dark:border-red-800/60 shadow-sm bg-gradient-to-br from-red-50 to-white dark:from-red-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
+            <div class="absolute top-0 left-0 right-0 h-0.5 sm:h-1 bg-gradient-to-r from-red-500 to-rose-400"></div>
+            <div class="absolute top-2 right-2 opacity-10 text-red-400 group-hover:opacity-20 transition-all pointer-events-none">
+                <span class="material-symbols-outlined notranslate text-[26px] sm:text-[36px]" translate="no">gpp_bad</span>
             </div>
-            <div class="p-4 pt-5">
-                <h3 class="text-xs font-bold text-red-500 dark:text-red-400 uppercase tracking-widest mb-2">Suspend / Isolir</h3>
-                <div class="text-4xl font-black text-red-700 dark:text-red-300 mb-3">{{ number_format($stats['suspended'] ?? 0) }}</div>
-                <div class="text-xs text-slate-500 dark:text-slate-400">Klik untuk memfilter</div>
+            <div class="p-2.5 sm:p-3.5 pt-3 sm:pt-4">
+                <h3 class="text-[10px] sm:text-xs font-bold text-red-500 dark:text-red-400 uppercase tracking-wider truncate">Suspend</h3>
+                <div class="text-lg sm:text-2xl font-extrabold text-red-700 dark:text-red-300 mt-0.5 leading-tight">{{ number_format($stats['suspended'] ?? 0) }}</div>
+                <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Isolir aktif</div>
+            </div>
+        </div>
+
+        {{-- Pelanggan Baru Bulan Ini --}}
+        <div class="relative overflow-hidden min-w-0 rounded-xl border border-sky-200 dark:border-sky-800/60 shadow-sm bg-gradient-to-br from-sky-50 to-white dark:from-sky-950/50 dark:to-slate-800 group hover:shadow-md transition-all">
+            <div class="absolute top-0 left-0 right-0 h-0.5 sm:h-1 bg-gradient-to-r from-sky-500 to-cyan-400"></div>
+            <div class="absolute top-2 right-2 opacity-10 text-sky-400 group-hover:opacity-20 transition-all pointer-events-none">
+                <span class="material-symbols-outlined notranslate text-[26px] sm:text-[36px]" translate="no">person_add</span>
+            </div>
+            <div class="p-2.5 sm:p-3.5 pt-3 sm:pt-4">
+                <h3 class="text-[10px] sm:text-xs font-bold text-sky-500 dark:text-sky-400 uppercase tracking-wider truncate">Baru Bulan Ini</h3>
+                <div class="text-lg sm:text-2xl font-extrabold text-sky-700 dark:text-sky-300 mt-0.5 leading-tight">{{ number_format($stats['new_this_month'] ?? 0) }}</div>
+                <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Pelanggan baru</div>
             </div>
         </div>
     </div>
 
     {{-- TOOLBAR & FILTER --}}
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-slate-800 p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-        <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 w-full lg:w-auto shrink-0">
-            <a href="{{ route('reseller-portal.customers.create') }}" class="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-sm shadow-indigo-200 dark:shadow-none transition-all whitespace-nowrap">
-                <span class="material-symbols-outlined notranslate mr-1.5" translate="no" style="font-size:18px">add</span>
-                <span>Tambah</span>
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-white dark:bg-slate-800 p-2.5 sm:p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+        <div class="flex items-center justify-between sm:justify-start gap-2 w-full lg:w-auto shrink-0">
+            <a href="{{ route('reseller-portal.customers.create') }}" class="inline-flex items-center justify-center gap-1 px-3 py-1.5 sm:px-3.5 sm:py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-sm transition-all whitespace-nowrap">
+                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">add</span>
+                <span>Tambah PPPoE</span>
             </a>
         </div>
         
-        <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full lg:w-auto flex-1 lg:justify-end">
-            <div class="relative w-full sm:w-64">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto flex-1 lg:justify-end">
+            <div class="relative w-full sm:w-60">
                 <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">search</span>
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:17px">search</span>
                 </span>
                 <input type="text" wire:model.live.debounce.300ms="search"
                        placeholder="Cari username..."
-                       class="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all">
+                       class="w-full pl-8 pr-3 py-1.5 sm:py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-xs sm:text-sm text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all">
             </div>
             <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
                 <select wire:model.live="filters.status"
-                        class="w-full sm:w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                        class="w-full sm:w-auto pl-2.5 pr-7 py-1.5 sm:py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-xs sm:text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
                     <option value="">Semua Status</option>
                     <option value="active">Aktif (Semua)</option>
                     <option value="online">Aktif & Online</option>
@@ -116,7 +127,7 @@
                     <option value="suspended">Suspend / Isolir</option>
                 </select>
                 <select wire:model.live="perPage"
-                        class="w-full sm:w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                        class="w-full sm:w-auto pl-2.5 pr-7 py-1.5 sm:py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-xs sm:text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
                     <option value="20">20 / hal</option>
                     <option value="50">50 / hal</option>
                     <option value="100">100 / hal</option>
@@ -125,8 +136,8 @@
                 </select>
                 @if($search || $filters['status'])
                 <button wire:click="resetFilters"
-                        class="col-span-2 sm:col-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-red-50 dark:bg-red-900/30 hover:bg-red-100 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">filter_alt_off</span>
+                        class="col-span-2 sm:col-auto inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-red-50 dark:bg-red-900/30 hover:bg-red-100 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap">
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:15px">filter_alt_off</span>
                     <span>Reset</span>
                 </button>
                 @endif

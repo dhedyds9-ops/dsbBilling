@@ -20,77 +20,77 @@
     @endif
 
     {{-- KPI CARDS --}}
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
         {{-- Total --}}
-        <div class="relative overflow-x-auto rounded-xl border border-indigo-200 dark:border-indigo-800/60 shadow-md bg-gradient-to-br from-indigo-50 to-white dark:from-indigo-950/50 dark:to-slate-800 group hover:shadow-lg transition-all">
-            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-indigo-500 to-blue-400 rounded-t-xl"></div>
-            <div class="absolute top-3 right-3 opacity-10 text-indigo-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">group</span>
+        <div wire:click="$set('statusFilter','')" class="relative overflow-hidden min-w-0 rounded-xl border border-indigo-200 dark:border-indigo-800/60 shadow-sm bg-gradient-to-br from-indigo-50 to-white dark:from-indigo-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
+            <div class="absolute top-0 left-0 right-0 h-0.5 sm:h-1 bg-gradient-to-r from-indigo-500 to-blue-400"></div>
+            <div class="absolute top-2 right-2 opacity-10 text-indigo-400 group-hover:opacity-20 transition-all pointer-events-none">
+                <span class="material-symbols-outlined notranslate text-[28px] sm:text-[42px]" translate="no">group</span>
             </div>
-            <div class="p-4 pt-5">
-                <h3 class="text-xs font-bold text-indigo-500 dark:text-indigo-400 uppercase tracking-widest mb-2">Total</h3>
-                <div class="text-4xl font-black text-indigo-700 dark:text-indigo-300 mb-3">{{ number_format($totalCustomers) }}</div>
-                <div class="text-xs text-slate-500 dark:text-slate-400">semua pelanggan</div>
+            <div class="p-2.5 sm:p-3.5 pt-3 sm:pt-4">
+                <h3 class="text-[10px] sm:text-xs font-bold text-indigo-500 dark:text-indigo-400 uppercase tracking-wider truncate">Total</h3>
+                <div class="text-lg sm:text-2xl font-extrabold text-indigo-700 dark:text-indigo-300 mt-0.5 leading-tight">{{ number_format($totalCustomers) }}</div>
+                <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Semua pelanggan</div>
             </div>
         </div>
         
         {{-- Aktif --}}
-        <div wire:click="$set('statusFilter','active')" class="relative overflow-x-auto rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-md bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/50 dark:to-slate-800 group hover:shadow-lg transition-all cursor-pointer">
-            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-400 rounded-t-xl"></div>
-            <div class="absolute top-3 right-3 opacity-10 text-emerald-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">person_check</span>
+        <div wire:click="$set('statusFilter','active')" class="relative overflow-hidden min-w-0 rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-sm bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
+            <div class="absolute top-0 left-0 right-0 h-0.5 sm:h-1 bg-gradient-to-r from-emerald-500 to-teal-400"></div>
+            <div class="absolute top-2 right-2 opacity-10 text-emerald-400 group-hover:opacity-20 transition-all pointer-events-none">
+                <span class="material-symbols-outlined notranslate text-[28px] sm:text-[42px]" translate="no">person_check</span>
             </div>
-            <div class="p-4 pt-5">
-                <h3 class="text-xs font-bold text-emerald-500 dark:text-emerald-400 uppercase tracking-widest mb-2">Aktif</h3>
-                <div class="text-4xl font-black text-emerald-700 dark:text-emerald-300 mb-3">{{ number_format($activeCustomers) }}</div>
-                <div class="text-xs text-slate-500 dark:text-slate-400">klik untuk filter</div>
+            <div class="p-2.5 sm:p-3.5 pt-3 sm:pt-4">
+                <h3 class="text-[10px] sm:text-xs font-bold text-emerald-500 dark:text-emerald-400 uppercase tracking-wider truncate">Aktif</h3>
+                <div class="text-lg sm:text-2xl font-extrabold text-emerald-700 dark:text-emerald-300 mt-0.5 leading-tight">{{ number_format($activeCustomers) }}</div>
+                <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Klik untuk filter</div>
             </div>
         </div>
 
         {{-- Suspend --}}
-        <div wire:click="$set('statusFilter','suspend')" class="relative overflow-x-auto rounded-xl border border-red-200 dark:border-red-800/60 shadow-md bg-gradient-to-br from-red-50 to-white dark:from-red-950/50 dark:to-slate-800 group hover:shadow-lg transition-all cursor-pointer">
-            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-red-500 to-rose-400 rounded-t-xl"></div>
-            <div class="absolute top-3 right-3 opacity-10 text-red-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">person_off</span>
+        <div wire:click="$set('statusFilter','suspend')" class="relative overflow-hidden min-w-0 rounded-xl border border-red-200 dark:border-red-800/60 shadow-sm bg-gradient-to-br from-red-50 to-white dark:from-red-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
+            <div class="absolute top-0 left-0 right-0 h-0.5 sm:h-1 bg-gradient-to-r from-red-500 to-rose-400"></div>
+            <div class="absolute top-2 right-2 opacity-10 text-red-400 group-hover:opacity-20 transition-all pointer-events-none">
+                <span class="material-symbols-outlined notranslate text-[28px] sm:text-[42px]" translate="no">person_off</span>
             </div>
-            <div class="p-4 pt-5">
-                <h3 class="text-xs font-bold text-red-500 dark:text-red-400 uppercase tracking-widest mb-2">Suspend</h3>
-                <div class="text-4xl font-black text-red-700 dark:text-red-300 mb-3">{{ number_format($suspendCustomers) }}</div>
-                <div class="text-xs text-slate-500 dark:text-slate-400">klik untuk filter</div>
+            <div class="p-2.5 sm:p-3.5 pt-3 sm:pt-4">
+                <h3 class="text-[10px] sm:text-xs font-bold text-red-500 dark:text-red-400 uppercase tracking-wider truncate">Suspend</h3>
+                <div class="text-lg sm:text-2xl font-extrabold text-red-700 dark:text-red-300 mt-0.5 leading-tight">{{ number_format($suspendCustomers) }}</div>
+                <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Klik untuk filter</div>
             </div>
         </div>
 
-        {{-- Baru --}}
-        <div class="relative overflow-x-auto rounded-xl border border-sky-200 dark:border-sky-800/60 shadow-md bg-gradient-to-br from-sky-50 to-white dark:from-sky-950/50 dark:to-slate-800 group hover:shadow-lg transition-all">
-            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-sky-500 to-cyan-400 rounded-t-xl"></div>
-            <div class="absolute top-3 right-3 opacity-10 text-sky-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">person_add</span>
+        {{-- Pelanggan Baru Bulan Ini --}}
+        <div class="relative overflow-hidden min-w-0 rounded-xl border border-sky-200 dark:border-sky-800/60 shadow-sm bg-gradient-to-br from-sky-50 to-white dark:from-sky-950/50 dark:to-slate-800 group hover:shadow-md transition-all">
+            <div class="absolute top-0 left-0 right-0 h-0.5 sm:h-1 bg-gradient-to-r from-sky-500 to-cyan-400"></div>
+            <div class="absolute top-2 right-2 opacity-10 text-sky-400 group-hover:opacity-20 transition-all pointer-events-none">
+                <span class="material-symbols-outlined notranslate text-[28px] sm:text-[42px]" translate="no">person_add</span>
             </div>
-            <div class="p-4 pt-5">
-                <h3 class="text-xs font-bold text-sky-500 dark:text-sky-400 uppercase tracking-widest mb-2">Baru Bulan Ini</h3>
-                <div class="text-4xl font-black text-sky-700 dark:text-sky-300 mb-3">{{ number_format($newCustomers) }}</div>
-                <div class="text-xs text-slate-500 dark:text-slate-400">pelanggan baru</div>
+            <div class="p-2.5 sm:p-3.5 pt-3 sm:pt-4">
+                <h3 class="text-[10px] sm:text-xs font-bold text-sky-500 dark:text-sky-400 uppercase tracking-wider truncate">Baru Bulan Ini</h3>
+                <div class="text-lg sm:text-2xl font-extrabold text-sky-700 dark:text-sky-300 mt-0.5 leading-tight">{{ number_format($newCustomers) }}</div>
+                <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Pelanggan baru</div>
             </div>
         </div>
     </div>
 
     {{-- SEARCH & FILTER BAR --}}
-    <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm p-3 sm:p-4">
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+    <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm p-2.5 sm:p-3.5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 sm:gap-3">
             {{-- Search --}}
             <div class="relative w-full lg:w-72">
                 <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">search</span>
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:17px">search</span>
                 </span>
                 <input type="text" wire:model.live.debounce.300ms="search"
                        placeholder="Cari nama, email, telepon..."
-                       class="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all">
+                       class="w-full pl-8 pr-3 py-1.5 sm:py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-xs sm:text-sm text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all">
             </div>
             
             <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full lg:w-auto">
                 {{-- Status Filter --}}
                 <select wire:model.live="statusFilter"
-                        class="w-full sm:w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                        class="w-full sm:w-auto pl-2.5 pr-7 py-1.5 sm:py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-xs sm:text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
                     <option value="">Semua Status</option>
                     <option value="active">Aktif</option>
                     <option value="suspend">Suspend</option>
@@ -98,7 +98,7 @@
                 </select>
                 {{-- Per Page --}}
                 <select wire:model.live="perPage"
-                        class="w-full sm:w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                        class="w-full sm:w-auto pl-2.5 pr-7 py-1.5 sm:py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-xs sm:text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
                     <option value="20">20 / hal</option>
                     <option value="50">50 / hal</option>
                     <option value="100">100 / hal</option>
@@ -108,8 +108,8 @@
                 {{-- Reset --}}
                 @if($search || $statusFilter)
                 <button wire:click="resetFilters"
-                        class="col-span-2 sm:col-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-red-50 dark:bg-red-900/30 hover:bg-red-100 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">filter_alt_off</span>
+                        class="col-span-2 sm:col-auto inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-red-50 dark:bg-red-900/30 hover:bg-red-100 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap">
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:15px">filter_alt_off</span>
                     <span>Reset</span>
                 </button>
                 @endif

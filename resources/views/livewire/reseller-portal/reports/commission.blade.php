@@ -1,97 +1,94 @@
-<div class="space-y-6">
+<div class="space-y-4 sm:space-y-6 min-w-0 max-w-full overflow-x-hidden">
     <!-- Header & Filter Toolbar -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4">
         <div>
-            <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
-                <span class="material-symbols-outlined notranslate text-emerald-600 text-3xl" translate="no">savings</span>
+            <h1 class="text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+                <span class="material-symbols-outlined notranslate text-emerald-600 text-[22px] sm:text-3xl" translate="no">savings</span>
                 Komisi & Margin
             </h1>
-            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                Ringkasan komisi dan keuntungan bersih pada periode <span class="text-emerald-600 font-bold dark:text-emerald-500">{{ $currentMonthName }}</span>.
+            <p class="text-[11px] sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                Ringkasan komisi dan laba bersih periode <span class="text-emerald-600 font-bold dark:text-emerald-500">{{ $currentMonthName }}</span>.
             </p>
         </div>
 
         <!-- Filter Periode (Bulan & Tahun) & Cetak PDF -->
-        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <select wire:model.live="selectedMonth" class="pl-3 pr-8 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:ring-2 focus:ring-primary-500 shadow-sm cursor-pointer">
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+            <select wire:model.live="selectedMonth" class="pl-2.5 pr-7 py-1.5 text-xs font-semibold rounded-lg sm:rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:ring-2 focus:ring-primary-500 shadow-sm cursor-pointer">
                 @for($m = 1; $m <= 12; $m++)
                     <option value="{{ $m }}">{{ \Carbon\Carbon::create(null, $m, 1)->translatedFormat('F') }}</option>
                 @endfor
             </select>
-            <select wire:model.live="selectedYear" class="pl-3 pr-8 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:ring-2 focus:ring-primary-500 shadow-sm cursor-pointer">
+            <select wire:model.live="selectedYear" class="pl-2.5 pr-7 py-1.5 text-xs font-semibold rounded-lg sm:rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:ring-2 focus:ring-primary-500 shadow-sm cursor-pointer">
                 @for($y = now()->year - 2; $y <= now()->year + 1; $y++)
                     <option value="{{ $y }}">{{ $y }}</option>
                 @endfor
             </select>
-            <a href="{{ route('reseller-portal.reports.commission.print', ['month' => $selectedMonth, 'year' => $selectedYear]) }}" target="_blank" class="px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-1.5 transition-colors shadow-sm text-xs font-semibold">
-                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">picture_as_pdf</span>
+            <a href="{{ route('reseller-portal.reports.commission.print', ['month' => $selectedMonth, 'year' => $selectedYear]) }}" target="_blank" class="px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg sm:rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-1 transition-colors shadow-sm text-xs font-semibold">
+                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">picture_as_pdf</span>
                 Cetak PDF
             </a>
         </div>
     </div>
 
     <!-- Summary KPI Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3.5">
         <!-- 1. Total Penjualan -->
-        <div class="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-200 dark:border-slate-700 shadow-sm flex items-start justify-between relative overflow-hidden group">
+        <div class="bg-white dark:bg-slate-800 rounded-xl sm:rounded-2xl p-2.5 sm:p-4 border border-slate-200 dark:border-slate-700 shadow-sm flex items-start justify-between gap-2 relative overflow-hidden min-w-0">
             <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-500"></div>
-            <div>
-                <p class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Penjualan</p>
-                <p class="text-2xl font-black text-slate-900 dark:text-white mt-2">
+            <div class="min-w-0">
+                <p class="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Total Penjualan</p>
+                <p class="text-sm sm:text-xl font-black text-slate-900 dark:text-white mt-1 truncate">
                     Rp {{ number_format($grossRevenue, 0, ',', '.') }}
                 </p>
-                <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Total harga jual ke pelanggan</p>
+                <p class="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 truncate">Harga jual pelanggan</p>
             </div>
-            <div class="w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
-                <span class="material-symbols-outlined notranslate text-2xl" translate="no">account_balance_wallet</span>
+            <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+                <span class="material-symbols-outlined notranslate text-[18px] sm:text-[22px]" translate="no">account_balance_wallet</span>
             </div>
         </div>
 
         <!-- 2. Komisi Reseller -->
-        <div class="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-emerald-200 dark:border-emerald-800/60 shadow-sm flex items-start justify-between relative overflow-hidden group">
+        <div class="bg-white dark:bg-slate-800 rounded-xl sm:rounded-2xl p-2.5 sm:p-4 border border-emerald-200 dark:border-emerald-800/60 shadow-sm flex items-start justify-between gap-2 relative overflow-hidden min-w-0">
             <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
-            <div>
-                <p class="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1">
-                    <span class="material-symbols-outlined notranslate text-xs" translate="no">savings</span>
-                    Komisi Reseller
-                </p>
-                <p class="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-2">
+            <div class="min-w-0">
+                <p class="text-[10px] sm:text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider truncate">Komisi Reseller</p>
+                <p class="text-sm sm:text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1 truncate">
                     Rp {{ number_format($netMargin, 0, ',', '.') }}
                 </p>
-                <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Laba bersih hak reseller</p>
+                <p class="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 truncate">Laba bersih reseller</p>
             </div>
-            <div class="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
-                <span class="material-symbols-outlined notranslate text-2xl" translate="no">savings</span>
+            <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                <span class="material-symbols-outlined notranslate text-[18px] sm:text-[22px]" translate="no">savings</span>
             </div>
         </div>
 
         <!-- 3. Harga Modal (Pusat) -->
-        <div class="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-200 dark:border-slate-700 shadow-sm flex items-start justify-between relative overflow-hidden group">
+        <div class="bg-white dark:bg-slate-800 rounded-xl sm:rounded-2xl p-2.5 sm:p-4 border border-slate-200 dark:border-slate-700 shadow-sm flex items-start justify-between gap-2 relative overflow-hidden min-w-0">
             <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-rose-500 to-amber-500"></div>
-            <div>
-                <p class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Harga Modal (Pusat)</p>
-                <p class="text-2xl font-black text-slate-900 dark:text-white mt-2">
+            <div class="min-w-0">
+                <p class="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Harga Modal</p>
+                <p class="text-sm sm:text-xl font-black text-slate-900 dark:text-white mt-1 truncate">
                     Rp {{ number_format($totalCost, 0, ',', '.') }}
                 </p>
-                <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Setoran / settlement ke pusat</p>
+                <p class="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 truncate">Setoran ke pusat</p>
             </div>
-            <div class="w-11 h-11 rounded-xl bg-rose-50 dark:bg-rose-900/30 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
-                <span class="material-symbols-outlined notranslate text-2xl" translate="no">shopping_cart</span>
+            <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-rose-50 dark:bg-rose-900/30 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
+                <span class="material-symbols-outlined notranslate text-[18px] sm:text-[22px]" translate="no">shopping_cart</span>
             </div>
         </div>
 
         <!-- 4. Rasio Margin -->
-        <div class="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-200 dark:border-slate-700 shadow-sm flex items-start justify-between relative overflow-hidden group">
+        <div class="bg-white dark:bg-slate-800 rounded-xl sm:rounded-2xl p-2.5 sm:p-4 border border-slate-200 dark:border-slate-700 shadow-sm flex items-start justify-between gap-2 relative overflow-hidden min-w-0">
             <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-500 to-orange-500"></div>
-            <div>
-                <p class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Rasio Margin</p>
-                <p class="text-2xl font-black text-amber-600 dark:text-amber-400 mt-2">
+            <div class="min-w-0">
+                <p class="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Rasio Margin</p>
+                <p class="text-sm sm:text-xl font-black text-amber-600 dark:text-amber-400 mt-1 truncate">
                     {{ number_format($profitMarginPercent, 1) }}%
                 </p>
-                <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Persentase keuntungan bersih</p>
+                <p class="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 truncate">Persentase profit</p>
             </div>
-            <div class="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
-                <span class="material-symbols-outlined notranslate text-2xl" translate="no">percent</span>
+            <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+                <span class="material-symbols-outlined notranslate text-[18px] sm:text-[22px]" translate="no">percent</span>
             </div>
         </div>
     </div>

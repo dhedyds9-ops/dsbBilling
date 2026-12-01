@@ -690,6 +690,7 @@ Route::middleware(['auth'])->group(function () use ($cs) {
             Route::get('/acs-devices/{id}', \App\Livewire\ResellerPortal\Network\AcsDevice\Show::class)->name('acs-devices.show');
             Route::get('/odcs', \App\Livewire\ResellerPortal\Network\Odc\Index::class)->name('odcs.index');
             Route::get('/odps', \App\Livewire\ResellerPortal\Network\Odp\Index::class)->name('odps.index');
+            Route::get('/sensus', \App\Livewire\ResellerPortal\Network\SensusArea::class)->name('sensus');
             Route::get('/swap-ont', \App\Livewire\ResellerPortal\Network\SwapOnt::class)->name('swap-ont');
             Route::get('/dismantle-ont', function (\Illuminate\Http\Request $request) {
                 return redirect()->route('reseller-portal.network.swap-ont', array_merge(['tab' => 'dismantle'], $request->all()));

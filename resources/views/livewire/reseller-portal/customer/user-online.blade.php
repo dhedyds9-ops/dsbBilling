@@ -1,87 +1,87 @@
-<div x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
+<div x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }" class="min-w-0 max-w-full overflow-x-hidden">
     @section('page_title')
-        <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-600 dark:text-blue-400">
-                <span class="material-symbols-outlined notranslate" translate="no">cell_tower</span>
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+                <span class="material-symbols-outlined notranslate text-[20px] sm:text-[24px]" translate="no">cell_tower</span>
             </div>
-            <div>
-                <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100 dark:text-white leading-tight">Session Online</h1>
-                <p class="text-sm text-slate-500 dark:text-slate-400">Monitoring koneksi aktif pelanggan PPPoE, Hotspot & Voucher.</p>
+            <div class="min-w-0">
+                <h1 class="text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 leading-tight truncate">Session Online</h1>
+                <p class="text-[11px] sm:text-sm text-slate-500 dark:text-slate-400 truncate">Monitoring koneksi aktif pelanggan PPPoE, Hotspot & Voucher.</p>
             </div>
         </div>
     @endsection
 
-    <div class="space-y-4" wire:poll.60s>
+    <div class="space-y-3 sm:space-y-4" wire:poll.60s>
         {{-- KPI CARDS --}}
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3.5">
             {{-- PPPoE --}}
-            <div wire:click="setActiveTab('pppoe')" class="relative overflow-x-auto rounded-xl border {{ $activeTab === 'pppoe' ? 'border-blue-500 shadow-md ring-1 ring-blue-500' : 'border-blue-200 dark:border-blue-800/60 shadow-sm' }} bg-gradient-to-br from-blue-50 to-white dark:from-blue-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
+            <div wire:click="setActiveTab('pppoe')" class="relative overflow-hidden min-w-0 rounded-xl border {{ $activeTab === 'pppoe' ? 'border-blue-500 shadow-md ring-1 ring-blue-500' : 'border-blue-200 dark:border-blue-800/60 shadow-sm' }} bg-gradient-to-br from-blue-50 to-white dark:from-blue-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-500 to-cyan-400 rounded-t-xl"></div>
-                <div class="absolute top-3 right-3 opacity-10 text-blue-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">router</span>
+                <div class="absolute top-2 right-2 opacity-10 text-blue-400 group-hover:opacity-20 transition-all pointer-events-none">
+                    <span class="material-symbols-outlined notranslate text-[28px] sm:text-[42px]" translate="no">router</span>
                 </div>
-                <div class="p-4 pt-5">
-                    <h3 class="text-xs font-bold text-blue-500 uppercase tracking-widest mb-2">PPPoE Online</h3>
-                    <div class="flex items-baseline gap-2">
-                        <span class="text-3xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{{ number_format($stats['pppoe']) }}</span>
-                        <span class="text-sm font-medium text-slate-500 dark:text-slate-400">Sesi</span>
+                <div class="p-2.5 sm:p-3.5 pt-3">
+                    <h3 class="text-[10px] sm:text-xs font-bold text-blue-500 uppercase tracking-wider mb-1 truncate">PPPoE Online</h3>
+                    <div class="flex items-baseline gap-1.5">
+                        <span class="text-lg sm:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{{ number_format($stats['pppoe']) }}</span>
+                        <span class="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">Sesi</span>
                     </div>
                 </div>
             </div>
 
             {{-- Hotspot --}}
-            <div wire:click="setActiveTab('hotspot')" class="relative overflow-x-auto rounded-xl border {{ $activeTab === 'hotspot' ? 'border-green-500 shadow-md ring-1 ring-green-500' : 'border-green-200 dark:border-green-800/60 shadow-sm' }} bg-gradient-to-br from-green-50 to-white dark:from-green-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
+            <div wire:click="setActiveTab('hotspot')" class="relative overflow-hidden min-w-0 rounded-xl border {{ $activeTab === 'hotspot' ? 'border-green-500 shadow-md ring-1 ring-green-500' : 'border-green-200 dark:border-green-800/60 shadow-sm' }} bg-gradient-to-br from-green-50 to-white dark:from-green-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-green-500 to-emerald-400 rounded-t-xl"></div>
-                <div class="absolute top-3 right-3 opacity-10 text-green-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">wifi</span>
+                <div class="absolute top-2 right-2 opacity-10 text-green-400 group-hover:opacity-20 transition-all pointer-events-none">
+                    <span class="material-symbols-outlined notranslate text-[28px] sm:text-[42px]" translate="no">wifi</span>
                 </div>
-                <div class="p-4 pt-5">
-                    <h3 class="text-xs font-bold text-green-500 uppercase tracking-widest mb-2">Hotspot Online</h3>
-                    <div class="flex items-baseline gap-2">
-                        <span class="text-3xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{{ number_format($stats['hotspot']) }}</span>
-                        <span class="text-sm font-medium text-slate-500 dark:text-slate-400">Sesi</span>
+                <div class="p-2.5 sm:p-3.5 pt-3">
+                    <h3 class="text-[10px] sm:text-xs font-bold text-green-500 uppercase tracking-wider mb-1 truncate">Hotspot Online</h3>
+                    <div class="flex items-baseline gap-1.5">
+                        <span class="text-lg sm:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{{ number_format($stats['hotspot']) }}</span>
+                        <span class="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">Sesi</span>
                     </div>
                 </div>
             </div>
 
             {{-- Voucher --}}
-            <div wire:click="setActiveTab('voucher')" class="relative overflow-x-auto rounded-xl border {{ $activeTab === 'voucher' ? 'border-purple-500 shadow-md ring-1 ring-purple-500' : 'border-purple-200 dark:border-purple-800/60 shadow-sm' }} bg-gradient-to-br from-purple-50 to-white dark:from-purple-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
+            <div wire:click="setActiveTab('voucher')" class="relative overflow-hidden min-w-0 rounded-xl border {{ $activeTab === 'voucher' ? 'border-purple-500 shadow-md ring-1 ring-purple-500' : 'border-purple-200 dark:border-purple-800/60 shadow-sm' }} bg-gradient-to-br from-purple-50 to-white dark:from-purple-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-purple-500 to-fuchsia-400 rounded-t-xl"></div>
-                <div class="absolute top-3 right-3 opacity-10 text-purple-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">confirmation_number</span>
+                <div class="absolute top-2 right-2 opacity-10 text-purple-400 group-hover:opacity-20 transition-all pointer-events-none">
+                    <span class="material-symbols-outlined notranslate text-[28px] sm:text-[42px]" translate="no">confirmation_number</span>
                 </div>
-                <div class="p-4 pt-5">
-                    <h3 class="text-xs font-bold text-purple-500 uppercase tracking-widest mb-2">Voucher Online</h3>
-                    <div class="flex items-baseline gap-2">
-                        <span class="text-3xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{{ number_format($stats['voucher']) }}</span>
-                        <span class="text-sm font-medium text-slate-500 dark:text-slate-400">Sesi</span>
+                <div class="p-2.5 sm:p-3.5 pt-3">
+                    <h3 class="text-[10px] sm:text-xs font-bold text-purple-500 uppercase tracking-wider mb-1 truncate">Voucher Online</h3>
+                    <div class="flex items-baseline gap-1.5">
+                        <span class="text-lg sm:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{{ number_format($stats['voucher']) }}</span>
+                        <span class="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">Sesi</span>
                     </div>
                 </div>
             </div>
 
             {{-- Total --}}
-            <div class="relative overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm bg-gradient-to-br from-slate-50 to-white dark:from-slate-800 dark:to-slate-900">
+            <div class="relative overflow-hidden min-w-0 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm bg-gradient-to-br from-slate-50 to-white dark:from-slate-800 dark:to-slate-900">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-slate-400 to-slate-300 dark:from-slate-600 dark:to-slate-500 rounded-t-xl"></div>
-                <div class="absolute top-3 right-3 opacity-10 text-slate-400 group-hover:scale-110 transition-all">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">group</span>
+                <div class="absolute top-2 right-2 opacity-10 text-slate-400 transition-all pointer-events-none">
+                    <span class="material-symbols-outlined notranslate text-[28px] sm:text-[42px]" translate="no">group</span>
                 </div>
-                <div class="p-4 pt-5">
-                    <h3 class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2">Total Semua</h3>
-                    <div class="flex items-baseline gap-2">
-                        <span class="text-3xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{{ number_format($stats['total']) }}</span>
-                        <span class="text-sm font-medium text-slate-500 dark:text-slate-400">Sesi</span>
+                <div class="p-2.5 sm:p-3.5 pt-3">
+                    <h3 class="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1 truncate">Total Semua</h3>
+                    <div class="flex items-baseline gap-1.5">
+                        <span class="text-lg sm:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{{ number_format($stats['total']) }}</span>
+                        <span class="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">Sesi</span>
                     </div>
                 </div>
             </div>
         </div>
 
         {{-- TOOLBAR --}}
-        <div class="flex flex-col sm:flex-row gap-3 items-center justify-between bg-white dark:bg-slate-800 p-3 sm:p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+        <div class="flex flex-col sm:flex-row gap-2.5 items-center justify-between bg-white dark:bg-slate-800 p-2.5 sm:p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
             <div class="w-full sm:w-72 relative">
                 <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 20px">search</span>
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 18px">search</span>
                 </span>
-                <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari User, IP, Router..." class="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari User, IP, Router..." class="w-full pl-9 pr-3 py-1.5 sm:py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
             </div>
             <div class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 self-start sm:self-center">
                 Menampilkan <span class="font-bold text-slate-700 dark:text-slate-300">{{ ucfirst($activeTab) }}</span> online

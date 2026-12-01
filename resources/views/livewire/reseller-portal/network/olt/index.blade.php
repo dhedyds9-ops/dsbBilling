@@ -3,7 +3,7 @@
     <span class="text-lg">Data OLT</span>
 @endsection
 
-<div class="space-y-5 pb-10" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
+<div class="space-y-4 pb-10 min-w-0 max-w-full overflow-x-hidden" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
     @if (session()->has('success'))
         <div class="p-4 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 rounded-xl flex items-center gap-3">
             <span class="material-symbols-outlined notranslate text-emerald-600 dark:text-emerald-400" translate="no">check_circle</span>
@@ -29,85 +29,85 @@
     @endif
 
     {{-- KARTU STATISTIK (SERAGAM DENGAN PORTAL ADMIN) --}}
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div class="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-between">
-            <div>
-                <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total OLT</p>
-                <div class="flex items-baseline gap-2 mt-1">
-                    <span class="text-2xl font-black text-slate-800 dark:text-slate-100">{{ $stats['total_olt'] ?? 0 }}</span>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3.5 min-w-0">
+        <div class="bg-white dark:bg-slate-800 p-2.5 sm:p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-between gap-2 min-w-0">
+            <div class="min-w-0">
+                <p class="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Total OLT</p>
+                <div class="flex items-baseline gap-1.5 mt-0.5">
+                    <span class="text-lg sm:text-2xl font-black text-slate-800 dark:text-slate-100">{{ $stats['total_olt'] ?? 0 }}</span>
                 </div>
             </div>
-            <div class="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:24px">dns</span>
+            <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined notranslate text-[18px] sm:text-[22px]" translate="no">dns</span>
             </div>
         </div>
 
-        <div class="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-between">
-            <div>
-                <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">OLT Aktif</p>
-                <div class="flex items-baseline gap-2 mt-1">
-                    <span class="text-2xl font-black text-indigo-600 dark:text-indigo-400">{{ $stats['active_olt'] ?? 0 }}</span>
+        <div class="bg-white dark:bg-slate-800 p-2.5 sm:p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-between gap-2 min-w-0">
+            <div class="min-w-0">
+                <p class="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">OLT Aktif</p>
+                <div class="flex items-baseline gap-1.5 mt-0.5">
+                    <span class="text-lg sm:text-2xl font-black text-indigo-600 dark:text-indigo-400">{{ $stats['active_olt'] ?? 0 }}</span>
                 </div>
             </div>
-            <div class="w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:24px">check_circle</span>
+            <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined notranslate text-[18px] sm:text-[22px]" translate="no">check_circle</span>
             </div>
         </div>
 
-        <a href="{{ route('reseller-portal.network.onus.index', ['statusFilter' => 'online']) }}" class="group bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm hover:border-emerald-300 dark:hover:border-emerald-600 hover:shadow-md transition-all flex items-center justify-between">
-            <div>
-                <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">ONU Online</p>
-                <div class="flex items-baseline gap-2 mt-1">
-                    <span class="text-2xl font-black text-emerald-600 dark:text-emerald-400">{{ $stats['online_onu'] ?? 0 }}</span>
+        <a href="{{ route('reseller-portal.network.onus.index', ['statusFilter' => 'online']) }}" class="group bg-white dark:bg-slate-800 p-2.5 sm:p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm hover:border-emerald-300 dark:hover:border-emerald-600 hover:shadow-md transition-all flex items-center justify-between gap-2 min-w-0">
+            <div class="min-w-0">
+                <p class="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">ONU Online</p>
+                <div class="flex items-baseline gap-1.5 mt-0.5 flex-wrap">
+                    <span class="text-lg sm:text-2xl font-black text-emerald-600 dark:text-emerald-400">{{ $stats['online_onu'] ?? 0 }}</span>
                     @if(($stats['total_onu'] ?? 0) > 0)
-                        <span class="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/40 px-1.5 py-0.5 rounded">{{ $stats['online_percentage'] ?? 0 }}%</span>
+                        <span class="text-[10px] sm:text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/40 px-1 py-0.5 rounded">{{ $stats['online_percentage'] ?? 0 }}%</span>
                     @endif
                 </div>
             </div>
-            <div class="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 group-hover:scale-105 transition-transform flex items-center justify-center">
-                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:24px">wifi</span>
+            <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined notranslate text-[18px] sm:text-[22px]" translate="no">wifi</span>
             </div>
         </a>
 
-        <a href="{{ route('reseller-portal.network.onus.index', ['statusFilter' => 'offline']) }}" class="group bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm hover:border-red-300 dark:hover:border-red-600 hover:shadow-md transition-all flex items-center justify-between">
-            <div>
-                <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors">ONU Offline</p>
-                <div class="flex items-baseline gap-2 mt-1">
-                    <span class="text-2xl font-black text-red-600 dark:text-red-400">{{ $stats['offline_onu'] ?? 0 }}</span>
-                    <span class="text-xs font-medium text-red-500 dark:text-red-400">Terputus</span>
+        <a href="{{ route('reseller-portal.network.onus.index', ['statusFilter' => 'offline']) }}" class="group bg-white dark:bg-slate-800 p-2.5 sm:p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm hover:border-red-300 dark:hover:border-red-600 hover:shadow-md transition-all flex items-center justify-between gap-2 min-w-0">
+            <div class="min-w-0">
+                <p class="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors truncate">ONU Offline</p>
+                <div class="flex items-baseline gap-1.5 mt-0.5">
+                    <span class="text-lg sm:text-2xl font-black text-red-600 dark:text-red-400">{{ $stats['offline_onu'] ?? 0 }}</span>
+                    <span class="text-[10px] sm:text-xs font-medium text-red-500 dark:text-red-400 hidden sm:inline">Terputus</span>
                 </div>
             </div>
-            <div class="w-11 h-11 rounded-xl bg-red-50 dark:bg-red-900/40 text-red-600 dark:text-red-400 group-hover:scale-105 transition-transform flex items-center justify-center">
-                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:24px">wifi_off</span>
+            <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-red-50 dark:bg-red-900/40 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined notranslate text-[18px] sm:text-[22px]" translate="no">wifi_off</span>
             </div>
         </a>
     </div>
 
     {{-- TOOLBAR & FILTER --}}
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-slate-800 p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-        <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-white dark:bg-slate-800 p-2.5 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full lg:w-auto shrink-0">
             @if(!empty($territory['label']))
-                <span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold {{ ($territory['has_territory'] ?? false) ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800/50' : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400' }}">
-                    <span class="material-symbols-outlined notranslate" style="font-size: 16px" translate="no">location_on</span>
+                <span class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold {{ ($territory['has_territory'] ?? false) ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800/50' : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400' }}">
+                    <span class="material-symbols-outlined notranslate" style="font-size: 14px" translate="no">location_on</span>
                     {{ $territory['label'] }}
                 </span>
             @endif
             <button type="button"
                     wire:click="syncAll"
                     wire:loading.attr="disabled"
-                    class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap cursor-pointer">
-                <span wire:loading.remove wire:target="syncAll" class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">sync</span>
-                <span wire:loading wire:target="syncAll" class="material-symbols-outlined notranslate animate-spin" translate="no" style="font-size:18px">sync</span>
-                <span wire:loading.remove wire:target="syncAll">Sinkronkan OLT</span>
-                <span wire:loading wire:target="syncAll">Sinkronisasi...</span>
+                    class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap cursor-pointer">
+                <span wire:loading.remove wire:target="syncAll" class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">sync</span>
+                <span wire:loading wire:target="syncAll" class="material-symbols-outlined notranslate animate-spin" translate="no" style="font-size:16px">sync</span>
+                <span wire:loading.remove wire:target="syncAll">Sinkron OLT</span>
+                <span wire:loading wire:target="syncAll">Proses...</span>
             </button>
-            <a href="{{ route('reseller-portal.network.onus.index') }}" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-700/50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
-                <span class="material-symbols-outlined notranslate text-indigo-500" translate="no" style="font-size:18px">router</span>
+            <a href="{{ route('reseller-portal.network.onus.index') }}" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-700/50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
+                <span class="material-symbols-outlined notranslate text-indigo-500" translate="no" style="font-size:16px">router</span>
                 <span>Data ONU</span>
             </a>
-            <a href="{{ route('reseller-portal.network.acs-devices.index') }}" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-purple-50 hover:bg-purple-100 dark:bg-purple-900/30 dark:hover:bg-purple-900/50 border border-purple-200 dark:border-purple-700 text-purple-700 dark:text-purple-300 text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
-                <span class="material-symbols-outlined notranslate text-purple-600 dark:text-purple-400" translate="no" style="font-size:18px">settings_remote</span>
-                <span>Devices GenieACS</span>
+            <a href="{{ route('reseller-portal.network.acs-devices.index') }}" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-purple-50 hover:bg-purple-100 dark:bg-purple-900/30 dark:hover:bg-purple-900/50 border border-purple-200 dark:border-purple-700 text-purple-700 dark:text-purple-300 text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
+                <span class="material-symbols-outlined notranslate text-purple-600 dark:text-purple-400" translate="no" style="font-size:16px">settings_remote</span>
+                <span>GenieACS</span>
             </a>
         </div>
 

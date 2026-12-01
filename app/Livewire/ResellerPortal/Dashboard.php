@@ -337,6 +337,16 @@ class Dashboard extends AdminComponent
         }
         $expCustomer = $customerSuspendedQuery->count();
 
+        // Pelanggan Baru Bulan Ini
+        $newCustomersMonthQuery = Customer::withoutGlobalScopes()
+            ->withoutGuests()
+            ->whereMonth('created_at', now()->month)
+            ->whereYear('created_at', now()->year);
+        if ($ownerId) {
+            $newCustomersMonthQuery->where($customerFilter);
+        }
+        $newCustomersThisMonth = $newCustomersMonthQuery->count();
+
         $this->mixData = [
             'income_hari_ini' => $incomeHariIni,
             'income_bulan_ini' => $incomeBulanIni,
@@ -355,6 +365,7 @@ class Dashboard extends AdminComponent
             'exp_voucher' => $expVoucher,
             'exp_customer' => $expCustomer,
             'jatuh_tempo' => $jatuhTempo,
+            'new_customers_this_month' => $newCustomersThisMonth,
         ];
         $this->voucherPaymentIds = $voucherPaymentIds;
         

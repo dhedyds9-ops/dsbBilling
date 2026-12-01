@@ -3,9 +3,9 @@
     <span class="text-lg">Data ODC</span>
 @endsection
 
-<div class="space-y-5 pb-10">
+<div class="space-y-4 pb-10 min-w-0 max-w-full overflow-x-hidden">
     @if(isset($territory) && !$territory['has_territory'])
-        <div class="p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-xl text-amber-800 dark:text-amber-300 text-sm flex items-start gap-3">
+        <div class="p-3 sm:p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-xl text-amber-800 dark:text-amber-300 text-xs sm:text-sm flex items-start gap-2.5">
             <span class="material-symbols-outlined notranslate text-amber-500 shrink-0 mt-0.5" translate="no">info</span>
             <div>
                 <p class="font-semibold">Cakupan Wilayah Belum Diatur pada Akun Anda</p>
@@ -15,20 +15,20 @@
     @endif
 
     {{-- TOOLBAR & FILTER (SERAGAM DENGAN PORTAL ADMIN) --}}
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-slate-800 p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-        <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-white dark:bg-slate-800 p-2.5 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full lg:w-auto shrink-0">
             @if(!empty($territory['label']))
-                <span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold {{ ($territory['has_territory'] ?? false) ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800/50' : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400' }}">
-                    <span class="material-symbols-outlined notranslate" style="font-size: 16px" translate="no">location_on</span>
+                <span class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold {{ ($territory['has_territory'] ?? false) ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800/50' : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400' }}">
+                    <span class="material-symbols-outlined notranslate" style="font-size: 14px" translate="no">location_on</span>
                     {{ $territory['label'] }}
                 </span>
             @endif
-            <a href="{{ route('reseller-portal.network.map') }}" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-700/50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
-                <span class="material-symbols-outlined notranslate text-indigo-500" translate="no" style="font-size:18px">map</span>
+            <a href="{{ route('reseller-portal.network.map') }}" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-700/50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
+                <span class="material-symbols-outlined notranslate text-indigo-500" translate="no" style="font-size:16px">map</span>
                 <span>Peta Jaringan</span>
             </a>
-            <a href="{{ route('reseller-portal.network.odps.index') }}" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
-                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">device_hub</span>
+            <a href="{{ route('reseller-portal.network.odps.index') }}" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
+                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">device_hub</span>
                 <span>Data ODP</span>
             </a>
         </div>

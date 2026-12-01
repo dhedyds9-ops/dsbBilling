@@ -36,29 +36,29 @@
     @endif
 
     {{-- TOOLBAR & FILTER (SERAGAM DENGAN PORTAL ADMIN) --}}
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-slate-800 p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-        <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-white dark:bg-slate-800 p-2.5 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full lg:w-auto shrink-0">
             @if(!empty($territory['label']))
-                <span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold {{ ($territory['has_territory'] ?? false) ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800/50' : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400' }}">
-                    <span class="material-symbols-outlined notranslate" style="font-size: 16px" translate="no">location_on</span>
+                <span class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold {{ ($territory['has_territory'] ?? false) ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800/50' : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400' }}">
+                    <span class="material-symbols-outlined notranslate" style="font-size: 14px" translate="no">location_on</span>
                     {{ $territory['label'] }}
                 </span>
             @endif
             <button type="button"
                     wire:click="syncDevices"
                     wire:loading.attr="disabled"
-                    class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-purple-600 hover:bg-purple-700 text-white text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap cursor-pointer">
-                <span wire:loading.remove wire:target="syncDevices" class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">sync</span>
-                <span wire:loading wire:target="syncDevices" class="material-symbols-outlined notranslate animate-spin" translate="no" style="font-size:18px">sync</span>
-                <span wire:loading.remove wire:target="syncDevices">Sinkronkan GenieACS</span>
-                <span wire:loading wire:target="syncDevices">Sinkronisasi...</span>
+                    class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap cursor-pointer">
+                <span wire:loading.remove wire:target="syncDevices" class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">sync</span>
+                <span wire:loading wire:target="syncDevices" class="material-symbols-outlined notranslate animate-spin" translate="no" style="font-size:16px">sync</span>
+                <span wire:loading.remove wire:target="syncDevices">Sinkron ACS</span>
+                <span wire:loading wire:target="syncDevices">Proses...</span>
             </button>
-            <a href="{{ route('reseller-portal.network.onus.index') }}" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-700/50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
-                <span class="material-symbols-outlined notranslate text-indigo-500" translate="no" style="font-size:18px">router</span>
+            <a href="{{ route('reseller-portal.network.onus.index') }}" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-700/50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
+                <span class="material-symbols-outlined notranslate text-indigo-500" translate="no" style="font-size:16px">router</span>
                 <span>Data ONU</span>
             </a>
-            <a href="{{ route('reseller-portal.network.olts.index') }}" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-700/50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
-                <span class="material-symbols-outlined notranslate text-indigo-500" translate="no" style="font-size:18px">dns</span>
+            <a href="{{ route('reseller-portal.network.olts.index') }}" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-700/50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
+                <span class="material-symbols-outlined notranslate text-indigo-500" translate="no" style="font-size:16px">dns</span>
                 <span>Data OLT</span>
             </a>
         </div>

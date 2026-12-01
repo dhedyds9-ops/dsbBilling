@@ -12,90 +12,90 @@
 
     
 
-    <div class="space-y-4">
+    <div class="space-y-3 sm:space-y-4 min-w-0 max-w-full overflow-x-hidden">
         {{-- KPI CARDS --}}
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3.5">
             {{-- Total --}}
-            <div wire:click="$set('filters.status', '')" class="relative overflow-x-auto rounded-xl border border-indigo-200 dark:border-indigo-800/60 shadow-md bg-gradient-to-br from-indigo-50 to-white dark:from-indigo-950/50 dark:to-slate-800 group hover:shadow-lg transition-all cursor-pointer">
+            <div wire:click="$set('filters.status', '')" class="relative overflow-hidden min-w-0 rounded-xl border border-indigo-200 dark:border-indigo-800/60 shadow-sm bg-gradient-to-br from-indigo-50 to-white dark:from-indigo-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-indigo-500 to-blue-400 rounded-t-xl"></div>
-                <div class="absolute top-3 right-3 opacity-10 text-indigo-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">confirmation_number</span>
+                <div class="absolute top-2 right-2 opacity-10 text-indigo-400 group-hover:opacity-20 transition-all pointer-events-none">
+                    <span class="material-symbols-outlined notranslate text-[28px] sm:text-[42px]" translate="no">confirmation_number</span>
                 </div>
-                <div class="p-4 pt-5">
-                    <h3 class="text-xs font-bold text-indigo-500 uppercase tracking-widest mb-2">Total Voucher</h3>
-                    <div class="text-4xl font-black text-indigo-700 dark:text-indigo-300 mb-3">{{ number_format($stats['total'] ?? 0) }}</div>
-                    <div class="text-xs text-slate-500 dark:text-slate-400">Klik untuk memfilter</div>
+                <div class="p-2.5 sm:p-3.5 pt-3">
+                    <h3 class="text-[10px] sm:text-xs font-bold text-indigo-500 uppercase tracking-wider mb-1 truncate">Total Voucher</h3>
+                    <div class="text-lg sm:text-2xl font-black text-indigo-700 dark:text-indigo-300 leading-tight">{{ number_format($stats['total'] ?? 0) }}</div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Ketuk untuk filter</div>
                 </div>
             </div>
 
             {{-- Available --}}
-            <div wire:click="$set('filters.status', 'available')" class="relative overflow-x-auto rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-md bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/50 dark:to-slate-800 group hover:shadow-lg transition-all cursor-pointer">
+            <div wire:click="$set('filters.status', 'available')" class="relative overflow-hidden min-w-0 rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-sm bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-400 rounded-t-xl"></div>
-                <div class="absolute top-3 right-3 opacity-10 text-emerald-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">check_circle</span>
+                <div class="absolute top-2 right-2 opacity-10 text-emerald-400 group-hover:opacity-20 transition-all pointer-events-none">
+                    <span class="material-symbols-outlined notranslate text-[28px] sm:text-[42px]" translate="no">check_circle</span>
                 </div>
-                <div class="p-4 pt-5">
-                    <h3 class="text-xs font-bold text-emerald-500 uppercase tracking-widest mb-2">Tersedia</h3>
-                    <div class="text-4xl font-black text-emerald-700 dark:text-emerald-300 mb-3">{{ number_format($stats['available'] ?? 0) }}</div>
-                    <div class="text-xs text-slate-500 dark:text-slate-400">Klik untuk memfilter</div>
+                <div class="p-2.5 sm:p-3.5 pt-3">
+                    <h3 class="text-[10px] sm:text-xs font-bold text-emerald-500 uppercase tracking-wider mb-1 truncate">Tersedia</h3>
+                    <div class="text-lg sm:text-2xl font-black text-emerald-700 dark:text-emerald-300 leading-tight">{{ number_format($stats['available'] ?? 0) }}</div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Ketuk untuk filter</div>
                 </div>
             </div>
 
             {{-- Used --}}
-            <div wire:click="$set('filters.status', 'used')" class="relative overflow-x-auto rounded-xl border border-amber-200 dark:border-amber-800/60 shadow-md bg-gradient-to-br from-amber-50 to-white dark:from-amber-950/50 dark:to-slate-800 group hover:shadow-lg transition-all cursor-pointer">
+            <div wire:click="$set('filters.status', 'used')" class="relative overflow-hidden min-w-0 rounded-xl border border-amber-200 dark:border-amber-800/60 shadow-sm bg-gradient-to-br from-amber-50 to-white dark:from-amber-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-500 to-orange-400 rounded-t-xl"></div>
-                <div class="absolute top-3 right-3 opacity-10 text-amber-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">person_check</span>
+                <div class="absolute top-2 right-2 opacity-10 text-amber-400 group-hover:opacity-20 transition-all pointer-events-none">
+                    <span class="material-symbols-outlined notranslate text-[28px] sm:text-[42px]" translate="no">person_check</span>
                 </div>
-                <div class="p-4 pt-5">
-                    <h3 class="text-xs font-bold text-amber-500 uppercase tracking-widest mb-2">Terpakai</h3>
-                    <div class="text-4xl font-black text-amber-700 dark:text-amber-300 mb-3">{{ number_format($stats['used'] ?? 0) }}</div>
-                    <div class="text-xs text-slate-500 dark:text-slate-400">Klik untuk memfilter</div>
+                <div class="p-2.5 sm:p-3.5 pt-3">
+                    <h3 class="text-[10px] sm:text-xs font-bold text-amber-500 uppercase tracking-wider mb-1 truncate">Terpakai</h3>
+                    <div class="text-lg sm:text-2xl font-black text-amber-700 dark:text-amber-300 leading-tight">{{ number_format($stats['used'] ?? 0) }}</div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Ketuk untuk filter</div>
                 </div>
             </div>
 
             {{-- Expired --}}
-            <div wire:click="$set('filters.status', 'expired')" class="relative overflow-x-auto rounded-xl border border-red-200 dark:border-red-800/60 shadow-md bg-gradient-to-br from-red-50 to-white dark:from-red-950/50 dark:to-slate-800 group hover:shadow-lg transition-all cursor-pointer">
+            <div wire:click="$set('filters.status', 'expired')" class="relative overflow-hidden min-w-0 rounded-xl border border-red-200 dark:border-red-800/60 shadow-sm bg-gradient-to-br from-red-50 to-white dark:from-red-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-red-500 to-rose-400 rounded-t-xl"></div>
-                <div class="absolute top-3 right-3 opacity-10 text-red-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">hourglass_disabled</span>
+                <div class="absolute top-2 right-2 opacity-10 text-red-400 group-hover:opacity-20 transition-all pointer-events-none">
+                    <span class="material-symbols-outlined notranslate text-[28px] sm:text-[42px]" translate="no">hourglass_disabled</span>
                 </div>
-                <div class="p-4 pt-5">
-                    <h3 class="text-xs font-bold text-red-500 uppercase tracking-widest mb-2">Kedaluwarsa</h3>
-                    <div class="text-4xl font-black text-red-700 dark:text-red-300 mb-3">{{ number_format($stats['expired'] ?? 0) }}</div>
-                    <div class="text-xs text-slate-500 dark:text-slate-400">Klik untuk memfilter</div>
+                <div class="p-2.5 sm:p-3.5 pt-3">
+                    <h3 class="text-[10px] sm:text-xs font-bold text-red-500 uppercase tracking-wider mb-1 truncate">Kedaluwarsa</h3>
+                    <div class="text-lg sm:text-2xl font-black text-red-700 dark:text-red-300 leading-tight">{{ number_format($stats['expired'] ?? 0) }}</div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Ketuk untuk filter</div>
                 </div>
             </div>
         </div>
 
         {{-- TOOLBAR --}}
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-slate-800 p-3 sm:p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
-            <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 w-full lg:w-auto shrink-0">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-white dark:bg-slate-800 p-2.5 sm:p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+            <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 w-full lg:w-auto shrink-0">
                 @if(count($selectedIds) > 0)
-                    <button wire:confirm="Yakin ingin menghapus {{ count($selectedIds) }} voucher?" wire:click="confirmBulkDelete" class="inline-flex items-center px-3.5 py-2 bg-red-50 dark:bg-red-900/30 hover:bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-400 text-sm font-medium rounded-lg transition-colors whitespace-nowrap">
-                        <span class="material-symbols-outlined notranslate mr-1.5" translate="no" style="font-size: 18px">delete</span>
+                    <button wire:confirm="Yakin ingin menghapus {{ count($selectedIds) }} voucher?" wire:click="confirmBulkDelete" class="inline-flex items-center justify-center px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-red-50 dark:bg-red-900/30 hover:bg-red-100 text-red-600 dark:text-red-400 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap">
+                        <span class="material-symbols-outlined notranslate mr-1" translate="no" style="font-size: 16px">delete</span>
                         Hapus ({{ count($selectedIds) }})
                     </button>
-                    <button wire:click="printSelected" class="inline-flex items-center px-3.5 py-2 bg-slate-50 dark:bg-slate-900/50 hover:bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-sm font-medium rounded-lg border border-slate-200 dark:border-slate-700 transition-colors whitespace-nowrap">
-                        <span class="material-symbols-outlined notranslate mr-1.5" translate="no" style="font-size: 18px">print</span>
+                    <button wire:click="printSelected" class="inline-flex items-center justify-center px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-slate-50 dark:bg-slate-900/50 hover:bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-xs sm:text-sm font-medium rounded-lg border border-slate-200 dark:border-slate-700 transition-colors whitespace-nowrap">
+                        <span class="material-symbols-outlined notranslate mr-1" translate="no" style="font-size: 16px">print</span>
                         Cetak ({{ count($selectedIds) }})
                     </button>
                 @endif
-                <button wire:click="export" class="w-full sm:w-auto inline-flex items-center justify-center px-3.5 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-sm font-medium rounded-lg shadow-sm transition-colors whitespace-nowrap" title="Export Voucher">
-                    <span class="material-symbols-outlined notranslate sm:mr-1.5" translate="no" style="font-size: 18px">download</span>
-                    <span class="hidden sm:inline">Export</span>
+                <button wire:click="export" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-colors whitespace-nowrap" title="Export Voucher">
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 16px">download</span>
+                    <span>Export</span>
                 </button>
-                <button wire:click="openImportModal" class="w-full sm:w-auto inline-flex items-center justify-center px-3.5 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-sm font-medium rounded-lg shadow-sm transition-colors whitespace-nowrap" title="Import Voucher">
-                    <span class="material-symbols-outlined notranslate sm:mr-1.5" translate="no" style="font-size: 18px">upload</span>
-                    <span class="hidden sm:inline">Import</span>
+                <button wire:click="openImportModal" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-colors whitespace-nowrap" title="Import Voucher">
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 16px">upload</span>
+                    <span>Import</span>
                 </button>
-                <button wire:click="$set('showGenerateModal', true)" class="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-sm transition-colors whitespace-nowrap">
-                    <span class="material-symbols-outlined notranslate mr-1.5" translate="no" style="font-size: 18px">add</span>
-                    Generate Voucher
+                <button wire:click="$set('showGenerateModal', true)" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-colors whitespace-nowrap">
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 16px">add</span>
+                    <span>Generate</span>
                 </button>
-                <a href="{{ route('reseller-portal.voucher-requests.index') }}" class="w-full sm:w-auto inline-flex items-center justify-center px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg shadow-sm transition-colors whitespace-nowrap">
-                    <span class="material-symbols-outlined notranslate mr-1.5" translate="no" style="font-size: 18px">local_printshop</span>
-                    Minta Cetak Voucher
+                <a href="{{ route('reseller-portal.voucher-requests.index') }}" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-colors whitespace-nowrap">
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 16px">local_printshop</span>
+                    <span>Minta Cetak</span>
                 </a>
             </div>
             
