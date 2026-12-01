@@ -61,10 +61,10 @@ class InstallationTechnicianNotifier
         $survey = $wo->survey;
 
         $customerName = $customer?->name ?? ($wo->customer_name ?: 'Pelanggan');
-        $address = $customer?->address ?: ($survey?->address ?: ($survey?->prospect?->address ?: '-'));
-        $lat = $customer?->latitude ?: ($survey?->latitude ?: ($survey?->prospect?->latitude ?: null));
-        $lng = $customer?->longitude ?: ($survey?->longitude ?: ($survey?->prospect?->longitude ?: null));
-        $phone = $customer?->phone ?: ($survey?->prospect?->phone ?: '-');
+        $address = $customer?->address ?: ($wo->installation_address ?: ($survey?->address ?: ($survey?->prospect?->address ?: '-')));
+        $lat = $customer?->latitude ?: ($wo->latitude ?: ($survey?->latitude ?: ($survey?->prospect?->latitude ?: null)));
+        $lng = $customer?->longitude ?: ($wo->longitude ?: ($survey?->longitude ?: ($survey?->prospect?->longitude ?: null)));
+        $phone = $customer?->phone ?: ($wo->customer_phone ?: ($survey?->prospect?->phone ?: '-'));
         $date = $wo->scheduled_date
             ? (is_string($wo->scheduled_date) ? $wo->scheduled_date : $wo->scheduled_date->translatedFormat('d M Y'))
             : '-';

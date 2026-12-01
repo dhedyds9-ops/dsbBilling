@@ -88,4 +88,81 @@ class SupportInstallationIndexTest extends TestCase
             ->call('closeCreateWo')
             ->assertSet('showCreateWo', false);
     }
+
+    public function test_manual_work_order_form_renders_package_dropdown_and_saves_package_id_and_name(): void
+    {
+        $profileType = \App\Models\ISP\ServiceProfileType::firstOrCreate(
+            ['code' => 'PPPOE'],
+            ['name' => 'PPPoE Profile', 'status' => 'active']
+        );
+
+        $profile = \App\Models\ISP\ServiceProfile::create([
+            'code' => 'HOME-20M',
+            'name' => 'Home Fiber 20M',
+            'service_profile_type_id' => $profileType->id,
+            'service_type' => 'pppoe',
+            'download_speed' => 20,
+            'base_price' => 175000,
+            'price' => 175000,
+            'status' => 'active',
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(Index::class)
+            ->call('openCreateWo')
+            ->set('newWo.source', 'manual')
+            ->assertSee('Pilih Paket Layanan', false)
+            ->assertSee('newWo.package_id', false)
+            ->assertSee('Home Fiber 20M [PPPOE]', false)
+            ->set('newWo.manual_name', 'Medi')
+            ->set('newWo.manual_phone', '081234567890')
+            ->set('newWo.package_id', (string) $profile->id)
+            ->set('newWo.manual_address', 'Jl. Merdeka No. 10')
+            ->call('submitCreateWo')
+            ->assertSet('errorMessage', null)
+            ->assertSet('showCreateWo', false);
+
+        $wo = Installation::where('customer_name', 'Medi')->first();
+        $this->assertNotNull($wo);
+        $this->assertEquals($profile->id, $wo->package_id);
+        $this->assertEquals('Home Fiber 20M', $wo->package_name);
+        $this->assertStringContainsString('Paket: Home Fiber 20M', (string) $wo->notes);
+    }
+
+    public function test_psb_wizard_preselects_package_from_manual_installation_package_id(): void
+    {
+        $profileType = \App\Models\ISP\ServiceProfileType::firstOrCreate(
+            ['code' => 'PPPOE'],
+            ['name' => 'PPPoE Profile', 'status' => 'active']
+        );
+
+        $profile = \App\Models\ISP\ServiceProfile::create([
+            'code' => 'HOME-30M',
+            'name' => 'Paket Spesial 30M',
+            'service_profile_type_id' => $profileType->id,
+            'service_type' => 'pppoe',
+            'download_speed' => 30,
+            'base_price' => 225000,
+            'price' => 225000,
+            'status' => 'active',
+        ]);
+
+        $inst = Installation::create([
+            'customer_name' => 'Medi',
+            'customer_phone' => '6281234567890',
+            'installation_address' => 'Jl. Merdeka No. 10',
+            'package_id' => $profile->id,
+            'package_name' => $profile->name,
+            'technician_id' => $this->technician->id,
+            'status' => 'scheduled',
+            'priority' => 'medium',
+            'scheduled_date' => now()->addDay()->toDateString(),
+            'scheduled_time' => '09:00',
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->withQueryParams(['installation_id' => $inst->id])
+            ->test(\App\Livewire\Isp\Technician\Installation\Wizard::class)
+            ->assertSet('service_profile_id', (string) $profile->id);
+    }
 }

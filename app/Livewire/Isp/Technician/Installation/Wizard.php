@@ -402,6 +402,9 @@ class Wizard extends Component
                 $this->requireWorkOrderSelection = false;
                 $this->hasAccess = true;
 
+                if (!empty($inst->package_id)) {
+                    $this->selectPackage($inst->package_id);
+                }
                 $packageToDetect = $inst->package_name ?: ($notesPackage ?: $inst->notes);
                 $this->tryAutoDetectPackage($packageToDetect, $inst->customer_id);
             }

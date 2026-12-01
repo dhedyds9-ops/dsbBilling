@@ -459,6 +459,70 @@ class Index extends BaseEnterpriseList
         return \App\Models\ISP\Odp::active()->orderBy('name')->pluck('name', 'id')->toArray();
     }
 
+    public function getPackageOptions(): array
+    {
+        try {
+            $resellerId = $this->newWo['reseller_id'] ?? '';
+            $targetUser = (!empty($resellerId) && $resellerId !== 'direct')
+                ? User::withoutGlobalScopes()->find((int) $resellerId)
+                : Auth::user();
+
+            $branchId = null;
+            if (!empty($this->newWo['manual_odp_id'])) {
+                $branchId = \App\Models\ISP\Odp::withoutGlobalScopes()
+                    ->where('id', (int) $this->newWo['manual_odp_id'])
+                    ->value('branch_id');
+            }
+            if (!$branchId && $targetUser) {
+                $branchId = $targetUser->branch_id ?? null;
+            }
+
+            $baseQuery = \App\Models\ISP\ServiceProfile::withoutGlobalScopes()
+                ->active()
+                ->availableForUser($targetUser);
+
+            $query = clone $baseQuery;
+            if ($branchId) {
+                $query->where(function ($q) use ($branchId) {
+                    $q->where('branch_id', $branchId)
+                      ->orWhereNull('branch_id')
+                      ->orWhere('visibility', 'global');
+                });
+            }
+
+            $profiles = $query->orderByRaw("CASE WHEN LOWER(COALESCE(service_type, '')) IN ('pppoe', 'combined', 'broadband') THEN 0 ELSE 1 END")
+                ->orderBy('name')
+                ->get(['id', 'name', 'service_type', 'download_speed', 'base_price', 'promo_price', 'owner_price', 'reseller_price', 'is_free']);
+
+            if ($profiles->isEmpty()) {
+                $profiles = $baseQuery->orderBy('name')
+                    ->get(['id', 'name', 'service_type', 'download_speed', 'base_price', 'promo_price', 'owner_price', 'reseller_price', 'is_free']);
+            }
+
+            return $profiles->mapWithKeys(function ($p) {
+                $type = strtoupper((string) ($p->service_type ?: 'PPPOE'));
+                $price = (float) ($p->promo_price ?? $p->base_price ?? $p->owner_price ?? $p->reseller_price ?? 0);
+                $priceLabel = $p->isFreePackage() ? 'Gratis (Rp 0)' : 'Rp ' . number_format($price, 0, ',', '.');
+                $speedLabel = $p->download_speed ? ' • ' . $p->download_speed . ' Mbps' : '';
+                return [$p->id => "{$p->name} [{$type}] — {$priceLabel}{$speedLabel}"];
+            })->all();
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    public function updatedNewWoPackageId($value): void
+    {
+        if (!empty($value)) {
+            $profile = \App\Models\ISP\ServiceProfile::withoutGlobalScopes()->find((int) $value, ['id', 'name']);
+            if ($profile) {
+                $this->newWo['manual_package'] = $profile->name;
+            }
+        } else {
+            $this->newWo['manual_package'] = '';
+        }
+    }
+
     public function updatedNewWoManualOdpId($value): void
     {
         if ($value) {
@@ -610,6 +674,21 @@ class Index extends BaseEnterpriseList
             $wo = new CrmInstallation();
             $notes = trim((string) ($this->newWo['notes'] ?? ''));
 
+            $selectedProfile = null;
+            if (!empty($this->newWo['package_id'])) {
+                $selectedProfile = \App\Models\ISP\ServiceProfile::withoutGlobalScopes()->find((int) $this->newWo['package_id']);
+                if ($selectedProfile) {
+                    $currentUser = Auth::user();
+                    $isAdminUser = $currentUser && ($currentUser->isSuperAdmin() || $currentUser->hasRole(['administrator', 'superadmin', 'admin', 'Administrator']));
+                    if ($selectedProfile->isFreePackage() && !$isAdminUser) {
+                        $this->errorMessage = 'Paket Gratis (0 Rupiah) hanya dapat dipilih oleh Administrator.';
+                        return;
+                    }
+                    $wo->package_id = $selectedProfile->id;
+                    $wo->package_name = $selectedProfile->name;
+                }
+            }
+
             if ($source === 'survey') {
                 if (empty($this->newWo['survey_id'])) {
                     $this->errorMessage = 'Pilih hasil survey terlebih dahulu.';
@@ -649,10 +728,14 @@ class Index extends BaseEnterpriseList
                 $wo->latitude = $customer->latitude ?? null;
                 $wo->longitude = $customer->longitude ?? null;
                 $wo->reseller_id = $customer->reseller_id ?? (!empty($this->newWo['reseller_id']) && $this->newWo['reseller_id'] !== 'direct' ? (int) $this->newWo['reseller_id'] : null);
+                $wo->branch_id = $customer->branch_id ?? null;
                 $jobTypes = ['pindah' => 'Pindah Lokasi', 'pasang_ulang' => 'Pasang Ulang', 'tambah' => 'Tambah Layanan'];
                 $jt = $jobTypes[$this->newWo['job_type'] ?? ''] ?? null;
                 if ($jt) {
                     $notes = '[' . $jt . '] ' . $notes;
+                }
+                if ($selectedProfile) {
+                    $notes = trim('Paket: ' . $selectedProfile->name . ($notes ? "\n" . $notes : ''));
                 }
             } else {
                 $name = trim((string) ($this->newWo['manual_name'] ?? ''));
@@ -662,7 +745,7 @@ class Index extends BaseEnterpriseList
                 }
                 $phone = trim((string) ($this->newWo['manual_phone'] ?? ''));
                 $address = trim((string) ($this->newWo['manual_address'] ?? ''));
-                $package = trim((string) ($this->newWo['manual_package'] ?? ''));
+                $package = $selectedProfile?->name ?: trim((string) ($this->newWo['manual_package'] ?? ''));
                 $resellerId = !empty($this->newWo['reseller_id']) && $this->newWo['reseller_id'] !== 'direct' ? (int) $this->newWo['reseller_id'] : null;
 
                 $sanitized = \App\Services\Support\CustomerFieldSanitizer::sanitize(
@@ -692,6 +775,7 @@ class Index extends BaseEnterpriseList
             }
 
             // Validasi ODP & Kapasitas Port jika dipilih secara manual
+            $odp = null;
             if (!empty($this->newWo['manual_odp_id'])) {
                 $odp = \App\Models\ISP\Odp::withoutGlobalScopes()->find((int) $this->newWo['manual_odp_id']);
                 if ($odp) {
@@ -703,8 +787,10 @@ class Index extends BaseEnterpriseList
                 }
             }
 
-            if (!empty($this->newWo['package_id'])) {
-                $wo->package_id = (int) $this->newWo['package_id'];
+            if (empty($wo->branch_id)) {
+                $wo->branch_id = $odp?->branch_id
+                    ?? ($wo->reseller_id ? User::withoutGlobalScopes()->where('id', $wo->reseller_id)->value('branch_id') : null)
+                    ?? Auth::user()?->branch_id;
             }
 
             // Validasi & Pembagian Teknisi (Multi-Technician & Kuota Max 2)
@@ -992,10 +1078,10 @@ class Index extends BaseEnterpriseList
                 : ($wo->technician?->name ?? ($wo->assignedTo?->name ?? 'Belum Ditugaskan'));
 
             $customerName = $customer?->name ?? ($wo->customer_name ?: 'Pelanggan');
-            $customerPhone = $customer?->phone ?: ($survey?->prospect?->phone ?: '-');
-            $address = $customer?->address ?: ($survey?->address ?: ($survey?->prospect?->address ?: '-'));
-            $lat = $customer?->latitude ?: ($survey?->latitude ?: ($survey?->prospect?->latitude ?: null));
-            $lng = $customer?->longitude ?: ($survey?->longitude ?: ($survey?->prospect?->longitude ?: null));
+            $customerPhone = $customer?->phone ?: ($wo->customer_phone ?: ($survey?->prospect?->phone ?: '-'));
+            $address = $customer?->address ?: ($wo->installation_address ?: ($survey?->address ?: ($survey?->prospect?->address ?: '-')));
+            $lat = $customer?->latitude ?: ($wo->latitude ?: ($survey?->latitude ?: ($survey?->prospect?->latitude ?: null)));
+            $lng = $customer?->longitude ?: ($wo->longitude ?: ($survey?->longitude ?: ($survey?->prospect?->longitude ?: null)));
 
             $template = app(\App\Services\Notifications\WhatsApp\WaTemplateEngine::class);
             $groupText = $template->installationCreated([

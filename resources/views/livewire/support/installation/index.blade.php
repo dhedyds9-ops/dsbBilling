@@ -336,13 +336,42 @@
                 <option value="pasang_ulang">Pasang Ulang</option>
                 <option value="tambah">Tambah Layanan</option>
               </select>
+              <select wire:model.live="newWo.package_id" class="{{ $fieldCls }}">
+                <option value="">-- Pilih Paket Layanan Baru (Opsional) --</option>
+                @foreach($this->getPackageOptions() as $pkgId => $pkgLabel)
+                  <option value="{{ $pkgId }}">{{ $pkgLabel }}</option>
+                @endforeach
+              </select>
             </div>
           @else
+            @php $packageOptions = $this->getPackageOptions(); @endphp
             <div class="space-y-3">
-              <input type="text" wire:model="newWo.manual_name" placeholder="Nama calon pelanggan *" class="{{ $fieldCls }}">
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input type="text" wire:model="newWo.manual_phone" placeholder="No. telepon / WhatsApp" class="{{ $fieldCls }}">
-                <input type="text" wire:model="newWo.manual_package" placeholder="Paket yang diminta (opsional)" class="{{ $fieldCls }}">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                    Nama Calon Pelanggan <span class="text-red-500">*</span>
+                  </label>
+                  <input type="text" wire:model="newWo.manual_name" placeholder="Nama lengkap pelanggan *" class="{{ $fieldCls }}">
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                    No. Telepon / WhatsApp
+                  </label>
+                  <input type="text" wire:model="newWo.manual_phone" placeholder="08xxx / 628xxx" class="{{ $fieldCls }}">
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  Pilih Paket Layanan
+                </label>
+                <select wire:model.live="newWo.package_id" class="{{ $fieldCls }}">
+                  <option value="">-- Pilih Paket Layanan ({{ count($packageOptions) }} tersedia) --</option>
+                  @foreach($packageOptions as $pkgId => $pkgLabel)
+                    <option value="{{ $pkgId }}">{{ $pkgLabel }}</option>
+                  @endforeach
+                </select>
+                <p class="mt-1 text-[10px] text-slate-400">Paket terpilih otomatis terkirim ke Wizard PSB teknisi.</p>
               </div>
 
               {{-- Pilihan ODP Terdekat (Opsional) --}}
@@ -358,7 +387,12 @@
                 </select>
               </div>
 
-              <input type="text" wire:model="newWo.manual_address" placeholder="Alamat pemasangan / patokan tiang" class="{{ $fieldCls }}">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  Alamat Pemasangan / Patokan Tiang
+                </label>
+                <input type="text" wire:model="newWo.manual_address" placeholder="Alamat pemasangan / patokan tiang" class="{{ $fieldCls }}">
+              </div>
 
               {{-- Titik Koordinat GPS --}}
               <div class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 space-y-2">
@@ -418,7 +452,7 @@
 
               <div>
                 <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Owner / Reseller (Opsional)</label>
-                <select wire:model="newWo.reseller_id" class="{{ $fieldCls }}">
+                <select wire:model.live="newWo.reseller_id" class="{{ $fieldCls }}">
                   <option value="">-- Milik Kantor / ISP Utama (Tanpa Reseller) --</option>
                   @foreach($this->getResellerOptions() as $rid => $rname)
                     <option value="{{ $rid }}">{{ $rname }}</option>
