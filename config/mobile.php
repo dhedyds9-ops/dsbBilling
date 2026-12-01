@@ -2,12 +2,12 @@
 
 return [
     'staff' => [
-        'latest_version_code' => 10137,
-        'latest_version_name' => '1.1.37',
+        'latest_version_code' => 10138,
+        'latest_version_name' => '1.1.38',
         'minimum_supported_code' => 1,
         'apk_filename' => 'dsbilling-staff.apk',
         'download_url' => env('APP_URL', 'https://winets.mstore.id') . '/download-app/staff.apk',
-        'release_notes' => "dsBilling Staff & Reseller v1.1.37:\n- Pisah Tab Perangkat GenieACS & ONU OLT: Tab khusus GenieACS (TR-069) dan ONU OLT di Dashboard dan menu Perangkat dengan indikator sumber data & sinkronisasi 100% sama dengan Web.\n- Perbaikan OTA Auto-Update In-App: Validasi integritas file APK otomatis, lanjut pemasangan otomatis setelah izin 'Sumber Tidak Dikenal' diaktifkan (Android 8–15), dukungan APK Signature v1/v2/v3, dan MIME type installer standar.\n- Paritas Data Web & Mobile: Status ONU/ACS, redaman optik RX/TX, dan deteksi merek/model sesuai CanonicalOnuDataService.",
+        'release_notes' => "dsBilling Staff & Reseller v1.1.38:\n- Perbaikan Tugas Lapangan & Tiket Gangguan: Seluruh kategori tiket baru (Internet, LOS, Gangguan, Kabel, Billing, dll.) langsung tampil sinkron di tab Semua Tugas & Tiket Gangguan Android.\n- Perbaikan Summon TR-069 Live: Eksekusi task paralel lebih cepat, timeout client diperpanjang (45 detik), URL encoding aman (%20), serta pesan error/offline akurat.\n- Notifikasi Instalasi, Gangguan & Tiket: Dukungan alert In-App + FCM Push untuk instalasi PSB, tiket baru, dan alarm outage.",
     ],
     'customer' => [
         'latest_version_code' => 10113,

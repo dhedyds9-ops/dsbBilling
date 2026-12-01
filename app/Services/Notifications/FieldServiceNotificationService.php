@@ -125,6 +125,21 @@ class FieldServiceNotificationService
                 entityId: $ticket->id
             );
 
+            $this->sendFcmPush(
+                recipientId: (int) $supervisor->id,
+                title: 'Tiket Support Baru #' . $ticket->id,
+                body: "Keluhan {$custName}: \"{$ticket->title}\"",
+                data: [
+                    'type'        => 'ticket_created',
+                    'entity_type' => 'ticket',
+                    'entity_id'   => (string) $ticket->id,
+                    'ticket_id'   => (string) $ticket->id,
+                    'deep_link'   => 'dsbilling://tickets/' . $ticket->id,
+                ],
+                channelId: 'channel_tickets',
+                idempotencyKey: $this->buildIdempotencyKey('fcm', 'ticket_created', 'ticket', $ticket->id, $supervisor->id)
+            );
+
             if ($phone = $this->normalizePhone($supervisor->whatsapp ?? $supervisor->phone)) {
                 $durasiStr = method_exists($ticket, 'formatEstimatedDuration') ? $ticket->formatEstimatedDuration() : null;
                 $slaDueStr = !empty($ticket->sla_due_at) ? (is_string($ticket->sla_due_at) ? $ticket->sla_due_at : $ticket->sla_due_at->format('d/m/Y H:i')) : null;
@@ -145,6 +160,45 @@ class FieldServiceNotificationService
                     category: 'support',
                     context: ['ticket_id' => $ticket->id, 'type' => 'ticket_created_admin'],
                     idempotencyKey: "wa_ticket_created_{$ticket->id}_{$supervisor->id}"
+                );
+            }
+        }
+
+        // 1b. Jika tiket belum ditugaskan ke teknisi spesifik, kabari teknisi cabang di Android agar siap merespons
+        if (empty($ticket->assigned_to)) {
+            $supervisorIds = $supervisors->pluck('id')->all();
+            $branchTechs = $this->getTechniciansForBranch($ticket->branch_id)
+                ->reject(fn ($t) => in_array($t->id, $supervisorIds, true));
+
+            foreach ($branchTechs as $tech) {
+                $this->sendInApp(
+                    recipientId: (int) $tech->id,
+                    title: 'Tiket Gangguan Baru #' . $ticket->id,
+                    message: "Tiket baru (belum ada PIC) dari {$custName}: \"{$ticket->title}\"",
+                    data: [
+                        'url' => route('technician.my-jobs.index'),
+                        'icon' => 'support_agent',
+                        'color' => 'amber',
+                        'ticket_id' => $ticket->id,
+                    ],
+                    event: 'ticket_created',
+                    entityType: 'ticket',
+                    entityId: $ticket->id
+                );
+
+                $this->sendFcmPush(
+                    recipientId: (int) $tech->id,
+                    title: 'Tiket Gangguan Baru #' . $ticket->id,
+                    body: "Tiket baru dari {$custName}: \"{$ticket->title}\"",
+                    data: [
+                        'type'        => 'ticket_created',
+                        'entity_type' => 'ticket',
+                        'entity_id'   => (string) $ticket->id,
+                        'ticket_id'   => (string) $ticket->id,
+                        'deep_link'   => 'dsbilling://tickets/' . $ticket->id,
+                    ],
+                    channelId: 'channel_tickets',
+                    idempotencyKey: $this->buildIdempotencyKey('fcm', 'ticket_created_tech', 'ticket', $ticket->id, $tech->id)
                 );
             }
         }
@@ -581,6 +635,21 @@ class FieldServiceNotificationService
                 entityType: 'installation',
                 entityId: $inst->id
             );
+
+            $this->sendFcmPush(
+                recipientId: (int) $supervisor->id,
+                title: "Instalasi Fisik Selesai: #{$inst->id}",
+                body: "Instalasi kabel & ONU untuk {$custName} telah selesai. Siap aktivasi.",
+                data: [
+                    'type'            => 'installation_completed',
+                    'entity_type'     => 'installation',
+                    'entity_id'       => (string) $inst->id,
+                    'installation_id' => (string) $inst->id,
+                    'deep_link'       => 'dsbilling://work-orders/' . $inst->id,
+                ],
+                channelId: 'channel_installations',
+                idempotencyKey: $this->buildIdempotencyKey('fcm', 'installation_completed', 'installation', $inst->id, $supervisor->id)
+            );
         }
     }
 
@@ -628,6 +697,21 @@ class FieldServiceNotificationService
                 entityType: 'installation',
                 entityId: $inst->id
             );
+
+            $this->sendFcmPush(
+                recipientId: (int) $supervisor->id,
+                title: "PERINGATAN: Aktivasi Gagal #{$inst->id}",
+                body: "Aktivasi layanan {$custName} gagal: {$errorMessage}",
+                data: [
+                    'type'            => 'activation_failed',
+                    'entity_type'     => 'installation',
+                    'entity_id'       => (string) $inst->id,
+                    'installation_id' => (string) $inst->id,
+                    'deep_link'       => 'dsbilling://work-orders/' . $inst->id,
+                ],
+                channelId: 'channel_outages',
+                idempotencyKey: $this->buildIdempotencyKey('fcm', 'activation_failed', 'installation', $inst->id, $supervisor->id)
+            );
         }
 
         $tgText = "🚨 <b>PERINGATAN: AKTIVASI PSB GAGAL</b>\n\n"
@@ -643,8 +727,9 @@ class FieldServiceNotificationService
 
     protected function onMaintenanceAssigned($maint): void
     {
-        if (!$maint->technician_id) return;
-        $tech = User::find($maint->technician_id);
+        $techId = $maint->assigned_to ?: ($maint->technician_id ?? null);
+        if (!$techId) return;
+        $tech = User::find($techId);
         if (!$tech) return;
 
         $this->sendInApp(
@@ -660,6 +745,21 @@ class FieldServiceNotificationService
             event: 'maintenance_assigned',
             entityType: 'maintenance',
             entityId: $maint->id
+        );
+
+        $this->sendFcmPush(
+            recipientId: (int) $tech->id,
+            title: "Tugas Maintenance: #{$maint->id}",
+            body: "{$maint->title} di " . ($maint->location_name ?? ($maint->location ?? '-')),
+            data: [
+                'type'           => 'maintenance_assigned',
+                'entity_type'    => 'maintenance',
+                'entity_id'      => (string) $maint->id,
+                'maintenance_id' => (string) $maint->id,
+                'deep_link'      => 'dsbilling://work-orders',
+            ],
+            channelId: 'channel_installations',
+            idempotencyKey: $this->buildIdempotencyKey('fcm', 'maintenance_assigned', 'maintenance', $maint->id, $tech->id)
         );
 
         if ($phone = $this->normalizePhone($tech->whatsapp ?? $tech->phone)) {
@@ -929,6 +1029,91 @@ class FieldServiceNotificationService
             })
             ->limit(20)
             ->get();
+    }
+
+    /**
+     * Dapatkan teknisi lapangan aktif yang relevan untuk cabang tertentu.
+     */
+    public function getTechniciansForBranch(?int $branchId): Collection
+    {
+        return User::query()
+            ->withoutGlobalScopes()
+            ->where('is_active', true)
+            ->where(function ($q) {
+                $q->whereHas('roles', fn($r) => $r->whereIn('name', ['technician', 'teknisi']))
+                  ->orWhere('job_function', 'TECHNICIAN');
+            })
+            ->when($branchId, function ($q) use ($branchId) {
+                $q->where(function ($sub) use ($branchId) {
+                    $sub->where('branch_id', $branchId)
+                        ->orWhereNull('branch_id');
+                });
+            })
+            ->limit(15)
+            ->get();
+    }
+
+    /**
+     * Kirim notifikasi gangguan/outage perangkat ACS/ONU ke aplikasi Android & Portal (In-App + FCM Push).
+     */
+    public function notifyAcsOutageAlarm($device, string $severity, string $alarmTitle, string $details): void
+    {
+        $sn = (string) ($device->serial_number ?: ($device->uuid ?? 'Device'));
+        $branchId = $device->branch_id ?? null;
+
+        if (!$branchId && !empty($device->onu_id)) {
+            $branchId = \App\Models\ISP\Onu::withoutGlobalScopes()->where('id', $device->onu_id)->value('branch_id');
+        }
+        if (!$branchId && !empty($device->customer_service_id)) {
+            $branchId = \App\Models\Customer\CustomerService::withoutGlobalScopes()->where('id', $device->customer_service_id)->value('branch_id');
+        }
+
+        $dedupKey = $this->buildIdempotencyKey('outage_alarm', strtolower($severity), 'acs_device', $device->id ?? $sn, 'branch_' . ($branchId ?? 'all'));
+        if ($this->isDuplicate('in_app_outage', $dedupKey)) {
+            return;
+        }
+
+        $recipients = $this->getSupervisorsForBranch($branchId)
+            ->merge($this->getTechniciansForBranch($branchId))
+            ->unique('id');
+
+        $title = ($severity === 'critical' ? '🚨 Gangguan Kritis: ' : '⚠️ Peringatan Jaringan: ') . "{$alarmTitle} ({$sn})";
+        $body = $details ?: "Perangkat {$sn} terdeteksi {$alarmTitle}.";
+
+        foreach ($recipients as $user) {
+            $this->sendInApp(
+                recipientId: (int) $user->id,
+                title: $title,
+                message: $body,
+                data: [
+                    'type'          => 'outage_alarm',
+                    'entity_type'   => 'acs_device',
+                    'entity_id'     => (string) ($device->id ?? ''),
+                    'serial_number' => $sn,
+                    'severity'      => $severity,
+                    'icon'          => 'warning',
+                    'color'         => $severity === 'critical' ? 'rose' : 'amber',
+                ],
+                event: 'outage_alarm',
+                entityType: 'acs_device',
+                entityId: $device->id ?? $sn
+            );
+
+            $this->sendFcmPush(
+                recipientId: (int) $user->id,
+                title: $title,
+                body: $body,
+                data: [
+                    'type'          => 'outage_alarm',
+                    'entity_type'   => 'acs_device',
+                    'entity_id'     => (string) ($device->id ?? ''),
+                    'serial_number' => $sn,
+                    'deep_link'     => 'dsbilling://devices/' . rawurlencode((string) ($device->uuid ?? $sn)),
+                ],
+                channelId: 'channel_outages',
+                idempotencyKey: $this->buildIdempotencyKey('fcm', 'outage_alarm_' . strtolower($severity), 'acs_device', $device->id ?? $sn, $user->id)
+            );
+        }
     }
 
     // =========================================================================

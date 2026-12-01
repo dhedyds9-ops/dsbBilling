@@ -407,6 +407,9 @@ final class WhatsAppNotificationService
                     ]);
                 }
                 $ticketNo = (string)($t->ticket_number ?? ('TKT-' . str_pad((string)($t->id ?? ''), 6, '0', STR_PAD_LEFT)));
+                try {
+                    \App\Events\FieldService\TicketOperationalEvent::dispatch('created', $t, null);
+                } catch (\Throwable) {}
             }
         } catch (\Throwable $e) {
             Log::warning('[WA-BOT] create gangguan ticket gagal', ['err' => $e->getMessage(), 'customer_id' => $customerId]);

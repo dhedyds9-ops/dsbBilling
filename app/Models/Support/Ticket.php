@@ -15,6 +15,7 @@ class Ticket extends Model
 
     protected $fillable = [
         'uuid',
+        'branch_id',
         'customer_id',
         'title',
         'description',

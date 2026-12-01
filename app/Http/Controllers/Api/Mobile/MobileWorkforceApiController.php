@@ -101,7 +101,8 @@ class MobileWorkforceApiController extends Controller
         // Otomatis sinkronisasi tugas aktif (Tiket Gangguan & SPK Instalasi CRM) ke tabel WorkOrder sebelum query
         $this->syncActiveTasksToWorkOrders($user);
 
-        $query = WorkOrder::with(['customer', 'technician', 'approver', 'ticket', 'checklists', 'materialUsages', 'installation.customer.reseller', 'installation.reseller', 'installation.survey.prospect'])
+        $query = WorkOrder::withoutGlobalScopes()
+            ->with(['customer', 'technician', 'approver', 'ticket', 'checklists', 'materialUsages', 'installation.customer.reseller', 'installation.reseller', 'installation.survey.prospect'])
             ->orderByRaw("CASE 
                 WHEN priority = 'urgent' THEN 1 
                 WHEN priority = 'high' THEN 2 
@@ -117,6 +118,12 @@ class MobileWorkforceApiController extends Controller
             });
         }
 
+        // Apply reseller isolation explicitly when logged in as Reseller
+        if (($user->hasRole(\App\Enums\UserRole::Reseller->value) || $user->isReseller()) && !$user->isSuperAdmin()) {
+            $effectiveResellerId = $user->getEffectiveResellerId() ?: $user->id;
+            $query->where('reseller_id', $effectiveResellerId);
+        }
+
         // Apply branch & assignment scope (Cross-branch assignment supported per Directive Section 6)
         $hasTechIdsCol = false;
         try {
@@ -130,16 +137,20 @@ class MobileWorkforceApiController extends Controller
                 $q->where(function ($sub) use ($user, $hasTechIdsCol) {
                     $sub->where('assigned_to', $user->id);
                     if ($hasTechIdsCol) {
-                        $sub->orWhereJsonContains('technician_ids', $user->id);
+                        $sub->orWhereJsonContains('technician_ids', $user->id)
+                            ->orWhereJsonContains('technician_ids', (string) $user->id);
                     }
                 });
-                // 2. Or unassigned work orders in their home branch
-                if ($user->branch_id) {
-                    $q->orWhere(function ($sub) use ($user) {
-                        $sub->where('branch_id', $user->branch_id)
-                            ->whereNull('assigned_to');
-                    });
-                }
+                // 2. Or unassigned work orders in their home branch or global (null branch_id)
+                $q->orWhere(function ($sub) use ($user) {
+                    $sub->whereNull('assigned_to');
+                    if ($user->branch_id) {
+                        $sub->where(function ($bq) use ($user) {
+                            $bq->where('branch_id', $user->branch_id)
+                                ->orWhereNull('branch_id');
+                        });
+                    }
+                });
             });
         } elseif ($user->branch_id && !$user->isSuperAdmin()) {
             $query->where(function ($q) use ($user) {
@@ -1962,14 +1973,18 @@ class MobileWorkforceApiController extends Controller
                     $q->where(function ($sub) use ($user, $hasTicketTechIds) {
                         $sub->where('assigned_to', $user->id);
                         if ($hasTicketTechIds) {
-                            $sub->orWhereJsonContains('technician_ids', $user->id);
+                            $sub->orWhereJsonContains('technician_ids', $user->id)
+                                ->orWhereJsonContains('technician_ids', (string) $user->id);
                         }
                     })
                     ->orWhere(function ($sub) use ($user, $hasBranchId) {
                         $sub->whereNull('assigned_to')
                             ->whereIn('status', ['open', 'pending']);
                         if ($user->branch_id && $hasBranchId) {
-                            $sub->where('branch_id', $user->branch_id);
+                            $sub->where(function ($bq) use ($user) {
+                                $bq->where('branch_id', $user->branch_id)
+                                   ->orWhereNull('branch_id');
+                            });
                         }
                     });
                 });
@@ -2073,6 +2088,20 @@ class MobileWorkforceApiController extends Controller
         }
 
         $ticket = \App\Models\Support\Ticket::create($payload);
+
+        try {
+            \Illuminate\Support\Facades\Event::dispatch(\Src\Domain\Support\Events\TicketCreatedEvent::create(
+                (string) $ticket->id,
+                (string) $ticket->uuid,
+                (string) ($ticket->customer_id ?? ''),
+                $ticket->title,
+                (string) ($ticket->priority ?? 'medium'),
+                (string) $user->id
+            ));
+            \App\Events\FieldService\TicketOperationalEvent::dispatch('created', $ticket, $user->id);
+        } catch (\Throwable $ne) {
+            \Illuminate\Support\Facades\Log::warning('[MobileWorkforceApi::createTicket] Gagal dispatch notifikasi: ' . $ne->getMessage());
+        }
 
         return response()->json([
             'success' => true,

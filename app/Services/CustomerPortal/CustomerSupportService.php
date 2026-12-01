@@ -30,6 +30,10 @@ class CustomerSupportService
             (string) auth()->id() // Actual user ID who created the ticket
         ));
 
+        try {
+            \App\Events\FieldService\TicketOperationalEvent::dispatch('created', $ticket, auth()->id() ? (int) auth()->id() : null);
+        } catch (\Throwable) {}
+
         return ['success' => true, 'message' => 'Tiket berhasil dibuat', 'ticket_id' => $ticket->id];
     }
 

@@ -154,13 +154,15 @@ class TicketService
 
             $status = $data['status'] ?? ($assignedTo ? 'in_progress' : 'open');
 
+            $cust = !empty($data['customer_id']) ? Customer::withoutGlobalScopes()->find($data['customer_id']) : null;
             $resellerId = null;
             if (isset($data['reseller_id']) && $data['reseller_id'] !== '' && $data['reseller_id'] !== 'hq') {
                 $resellerId = (int) $data['reseller_id'];
-            } elseif (!empty($data['customer_id'])) {
-                $cust = Customer::find($data['customer_id']);
-                $resellerId = $cust?->reseller_id;
+            } elseif ($cust) {
+                $resellerId = $cust->reseller_id;
             }
+
+            $branchId = $data['branch_id'] ?? $cust?->branch_id ?? auth()->user()?->branch_id;
 
             $ticketData = [
                 'uuid' => (string) Str::uuid(),
@@ -174,6 +176,9 @@ class TicketService
                 'assigned_to' => $assignedTo,
             ];
 
+            if ($branchId && Schema::hasColumn('tickets', 'branch_id')) {
+                $ticketData['branch_id'] = (int) $branchId;
+            }
             if (Schema::hasColumn('tickets', 'technician_ids')) {
                 $ticketData['technician_ids'] = $technicianIds;
             }

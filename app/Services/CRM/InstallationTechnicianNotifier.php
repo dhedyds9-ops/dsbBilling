@@ -112,6 +112,26 @@ class InstallationTechnicianNotifier
                 Log::warning('[InstallationNotifier] Gagal membuat notifikasi in-app: ' . $e->getMessage(), ['installation_id' => $wo->id, 'tech_id' => $technician->id]);
             }
 
+            // 1b. Push Notification FCM ke Android Teknisi
+            try {
+                app(\App\Services\Notifications\FieldServiceNotificationService::class)->sendFcmPush(
+                    recipientId: (int) $technician->id,
+                    title: ucwords(strtolower($heading)) . ' #' . $wo->id,
+                    body: "{$customerName} — {$date} {$time} WIB. Alamat: {$address}",
+                    data: [
+                        'type'            => 'installation_assigned',
+                        'entity_type'     => 'installation',
+                        'entity_id'       => (string) $wo->id,
+                        'installation_id' => (string) $wo->id,
+                        'deep_link'       => 'dsbilling://work-orders/' . $wo->id,
+                    ],
+                    channelId: 'channel_installations',
+                    idempotencyKey: "fcm:installation_{$event}:installation:{$wo->id}:{$technician->id}"
+                );
+            } catch (\Throwable $fe) {
+                Log::warning('[InstallationNotifier] Gagal dispatch FCM: ' . $fe->getMessage(), ['installation_id' => $wo->id, 'tech_id' => $technician->id]);
+            }
+
             // 2. WhatsApp ke teknisi
             $techPhone = $this->normalizePhone(
                 $technician->whatsapp ?: ($technician->phone ?: ($technician->employee?->phone ?? null))

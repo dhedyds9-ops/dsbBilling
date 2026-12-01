@@ -249,6 +249,13 @@ class AcsMonitorAlarms extends Command
         
         $statusText = $severity === 'critical' ? 'OFFLINE' : 'WARNING';
         $telegram->sendAlarmNotification($device->serial_number, $statusText, $message . ' - ' . $details);
+
+        try {
+            app(\App\Services\Notifications\FieldServiceNotificationService::class)
+                ->notifyAcsOutageAlarm($device, $severity, $message, $details);
+        } catch (\Throwable $ne) {
+            \Illuminate\Support\Facades\Log::warning('[AcsMonitorAlarms] Gagal kirim notif outage ke Android: ' . $ne->getMessage());
+        }
     }
     
     protected function triggerLog(ACSDevice $device, string $type, string $message, string $details)

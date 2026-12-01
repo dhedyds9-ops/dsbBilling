@@ -509,4 +509,99 @@ class FcmPushNotificationTest extends TestCase
             'type'         => 'in_app',
         ]);
     }
+
+    public function test_installation_notifier_dispatches_fcm_push(): void
+    {
+        Queue::fake();
+
+        $inst = \App\Models\CRM\Installation::create([
+            'uuid'           => (string) Str::uuid(),
+            'customer_id'    => $this->customer->id,
+            'customer_name'  => 'Pelanggan PSB Baru',
+            'branch_id'      => $this->branch->id,
+            'technician_id'  => $this->tech1->id,
+            'assigned_to'    => $this->tech1->id,
+            'status'         => 'scheduled',
+            'scheduled_date' => now()->toDateString(),
+            'scheduled_time' => '10:00',
+        ]);
+
+        app(\App\Services\CRM\InstallationTechnicianNotifier::class)->notifyAssigned($inst, 'created');
+
+        $this->assertDatabaseHas('notifications', [
+            'recipient_id' => $this->tech1->id,
+            'type'         => 'in_app',
+        ]);
+
+        Queue::assertPushedOn('notifications-fcm', SendFcmNotificationJob::class, function ($job) use ($inst) {
+            return $job->recipientId === $this->tech1->id
+                && $job->channelId === 'channel_installations'
+                && ($job->data['type'] ?? '') === 'installation_assigned'
+                && ($job->data['installation_id'] ?? '') === (string) $inst->id;
+        });
+    }
+
+    public function test_unassigned_ticket_created_notifies_supervisors_and_branch_technicians_with_fcm(): void
+    {
+        Queue::fake();
+
+        $ticket = Ticket::create([
+            'uuid'        => (string) Str::uuid(),
+            'title'       => 'LOS Merah Pelanggan Baru',
+            'customer_id' => $this->customer->id,
+            'branch_id'   => $this->branch->id,
+            'category'    => 'los',
+            'priority'    => 'high',
+            'status'      => 'open',
+            'assigned_to' => null,
+        ]);
+
+        $this->notificationService->handleTicketEvent(
+            new TicketOperationalEvent('created', $ticket)
+        );
+
+        $this->assertDatabaseHas('notifications', [
+            'recipient_id' => $this->admin->id,
+            'title'        => 'Tiket Support Baru #' . $ticket->id,
+        ]);
+        $this->assertDatabaseHas('notifications', [
+            'recipient_id' => $this->tech1->id,
+            'title'        => 'Tiket Gangguan Baru #' . $ticket->id,
+        ]);
+
+        Queue::assertPushedOn('notifications-fcm', SendFcmNotificationJob::class, function ($job) {
+            return $job->recipientId === $this->tech1->id
+                && $job->channelId === 'channel_tickets'
+                && ($job->data['type'] ?? '') === 'ticket_created';
+        });
+    }
+
+    public function test_acs_outage_alarm_dispatches_in_app_and_fcm_outage_notification(): void
+    {
+        Queue::fake();
+
+        $device = \App\Models\ACS\ACSDevice::create([
+            'uuid'          => '202BC1-F670L-ZTEGOUTAGE01',
+            'serial_number' => 'ZTEGOUTAGE01',
+            'status'        => 'offline',
+        ]);
+
+        $this->notificationService->notifyAcsOutageAlarm(
+            $device,
+            'critical',
+            'Perangkat Offline',
+            'Modem tidak menghubungi server ACS melampaui batas toleransi.'
+        );
+
+        $this->assertDatabaseHas('notifications', [
+            'recipient_id' => $this->tech1->id,
+            'type'         => 'in_app',
+        ]);
+
+        Queue::assertPushedOn('notifications-fcm', SendFcmNotificationJob::class, function ($job) {
+            return $job->recipientId === $this->tech1->id
+                && $job->channelId === 'channel_outages'
+                && ($job->data['type'] ?? '') === 'outage_alarm';
+        });
+    }
 }

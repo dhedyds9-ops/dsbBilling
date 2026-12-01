@@ -36,7 +36,7 @@ class TicketCreatedListener
             // ── 1. Kirim notifikasi ke semua Admin/NOC ────────────────
             try {
                 $admins = User::whereHas('roles', function ($q) {
-                    $q->whereIn('name', ['super-admin', 'admin', 'noc']);
+                    $q->whereIn('name', ['super-admin', 'superadmin', 'administrator', 'admin', 'manager', 'noc']);
                 })->get();
 
                 foreach ($admins as $admin) {

@@ -448,4 +448,41 @@ class MobileAcsAuthorizationAndProxyTest extends TestCase
         $this->assertEquals(200, $allowedRes->status(), 'Response: ' . $allowedRes->content());
         $allowedRes->assertJsonPath('success', true);
     }
+
+    public function test_mobile_summon_decodes_device_id_and_executes_concurrent_genieacs_pool(): void
+    {
+        \Illuminate\Support\Facades\Http::fake([
+            '*/devices?query=*' => \Illuminate\Support\Facades\Http::response([
+                [
+                    '_id' => '000AC2-HG6145D2-FHTT 998877',
+                    '_lastInform' => now()->toIso8601String(),
+                ],
+            ], 200),
+            '*/devices/*/tasks?connection_request' => \Illuminate\Support\Facades\Http::response([
+                'name' => 'refreshObject',
+            ], 200),
+            '*/devices/*/tasks' => \Illuminate\Support\Facades\Http::response([
+                '_id' => 'task_ok',
+            ], 202),
+        ]);
+
+        config()->set('genieacs.base_url', 'http://fake-genieacs.local:7557');
+        config()->set('genieacs.username', 'admin');
+        config()->set('genieacs.password', 'secret');
+        config()->set('genieacs.timeout', 5);
+        $driver = new GenieACSDriver();
+        $this->app->instance(GenieACSDriver::class, $driver);
+
+        $techToken = $this->techBranch1->createToken('test')->plainTextToken;
+        $encodedId = rawurlencode('000AC2-HG6145D2-FHTT 998877');
+
+        $res = $this->withHeader('Authorization', "Bearer {$techToken}")
+            ->postJson("/api/mobile/acs/devices/{$encodedId}/summon");
+
+        $res->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('is_online', true)
+            ->assertJsonPath('details.task_queued', true)
+            ->assertJsonPath('details.connection_request_success', true);
+    }
 }

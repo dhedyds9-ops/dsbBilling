@@ -225,7 +225,10 @@ class CustomerOnboardingService
                 if (\Illuminate\Support\Facades\Schema::hasColumn('tickets', 'due_date')) {
                     $ticketPayload['due_date'] = $data['scheduled_at'] ?? now()->addDays(3);
                 }
-                \App\Models\Support\Ticket::create($ticketPayload);
+                $onboardingTicket = \App\Models\Support\Ticket::create($ticketPayload);
+                try {
+                    \App\Events\FieldService\TicketOperationalEvent::dispatch('created', $onboardingTicket, isset($data['created_by']) ? (int) $data['created_by'] : null);
+                } catch (\Throwable) {}
             }
 
             return $install;

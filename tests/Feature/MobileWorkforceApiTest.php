@@ -170,4 +170,72 @@ class MobileWorkforceApiTest extends TestCase
         $user->tokens()->delete();
         $user->delete();
     }
+
+    public function test_newly_created_tickets_appear_in_mobile_work_orders_for_technician(): void
+    {
+        $branch = \App\Models\Master\Branch::create([
+            'name' => 'Cabang Tiket Mobile',
+            'code' => 'BR-TKT-' . strtoupper(Str::random(4)),
+            'is_active' => true,
+        ]);
+
+        $tech = User::create([
+            'name' => 'Teknisi Tiket Lapangan',
+            'email' => 'tech.ticket@test.com',
+            'username' => 'techticket' . rand(100, 999),
+            'password' => Hash::make('secret123'),
+            'job_function' => 'TECHNICIAN',
+            'branch_id' => $branch->id,
+            'uuid' => (string) Str::uuid(),
+            'is_active' => true,
+        ]);
+
+        \App\Models\Workforce\Attendance::create([
+            'technician_id' => $tech->id,
+            'date' => \Carbon\Carbon::today(),
+            'checked_in_at' => now()->subMinutes(10),
+            'status' => \Src\Domain\Workforce\Enums\AttendanceStatus::CHECKED_IN,
+        ]);
+
+        $customerNoBranch = \App\Models\CRM\Customer::create([
+            'uuid' => (string) Str::uuid(),
+            'name' => 'Pelanggan Tanpa Cabang',
+            'code' => 'CUST-NB-' . rand(100, 999),
+            'phone' => '081200001111',
+            'branch_id' => null,
+            'status' => 'active',
+        ]);
+
+        $ticketService = app(\App\Services\Support\TicketService::class);
+
+        // 1. Tiket baru belum ada teknisi & branch_id null
+        $openTicket = $ticketService->create([
+            'customer_id' => $customerNoBranch->id,
+            'title' => 'Gangguan Internet Putus Nyambung',
+            'description' => 'Indikator LOS berkedip',
+            'category' => 'internet',
+            'priority' => 'high',
+        ], $tech->id);
+
+        // 2. Tiket baru di-assign via technician_ids (string array edge case juga didukung)
+        $assignedTicket = $ticketService->create([
+            'customer_id' => $customerNoBranch->id,
+            'title' => 'Kabel FO Putus Tertarik Truk',
+            'description' => 'Kabel depan ruko',
+            'category' => 'gangguan',
+            'priority' => 'urgent',
+            'technician_ids' => [$tech->id],
+        ], $tech->id);
+
+        $token = $tech->createToken('test-token')->plainTextToken;
+
+        $res = $this->withHeader('Authorization', 'Bearer ' . $token)
+            ->getJson('/api/mobile/workforce/work-orders');
+
+        $res->assertStatus(200)->assertJson(['success' => true]);
+
+        $returnedTicketIds = collect($res->json('data'))->pluck('ticket_id')->filter()->all();
+        $this->assertContains($openTicket->id, $returnedTicketIds);
+        $this->assertContains($assignedTicket->id, $returnedTicketIds);
+    }
 }

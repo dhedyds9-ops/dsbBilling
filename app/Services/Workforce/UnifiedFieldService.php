@@ -346,39 +346,54 @@ class UnifiedFieldService
     public function reconcileAllActiveJobs(User $user): void
     {
         try {
-            // 1. Rekonsiliasi Instalasi Aktif yang belum memiliki WorkOrder
+            // 1. Rekonsiliasi Instalasi Aktif terbaru yang belum memiliki WorkOrder
             $installations = Installation::withoutGlobalScopes()
                 ->whereDoesntHave('workOrders')
                 ->whereIn('status', ['pending', 'scheduled', 'assigned', 'in_progress'])
-                ->limit(30)
+                ->orderByDesc('id')
+                ->limit(50)
                 ->get();
 
             foreach ($installations as $inst) {
-                $this->syncInstallation($inst, $user->id);
+                try {
+                    $this->syncInstallation($inst, $user->id);
+                } catch (\Throwable $ie) {
+                    Log::warning("[UnifiedFieldService] Gagal sync instalasi #{$inst->id}: {$ie->getMessage()}");
+                }
             }
 
-            // 2. Rekonsiliasi Tiket Gangguan Aktif yang belum memiliki WorkOrder
+            // 2. Rekonsiliasi Tiket Gangguan Aktif terbaru yang belum memiliki WorkOrder
             $tickets = Ticket::withoutGlobalScopes()
                 ->whereDoesntHave('workOrders')
                 ->whereNotIn('category', ['installation', 'psb'])
                 ->whereIn('status', ['open', 'assigned', 'in_progress', 'pending_customer'])
-                ->limit(30)
+                ->orderByDesc('id')
+                ->limit(50)
                 ->get();
 
             foreach ($tickets as $t) {
-                $this->syncTicket($t, $user->id);
+                try {
+                    $this->syncTicket($t, $user->id);
+                } catch (\Throwable $te) {
+                    Log::warning("[UnifiedFieldService] Gagal sync tiket #{$t->id}: {$te->getMessage()}");
+                }
             }
 
-            // 3. Rekonsiliasi Pemeliharaan Mandiri Aktif
+            // 3. Rekonsiliasi Pemeliharaan Mandiri Aktif terbaru
             $maintenances = SupportMaintenance::withoutGlobalScopes()
                 ->whereDoesntHave('workOrders')
                 ->whereNull('ticket_id')
                 ->whereIn('status', ['scheduled', 'in_progress'])
-                ->limit(30)
+                ->orderByDesc('id')
+                ->limit(50)
                 ->get();
 
             foreach ($maintenances as $mt) {
-                $this->syncMaintenance($mt, $user->id);
+                try {
+                    $this->syncMaintenance($mt, $user->id);
+                } catch (\Throwable $me) {
+                    Log::warning("[UnifiedFieldService] Gagal sync maintenance #{$mt->id}: {$me->getMessage()}");
+                }
             }
         } catch (\Throwable $e) {
             Log::warning("[UnifiedFieldService] Rekonsiliasi background mengalami kendala: {$e->getMessage()}");
