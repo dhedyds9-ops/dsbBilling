@@ -1418,6 +1418,12 @@ class MobileNetworkApiController extends Controller
                             'reseller_id' => $wo->reseller_id ?? $user->getEffectiveResellerId(),
                             'created_by' => $user->id,
                         ]);
+
+                        if ($customer && !empty($candPhone)) {
+                            app(\App\Services\CustomerPortal\CustomerCredentialService::class)->provisionAndNotify($customer, [
+                                'portal_only' => true,
+                            ], sync: false);
+                        }
                     } catch (\Throwable $ce) {
                         \Log::warning("[provisionOnt] Gagal auto-create Customer baru: " . $ce->getMessage());
                     }

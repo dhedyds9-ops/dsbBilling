@@ -12,10 +12,10 @@ use Exception;
 
 class GenieACSDriver
 {
-    private string $baseUrl;
-    private string $username;
-    private string $password;
-    private int $timeout;
+    private string $baseUrl = 'http://localhost:7557';
+    private string $username = 'admin';
+    private string $password = 'admin';
+    private int $timeout = 10;
     protected ?string $lastError = null;
 
     public function getLastError(): ?string

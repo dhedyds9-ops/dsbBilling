@@ -72,23 +72,15 @@ class LoginRequest extends FormRequest
         // ALL users must be checked for password!
         $passwordValid = \Illuminate\Support\Facades\Hash::check($password, $user->password);
 
-        // Fallback pintar untuk akun customer (Portal Pelanggan)
+        // Fallback pintar untuk akun customer (Portal Pelanggan via password layanan PPPoE/Hotspot)
         if (!$passwordValid && $user->hasRole('customer')) {
             $customer = $user->customer ?: \App\Models\CRM\Customer::where('user_id', $user->id)->first();
             
-            // 1. Cek apakah cocok dengan password layanan (PPPoE / Hotspot)
+            // Cek apakah cocok dengan password layanan (PPPoE / Hotspot)
             if ($customer) {
                 $service = \App\Models\Customer\CustomerService::where('customer_id', $customer->id)->first();
                 if ($service && !empty($service->password) && $service->password === $password) {
                     $user->update(['password' => \Illuminate\Support\Facades\Hash::make($password)]);
-                    $passwordValid = true;
-                }
-            }
-
-            // 2. Cek apakah mencoba login dengan password default '123456'
-            if (!$passwordValid && $password === '123456') {
-                if (empty($user->password_changed_at)) {
-                    $user->update(['password' => \Illuminate\Support\Facades\Hash::make('123456')]);
                     $passwordValid = true;
                 }
             }
@@ -162,12 +154,15 @@ class LoginRequest extends FormRequest
                 })->first();
             }
 
-            // Jika user masih belum ada sama sekali, buatkan akun User untuk customer ini sekarang juga!
+            // Jika user masih belum ada sama sekali, buatkan akun User untuk customer ini
             if (!$u) {
                 $service = \Illuminate\Support\Facades\Schema::hasTable('customer_services')
                     ? \App\Models\Customer\CustomerService::withoutGlobalScopes()->where('customer_id', $customerByCode->id)->first()
                     : null;
-                $defaultPass = !empty($service->password) ? $service->password : '123456';
+                $rawServicePass = !empty($service?->password) ? (string) $service->password : '';
+                $fallbackPass = ($rawServicePass !== '' && $rawServicePass !== '123456' && !str_starts_with($rawServicePass, '$2'))
+                    ? $rawServicePass
+                    : \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
                 
                 $u = \App\Models\User::create([
                     'name' => $customerByCode->name,
@@ -176,7 +171,7 @@ class LoginRequest extends FormRequest
                     'customer_code' => $customerByCode->code ?: $identity,
                     'username' => $customerByCode->code ?: $identity,
                     'pppoe_username' => $service?->username,
-                    'password' => \Illuminate\Support\Facades\Hash::make($defaultPass),
+                    'password' => \Illuminate\Support\Facades\Hash::make($fallbackPass),
                     'is_active' => true,
                 ]);
             }
@@ -208,6 +203,10 @@ class LoginRequest extends FormRequest
             $customer = $customerService->customer;
             $u = $customer->user_id ? \App\Models\User::find($customer->user_id) : null;
             if (!$u) {
+                $rawCsPass = !empty($customerService->password) ? (string) $customerService->password : '';
+                $fallbackCsPass = ($rawCsPass !== '' && $rawCsPass !== '123456' && !str_starts_with($rawCsPass, '$2'))
+                    ? $rawCsPass
+                    : \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
                 $u = \App\Models\User::create([
                     'name' => $customer->name,
                     'email' => $customer->email,
@@ -215,7 +214,7 @@ class LoginRequest extends FormRequest
                     'customer_code' => $customer->code,
                     'username' => $customer->code ?: $customerService->username,
                     'pppoe_username' => $customerService->username,
-                    'password' => \Illuminate\Support\Facades\Hash::make(!empty($customerService->password) ? $customerService->password : '123456'),
+                    'password' => \Illuminate\Support\Facades\Hash::make($fallbackCsPass),
                     'is_active' => true,
                 ]);
             }

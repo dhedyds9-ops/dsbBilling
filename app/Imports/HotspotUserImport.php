@@ -257,6 +257,8 @@ class HotspotUserImport implements ToCollection, WithHeadingRow
                             'created_by' => $this->user->id,
                             'updated_by' => $this->user->id,
                         ]);
+                        app(\App\Services\CustomerPortal\CustomerCredentialService::class)
+                            ->createOrAttachPortalUser($customer, $password ?: null);
                     }
 
                     $cs = CustomerService::withoutGlobalScopes()->withTrashed()->where('username', $username)->first();

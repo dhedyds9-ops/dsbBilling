@@ -12,7 +12,7 @@ class CustomerManagementService
 {
     public function createFromMap(array $data, User $user): Customer
     {
-        return DB::transaction(function () use ($data, $user) {
+        $customer = DB::transaction(function () use ($data, $user) {
             $customer = Customer::create([
                 'code' => $data['code'],
                 'name' => $data['name'],
@@ -30,6 +30,12 @@ class CustomerManagementService
 
             return $customer;
         });
+
+        app(\App\Services\CustomerPortal\CustomerCredentialService::class)->provisionAndNotify($customer, [
+            'portal_only' => true,
+        ], sync: false);
+
+        return $customer;
     }
 
     public function updateFromMap(Customer $customer, array $data, User $user): Customer

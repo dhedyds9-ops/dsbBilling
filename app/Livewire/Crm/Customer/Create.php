@@ -134,6 +134,7 @@ class Create extends AdminComponent
                 session()->flash('success', 'Customer berhasil dibuat beserta layanan aktif!');
             } else {
                 // Mode Prospect: hanya buat data Customer (belum ada layanan) dengan retry loop jika collision
+                $customer = null;
                 $maxAttempts = 5;
                 for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
                     \Illuminate\Support\Facades\DB::beginTransaction();
@@ -162,6 +163,13 @@ class Create extends AdminComponent
                         }
                         throw $qe;
                     }
+                }
+
+                if ($customer) {
+                    app(\App\Services\CustomerPortal\CustomerCredentialService::class)->provisionAndNotify($customer, [
+                        'package_name' => 'Belum dipilih (Calon Pelanggan)',
+                        'portal_only' => true,
+                    ]);
                 }
 
                 session()->flash('success', 'Customer (Calon Pelanggan) berhasil disimpan!');

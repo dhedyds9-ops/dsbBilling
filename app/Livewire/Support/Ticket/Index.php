@@ -554,6 +554,9 @@ class Index extends BaseEnterpriseList
                         'status' => 'active',
                         'created_by' => $userId,
                     ]);
+                    app(\App\Services\CustomerPortal\CustomerCredentialService::class)->provisionAndNotify($newCustomer, [
+                        'portal_only' => true,
+                    ], sync: false);
                     $data['customer_id'] = $newCustomer->id;
                 }
             } else {

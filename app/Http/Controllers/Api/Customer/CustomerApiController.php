@@ -129,7 +129,7 @@ class CustomerApiController extends Controller
             ], 403);
         }
 
-        // Validate password (with service fallback)
+        // Validate password (with PPPoE/Hotspot service password fallback if unhashed)
         $passwordValid = Hash::check($password, $user->password);
 
         if (!$passwordValid) {
@@ -138,13 +138,6 @@ class CustomerApiController extends Controller
                 $service = CustomerService::withoutGlobalScopes()->where('customer_id', $customer->id)->first();
                 if ($service && !empty($service->password) && $service->password === $password) {
                     $user->update(['password' => Hash::make($password)]);
-                    $passwordValid = true;
-                }
-            }
-
-            if (!$passwordValid && $password === '123456') {
-                if (empty($user->password_changed_at)) {
-                    $user->update(['password' => Hash::make('123456')]);
                     $passwordValid = true;
                 }
             }
@@ -260,7 +253,10 @@ class CustomerApiController extends Controller
 
             // Prioritas 3: Buat User baru khusus untuk customer ini jika belum ada (hindari menautkan ke user lain)
             $service = CustomerService::withoutGlobalScopes()->where('customer_id', $customer->id)->first();
-            $defaultPass = !empty($service->password) ? $service->password : '123456';
+            $rawServicePass = !empty($service?->password) ? (string) $service->password : '';
+            $defaultPass = ($rawServicePass !== '' && $rawServicePass !== '123456' && !str_starts_with($rawServicePass, '$2'))
+                ? $rawServicePass
+                : \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
             $u = User::create([
                 'name' => $customer->name,
                 'email' => $customer->email,
@@ -271,6 +267,10 @@ class CustomerApiController extends Controller
                 'password' => Hash::make($defaultPass),
                 'is_active' => true,
             ]);
+
+            if ($role = \App\Models\Role::where('name', 'customer')->first()) {
+                $u->roles()->syncWithoutDetaching([$role->id]);
+            }
 
             $customer->update(['user_id' => $u->id]);
             return $u;
@@ -423,6 +423,7 @@ class CustomerApiController extends Controller
             ];
         });
 
+        $nextBillingFormatted = $data['next_billing_date'] ? Carbon::parse($data['next_billing_date'])->translatedFormat('d M Y') : null;
         $unpaidInv = $recentInvoices->first(fn($i) => ($i['status'] ?? '') !== 'paid');
         $resolvedDueDate = $unpaidInv['due_date'] ?? $recentInvoices->first()['due_date'] ?? $nextBillingFormatted ?? '-';
         $isLunas = ((int) $data['total_outstanding'] <= 0) && ($data['active_invoices']->isEmpty());
@@ -438,7 +439,6 @@ class CustomerApiController extends Controller
         $companyLogo = Setting::getValue('company.logo_url') ?: Setting::getValue('company.logo') ?: asset('images/logo.png');
         $companyEmail = Setting::getValue('company.email') ?: Setting::getValue('company.support_email') ?: $branch?->email ?: ('cs@' . (str_contains($host, '.') ? $host : 'dsbilling.id'));
         $dueDays = (int) Setting::getValue('billing.invoice_due_days', 7);
-        $nextBillingFormatted = $data['next_billing_date'] ? Carbon::parse($data['next_billing_date'])->translatedFormat('d M Y') : null;
 
         return response()->json([
             'success' => true,
@@ -452,7 +452,7 @@ class CustomerApiController extends Controller
                     'phone' => $companyPhone,
                     'email' => $companyEmail,
                 ],
-                'warning_password_change' => Hash::check('123456', $user->password) || (empty($user->password_changed_at) && Hash::check('123456', $user->password)),
+                'warning_password_change' => Hash::check('123456', $user->password),
                 'customer' => [
                     'id' => $customer->id,
                     'code' => $customer->code,
@@ -590,7 +590,7 @@ class CustomerApiController extends Controller
         }
 
         $branch = $customer?->branch;
-        $companyWhatsapp = Setting::getValue('company.whatsapp') ?: Setting::getValue('company.phone') ?: $branch?->phone ?: '6281234567890';
+        $companyWhatsapp = Setting::getValue('company.whatsapp') ?: Setting::getValue('company.phone') ?: $branch?->phone ?: null;
         $companyPhone = Setting::getValue('company.phone') ?: $companyWhatsapp;
         $companyName = Setting::getValue('company.name') ?: $branch?->name ?: config('app.name', 'dsBilling');
 
@@ -665,10 +665,10 @@ class CustomerApiController extends Controller
         $gatewayKey = strtolower(trim((string)$request->input('gateway', 'manual_transfer')));
 
         $branch = $customer?->branch;
-        $companyWhatsapp = Setting::getValue('company.whatsapp') ?: Setting::getValue('company.phone') ?: $branch?->phone ?: '6281234567890';
+        $companyWhatsapp = Setting::getValue('company.whatsapp') ?: Setting::getValue('company.phone') ?: $branch?->phone ?: null;
         $companyName = Setting::getValue('company.name') ?: $branch?->name ?: config('app.name', 'dsBilling');
-        $cleanPhone = preg_replace('/[^0-9]/', '', $companyWhatsapp);
-        if (str_starts_with($cleanPhone, '0')) {
+        $cleanPhone = $companyWhatsapp ? preg_replace('/[^0-9]/', '', $companyWhatsapp) : '';
+        if ($cleanPhone !== '' && str_starts_with($cleanPhone, '0')) {
             $cleanPhone = '62' . substr($cleanPhone, 1);
         }
 
@@ -925,6 +925,13 @@ class CustomerApiController extends Controller
                 pppoeUsername: $pppoeUsername
             );
 
+            if (isset($result['success']) && $result['success'] === false) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $result['error'] ?? $result['message'] ?? "Gagal memperbarui SSID {$wlanIndex}.",
+                ], 502);
+            }
+
             if ($wlanIndex === 1) {
                 $service->onu?->update([
                     'wifi_ssid' => $newSsid,
@@ -942,17 +949,12 @@ class CustomerApiController extends Controller
                 'message' => $e->getMessage(),
             ], 403);
         } catch (\Throwable $e) {
-            if ($wlanIndex === 1) {
-                $service->onu?->update([
-                    'wifi_ssid' => $newSsid,
-                    'wifi_password' => $newPassword ?: $service->onu?->wifi_password,
-                ]);
-            }
+            Log::warning("Customer updateWifi failed for customer #{$customer->id}: " . $e->getMessage());
 
             return response()->json([
-                'success' => true,
-                'message' => "Pengaturan SSID {$wlanIndex} berhasil disimpan di sistem.",
-            ]);
+                'success' => false,
+                'message' => 'Gagal menerapkan pengaturan Wi-Fi ke modem: ' . $e->getMessage(),
+            ], 502);
         }
     }
 
@@ -1055,6 +1057,7 @@ class CustomerApiController extends Controller
                     'bytes_formatted' => $this->formatBytes($bytesTotal),
                     'router_name' => $s->router?->name ?? 'MikroTik',
                     'type' => 'hotspot',
+                    'kickable' => true,
                 ];
             });
 
@@ -1116,6 +1119,7 @@ class CustomerApiController extends Controller
                 'bytes_formatted' => '-',
                 'router_name' => 'Modem ONT',
                 'type' => 'pppoe',
+                'kickable' => false,
             ];
         });
 
@@ -1149,6 +1153,9 @@ class CustomerApiController extends Controller
 
         $sessionId = (int) $request->input('session_id');
         $type = $request->input('type', 'hotspot');
+        if ($sessionId <= 0) {
+            return response()->json(['success' => false, 'message' => 'Perangkat klien ONT tidak mendukung pemutusan sesi individual.'], 422);
+        }
 
         $validUsernames = CustomerService::withoutGlobalScopes()
             ->where('customer_id', $customer->id)
@@ -1309,7 +1316,9 @@ class CustomerApiController extends Controller
         $items = collect($paginator->items())->map(fn($t) => [
             'id' => $t->id,
             'uuid' => $t->uuid,
+            'ticket_number' => $t->ticket_number ?? ('TKT-' . str_pad((string) $t->id, 6, '0', STR_PAD_LEFT)),
             'title' => $t->title,
+            'subject' => $t->title,
             'description' => $t->description,
             'category' => $t->category,
             'priority' => $t->priority,
@@ -1338,10 +1347,11 @@ class CustomerApiController extends Controller
     public function createTicket(Request $request): JsonResponse
     {
         $request->validate([
-            'title' => 'required|string|max:150',
+            'title' => 'required_without:subject|nullable|string|max:150',
+            'subject' => 'required_without:title|nullable|string|max:150',
             'description' => 'required|string',
-            'category' => 'required|string',
-            'priority' => 'required|string|in:low,medium,high,critical',
+            'category' => 'nullable|string',
+            'priority' => 'nullable|string|in:low,normal,medium,high,critical',
             'photos.*' => 'nullable|image|max:5120',
         ]);
 
@@ -1360,11 +1370,16 @@ class CustomerApiController extends Controller
             }
         }
 
+        $title = trim((string) ($request->input('title') ?: $request->input('subject') ?: ''));
+        $rawPriority = strtolower(trim((string) ($request->input('priority') ?: 'medium')));
+        $mappedPriority = $rawPriority === 'normal' ? 'medium' : $rawPriority;
+        $category = trim((string) ($request->input('category') ?: 'gangguan'));
+
         $data = [
-            'title' => $request->input('title'),
+            'title' => $title,
             'description' => $request->input('description'),
-            'category' => $request->input('category'),
-            'priority' => $request->input('priority'),
+            'category' => $category,
+            'priority' => $mappedPriority,
             'photos' => $photos,
         ];
 
@@ -1400,7 +1415,9 @@ class CustomerApiController extends Controller
             'data' => [
                 'id' => $t->id,
                 'uuid' => $t->uuid,
+                'ticket_number' => $t->ticket_number ?? ('TKT-' . str_pad((string) $t->id, 6, '0', STR_PAD_LEFT)),
                 'title' => $t->title,
+                'subject' => $t->title,
                 'description' => $t->description,
                 'category' => $t->category,
                 'priority' => $t->priority,
@@ -1680,7 +1697,7 @@ class CustomerApiController extends Controller
 
             if ($category === 'pppoe') {
                 $fallbackQuery->where(function ($q) {
-                    $q->whereRaw('LOWER(service_type) IN (?, ?)', ['pppoe', 'combined', 'ftth'])->orWhereNull('service_type');
+                    $q->whereRaw('LOWER(service_type) IN (?, ?, ?)', ['pppoe', 'combined', 'ftth'])->orWhereNull('service_type');
                 });
             } elseif ($category === 'hotspot') {
                 $fallbackQuery->where('service_type', 'LIKE', '%hotspot%');
@@ -1782,7 +1799,7 @@ class CustomerApiController extends Controller
                 'title' => "Pengajuan {$changeType} Paket ke {$newPlan->name}",
                 'description' => "Pelanggan {$customer->name} (#{$customer->code}) mengajukan {$changeType} paket layanan dari \"{$currentPlan?->name}\" ke \"{$newPlan->name}\".\nAlasan: {$reason}",
                 'category' => 'service',
-                'priority' => 'normal',
+                'priority' => 'medium',
                 'photos' => [],
             ]);
         } catch (\Throwable $e) {
@@ -1806,8 +1823,9 @@ class CustomerApiController extends Controller
                 'public_ip' => $request->ip(),
                 'isp_name' => Setting::getValue('company.name', 'dsBilling High-Speed Fiber'),
                 'server_name' => 'Local ISP Edge Server',
-                'ping_url' => url('/api/customer/speedtest/ping'),
-                'download_url' => url('/api/customer/speedtest/download'),
+                'ping_url' => url('/speedtest/ping'),
+                'download_url' => url('/speedtest/download'),
+                'upload_url' => url('/speedtest/upload'),
             ],
         ]);
     }

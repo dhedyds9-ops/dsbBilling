@@ -406,6 +406,7 @@ Route::prefix('customer')->name('api.customer.')->group(function () {
 
     Route::middleware(['auth:sanctum'])->group(function () {
         Route::post('/auth/logout', [\App\Http\Controllers\Api\Customer\CustomerApiController::class, 'logout'])->name('auth.logout');
+        Route::post('/logout', [\App\Http\Controllers\Api\Customer\CustomerApiController::class, 'logout'])->name('logout');
         Route::get('/auth/me', [\App\Http\Controllers\Api\Customer\CustomerApiController::class, 'me'])->name('auth.me');
         Route::get('/me', [\App\Http\Controllers\Api\Customer\CustomerApiController::class, 'me']);
 

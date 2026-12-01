@@ -33,6 +33,9 @@ use Src\Domain\Provisioning\Events\ServiceInstanceCreatedEvent;
 
 class ProvisioningService
 {
+    /** @var array<int, string> Map of customer ID => newly generated plain portal password */
+    protected array $generatedPortalPasswords = [];
+
     public function __construct(
         protected ServiceInstanceRepository $serviceInstanceRepository,
         protected ProvisionPipelineRepository $pipelineRepository,
@@ -299,7 +302,8 @@ class ProvisioningService
                     $userId,
                     $data['username'],
                     $data['password'],
-                    $networkData
+                    $networkData,
+                    false
                 );
             }
 
@@ -402,6 +406,8 @@ class ProvisioningService
             } catch (\Throwable $ne) {}
 
             // Otomatis kirim notifikasi WhatsApp ke Pelanggan Baru via Gateway
+            $portalPasswordPlain = $this->generatedPortalPasswords[$customer->id] ?? null;
+            unset($this->generatedPortalPasswords[$customer->id]);
             try {
                 $user = \App\Models\User::find($customer->user_id);
                 $dueDate = isset($invoice) && $invoice?->due_date 
@@ -415,9 +421,9 @@ class ProvisioningService
                         'package_name' => $serviceProfile?->name ?? 'Internet PPPoE',
                         'due_date' => $dueDate,
                         'portal_username' => $user?->username ?? $customer->code ?? $customer->phone,
-                        'portal_password' => '123456',
+                        'portal_password' => $portalPasswordPlain,
                     ],
-                    sync: true
+                    sync: false
                 );
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('[ProvisioningService] Gagal kirim WA notif pelanggan PPPoE baru: ' . $e->getMessage());
@@ -435,6 +441,24 @@ class ProvisioningService
                     'error_message' => $hardwareError,
                     'failed_at' => now(),
                 ]);
+            }
+
+            $portalPasswordPlain = $this->generatedPortalPasswords[$customer->id] ?? null;
+            unset($this->generatedPortalPasswords[$customer->id]);
+            if ($portalPasswordPlain && $customer->user_id) {
+                if ($user = \App\Models\User::find($customer->user_id)) {
+                    app(\App\Services\CustomerPortal\CustomerCredentialService::class)->sendCredentialsViaWhatsApp(
+                        $customer,
+                        $user,
+                        $portalPasswordPlain,
+                        [
+                            'service_type' => 'pppoe',
+                            'package_name' => $serviceProfile?->name ?? 'Internet PPPoE',
+                            'portal_only' => true,
+                        ],
+                        sync: false
+                    );
+                }
             }
         }
 
@@ -811,6 +835,8 @@ class ProvisioningService
             } catch (\Throwable $ne) {}
 
             // WA Notification
+            $portalPasswordPlain = $this->generatedPortalPasswords[$customer->id] ?? null;
+            unset($this->generatedPortalPasswords[$customer->id]);
             try {
                 $user = \App\Models\User::find($customer->user_id);
                 $dueDate = isset($invoice) && $invoice?->due_date 
@@ -826,9 +852,9 @@ class ProvisioningService
                         'hotspot_username' => $data['username'],
                         'hotspot_password' => $data['password'],
                         'portal_username' => $user?->username ?? $customer->code ?? $customer->phone,
-                        'portal_password' => '123456',
+                        'portal_password' => $portalPasswordPlain,
                     ],
-                    sync: true
+                    sync: false
                 );
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('[ProvisioningService] Gagal kirim WA notif pelanggan Hotspot baru: ' . $e->getMessage());
@@ -846,6 +872,28 @@ class ProvisioningService
                     'error_message' => $hardwareError,
                     'failed_at' => now(),
                 ]);
+            }
+
+            $portalPasswordPlain = $this->generatedPortalPasswords[$customer->id] ?? null;
+            unset($this->generatedPortalPasswords[$customer->id]);
+            if ($portalPasswordPlain && $customer->user_id) {
+                if ($user = \App\Models\User::find($customer->user_id)) {
+                    app(\App\Services\CustomerPortal\CustomerCredentialService::class)->sendCredentialsViaWhatsApp(
+                        $customer,
+                        $user,
+                        $portalPasswordPlain,
+                        [
+                            'service_type' => 'hotspot',
+                            'package_name' => $serviceProfile?->name ?? 'Internet Hotspot',
+                            'portal_only' => true,
+                            'extra_credentials' => [
+                                'hotspot_username' => $data['username'],
+                                'hotspot_password' => $data['password'],
+                            ],
+                        ],
+                        sync: false
+                    );
+                }
             }
         }
 
@@ -888,13 +936,14 @@ class ProvisioningService
                                 $custEmail = null;
                             }
 
+                            $plainPortalPassword = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
                             $user = \App\Models\User::create([
                                 'name' => $customer->name,
                                 'email' => $custEmail,
                                 'whatsapp' => $customer->phone,
                                 'customer_code' => $code,
                                 'username' => $code,
-                                'password' => \Illuminate\Support\Facades\Hash::make('123456'),
+                                'password' => \Illuminate\Support\Facades\Hash::make($plainPortalPassword),
                                 'is_active' => true,
                             ]);
 
@@ -904,6 +953,7 @@ class ProvisioningService
 
                             $customer->update(['user_id' => $user->id]);
                             DB::commit();
+                            $this->generatedPortalPasswords[$customer->id] = $plainPortalPassword;
                             break;
                         } catch (\Illuminate\Database\QueryException $qe) {
                             DB::rollBack();
@@ -980,6 +1030,7 @@ class ProvisioningService
                         $portalEmail = null;
                     }
 
+                    $plainPortalPassword = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
                     $user = \App\Models\User::create([
                         'name' => $data['name'],
                         'email' => $portalEmail,
@@ -987,7 +1038,7 @@ class ProvisioningService
                         'customer_code' => $generatedCode,
                         'username' => $generatedCode,
                         'pppoe_username' => $data['username'] ?? null,
-                        'password' => \Illuminate\Support\Facades\Hash::make('123456'),
+                        'password' => \Illuminate\Support\Facades\Hash::make($plainPortalPassword),
                         'is_active' => true,
                     ]);
 
@@ -1012,6 +1063,7 @@ class ProvisioningService
                     ]);
 
                     DB::commit();
+                    $this->generatedPortalPasswords[$customer->id] = $plainPortalPassword;
                     break;
                 } catch (\Illuminate\Database\QueryException $qe) {
                     DB::rollBack();
@@ -1108,13 +1160,14 @@ class ProvisioningService
                             $customer->update(['code' => $code]);
                         }
 
+                        $plainPortalPassword = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
                         $user = \App\Models\User::create([
                             'name' => $customer->name,
                             'email' => $customer->email,
                             'whatsapp' => $customer->phone,
                             'customer_code' => $code,
                             'username' => $code,
-                            'password' => \Illuminate\Support\Facades\Hash::make('123456'),
+                            'password' => \Illuminate\Support\Facades\Hash::make($plainPortalPassword),
                             'is_active' => true,
                         ]);
 
@@ -1124,6 +1177,7 @@ class ProvisioningService
 
                         $customer->update(['user_id' => $user->id]);
                         DB::commit();
+                        $this->generatedPortalPasswords[$customer->id] = $plainPortalPassword;
                         break;
                     } catch (\Illuminate\Database\QueryException $qe) {
                         DB::rollBack();

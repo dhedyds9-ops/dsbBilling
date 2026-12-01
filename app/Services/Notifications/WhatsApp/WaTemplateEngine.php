@@ -58,11 +58,20 @@ final class WaTemplateEngine
         
         $portalUrl = rtrim(config('app.url'), '/') . '/login/customer';
         $portalUser = $this->e($d['portal_username'] ?? ($d['username'] ?? '-'));
-        $portalPass = $this->e($d['portal_password'] ?? '123456');
+        $rawPortalPass = $d['portal_password'] ?? null;
+        $hasPortalPass = $rawPortalPass !== null && trim((string) $rawPortalPass) !== '';
+        $portalPassLine = $hasPortalPass
+            ? "• Password    : *" . $this->e((string) $rawPortalPass) . "*\n"
+            : "• Password    : _(Gunakan kata sandi Anda sebelumnya)_\n";
+
+        $isPortalOnly = !empty($d['portal_only']);
+        $introLine = $isPortalOnly
+            ? "Terima kasih telah bergabung dengan layanan kami. Akun Portal Pelanggan Anda telah siap digunakan.\n\n"
+            : "Terima kasih telah bergabung dengan layanan internet kami. Layanan Anda telah aktif.\n\n";
 
         $msg = "🎉 *SELAMAT DATANG!*\n\n"
             . "Halo *{$nama}*,\n"
-            . "Terima kasih telah bergabung dengan layanan internet kami. Layanan Anda telah aktif.\n\n"
+            . $introLine
             . "📋 *INFORMASI LANGGANAN*\n"
             . "• Nama Pelanggan : *{$nama}*\n"
             . "• Paket          : *{$paket}*\n"
@@ -80,8 +89,8 @@ final class WaTemplateEngine
             . "Akses info tagihan, profil, dan layanan Anda melalui portal:\n"
             . "• Link Portal : {$portalUrl}\n"
             . "• Username    : *{$portalUser}*\n"
-            . "• Password    : *{$portalPass}*\n\n"
-            . "Simpan pesan ini untuk kenyamanan Anda dalam menggunakan layanan.\n"
+            . $portalPassLine . "\n"
+            . "Simpan pesan ini dan segera ganti kata sandi secara berkala demi keamanan.\n"
             . "Terima kasih 🙏\n— " . $this->brand();
 
         return $msg;

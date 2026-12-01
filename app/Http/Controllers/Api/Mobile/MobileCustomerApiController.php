@@ -447,9 +447,9 @@ class MobileCustomerApiController extends Controller
             ], 201);
         } catch (\Throwable $e) {
             // Fallback manual creation if activation service encounters external dependency failure
-            return DB::transaction(function () use ($data, $user, $validated, $e) {
+            $customer = DB::transaction(function () use ($data, $user, $validated) {
                 $code = \App\Services\CRM\CustomerCodeGenerator::generate();
-                $customer = Customer::create([
+                return Customer::create([
                     'code' => $code,
                     'name' => $validated['name'],
                     'phone' => $validated['phone'],
@@ -463,18 +463,22 @@ class MobileCustomerApiController extends Controller
                     'created_by' => $user->id,
                     'notes' => $validated['notes'] ?? null,
                 ]);
-
-                return response()->json([
-                    'success' => true,
-                    'message' => 'Pelanggan berhasil didaftarkan.',
-                    'customer' => [
-                        'id' => $customer->id,
-                        'code' => $customer->code,
-                        'name' => $customer->name,
-                        'phone' => $customer->phone,
-                    ],
-                ], 201);
             });
+
+            app(\App\Services\CustomerPortal\CustomerCredentialService::class)->provisionAndNotify($customer, [
+                'portal_only' => true,
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Pelanggan berhasil didaftarkan.',
+                'customer' => [
+                    'id' => $customer->id,
+                    'code' => $customer->code,
+                    'name' => $customer->name,
+                    'phone' => $customer->phone,
+                ],
+            ], 201);
         }
     }
 

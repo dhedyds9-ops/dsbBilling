@@ -35,17 +35,17 @@ class MobileAppUpdateAndDownloadTest extends TestCase
 
     public function test_customer_check_update_returns_canonical_customer_endpoint(): void
     {
-        $response = $this->getJson('/api/customer/app/check-update?version_code=10111');
+        $response = $this->getJson('/api/customer/app/check-update?version_code=10112');
 
         $response->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.app', 'customer')
-            ->assertJsonPath('data.latest_version_code', 10112)
-            ->assertJsonPath('data.latest_version_name', '1.1.12')
+            ->assertJsonPath('data.latest_version_code', 10113)
+            ->assertJsonPath('data.latest_version_name', '1.1.13')
             ->assertJsonPath('data.update_available', true);
 
         $downloadUrl = (string) $response->json('data.download_url');
-        $this->assertStringEndsWith('/download-app/customer.apk?v=10112', $downloadUrl);
+        $this->assertStringEndsWith('/download-app/customer.apk?v=10113', $downloadUrl);
     }
 
     public function test_canonical_staff_apk_download_sets_android_package_mime_and_no_cache_headers(): void
@@ -62,11 +62,11 @@ class MobileAppUpdateAndDownloadTest extends TestCase
 
     public function test_canonical_customer_apk_download_sets_android_package_mime_headers(): void
     {
-        $response = $this->get('/download-app/customer.apk?v=10112');
+        $response = $this->get('/download-app/customer.apk?v=10113');
 
         $response->assertOk();
         $this->assertSame('application/vnd.android.package-archive', $response->headers->get('Content-Type'));
-        $this->assertStringContainsString('dsbilling-customer-v1.1.12.apk', (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('dsbilling-customer-v1.1.13.apk', (string) $response->headers->get('Content-Disposition'));
     }
 
     public function test_legacy_apk_aliases_stream_canonical_apks_seamlessly(): void
@@ -90,7 +90,7 @@ class MobileAppUpdateAndDownloadTest extends TestCase
         $customerAlias = $this->get('/downloads/dsbilling-customer-release.apk');
         $customerAlias->assertOk();
         $this->assertSame('application/vnd.android.package-archive', $customerAlias->headers->get('Content-Type'));
-        $this->assertStringContainsString('dsbilling-customer-v1.1.12.apk', (string) $customerAlias->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('dsbilling-customer-v1.1.13.apk', (string) $customerAlias->headers->get('Content-Disposition'));
     }
 
     public function test_unknown_apk_slug_returns_404(): void
