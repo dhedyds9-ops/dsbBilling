@@ -574,7 +574,9 @@ class MobileAuthController extends Controller
                 $perms = array_merge($perms, [
                     'workforce.view', 'workforce.execute',
                     'inventory.view', 'inventory.custody',
-                    'acs.view', 'acs.manage', 'acs.reboot', 'acs.wifi'
+                    'acs.view', 'acs.manage', 'acs.reboot', 'acs.wifi', 'acs.wan',
+                    'onu.view', 'onu.diagnose', 'onu.reboot', 'onu.configure.wifi', 'onu.configure.wan',
+                    'technician.portal'
                 ]);
                 if ($user->hasRole('manager') || $user->isSuperAdmin()) {
                     $perms = array_merge($perms, ['workforce.approve', 'inventory.manage', 'billing.view', 'finance.view']);

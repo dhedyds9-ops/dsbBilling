@@ -64,30 +64,73 @@ class AcsVerificationEngine
         bool $autoVerifyImmediately = true
     ): array {
         $realDeviceId = $this->driver->resolveDeviceId($deviceId);
+        $snCandidates = array_values(array_unique(array_merge(
+            [$deviceId, $realDeviceId],
+            \App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates($deviceId),
+            \App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates($realDeviceId)
+        )));
+
         $deviceModel = ACSDevice::withoutGlobalScopes()
-            ->where('uuid', $realDeviceId)
-            ->orWhere('serial_number', $realDeviceId)
+            ->where(function ($q) use ($snCandidates) {
+                $q->whereIn('uuid', $snCandidates)
+                  ->orWhereIn('serial_number', $snCandidates)
+                  ->orWhereIn('mac_address', $snCandidates);
+            })
             ->first();
+
+        // Auto-register lightweight ACSDevice for live GenieACS CPEs so acs_device_tasks FK is satisfied
+        if (!$deviceModel) {
+            try {
+                $onuMatch = \App\Models\ISP\Onu::withoutGlobalScopes()
+                    ->whereNull('deleted_at')
+                    ->where(function ($q) use ($snCandidates) {
+                        $q->whereIn('serial_number', $snCandidates)
+                          ->orWhereIn('code', $snCandidates);
+                    })
+                    ->first();
+
+                $csMatch = $onuMatch
+                    ? \App\Models\Customer\CustomerService::withoutGlobalScopes()->where('onu_id', $onuMatch->id)->first()
+                    : null;
+
+                $parts = explode('-', $realDeviceId);
+                $derivedSn = strtoupper(trim((string) end($parts) ?: $realDeviceId));
+
+                $deviceModel = ACSDevice::create([
+                    'uuid' => $realDeviceId,
+                    'serial_number' => $onuMatch?->serial_number ?? $derivedSn,
+                    'onu_id' => $onuMatch?->id,
+                    'customer_service_id' => $csMatch?->id,
+                    'status' => 'online',
+                    'created_by' => $userId ?? auth()->id(),
+                ]);
+            } catch (\Throwable $e) {
+                Log::warning("AcsVerificationEngine: Failed to auto-register ACSDevice for {$realDeviceId}: " . $e->getMessage());
+            }
+        }
 
         // 1. Take Pre-Write Snapshot
         $paramPaths = array_keys($expectedChanges);
         $preWriteSnapshot = $this->snapshotActualState($realDeviceId, $paramPaths);
 
         // 2. Initialize DeviceTask record
-        $task = DeviceTask::create([
-            'uuid' => (string) Str::uuid(),
-            'acs_device_id' => $deviceModel?->id,
-            'type' => $taskType,
-            'status' => self::STATUS_EXECUTING,
-            'started_at' => now(),
-            'parameters' => [
-                'device_id' => $realDeviceId,
-                'expected' => $expectedChanges,
-                'pre_write' => $preWriteSnapshot,
-                'refresh_path' => $refreshPath,
-            ],
-            'created_by' => $userId ?? auth()->id(),
-        ]);
+        $task = null;
+        if ($deviceModel) {
+            $task = DeviceTask::create([
+                'uuid' => (string) Str::uuid(),
+                'acs_device_id' => $deviceModel->id,
+                'type' => $taskType,
+                'status' => self::STATUS_EXECUTING,
+                'started_at' => now(),
+                'parameters' => [
+                    'device_id' => $realDeviceId,
+                    'expected' => $expectedChanges,
+                    'pre_write' => $preWriteSnapshot,
+                    'refresh_path' => $refreshPath,
+                ],
+                'created_by' => $userId ?? auth()->id(),
+            ]);
+        }
 
         // 3. Execute Write Operation
         try {
@@ -96,7 +139,7 @@ class AcsVerificationEngine
 
             if (!$writeSuccess) {
                 $errorMsg = $writeResult['message'] ?? 'GenieACS task dispatch gagal.';
-                $task->update([
+                $task?->update([
                     'status' => self::STATUS_FAILED,
                     'failed_at' => now(),
                     'error_message' => $errorMsg,
@@ -106,12 +149,12 @@ class AcsVerificationEngine
                 return [
                     'success' => false,
                     'status' => self::STATUS_FAILED,
-                    'task_id' => $task->uuid,
+                    'task_id' => $task?->uuid,
                     'message' => $errorMsg,
                 ];
             }
         } catch (\Throwable $e) {
-            $task->update([
+            $task?->update([
                 'status' => self::STATUS_FAILED,
                 'failed_at' => now(),
                 'error_message' => $e->getMessage(),
@@ -135,17 +178,19 @@ class AcsVerificationEngine
         }
 
         // 5. Update Task to Pending Verification
-        $task->update([
-            'status' => self::STATUS_PENDING_VERIFY,
-            'result' => array_merge($task->result ?? [], [
-                'dispatched' => true,
-                'dispatched_at' => now()->toIso8601String(),
-                'genieacs_task_id' => $writeResult['task_id'] ?? null,
-            ]),
-        ]);
+        if ($task) {
+            $task->update([
+                'status' => self::STATUS_PENDING_VERIFY,
+                'result' => array_merge($task->result ?? [], [
+                    'dispatched' => true,
+                    'dispatched_at' => now()->toIso8601String(),
+                    'genieacs_task_id' => $writeResult['task_id'] ?? null,
+                ]),
+            ]);
+        }
 
         // 6. Optional Immediate Verification
-        if ($autoVerifyImmediately && !empty($expectedChanges)) {
+        if ($task && $autoVerifyImmediately && !empty($expectedChanges)) {
             // Brief pause for NBI to commit state if online (skip in test runner for performance)
             if (!app()->runningUnitTests()) {
                 usleep(500000); // 500ms
@@ -167,7 +212,7 @@ class AcsVerificationEngine
         return [
             'success' => true,
             'status' => self::STATUS_PENDING_VERIFY,
-            'task_id' => $task->uuid,
+            'task_id' => $task?->uuid,
             'message' => 'Konfigurasi telah diantrikan ke perangkat. Menunggu verifikasi aktual.',
         ];
     }

@@ -193,7 +193,7 @@ class Onu extends Model
     public function scopeForReseller($query, $user = null)
     {
         $user = $user ?? auth()->user();
-        if ($user && $user->hasRole('reseller')) {
+        if ($user && ($user->hasRole('reseller') || (method_exists($user, 'isReseller') && $user->isReseller()))) {
             $ctx = \App\Services\Auth\ResellerScopeHelper::resolveContext($user);
             $resellerId = $ctx['reseller_id'];
             $branchId = $ctx['branch_id'];

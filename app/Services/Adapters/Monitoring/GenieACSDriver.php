@@ -1123,7 +1123,7 @@ JS;
                 $result['error'] = 'Device ID tidak valid';
                 return $result;
             }
-            $encodedId = urlencode($realDeviceId);
+            $encodedId = rawurlencode($realDeviceId);
 
             // 1. Periksa dulu telemetry terkini di GenieACS (terutama _lastInform)
             $isOnlineViaInform = false;
@@ -1132,7 +1132,7 @@ JS;
 
             try {
                 $q = urlencode(json_encode(['_id' => $realDeviceId]));
-                $checkResp = Http::timeout(5)
+                $checkResp = Http::timeout(4)
                     ->withBasicAuth($this->username, $this->password)
                     ->get("{$this->baseUrl}/devices?query={$q}&projection=_id,_lastInform");
 
@@ -1154,8 +1154,8 @@ JS;
                 }
             } catch (\Throwable) {}
 
-            // 2. Antrikan tugas refresh parameter ke antrean GenieACS (tanpa pemicu langsung)
-            // Ini SELALU berhasil (HTTP 200/202) terlepas modem online, offline, atau di balik NAT
+            // 2. Antrikan tugas refresh parameter ke antrean GenieACS secara paralel (Http::pool)
+            // Mencegah total timeout > 20s saat 14 path dikirim berurutan (khususnya untuk client Android).
             $refreshObjects = [
                 'InternetGatewayDevice.LANDevice.1.Hosts',
                 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
@@ -1172,19 +1172,27 @@ JS;
                 'Device.Optical',
                 'Device.Optical.Interface',
             ];
-            foreach ($refreshObjects as $obj) {
-                try {
-                    $url = "{$this->baseUrl}/devices/{$encodedId}/tasks";
-                    $resp = Http::timeout(5)
-                        ->withBasicAuth($this->username, $this->password)
-                        ->asJson()
-                        ->post($url, ['name' => 'refreshObject', 'objectName' => $obj]);
-
-                    if ($resp->successful() || in_array($resp->status(), [200, 201, 202, 409])) {
-                        $result['task_queued'] = true;
+            $taskUrl = "{$this->baseUrl}/devices/{$encodedId}/tasks";
+            try {
+                $responses = Http::pool(function (\Illuminate\Http\Client\Pool $pool) use ($refreshObjects, $taskUrl) {
+                    $reqs = [];
+                    foreach ($refreshObjects as $obj) {
+                        $reqs[] = $pool->timeout(4)
+                            ->withBasicAuth($this->username, $this->password)
+                            ->asJson()
+                            ->post($taskUrl, ['name' => 'refreshObject', 'objectName' => $obj]);
                     }
-                } catch (\Throwable) {}
-            }
+                    return $reqs;
+                });
+
+                foreach ($responses as $resp) {
+                    if ($resp instanceof \Illuminate\Http\Client\Response
+                        && ($resp->successful() || in_array($resp->status(), [200, 201, 202, 409], true))) {
+                        $result['task_queued'] = true;
+                        break;
+                    }
+                }
+            } catch (\Throwable) {}
 
             // 3. Coba kirim Connection Request aktif (port 7547)
             // Jika modem online dan terjangkau langsung, GenieACS akan mengembalikan HTTP 200/202.

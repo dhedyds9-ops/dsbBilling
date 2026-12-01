@@ -16,7 +16,7 @@ class ResellerScopeHelper
     public static function resolveContext(?User $user = null): array
     {
         $user = $user ?? auth()->user();
-        if (!$user || !$user->hasRole('reseller')) {
+        if (!$user || (!$user->hasRole('reseller') && !$user->isReseller())) {
             return [
                 'reseller_id' => null,
                 'branch_id'   => null,

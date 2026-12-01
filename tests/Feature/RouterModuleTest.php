@@ -21,6 +21,16 @@ class RouterModuleTest extends TestCase
         $user->roles()->attach($role);
         $this->actingAs($user);
 
+        $router = \App\Models\ISP\Router::create([
+            'name' => 'Core MikroTik POP-1',
+            'code' => 'RTR-POP-01',
+            'ip_address' => '10.10.10.1',
+            'api_port' => 8728,
+            'status' => 'active',
+            'created_by' => $user->id,
+            'updated_by' => $user->id,
+        ]);
+
         $response = $this->get(route('isp.routers.index'));
 
         $response->assertStatus(200);
@@ -29,6 +39,7 @@ class RouterModuleTest extends TestCase
         $response->assertSee('Router Nonaktif');
         $response->assertSee('Sesi Berjalan');
         $response->assertSee('Semua Status');
+        $response->assertSee('Core MikroTik POP-1');
     }
 
     public function test_router_create_page_loads(): void

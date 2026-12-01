@@ -45,9 +45,19 @@ class MobileAcsProxyController extends Controller
             ], 403);
         }
 
+        $hasAcsPerm = false;
+        foreach (['onu.view', 'onu.manage', 'onu.configure.wifi', 'onu.configure.wan', 'noc.onu.view', 'noc.onu.manage', 'technician.portal', 'acs.view', 'acs.manage', 'network.view', 'network.manage'] as $perm) {
+            if ($user->hasPermission($perm) || $user->can($perm)) {
+                $hasAcsPerm = true;
+                break;
+            }
+        }
+
         $isAuthorized = $user->isSuperAdmin()
+            || $hasAcsPerm
             || $user->hasRole(['noc', 'teknisi', 'technician', 'administrator', 'manager', 'reseller'])
             || $user->isTechnician()
+            || $user->isReseller()
             || in_array(strtoupper($user->job_function ?? ''), ['TECHNICIAN', 'TEKNISI', 'NOC', 'ADMINISTRATOR', 'MANAGER', 'RESELLER'])
             || str_contains(strtoupper($user->job_title ?? ''), 'NOC')
             || str_contains(strtoupper($user->job_title ?? ''), 'TEKNISI')
@@ -81,19 +91,19 @@ class MobileAcsProxyController extends Controller
 
         // 2. Permission Check (Layer B)
         $requiredPermissions = match ($operation) {
-            'wan'          => ['onu.configure.wan', 'onu.manage', 'noc.onu.manage', 'technician.portal'],
-            'wifi'         => ['onu.configure.wifi', 'onu.manage', 'noc.onu.manage', 'technician.portal'],
-            'admin'        => ['onu.configure.admin', 'onu.manage', 'noc.onu.manage'],
-            'tasks.delete' => ['onu.task.delete', 'onu.manage', 'noc.onu.manage'],
-            'tasks.retry'  => ['onu.task.retry', 'onu.manage', 'noc.onu.manage'],
-            'tasks.view'   => ['onu.task.view', 'onu.view', 'onu.manage', 'noc.onu.manage', 'technician.portal'],
-            'reboot'       => ['onu.reboot', 'onu.manage', 'noc.onu.manage', 'technician.portal'],
-            'delete'       => ['onu.delete', 'onu.manage', 'noc.onu.manage', 'technician.portal'],
-            'ping'         => ['onu.diagnose', 'onu.manage', 'noc.onu.manage', 'technician.portal'],
-            'summon'       => ['onu.diagnose', 'onu.view', 'onu.reboot', 'onu.manage', 'noc.onu.manage', 'technician.portal'],
-            'tags'         => ['onu.view', 'onu.manage', 'noc.onu.manage'],
-            'read'         => ['onu.view', 'noc.onu.view', 'onu.manage', 'noc.onu.manage', 'technician.portal'],
-            default        => ['onu.view', 'onu.manage', 'noc.onu.manage', 'technician.portal'],
+            'wan'          => ['onu.configure.wan', 'onu.manage', 'onu.update', 'noc.onu.manage', 'network.manage', 'acs.manage', 'acs.wan', 'technician.portal'],
+            'wifi'         => ['onu.configure.wifi', 'onu.manage', 'onu.update', 'noc.onu.manage', 'network.manage', 'acs.manage', 'acs.wifi', 'technician.portal'],
+            'admin'        => ['onu.configure.admin', 'onu.manage', 'noc.onu.manage', 'acs.manage'],
+            'tasks.delete' => ['onu.task.delete', 'onu.manage', 'noc.onu.manage', 'acs.manage'],
+            'tasks.retry'  => ['onu.task.retry', 'onu.manage', 'noc.onu.manage', 'acs.manage'],
+            'tasks.view'   => ['onu.task.view', 'onu.view', 'onu.manage', 'noc.onu.manage', 'acs.view', 'technician.portal'],
+            'reboot'       => ['onu.reboot', 'onu.manage', 'noc.onu.manage', 'acs.manage', 'technician.portal'],
+            'delete'       => ['onu.delete', 'onu.manage', 'noc.onu.manage', 'acs.manage', 'technician.portal'],
+            'ping'         => ['onu.diagnose', 'onu.manage', 'noc.onu.manage', 'acs.view', 'technician.portal'],
+            'summon'       => ['onu.diagnose', 'onu.view', 'onu.reboot', 'onu.manage', 'noc.onu.manage', 'acs.view', 'technician.portal'],
+            'tags'         => ['onu.view', 'onu.manage', 'noc.onu.manage', 'acs.manage', 'technician.portal'],
+            'read'         => ['onu.view', 'noc.onu.view', 'onu.manage', 'noc.onu.manage', 'acs.view', 'network.view', 'technician.portal'],
+            default        => ['onu.view', 'onu.manage', 'noc.onu.manage', 'acs.view', 'technician.portal'],
         };
 
         $hasPerm = false;
@@ -109,7 +119,7 @@ class MobileAcsProxyController extends Controller
         }
 
         if (!$hasPerm && ($user->isReseller() || $user->hasRole('reseller'))) {
-            if (in_array($operation, ['summon', 'read', 'ping', 'tasks.view', 'reboot', 'delete'])) {
+            if (in_array($operation, ['summon', 'read', 'ping', 'tasks.view', 'reboot', 'delete', 'tags'])) {
                 $hasPerm = true;
             }
         }
@@ -121,7 +131,8 @@ class MobileAcsProxyController extends Controller
             ], 403);
         }
 
-        $cleanUpper = strtoupper(trim(urldecode($cleanId)));
+        $decodedId = trim(urldecode($cleanId));
+        $cleanUpper = strtoupper($decodedId);
 
         // Reject wildcard/bulk requests for non-admin users
         if ($cleanUpper === 'ALL' || $cleanUpper === '*' || $cleanUpper === '') {
@@ -131,29 +142,29 @@ class MobileAcsProxyController extends Controller
             ], 403);
         }
 
-        // 3. Strict Device Resolution (preventing device ID manipulation / loose substring spoofing)
-        $dbDevice = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
-            ->whereNull('deleted_at')
-            ->where(function ($q) use ($cleanUpper) {
-                $q->where('serial_number', $cleanUpper)
-                  ->orWhere('uuid', $cleanUpper)
-                  ->orWhere('mac_address', $cleanUpper);
-            })->first();
-
+        // 3. Strict Device Resolution with Canonical HEX/ASCII SN candidates
+        $snCandidates = \App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates($decodedId);
         $extractedSn = null;
-        if (!$dbDevice && str_contains($cleanUpper, '-')) {
+        if (str_contains($cleanUpper, '-')) {
             $parts = explode('-', $cleanUpper);
             $candidateSn = end($parts);
             if (!empty($candidateSn) && strlen($candidateSn) >= 4) {
-                $dbDevice = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
-                    ->whereNull('deleted_at')
-                    ->where('serial_number', $candidateSn)
-                    ->first();
-                if ($dbDevice) {
-                    $extractedSn = $candidateSn;
-                }
+                $extractedSn = $candidateSn;
+                $snCandidates = array_values(array_unique(array_merge(
+                    $snCandidates,
+                    \App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates($candidateSn)
+                )));
             }
         }
+        $lookupValues = array_values(array_unique(array_merge([$decodedId, $cleanUpper], $snCandidates)));
+
+        $dbDevice = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where(function ($q) use ($lookupValues) {
+                $q->whereIn('serial_number', $lookupValues)
+                  ->orWhereIn('uuid', $lookupValues)
+                  ->orWhereIn('mac_address', $lookupValues);
+            })->first();
 
         $dbOnu = null;
         if ($dbDevice && $dbDevice->onu_id) {
@@ -162,20 +173,29 @@ class MobileAcsProxyController extends Controller
         if (!$dbOnu) {
             $dbOnu = \App\Models\ISP\Onu::withoutGlobalScopes()
                 ->whereNull('deleted_at')
-                ->where(function ($q) use ($cleanUpper, $extractedSn) {
-                    $q->where('serial_number', $cleanUpper)
-                      ->orWhere('code', $cleanUpper)
-                      ->orWhere('mac_address', $cleanUpper);
-                    if ($extractedSn) {
-                        $q->orWhere('serial_number', $extractedSn);
-                    }
+                ->where(function ($q) use ($lookupValues) {
+                    $q->whereIn('serial_number', $lookupValues)
+                      ->orWhereIn('code', $lookupValues)
+                      ->orWhereIn('mac_address', $lookupValues);
                 })->first();
         }
 
-        // Must exist in registered database records, or exist in GenieACS for diagnostic/provisioning operations
+        // Must exist in registered database records, or exist in GenieACS for diagnostic/unassigned activation operations
         if (!$dbDevice && !$dbOnu) {
-            $isDiagnosticOp = in_array($operation, ['summon', 'read', 'ping', 'tasks.view', 'wifi.update', 'wan.update']);
-            if (!$isDiagnosticOp) {
+            $isDiagnosticOp = in_array($operation, ['summon', 'read', 'ping', 'tasks.view']);
+            $isUnassignedMutateOp = in_array($operation, ['wifi', 'wan', 'wifi.update', 'wan.update', 'reboot', 'tags']);
+
+            $existsInGenie = false;
+            if ($isUnassignedMutateOp) {
+                try {
+                    $genieParams = $this->driver->getDeviceParameters($decodedId);
+                    $existsInGenie = is_array($genieParams) && !empty($genieParams['_id']);
+                } catch (\Throwable) {
+                    $existsInGenie = false;
+                }
+            }
+
+            if (!$isDiagnosticOp && !$existsInGenie) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Perangkat ini tidak terdaftar atau berada di luar cakupan izin akun Anda.',
@@ -279,6 +299,8 @@ class MobileAcsProxyController extends Controller
             }
 
             $isDiagnosticOp = in_array($operation, ['summon', 'read', 'ping', 'tasks.view']);
+            $isUnassignedDevice = !$cs || empty($cs->customer_id);
+            $isActivationOp = in_array($operation, ['wifi', 'wan', 'wifi.update', 'wan.update', 'reboot', 'tags']);
 
             // Resolusi Branch Device untuk Reseller
             $resellerDevBranchId = null;
@@ -297,21 +319,20 @@ class MobileAcsProxyController extends Controller
                 ], 403);
             }
 
-            // Jika bukan pemilik positif dan bukan operasi diagnostik (misal: wifi, wan, reboot, delete, admin)
-            if (!$isOwned && !$isDiagnosticOp) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Akses ditolak: Perangkat ini berada di luar cakupan kepemilikan akun Reseller Anda.',
-                ], 403);
-            }
-
             // Paritas dengan Web Portal Reseller (ACSDevice::scopeForReseller):
             // Perangkat unassigned (belum terikat pelanggan manapun / baru colok di OLT) diizinkan diakses
-            // untuk keperluan pembacaan detail, diagnosa, dan pengaturan aktivasi PSB.
+            // untuk keperluan pembacaan detail, diagnosa, dan pengaturan aktivasi PSB (WiFi/WAN/Reboot/Tag).
             if (!$isOwned && $operation === 'delete') {
                 return response()->json([
                     'success' => false,
                     'message' => 'Akses ditolak: Anda hanya dapat menghapus perangkat milik akun Reseller Anda.',
+                ], 403);
+            }
+
+            if (!$isOwned && !$isDiagnosticOp && !($isUnassignedDevice && $isActivationOp)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Akses ditolak: Perangkat ini berada di luar cakupan kepemilikan akun Reseller Anda.',
                 ], 403);
             }
         }
@@ -337,25 +358,54 @@ class MobileAcsProxyController extends Controller
                 ], 403);
             }
 
-            // Cross-branch operation is permitted for checked-in staff with valid assignment or manager oversight
+            // Cross-branch operation is permitted for checked-in staff with valid assignment, territory access, global branch, or manager oversight
             // Reseller examining unassigned devices from upstream OLT is also exempted from cross-branch rejection
             $isResellerUser = ($user->hasRole('reseller') || $user->isReseller());
             $isUnassignedForReseller = $isResellerUser && (!$cs || empty($cs->customer_id));
 
-            if ($deviceBranchId && (int) $deviceBranchId !== (int) $user->branch_id && !$isUnassignedForReseller) {
+            $branchName = strtolower($user->branch?->name ?? '');
+            $isGlobalBranch = !$isResellerUser && in_array($branchName, ['pusat', 'cabang pusat', 'utama', 'cabang utama', 'head office', 'kantor pusat'], true);
+            $allowedBranchIds = [(int) $user->branch_id];
+            if (!$isResellerUser && !empty($user->wilayah)) {
+                $kws = $user->getEffectiveTerritoryKeywords();
+                if (!empty($kws)) {
+                    $matchedBranchIds = \App\Models\Master\Branch::where(function ($bq) use ($kws) {
+                        foreach ($kws as $kw) {
+                            $bq->orWhere('name', 'like', "%{$kw}%")
+                               ->orWhere('code', 'like', "%{$kw}%");
+                        }
+                    })->pluck('id')->all();
+                    $allowedBranchIds = array_values(array_unique(array_merge($allowedBranchIds, array_map('intval', $matchedBranchIds))));
+                }
+            }
+
+            if ($deviceBranchId && !in_array((int) $deviceBranchId, $allowedBranchIds, true) && !$isGlobalBranch && !$isUnassignedForReseller) {
+                $activeWoStatuses = [
+                    'assigned', 'accepted', 'on_the_way', 'checked_in', 'in_progress', 'revision',
+                    'ASSIGNED', 'ACCEPTED', 'ON_THE_WAY', 'CHECKED_IN', 'IN_PROGRESS', 'REVISION',
+                ];
+                $assignFilter = function ($q) use ($user) {
+                    $q->where('assigned_to', $user->id)
+                      ->orWhereJsonContains('technician_ids', $user->id)
+                      ->orWhereJsonContains('technician_ids', (string) $user->id);
+                };
+
                 $hasAssignedWo = false;
                 if ($cs && $cs->customer_id) {
-                    $hasAssignedWo = \App\Models\Workforce\WorkOrder::where('customer_id', $cs->customer_id)
-                        ->where('assigned_to', $user->id)
-                        ->whereIn('status', ['assigned', 'in_progress'])
+                    $hasAssignedWo = \App\Models\Workforce\WorkOrder::withoutGlobalScopes()
+                        ->where('customer_id', $cs->customer_id)
+                        ->where($assignFilter)
+                        ->whereIn('status', $activeWoStatuses)
                         ->exists();
                 }
-                if (!$hasAssignedWo && $dbOnu) {
-                    $hasAssignedWo = \App\Models\Workforce\WorkOrder::where('assigned_to', $user->id)
-                        ->whereIn('status', ['assigned', 'in_progress'])
-                        ->where(function ($q) use ($dbOnu) {
-                            $q->where('description', 'like', "%{$dbOnu->serial_number}%")
-                              ->orWhere('notes', 'like', "%{$dbOnu->serial_number}%");
+                if (!$hasAssignedWo && ($dbOnu || $cleanUpper)) {
+                    $searchSn = $dbOnu?->serial_number ?: ($extractedSn ?: $cleanUpper);
+                    $hasAssignedWo = \App\Models\Workforce\WorkOrder::withoutGlobalScopes()
+                        ->where($assignFilter)
+                        ->whereIn('status', $activeWoStatuses)
+                        ->where(function ($q) use ($searchSn) {
+                            $q->where('description', 'like', "%{$searchSn}%")
+                              ->orWhere('notes', 'like', "%{$searchSn}%");
                         })->exists();
                 }
 
@@ -471,10 +521,32 @@ class MobileAcsProxyController extends Controller
         $isReseller = $user && ($user->hasRole('reseller') || (method_exists($user, 'isReseller') && $user->isReseller()));
         if ($isReseller) {
             $effectiveResellerId = $user->getEffectiveResellerId() ?: $user->id;
-            $otherResellersRaw = \App\Models\Customer\CustomerService::withoutGlobalScopes()
-                ->whereNotNull('reseller_id')
-                ->where('reseller_id', '!=', $effectiveResellerId)
-                ->pluck('onu_serial')
+            $otherResellerServices = \App\Models\Customer\CustomerService::withoutGlobalScopes()
+                ->whereNotNull('onu_id')
+                ->where(function ($q) use ($effectiveResellerId) {
+                    $q->where(function ($sq) use ($effectiveResellerId) {
+                        $sq->whereNotNull('reseller_id')
+                           ->where('reseller_id', '!=', $effectiveResellerId);
+                    })->orWhereHas('customer', function ($cq) use ($effectiveResellerId) {
+                        $cq->withoutGlobalScopes()
+                           ->whereNotNull('reseller_id')
+                           ->where('reseller_id', '!=', $effectiveResellerId);
+                    });
+                })
+                ->with('onu:id,serial_number')
+                ->get();
+
+            $otherResellersRaw = $otherResellerServices
+                ->map(fn ($cs) => $cs->onu?->serial_number)
+                ->merge(
+                    \App\Models\ISP\Onu::withoutGlobalScopes()
+                        ->whereHas('customer', function ($cq) use ($effectiveResellerId) {
+                            $cq->withoutGlobalScopes()
+                               ->whereNotNull('customers.reseller_id')
+                               ->where('customers.reseller_id', '!=', $effectiveResellerId);
+                        })
+                        ->pluck('serial_number')
+                )
                 ->filter();
             $otherResellerSet = [];
             foreach ($otherResellersRaw as $oVal) {
@@ -702,10 +774,7 @@ class MobileAcsProxyController extends Controller
                             'vendor',
                         ]),
                     ])
-                    ->where(function ($query) use ($candidateSns) {
-                        $query->whereHas('onu', fn($q) => $q->whereNull('deleted_at')->whereIn('serial_number', $candidateSns))
-                              ->orWhereIn('onu_serial', $candidateSns);
-                    })
+                    ->whereHas('onu', fn($q) => $q->whereNull('deleted_at')->whereIn('serial_number', $candidateSns))
                     ->get();
 
                 $dbOnusList = \App\Models\ISP\Onu::withoutGlobalScopes()
@@ -755,7 +824,7 @@ class MobileAcsProxyController extends Controller
                         'tx_power' => $cs->onu?->tx_power_dbm !== null ? (float) $cs->onu->tx_power_dbm : null,
                     ];
 
-                    $rawKeys = array_filter([$cs->onu_serial, $cs->onu?->serial_number]);
+                    $rawKeys = array_filter([$cs->onu?->serial_number]);
                     foreach ($rawKeys as $rk) {
                         foreach (\App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates((string) $rk) as $c) {
                             $metaMap[$c] = $meta;
@@ -1361,16 +1430,17 @@ class MobileAcsProxyController extends Controller
      */
     public function summon(Request $request, string $id): JsonResponse
     {
-        if ($authCheck = $this->authorizeAcsAccess($request)) {
-            return $authCheck;
-        }
-
-        $cleanId = urldecode($id);
-        if ($devCheck = $this->validateDeviceAccess($request->user(), $cleanId, 'summon')) {
-            return $devCheck;
-        }
+        $cleanId = rawurldecode($id);
 
         try {
+            if ($authCheck = $this->authorizeAcsAccess($request)) {
+                return $authCheck;
+            }
+
+            if ($devCheck = $this->validateDeviceAccess($request->user(), $cleanId, 'summon')) {
+                return $devCheck;
+            }
+
             $res = $this->driver->summonDeviceResult($cleanId);
             $crSuccess = !empty($res['connection_request_success']);
 
@@ -1384,7 +1454,7 @@ class MobileAcsProxyController extends Controller
                 return response()->json([
                     'success' => true,
                     'is_online' => true,
-                    'message' => $crSuccess 
+                    'message' => $crSuccess
                         ? 'Permintaan koneksi (Summon Live) berhasil dikirim ke perangkat.'
                         : 'Modem terverifikasi ONLINE di server ACS. Tugas refresh telah diantrikan ke antrean perangkat.',
                     'details' => $res,
@@ -2536,13 +2606,20 @@ class MobileAcsProxyController extends Controller
                     }
                 }
 
-                if ($user->hasRole('reseller')) {
+                if ($user->hasRole('reseller') || (method_exists($user, 'isReseller') && $user->isReseller())) {
                     $effectiveResellerId = $user->getEffectiveResellerId() ?: $user->id;
                     $sn = $dev['_deviceId']['_SerialNumber'] ?? $devId;
+                    $snCandidates = \App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates((string) $sn);
                     $cs = \App\Models\Customer\CustomerService::withoutGlobalScopes()
-                        ->where('onu_serial', $sn)
+                        ->whereHas('onu', fn($q) => $q->whereIn('serial_number', $snCandidates))
+                        ->with('customer:id,reseller_id')
                         ->first();
-                    if ($cs && $cs->reseller_id && $cs->reseller_id != $effectiveResellerId) {
+                    $onuOwnedByOther = \App\Models\ISP\Onu::withoutGlobalScopes()
+                        ->whereIn('serial_number', $snCandidates)
+                        ->whereHas('customer', fn($cq) => $cq->withoutGlobalScopes()->whereNotNull('customers.reseller_id')->where('customers.reseller_id', '!=', $effectiveResellerId))
+                        ->exists();
+                    $csResellerId = $cs?->reseller_id ?: $cs?->customer?->reseller_id;
+                    if (($csResellerId && (int) $csResellerId !== (int) $effectiveResellerId) || $onuOwnedByOther) {
                         continue;
                     }
                 }

@@ -84,7 +84,7 @@ class ACSDevice extends Model
             return $query->whereRaw('0 = 1');
         }
 
-        if ($user && $user->hasRole('reseller')) {
+        if ($user && ($user->hasRole('reseller') || (method_exists($user, 'isReseller') && $user->isReseller()))) {
             $ctx = \App\Services\Auth\ResellerScopeHelper::resolveContext($user);
             $resellerId = $ctx['reseller_id'];
 

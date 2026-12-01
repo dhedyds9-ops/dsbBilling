@@ -431,15 +431,17 @@ class Index extends BaseNetworkComponent
         }
 
         // Summary KPI stats (mematuhi branch / tenant scope)
-        $allRouters = RouterModel::select('id', 'status', 'is_online', 'last_seen_at')->get();
+        $allRouters = RouterModel::select('id', 'status', 'last_seen_at')->get();
         $totalSessions = 0;
         foreach ($allRouters as $r) {
             if (isset($activeUsers[$r->id])) {
                 $totalSessions += $activeUsers[$r->id];
             } else {
                 $cache = \App\Services\ISP\MonitoringService::getCachedData($r);
-                $pppCount = isset($cache['ppp_active']) && is_array($cache['ppp_active']) ? count($cache['ppp_active']) : 0;
-                $hotspotCount = isset($cache['hotspot_active']) && is_array($cache['hotspot_active']) ? count($cache['hotspot_active']) : 0;
+                $pppData = $cache['ppp_sessions'] ?? $cache['ppp_active'] ?? [];
+                $hotspotData = $cache['hotspot_sessions'] ?? $cache['hotspot_active'] ?? [];
+                $pppCount = is_array($pppData) ? count($pppData) : 0;
+                $hotspotCount = is_array($hotspotData) ? count($hotspotData) : 0;
                 $totalSessions += ($pppCount + $hotspotCount);
             }
         }
