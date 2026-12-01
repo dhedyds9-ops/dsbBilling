@@ -17,40 +17,35 @@ class MobileAppApiController extends Controller
     public function checkUpdate(Request $request): JsonResponse
     {
         $app = strtolower((string) ($request->query('app') ?? ($request->is('*customer*') ? 'customer' : 'staff')));
+        $canonicalApp = ($app === 'customer') ? 'customer' : 'staff';
         $currentVersionCode = (int) $request->query('version_code', 1);
         $platform = strtolower($request->query('platform', 'android'));
 
-        $configKey = ($app === 'customer') ? 'mobile.customer' : 'mobile.staff';
-        $appConfig = config($configKey, []);
+        $appConfig = config("mobile.{$canonicalApp}", []);
 
-        $defaultApk = ($app === 'customer') ? 'dsbilling-customer-release.apk' : 'dsbilling-technician.apk';
-        $defaultName = ($app === 'customer') ? 'dsBilling Customer' : 'dsBilling Staff';
+        $defaultName = ($canonicalApp === 'customer') ? 'dsBilling Customer' : 'dsBilling Staff';
+        $apkFilename = (string) ($appConfig['apk_filename'] ?? ($canonicalApp === 'customer' ? 'dsbilling-customer.apk' : 'dsbilling-staff.apk'));
+        $apkFullPath = public_path('downloads/' . basename($apkFilename));
 
         $latestVersionCode = (int) (config('mobile.latest_version_code') ?? $appConfig['latest_version_code'] ?? 10101);
         $latestVersionName = (string) (config('mobile.latest_version_name') ?? $appConfig['latest_version_name'] ?? '1.1.1');
         $minimumSupportedCode = (int) (config('mobile.minimum_supported_code') ?? $appConfig['minimum_supported_code'] ?? 1);
 
-        $configuredUrl = (string) ($appConfig['download_url'] ?? config('mobile.download_url') ?? '');
-        $urlPath = parse_url($configuredUrl, PHP_URL_PATH);
-        $filename = $urlPath ? basename($urlPath) : $defaultApk;
+        // Always point to canonical Laravel APK streaming endpoint on the active reachable host
+        // so Nginx serves proper application/vnd.android.package-archive headers and bypasses stale caches.
+        $downloadUrl = $request->getSchemeAndHttpHost() . "/download-app/{$canonicalApp}.apk?v={$latestVersionCode}";
 
-        // Use incoming request scheme & host so mobile client always downloads from reachable host
-        $downloadUrl = $request->getSchemeAndHttpHost() . "/downloads/{$filename}";
-
-        // Anti-cache query parameter to ensure download is always fresh
-        $separator = str_contains($downloadUrl, '?') ? '&' : '?';
-        $downloadUrl = "{$downloadUrl}{$separator}v={$latestVersionCode}";
-
-        $releaseNotes = (string) ($appConfig['release_notes'] ?? config('mobile.release_notes') ?? "Versi {$latestVersionName} telah tersedia dengan berbagai peningkatan performa dan stabilitas.");
+        $releaseNotes = (string) (config('mobile.release_notes') ?? $appConfig['release_notes'] ?? "Versi {$latestVersionName} telah tersedia dengan berbagai peningkatan performa dan stabilitas.");
 
         $updateAvailable = $latestVersionCode > $currentVersionCode;
         $updateRequired = $currentVersionCode < $minimumSupportedCode;
+        $apkSizeBytes = is_file($apkFullPath) ? (int) filesize($apkFullPath) : null;
 
         return response()->json([
             'success' => true,
             'message' => $updateAvailable ? "Versi baru {$defaultName} ({$latestVersionName}) tersedia." : 'Aplikasi sudah menggunakan versi terbaru.',
             'data' => [
-                'app' => $app,
+                'app' => $canonicalApp,
                 'app_name' => $defaultName,
                 'platform' => $platform,
                 'current_version_code' => $currentVersionCode,
@@ -60,9 +55,54 @@ class MobileAppApiController extends Controller
                 'update_available' => $updateAvailable,
                 'update_required' => $updateRequired,
                 'download_url' => $downloadUrl,
+                'apk_size_bytes' => $apkSizeBytes,
                 'release_notes' => $releaseNotes,
                 'checked_at' => now()->toIso8601String(),
             ],
+        ]);
+    }
+
+    /**
+     * Stream canonical Android APK with explicit Android Package Archive MIME headers.
+     *
+     * GET /download-app/{app} (e.g. /download-app/staff.apk, /download-app/customer.apk)
+     * Also serves legacy filename aliases seamlessly for older installed apps & bookmarks.
+     */
+    public function downloadApk(Request $request, string $app): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    {
+        $normalized = strtolower(trim($app));
+        $normalized = preg_replace('/\.apk$/i', '', $normalized) ?? $normalized;
+
+        $canonicalApp = match ($normalized) {
+            'customer', 'dsbilling-customer', 'dsbilling-customer-release' => 'customer',
+            'staff', 'technician', 'dsbilling-staff', 'dsbilling-staff-release',
+            'dsbilling-technician', 'dsbilling-mobile', 'dsbilling-mobile-release',
+            'app-release' => 'staff',
+            default => null,
+        };
+
+        if ($canonicalApp === null) {
+            abort(404, 'Paket aplikasi Android tidak ditemukan.');
+        }
+
+        $appConfig = config("mobile.{$canonicalApp}", []);
+        $apkFilename = (string) ($appConfig['apk_filename'] ?? ($canonicalApp === 'customer' ? 'dsbilling-customer.apk' : 'dsbilling-staff.apk'));
+        $versionName = (string) ($appConfig['latest_version_name'] ?? 'latest');
+
+        $fullPath = public_path('downloads/' . basename($apkFilename));
+        if (!is_file($fullPath)) {
+            abort(404, 'File APK belum tersedia di server.');
+        }
+
+        $safeVersion = preg_replace('/[^0-9A-Za-z._-]/', '', $versionName) ?: 'latest';
+        $downloadFilename = "dsbilling-{$canonicalApp}-v{$safeVersion}.apk";
+
+        return response()->download($fullPath, $downloadFilename, [
+            'Content-Type' => 'application/vnd.android.package-archive',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 

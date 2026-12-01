@@ -63,6 +63,17 @@ Route::prefix('speedtest')->group(function () {
     Route::get('/info', [\App\Http\Controllers\SpeedtestController::class, 'info'])->name('speedtest.info');
 });
 
+// ==================== MOBILE APK DOWNLOAD ENDPOINTS (CANONICAL + LEGACY ALIASES) ====================
+Route::get('/download-app/{app}', [\App\Http\Controllers\Api\Mobile\MobileAppApiController::class, 'downloadApk'])
+    ->where('app', '[A-Za-z0-9._-]+')
+    ->name('mobile.apk.download');
+
+Route::get('/downloads/{app}', [\App\Http\Controllers\Api\Mobile\MobileAppApiController::class, 'downloadApk'])
+    ->where('app', '(dsbilling-technician|dsbilling-mobile-release|dsbilling-mobile|dsbilling-staff-release|app-release|dsbilling-customer-release)\.apk');
+
+Route::get('/download/{app}', [\App\Http\Controllers\Api\Mobile\MobileAppApiController::class, 'downloadApk'])
+    ->where('app', '(dsbilling-technician|dsbilling-mobile-release|dsbilling-mobile|dsbilling-staff-release|app-release|dsbilling-customer-release|dsbilling-staff|dsbilling-customer)\.apk');
+
 Route::get('/payment', [\App\Http\Controllers\GuestPaymentController::class, 'index'])->name('guest.payment');
 Route::get('/bayar-tagihan', [\App\Http\Controllers\GuestPaymentController::class, 'index'])->name('guest.payment.alias');
 Route::post('/payment/checkout', [\App\Http\Controllers\GuestPaymentController::class, 'checkout'])->name('guest.payment.checkout');
