@@ -39,6 +39,86 @@ class CanonicalOnuDataService
     public const TR069_OFFLINE_MINUTES = 120;
 
     /**
+     * Normalize serial number into all equivalent lookup keys (full, suffix after '-', HEX <-> ASCII).
+     * Ensures 100% matching between GenieACS (ASCII FHTT/HWTC/ZTEG/VSOL) and OLT SNMP (HEX 46485454/48575443/5A544547/56534F4C).
+     */
+    public static function normalizeSnCandidates(?string $raw): array
+    {
+        $clean = strtoupper(trim((string) $raw));
+        if ($clean === '') {
+            return [];
+        }
+
+        $seeds = [$clean];
+        if (str_contains($clean, '-')) {
+            $parts = explode('-', $clean);
+            $tail = trim((string) end($parts));
+            if ($tail !== '') {
+                $seeds[] = $tail;
+            }
+        }
+
+        $hexPairs = [
+            'FHTT' => '46485454',
+            'HWTC' => '48575443',
+            'ZTEG' => '5A544547',
+            'VSOL' => '56534F4C',
+            'CDAT' => '43444154',
+            'ALCL' => '414C434C',
+        ];
+
+        $candidates = [];
+        foreach ($seeds as $seed) {
+            $candidates[$seed] = true;
+            foreach ($hexPairs as $ascii => $hex) {
+                if (str_starts_with($seed, $ascii)) {
+                    $candidates[$hex . substr($seed, strlen($ascii))] = true;
+                } elseif (str_starts_with($seed, $hex)) {
+                    $candidates[$ascii . substr($seed, strlen($hex))] = true;
+                }
+            }
+        }
+
+        return array_keys($candidates);
+    }
+
+    /**
+     * Resolve hardware vendor from serial number OUI prefix (ITU-T G.984 / FSAN).
+     */
+    public static function resolveVendorFromSerial(string $sn): ?string
+    {
+        $sn = strtoupper(trim($sn));
+        if ($sn === '') {
+            return null;
+        }
+        if (str_starts_with($sn, 'HWTC') || str_starts_with($sn, '48575443')) {
+            return 'Huawei';
+        }
+        if (str_starts_with($sn, 'ZTEG') || str_starts_with($sn, '5A544547') || str_starts_with($sn, 'ZICG')) {
+            return 'ZTE';
+        }
+        if (str_starts_with($sn, 'FHTT') || str_starts_with($sn, '46485454')) {
+            return 'FiberHome';
+        }
+        if (str_starts_with($sn, 'VSOL') || str_starts_with($sn, '56534F4C')) {
+            return 'V-SOL';
+        }
+        if (str_starts_with($sn, 'CDAT') || str_starts_with($sn, '43444154') || str_starts_with($sn, 'FD16') || str_starts_with($sn, 'FD11') || str_starts_with($sn, 'FD12')) {
+            return 'C-Data';
+        }
+        if (str_starts_with($sn, 'ALCL') || str_starts_with($sn, '414C434C')) {
+            return 'Alcatel-Lucent';
+        }
+        if (str_starts_with($sn, 'TPLG')) {
+            return 'TP-Link';
+        }
+        if (str_starts_with($sn, 'HSGQ')) {
+            return 'HSGQ';
+        }
+        return null;
+    }
+
+    /**
      * Format an ONU model into the canonical data contract.
      */
     public function format(Onu $onu, ?ACSDevice $acsDevice = null, array $extraContext = []): array
@@ -55,7 +135,7 @@ class CanonicalOnuDataService
         $model = $this->resolveModel($onu, $acsDevice, $vendor);
 
         // 2. Resolve status components
-        $ponStatus = $this->resolvePonStatus($onu);
+        $ponStatus = $this->resolvePonStatus($onu, $acsDevice);
         $tr069Status = $this->resolveTr069Status($onu, $acsDevice);
         $managementStatus = $this->resolveManagementStatus($ponStatus, $tr069Status);
         $isOnline = in_array($managementStatus, ['ONLINE', 'LOW_RX'], true) || ($ponStatus === 'online');
@@ -113,6 +193,7 @@ class CanonicalOnuDataService
             'serial_number' => $sn,
             'mac_address' => $mac,
             'acs_uuid' => $acsUuid,
+            'data_source' => $extraContext['data_source'] ?? 'olt',
 
             // Master Vendor & Model (accross all UI)
             'vendor' => $vendor,
@@ -239,6 +320,7 @@ class CanonicalOnuDataService
 
         return [
             '_id' => $canonical['acs_uuid'] ?? "{$mfg}-{$sn}",
+            'data_source' => $canonical['data_source'] ?? 'genieacs',
             '_deviceId' => [
                 '_Manufacturer' => $mfg,
                 '_ProductClass' => $model,
@@ -358,7 +440,7 @@ class CanonicalOnuDataService
             return $oltBrand;
         }
 
-        return 'ZTE'; // Standard GPON baseline
+        return 'ONT';
     }
 
     /**
@@ -389,8 +471,9 @@ class CanonicalOnuDataService
 
     /**
      * Resolve PON Status based on OLT hardware operational state and DDM signal.
+     * Aligned with Web /noc/onus getOnuStatus().
      */
-    public function resolvePonStatus(Onu $onu): string
+    public function resolvePonStatus(Onu $onu, ?ACSDevice $acsDevice = null): string
     {
         $rx = $onu->rx_power_dbm !== null ? (float) $onu->rx_power_dbm : null;
         $opStatus = strtolower((string) ($onu->operational_status ?? ''));
@@ -398,6 +481,17 @@ class CanonicalOnuDataService
 
         // Inactive / decommissioned states take precedence
         if (in_array($dbStatus, ['inactive', 'dismantled', 'replaced', 'suspended', 'terminated'], true)) {
+            return 'offline';
+        }
+
+        // Check if OLT timestamp is explicitly stale (> 24h) and no recent ACS inform (<= 120m)
+        $hasRecentAcs = $acsDevice
+            && strtolower((string) $acsDevice->status) === 'online'
+            && (
+                empty($acsDevice->last_inform)
+                || abs(Carbon::parse($acsDevice->last_inform)->diffInMinutes(now())) <= self::TR069_OFFLINE_MINUTES
+            );
+        if (!empty($onu->last_seen_at) && Carbon::parse($onu->last_seen_at)->lt(now()->subHours(24)) && !$hasRecentAcs) {
             return 'offline';
         }
 
@@ -441,30 +535,35 @@ class CanonicalOnuDataService
         if ($acsDevice && !empty($acsDevice->uuid) && \Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$acsDevice->uuid}")) {
             return 'offline';
         }
-        if ($acsDevice && strtolower((string) $acsDevice->status) === 'offline') {
-            return 'offline';
-        }
 
         $lastInform = $acsDevice?->last_inform ?? null;
         if (!$lastInform && $onu->last_seen_at && ($onu->provision_status === 'provisioned')) {
             $lastInform = $onu->last_seen_at;
         }
 
-        if (!$lastInform) {
-            return $acsDevice ? 'offline' : 'unprovisioned';
+        if ($lastInform) {
+            $minutesSinceInform = abs(now()->diffInMinutes(Carbon::parse($lastInform)));
+
+            if ($minutesSinceInform <= self::TR069_FRESH_MINUTES) {
+                return 'online';
+            }
+
+            if ($acsDevice && strtolower((string) $acsDevice->status) === 'offline') {
+                return 'offline';
+            }
+
+            if ($minutesSinceInform <= self::TR069_OFFLINE_MINUTES) {
+                return 'stale';
+            }
+
+            return 'offline';
         }
 
-        $minutesSinceInform = abs(now()->diffInMinutes(Carbon::parse($lastInform)));
-
-        if ($minutesSinceInform <= self::TR069_FRESH_MINUTES) {
-            return 'online';
+        if ($acsDevice && strtolower((string) $acsDevice->status) === 'offline') {
+            return 'offline';
         }
 
-        if ($minutesSinceInform <= self::TR069_OFFLINE_MINUTES) {
-            return 'stale';
-        }
-
-        return 'offline';
+        return $acsDevice ? 'offline' : 'unprovisioned';
     }
 
     /**

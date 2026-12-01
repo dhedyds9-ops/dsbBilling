@@ -449,7 +449,11 @@ class MobileNetworkApiController extends Controller
     public function devices(Request $request): JsonResponse
     {
         $user = $request->user();
-        $query = Onu::query()->withoutGlobalScopes();
+        $sourceFilter = strtolower(trim((string) $request->input('source', '')));
+
+        $query = Onu::query()
+            ->withoutGlobalScopes()
+            ->whereNull('onus.deleted_at');
 
         // Scope by reseller if user is a reseller, otherwise by branch
         $effectiveResellerId = $user ? $user->getEffectiveResellerId() : null;
@@ -482,19 +486,14 @@ class MobileNetworkApiController extends Controller
             }
         }
 
-        // Multi-candidate search query (prefix matching HWTC, ZTEG, customer, etc.)
-        if ($search = trim((string) $request->input('q', ''))) {
-            $upper = strtoupper($search);
-            $candidates = [$search, $upper];
-            if (str_starts_with($upper, 'HWTC')) {
-                $candidates[] = '48575443' . substr($upper, 4);
-            } elseif (str_starts_with($upper, '48575443')) {
-                $candidates[] = 'HWTC' . substr($upper, 8);
-            } elseif (str_starts_with($upper, 'ZTEG')) {
-                $candidates[] = '5A544547' . substr($upper, 4);
-            } elseif (str_starts_with($upper, '5A544547')) {
-                $candidates[] = 'ZTEG' . substr($upper, 8);
-            }
+        // Multi-candidate search query (prefix matching FHTT, HWTC, ZTEG, VSOL, customer, etc.)
+        $search = trim((string) $request->input('q', ''));
+        $candidates = [];
+        if ($search !== '') {
+            $candidates = array_values(array_unique(array_merge(
+                [$search],
+                \App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates($search)
+            )));
 
             $query->where(function ($q) use ($search, $candidates) {
                 foreach ($candidates as $cand) {
@@ -537,9 +536,21 @@ class MobileNetworkApiController extends Controller
             $query->where('pon_port_id', $ponPortId);
         }
 
-        $limit = min(5000, max(1, (int) $request->input('limit', 1000)));
+        $limit = min(5000, max(1, (int) $request->input('limit', 5000)));
 
-        $devices = $query->with(['odp', 'olt', 'ponPort'])
+        $devices = $query->with([
+                'odp' => fn($q) => $q->withoutGlobalScopes(),
+                'olt' => fn($q) => $q->withoutGlobalScopes(),
+                'ponPort' => fn($q) => $q->withoutGlobalScopes(),
+                'branch',
+                'vendor',
+                'acsDevice' => fn($q) => $q->withoutGlobalScopes()->whereNull('deleted_at'),
+                'customer' => fn($q) => $q->withoutGlobalScopes(),
+                'customerService' => fn($q) => $q->withoutGlobalScopes()->with([
+                    'customer' => fn($cq) => $cq->withoutGlobalScopes()->with('branch'),
+                    'pppoeUser' => fn($pq) => $pq->withoutGlobalScopes()->with('ipAllocation'),
+                ]),
+            ])
             ->orderByDesc('updated_at')
             ->limit($limit)
             ->get()
@@ -547,10 +558,16 @@ class MobileNetworkApiController extends Controller
                 return $this->formatOnuDevice($onu);
             });
 
-        // Fallback: search ACSDevice table if empty
-        if ($devices->isEmpty()) {
+        // Fallback: search ACSDevice table ONLY when not strictly requesting OLT-only source
+        if ($devices->isEmpty() && $sourceFilter !== 'olt') {
             $acsQuery = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
-                ->with(['olt', 'customerService.customer']);
+                ->whereNull('acs_devices.deleted_at')
+                ->with([
+                    'olt' => fn($q) => $q->withoutGlobalScopes(),
+                    'customerService' => fn($q) => $q->withoutGlobalScopes()->with([
+                        'customer' => fn($cq) => $cq->withoutGlobalScopes(),
+                    ]),
+                ]);
 
             if (!empty($search)) {
                 $acsQuery->where(function ($aq) use ($search, $candidates) {
@@ -570,17 +587,28 @@ class MobileNetworkApiController extends Controller
                 ->get()
                 ->map(function ($ad) {
                     $rx = $ad->signal !== null ? (float) $ad->signal : null;
-                    $isOnline = (strtolower((string) $ad->status) === 'online') || ($rx !== null && $rx !== 0.0);
+                    $isOnline = (strtolower((string) $ad->status) === 'online')
+                        && ($ad->last_inform ? abs(\Carbon\Carbon::parse($ad->last_inform)->diffInMinutes(now())) <= 120 : true);
+                    $mfg = $ad->manufacturer
+                        ?: (\App\Services\Network\CanonicalOnuDataService::resolveVendorFromSerial((string) $ad->serial_number) ?? 'ONT');
                     return [
                         'id' => $ad->id,
+                        'data_source' => 'genieacs',
                         'serial_number' => $ad->serial_number,
                         'mac_address' => $ad->mac_address,
-                        'model' => $ad->model ?: 'ONT',
+                        'ip_address' => $ad->ip_address,
+                        'vendor' => $mfg,
+                        'manufacturer' => $mfg,
+                        'model' => $ad->model ?: ($ad->product_class ?: 'ONT'),
+                        'product_class' => $ad->model ?: ($ad->product_class ?: 'ONT'),
                         'name' => $ad->model,
                         'code' => $ad->serial_number,
                         'status' => $isOnline ? 'online' : ($ad->status ?: 'offline'),
+                        'status_label' => $isOnline ? 'ONLINE' : 'OFFLINE',
+                        'management_status' => $isOnline ? 'ONLINE' : 'OFFLINE',
                         'is_online' => $isOnline,
                         'provision_status' => 'provisioned',
+                        'rx_power' => $rx,
                         'rx_power_dbm' => $rx,
                         'tx_power_dbm' => null,
                         'optical_quality' => $rx !== null ? ($rx >= -23.0 ? 'Optimal' : ($rx < -26.0 ? 'Loss/Kritis' : 'Toleransi')) : 'Belum Diukur',

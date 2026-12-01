@@ -376,7 +376,10 @@ class MobileAcsProxyController extends Controller
     }
 
     /**
-     * Proxy List Devices from GenieACS with resilient dsBilling database fallback.
+     * Proxy List Devices from GenieACS (100% parity with Web /acs/devices).
+     * Strictly returns GenieACS/TR-069 devices by default (source=acs),
+     * enriched with dsBilling OLT/ONU/Customer metadata via HEX<->ASCII SN normalization.
+     * Pass ?source=all only if legacy merged OLT+ACS list is explicitly requested.
      */
     public function listDevices(Request $request): JsonResponse
     {
@@ -385,409 +388,683 @@ class MobileAcsProxyController extends Controller
         }
 
         $user = $request->user();
-        $limit = min(5000, (int) $request->input('limit', 1000));
+        $limit = min(5000, max(1, (int) $request->input('limit', 5000)));
+        $sourceMode = strtolower(trim((string) $request->input('source', 'acs')));
+        $includePureOlt = ($sourceMode === 'all');
         $devices = [];
 
+        // Lightweight TR-069 projection (identical to Web /acs/devices sync) to prevent timeouts & bloated payloads
+        $projectionFields = [
+            '_id',
+            '_deviceId',
+            '_ip',
+            '_lastInform',
+            '_tags',
+            'VirtualParameters',
+            'InternetGatewayDevice.DeviceInfo',
+            'Device.DeviceInfo',
+            'InternetGatewayDevice.WANDevice.1.WANConnectionDevice',
+            'InternetGatewayDevice.WANDevice.1.WANOFTCommonInterfaceConfig',
+            'InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig',
+            'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig',
+            'InternetGatewayDevice.X_HW_DEBUG.AMP.OpticalInfo',
+            'InternetGatewayDevice.X_ALU_OntOpticalParam',
+            'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID',
+            'InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.SSID',
+            'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1.MACAddress',
+            'Device.Optical',
+            'Device.PPP',
+            'Device.IP',
+            'Device.WiFi.SSID',
+        ];
+
         try {
-            $devices = $this->driver->listDevices([], $limit);
+            $devices = $this->driver->listDevices([
+                'projection' => implode(',', $projectionFields),
+            ], $limit);
         } catch (\Throwable $e) {
-            Log::warning("MobileAcsProxy listDevices: GenieACS driver unreachable or error ({$e->getMessage()}), utilizing dsBilling local database fallback.");
+            Log::warning("MobileAcsProxy listDevices: GenieACS driver unreachable or error ({$e->getMessage()}), utilizing dsBilling local acs_devices table.");
             $devices = [];
         }
 
-        // SSOT Parity with Web: Filter out all soft-deleted (trashed) and dismantled/replaced devices
-        // This prevents zombie devices whose physical ONT is still sending Informs from appearing online in Android
-        $trashedSns = \App\Models\ACS\ACSDevice::onlyTrashed()->pluck('serial_number')
+        // Helper to extract all normalized SN/ID candidates (including _deviceId._SerialNumber & HEX<->ASCII)
+        $extractCandidates = function (array $dev): array {
+            $rawKeys = array_filter([
+                $dev['serial_number'] ?? null,
+                $dev['_deviceId']['_SerialNumber'] ?? null,
+                $dev['_id'] ?? null,
+            ]);
+            $all = [];
+            foreach ($rawKeys as $raw) {
+                foreach (\App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates((string) $raw) as $cand) {
+                    $all[$cand] = true;
+                }
+            }
+            return array_keys($all);
+        };
+
+        // 1. SSOT Parity with Web: Filter out all soft-deleted (trashed) and dismantled/replaced devices
+        $trashedRaw = \App\Models\ACS\ACSDevice::onlyTrashed()->pluck('serial_number')
             ->merge(\App\Models\ACS\ACSDevice::onlyTrashed()->pluck('uuid'))
             ->merge(\App\Models\ISP\Onu::onlyTrashed()->pluck('serial_number'))
             ->merge(\App\Models\ISP\Onu::whereIn('status', ['dismantled', 'replaced'])->pluck('serial_number'))
-            ->filter()
-            ->map(fn($s) => strtoupper(trim((string) $s)))
-            ->unique()
-            ->toArray();
+            ->filter();
+        $trashedSet = [];
+        foreach ($trashedRaw as $tVal) {
+            foreach (\App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates((string) $tVal) as $cand) {
+                $trashedSet[$cand] = true;
+            }
+        }
 
-        if (!empty($devices) && !empty($trashedSns)) {
-            $devices = array_values(array_filter($devices, function ($dev) use ($trashedSns) {
-                $devSn = strtoupper(trim((string) ($dev['serial_number'] ?? '')));
-                $devId = strtoupper(trim((string) ($dev['_id'] ?? '')));
-                $prodSn = strtoupper(trim((string) ($dev['_deviceId']['_SerialNumber'] ?? '')));
-
-                $candidates = array_filter([$devSn, $devId, $prodSn]);
-                foreach ($candidates as $cand) {
-                    if (in_array($cand, $trashedSns, true)) {
+        if (!empty($devices) && !empty($trashedSet)) {
+            $devices = array_values(array_filter($devices, function ($dev) use ($trashedSet, $extractCandidates) {
+                foreach ($extractCandidates($dev) as $cand) {
+                    if (isset($trashedSet[$cand])) {
                         return false;
-                    }
-                    if (str_contains($cand, '-')) {
-                        $parts = explode('-', $cand);
-                        if (in_array(end($parts), $trashedSns, true)) {
-                            return false;
-                        }
                     }
                 }
                 return true;
             }));
         }
 
-        // Reseller filtering on driver devices:
-        // Option A: Reseller dapat melihat semua perangkat GenieACS (termasuk unassigned/baru colok),
-        // kecuali perangkat yang sudah terdaftar pada pelanggan Mitra Reseller lain.
-        if ($user && $user->hasRole('reseller')) {
+        // 2. Reseller filtering on live GenieACS devices
+        $isReseller = $user && ($user->hasRole('reseller') || (method_exists($user, 'isReseller') && $user->isReseller()));
+        if ($isReseller) {
             $effectiveResellerId = $user->getEffectiveResellerId() ?: $user->id;
-
-            $otherResellersSns = \App\Models\Customer\CustomerService::withoutGlobalScopes()
+            $otherResellersRaw = \App\Models\Customer\CustomerService::withoutGlobalScopes()
                 ->whereNotNull('reseller_id')
                 ->where('reseller_id', '!=', $effectiveResellerId)
                 ->pluck('onu_serial')
-                ->filter()
-                ->map(fn($s) => strtoupper(trim((string) $s)))
-                ->unique()
-                ->toArray();
+                ->filter();
+            $otherResellerSet = [];
+            foreach ($otherResellersRaw as $oVal) {
+                foreach (\App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates((string) $oVal) as $cand) {
+                    $otherResellerSet[$cand] = true;
+                }
+            }
 
-            if (!empty($devices)) {
-                $devices = array_values(array_filter($devices, function ($dev) use ($otherResellersSns) {
-                    $devSn = strtoupper(trim((string) ($dev['serial_number'] ?? ($dev['_id'] ?? ''))));
-                    $snToMatch = $devSn;
-                    if (str_contains($devSn, '-')) {
-                        $parts = explode('-', $devSn);
-                        $snToMatch = end($parts);
+            if (!empty($devices) && !empty($otherResellerSet)) {
+                $devices = array_values(array_filter($devices, function ($dev) use ($otherResellerSet, $extractCandidates) {
+                    foreach ($extractCandidates($dev) as $cand) {
+                        if (isset($otherResellerSet[$cand])) {
+                            return false;
+                        }
                     }
-                    return !in_array($devSn, $otherResellersSns, true) && !in_array($snToMatch, $otherResellersSns, true);
+                    return true;
                 }));
             }
         }
 
-        // Fallback or merge with dsBilling database records
-        $dbOnus = collect();
-        $dbAcs = collect();
+        // 3. Load dsBilling acs_devices records (NO arbitrary 200 cap, ordered by latest inform)
+        $acsQuery = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
+            ->whereNull('acs_devices.deleted_at')
+            ->with([
+                'customerService' => fn($q) => $q->withoutGlobalScopes()->with([
+                    'customer' => fn($cq) => $cq->withoutGlobalScopes()->with('branch'),
+                    'pppoeUser' => fn($pq) => $pq->withoutGlobalScopes(),
+                ]),
+                'onu' => fn($q) => $q->withoutGlobalScopes()->whereNull('deleted_at')->with([
+                    'olt' => fn($oq) => $oq->withoutGlobalScopes(),
+                    'ponPort' => fn($pq) => $pq->withoutGlobalScopes(),
+                    'odp' => fn($odq) => $odq->withoutGlobalScopes(),
+                    'branch',
+                    'vendor',
+                    'customer' => fn($cq) => $cq->withoutGlobalScopes()->with('branch'),
+                ]),
+                'odp' => fn($q) => $q->withoutGlobalScopes(),
+                'olt' => fn($q) => $q->withoutGlobalScopes(),
+                'vendor',
+            ])
+            ->orderByDesc('last_inform')
+            ->limit($limit);
 
-        if ($user && $user->hasRole('reseller')) {
-            $dbOnus = \App\Models\ISP\Onu::withoutGlobalScopes()
-                ->whereNull('deleted_at')
-                ->forReseller($user)
-                ->with(['customerService.customer', 'customerService.pppoeUser', 'odp', 'olt', 'vendor'])
-                ->get();
-            $dbAcs = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
-                ->whereNull('deleted_at')
-                ->forReseller($user)
-                ->with(['customerService.customer', 'onu', 'odp', 'olt'])
-                ->get();
-        } else {
-            $onusQuery = \App\Models\ISP\Onu::withoutGlobalScopes()
-                ->whereNull('deleted_at')
-                ->with(['customerService.customer', 'customerService.pppoeUser', 'odp', 'olt', 'vendor']);
-            $acsQuery = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
-                ->whereNull('deleted_at')
-                ->with(['customerService.customer', 'onu', 'odp', 'olt']);
+        if ($isReseller) {
+            $acsQuery->forReseller($user);
+        }
+        $dbAcs = $acsQuery->get();
 
-            if ($user && !empty($user->branch_id) && !$user->isSuperAdmin() && !$user->hasRole('administrator')) {
-                $onusQuery->where(function ($q) use ($user) {
-                    $q->where('branch_id', $user->branch_id)->orWhereNull('branch_id');
-                });
+        // Index live GenieACS devices by ALL normalized candidates to prevent HEX/ASCII duplicates
+        $existingKeys = [];
+        foreach ($devices as $d) {
+            foreach ($extractCandidates($d) as $cand) {
+                $existingKeys[$cand] = true;
             }
-
-            $dbOnus = $onusQuery->limit(200)->get();
-            $dbAcs = $acsQuery->limit(200)->get();
         }
 
-        // Index existing devices by normalized serial number to prevent duplicates
-        $existingSns = [];
-        foreach ($devices as $d) {
-            $devSn = strtoupper(trim((string) ($d['serial_number'] ?? ($d['_id'] ?? ''))));
-            if ($devSn !== '') {
-                $existingSns[$devSn] = true;
-                if (str_contains($devSn, '-')) {
-                    $snParts = explode('-', $devSn);
-                    $existingSns[end($snParts)] = true;
+        // 4. Append synced acs_devices from DB that were not returned by live NBI (e.g., if GenieACS unreachable/paginated)
+        $now = now();
+        foreach ($dbAcs as $ad) {
+            $adCands = array_unique(array_merge(
+                \App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates((string) $ad->serial_number),
+                \App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates((string) $ad->uuid)
+            ));
+            if (empty($adCands)) {
+                continue;
+            }
+
+            $alreadyPresent = false;
+            foreach ($adCands as $c) {
+                if (isset($existingKeys[$c])) {
+                    $alreadyPresent = true;
+                    break;
                 }
             }
-        }
-
-        // Convert and merge database records using Canonical Contract
-        $canonicalService = app(\App\Services\Network\CanonicalOnuDataService::class);
-        $matchedAcsBySn = $dbAcs->keyBy(fn($ad) => strtoupper(trim((string)$ad->serial_number)))->all();
-
-        foreach ($dbOnus as $onu) {
-            $sn = strtoupper(trim((string) $onu->serial_number));
-            if (empty($sn) || isset($existingSns[$sn])) {
+            if ($alreadyPresent) {
                 continue;
             }
-            $existingSns[$sn] = true;
+            foreach ($adCands as $c) {
+                $existingKeys[$c] = true;
+            }
 
-            $matchedAcs = $matchedAcsBySn[$sn] ?? $onu->acsDevice ?? null;
-            $canonical = $canonicalService->format($onu, $matchedAcs);
-            $devices[] = $canonicalService->formatForAcsProxy($canonical);
-        }
-
-        foreach ($dbAcs as $ad) {
             $sn = strtoupper(trim((string) $ad->serial_number));
-            if (empty($sn) || isset($existingSns[$sn])) {
-                continue;
-            }
-            $existingSns[$sn] = true;
-
+            $lastInform = $ad->last_inform ? \Carbon\Carbon::parse($ad->last_inform) : null;
             $isOffline = strtolower((string) $ad->status) === 'offline';
-            $isOnline = !$isOffline && (strtolower((string) $ad->status) === 'online')
-                && ($ad->last_inform && \Carbon\Carbon::parse($ad->last_inform)->diffInMinutes(now()) <= 120);
+            $isOnline = !$isOffline
+                && strtolower((string) $ad->status) === 'online'
+                && (!$lastInform || abs($now->diffInMinutes($lastInform)) <= 120);
 
-            $customerName = $ad->customerService?->customer?->name;
-            $pppoeUser = $ad->pppoe_username ?? '-';
-            $rxPower = $ad->signal !== null ? -abs((float) $ad->signal) : null;
-            $mfg = $ad->manufacturer ?: (str_starts_with($sn, 'HWTC') ? 'Huawei' : (str_starts_with($sn, 'ZTEG') ? 'ZTE' : 'ZTE'));
-            $model = $ad->model ?: ($ad->product_class ?: 'ONT');
+            $linkedOnu = $ad->onu;
+            $cs = $ad->customerService;
+            $customer = $cs?->customer ?? $linkedOnu?->customer;
+            $customerName = $customer?->name;
+            $pppoeUser = $cs?->pppoeUser?->username ?? $cs?->username ?? $ad->pppoe_username ?? '-';
+            $rxPower = $ad->signal !== null ? -abs((float) $ad->signal) : ($linkedOnu?->rx_power_dbm !== null ? (float) $linkedOnu->rx_power_dbm : null);
+            $txPower = $linkedOnu?->tx_power_dbm !== null ? (float) $linkedOnu->tx_power_dbm : null;
+
+            $mfg = $ad->manufacturer
+                ?: $ad->vendor?->name
+                ?: $linkedOnu?->vendor?->name
+                ?: (\App\Services\Network\CanonicalOnuDataService::resolveVendorFromSerial($sn) ?? 'ONT');
+            $model = $ad->model ?: ($ad->product_class ?: ($linkedOnu?->model ?: 'ONT'));
+
+            $olt = $linkedOnu?->olt ?? $ad->olt;
+            $ponPort = $linkedOnu?->ponPort;
+            $ponNum = $ponPort?->port_number ?? $linkedOnu?->pon_port;
+            $oltPon = $olt ? ($olt->name . ' / ' . ($ponPort?->name ?: ($ponNum ? 'PON ' . $ponNum : 'PON -'))) : null;
+            $branchName = $linkedOnu?->branch?->name ?? $customer?->branch?->name ?? null;
 
             $devices[] = [
                 '_id' => $ad->uuid ?: "{$mfg}-{$sn}",
+                'data_source' => 'genieacs',
+                'serial_number' => $sn,
                 '_deviceId' => [
                     '_Manufacturer' => $mfg,
                     '_ProductClass' => $model,
                     '_SerialNumber' => $sn,
                 ],
-                '_lastInform' => $ad->last_inform ? \Carbon\Carbon::parse($ad->last_inform)->toISOString() : null,
+                '_lastInform' => $lastInform ? $lastInform->toISOString() : null,
                 'is_online' => $isOnline,
                 'status' => $isOnline ? 'online' : 'offline',
                 'status_label' => $isOnline ? 'ONLINE' : 'OFFLINE',
-                'pon_status' => $isOnline ? 'online' : 'unknown',
+                'pon_status' => $linkedOnu ? app(\App\Services\Network\CanonicalOnuDataService::class)->resolvePonStatus($linkedOnu, $ad) : ($isOnline ? 'online' : 'unknown'),
                 'tr069_status' => $isOnline ? 'online' : 'offline',
                 'management_status' => $isOnline ? 'ONLINE' : 'OFFLINE',
                 'customer_name' => $customerName,
-                'customer_code' => $ad->customerService?->customer?->code,
-                'pppoe_username' => $pppoeUser,
-                'ssid' => $ad->wifi_ssid ?: 'Wi-Fi',
+                'customer_code' => $customer?->code,
+                'pppoe_username' => $pppoeUser ?: '-',
+                'ssid' => $ad->wifi_ssid ?: ($linkedOnu?->wifi_ssid ?: 'Wi-Fi'),
                 'rx_power' => $rxPower,
-                'tx_power' => null,
-                'odp_name' => $ad->odp?->name ?? $ad->odp?->code,
-                'olt_id' => $ad->olt_id,
-                'olt_name' => $ad->olt?->name,
+                'tx_power' => $txPower,
+                'rx_power_source' => $ad->signal !== null ? 'tr069' : ($linkedOnu?->rx_power_dbm !== null ? 'olt_ddm' : null),
+                'mac_address' => $ad->mac_address ?: $linkedOnu?->mac_address,
+                'ip_address' => $ad->ip_address ?: $cs?->ip_address,
+                'onu_id' => $linkedOnu?->id,
+                'odp_name' => $ad->odp?->name ?? $linkedOnu?->odp?->name ?? $linkedOnu?->odp?->code,
+                'olt_id' => $olt?->id,
+                'olt_name' => $olt?->name,
+                'olt_pon' => $oltPon,
+                'branch_id' => $linkedOnu?->branch_id ?? $customer?->branch_id,
+                'branch_name' => $branchName,
                 'VirtualParameters' => [
-                    'RXPower' => $rxPower !== null ? (string)$rxPower : null,
-                    'redaman' => $rxPower !== null ? (string)$rxPower : null,
-                    'SSID' => (string) ($ad->wifi_ssid ?: 'Wi-Fi'),
-                    'pppoeUsername' => (string) $pppoeUser,
+                    'RXPower' => $rxPower !== null ? (string) $rxPower : null,
+                    'redaman' => $rxPower !== null ? (string) $rxPower : null,
+                    'TXPower' => $txPower !== null ? (string) $txPower : null,
+                    'SSID' => (string) ($ad->wifi_ssid ?: ($linkedOnu?->wifi_ssid ?: 'Wi-Fi')),
+                    'pppoeUsername' => (string) ($pppoeUser ?: '-'),
                     'customerName' => (string) ($customerName ?: ''),
                 ],
-                'tags' => array_values(array_filter([$ad->odp?->name, $ad->olt?->name])),
+                'tags' => array_values(array_filter([$ad->odp?->name ?? $linkedOnu?->odp?->name, $olt?->name])),
             ];
         }
 
-        // Enrich any remaining devices with customer names from dsBilling database
-        if (!empty($devices)) {
-            $candidateSns = [];
-            foreach ($devices as $d) {
-                $devSn = strtoupper(trim((string) ($d['serial_number'] ?? ($d['_id'] ?? ''))));
-                if ($devSn !== '') {
-                    $candidateSns[] = $devSn;
-                    if (str_contains($devSn, '-')) {
-                        $parts = explode('-', $devSn);
-                        $candidateSns[] = end($parts);
+        // 5. Optional legacy mode (?source=all): also include pure-OLT ONUs not registered in GenieACS
+        if ($includePureOlt) {
+            $onusQuery = \App\Models\ISP\Onu::withoutGlobalScopes()
+                ->whereNull('onus.deleted_at')
+                ->with(['customerService.customer.branch', 'customerService.pppoeUser', 'customer.branch', 'odp', 'olt', 'ponPort', 'branch', 'vendor', 'acsDevice'])
+                ->orderByDesc('updated_at')
+                ->limit($limit);
+
+            if ($isReseller) {
+                $onusQuery->forReseller($user);
+            } elseif ($user && !empty($user->branch_id) && !$user->isSuperAdmin() && !$user->hasRole('administrator')) {
+                $onusQuery->where(function ($q) use ($user) {
+                    $q->where('branch_id', $user->branch_id)->orWhereNull('branch_id');
+                });
+            }
+
+            $canonicalService = app(\App\Services\Network\CanonicalOnuDataService::class);
+            foreach ($onusQuery->get() as $onu) {
+                $onuCands = \App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates((string) $onu->serial_number);
+                if (empty($onuCands)) {
+                    continue;
+                }
+                $dup = false;
+                foreach ($onuCands as $c) {
+                    if (isset($existingKeys[$c])) {
+                        $dup = true;
+                        break;
                     }
                 }
+                if ($dup) {
+                    continue;
+                }
+                foreach ($onuCands as $c) {
+                    $existingKeys[$c] = true;
+                }
+                $canonical = $canonicalService->format($onu, $onu->acsDevice, ['data_source' => 'olt']);
+                $devices[] = $canonicalService->formatForAcsProxy($canonical);
             }
-            $candidateSns = array_values(array_unique(array_filter($candidateSns)));
+        }
+
+        // 6. Enrich all devices with dsBilling DB metadata (HEX<->ASCII SN match) + Web-parity real-time status
+        if (!empty($devices)) {
+            $allLookupKeys = [];
+            foreach ($devices as $d) {
+                foreach ($extractCandidates($d) as $cand) {
+                    $allLookupKeys[$cand] = true;
+                }
+            }
+            $candidateSns = array_keys($allLookupKeys);
+
+            $dbOnuMap = [];
+            $dbAcsMap = [];
+            $metaMap = [];
+            $activeIpFlip = [];
 
             if (!empty($candidateSns)) {
+                try {
+                    $activeIps = \App\Models\ISP\OnlineSession::pluck('address')->filter()->all();
+                    $activeIpFlip = array_flip($activeIps);
+                } catch (\Throwable) {
+                    $activeIpFlip = [];
+                }
+
                 $custServices = \App\Models\Customer\CustomerService::withoutGlobalScopes()
                     ->with([
-                        'customer' => fn($q) => $q->withoutGlobalScopes(),
-                        'onu' => fn($q) => $q->withoutGlobalScopes()->with(['odp' => fn($o) => $o->withoutGlobalScopes()]),
+                        'customer' => fn($q) => $q->withoutGlobalScopes()->with('branch'),
+                        'pppoeUser' => fn($q) => $q->withoutGlobalScopes(),
+                        'onu' => fn($q) => $q->withoutGlobalScopes()->whereNull('deleted_at')->with([
+                            'odp' => fn($o) => $o->withoutGlobalScopes(),
+                            'olt' => fn($o) => $o->withoutGlobalScopes(),
+                            'ponPort' => fn($o) => $o->withoutGlobalScopes(),
+                            'branch',
+                            'vendor',
+                        ]),
                     ])
                     ->where(function ($query) use ($candidateSns) {
-                        $query->whereHas('onu', fn($q) => $q->whereIn('serial_number', $candidateSns))
+                        $query->whereHas('onu', fn($q) => $q->whereNull('deleted_at')->whereIn('serial_number', $candidateSns))
                               ->orWhereIn('onu_serial', $candidateSns);
                     })
                     ->get();
 
-                $dbOnus = \App\Models\ISP\Onu::withoutGlobalScopes()
+                $dbOnusList = \App\Models\ISP\Onu::withoutGlobalScopes()
+                    ->whereNull('deleted_at')
                     ->whereIn('serial_number', $candidateSns)
-                    ->with(['odp' => fn($q) => $q->withoutGlobalScopes(), 'customer' => fn($q) => $q->withoutGlobalScopes()])
+                    ->with([
+                        'odp' => fn($q) => $q->withoutGlobalScopes(),
+                        'olt' => fn($q) => $q->withoutGlobalScopes(),
+                        'ponPort' => fn($q) => $q->withoutGlobalScopes(),
+                        'branch',
+                        'vendor',
+                        'customer' => fn($q) => $q->withoutGlobalScopes()->with('branch'),
+                        'customerService' => fn($q) => $q->withoutGlobalScopes()->with([
+                            'customer' => fn($cq) => $cq->withoutGlobalScopes()->with('branch'),
+                            'pppoeUser' => fn($pq) => $pq->withoutGlobalScopes(),
+                        ]),
+                    ])
                     ->get();
-                $dbOnuMap = [];
-                foreach ($dbOnus as $o) {
-                    $dbOnuMap[strtoupper(trim((string)$o->serial_number))] = $o;
-                }
 
-                $dbAcsList = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
-                    ->where(function ($q) use ($candidateSns) {
-                        $q->whereIn('serial_number', $candidateSns)
-                          ->orWhereIn('uuid', $candidateSns);
-                    })
-                    ->with(['odp' => fn($q) => $q->withoutGlobalScopes(), 'customerService.customer' => fn($q) => $q->withoutGlobalScopes()])
-                    ->get();
-
-                $dbAcsMap = [];
-                foreach ($dbAcsList as $a) {
-                    if (!empty($a->serial_number)) {
-                        $dbAcsMap[strtoupper(trim((string)$a->serial_number))] = $a;
-                    }
-                    if (!empty($a->uuid)) {
-                        $dbAcsMap[strtoupper(trim((string)$a->uuid))] = $a;
+                foreach ($dbOnusList as $o) {
+                    foreach (\App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates((string) $o->serial_number) as $c) {
+                        $dbOnuMap[$c] = $o;
                     }
                 }
 
-                $metaMap = [];
+                foreach ($dbAcs as $a) {
+                    foreach (\App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates((string) $a->serial_number) as $c) {
+                        $dbAcsMap[$c] = $a;
+                    }
+                    foreach (\App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates((string) $a->uuid) as $c) {
+                        $dbAcsMap[$c] = $a;
+                    }
+                }
+
                 foreach ($custServices as $cs) {
-                    $keys = array_filter([
-                        $cs->onu_serial ? strtoupper($cs->onu_serial) : null,
-                        $cs->onu?->serial_number ? strtoupper($cs->onu->serial_number) : null
-                    ]);
                     $meta = [
                         'customer_name' => $cs->customer?->name,
-                        'pppoe_username' => $cs->username,
-                        'lat' => $cs->customer?->latitude ? (float)$cs->customer->latitude : null,
-                        'lng' => $cs->customer?->longitude ? (float)$cs->customer->longitude : null,
+                        'customer_code' => $cs->customer?->code,
+                        'pppoe_username' => $cs->pppoeUser?->username ?? $cs->username,
+                        'ip_address' => $cs->ip_address,
+                        'branch_id' => $cs->branch_id ?? $cs->customer?->branch_id ?? $cs->onu?->branch_id,
+                        'branch_name' => $cs->customer?->branch?->name ?? $cs->onu?->branch?->name,
+                        'lat' => $cs->customer?->latitude ? (float) $cs->customer->latitude : null,
+                        'lng' => $cs->customer?->longitude ? (float) $cs->customer->longitude : null,
                         'odp_name' => $cs->onu?->odp?->name ?? $cs->onu?->odp?->code,
-                        'rx_power' => $cs->onu?->rx_power_dbm !== null ? (float)$cs->onu->rx_power_dbm : null,
+                        'rx_power' => $cs->onu?->rx_power_dbm !== null ? (float) $cs->onu->rx_power_dbm : null,
+                        'tx_power' => $cs->onu?->tx_power_dbm !== null ? (float) $cs->onu->tx_power_dbm : null,
                     ];
-                    foreach ($keys as $k) {
-                        $metaMap[$k] = $meta;
+
+                    $rawKeys = array_filter([$cs->onu_serial, $cs->onu?->serial_number]);
+                    foreach ($rawKeys as $rk) {
+                        foreach (\App\Services\Network\CanonicalOnuDataService::normalizeSnCandidates((string) $rk) as $c) {
+                            $metaMap[$c] = $meta;
+                        }
+                    }
+                }
+            }
+
+            foreach ($devices as &$d) {
+                $d['data_source'] = $d['data_source'] ?? 'genieacs';
+                $cands = $extractCandidates($d);
+
+                $matched = null;
+                $dbOnu = null;
+                $dbAcsRec = null;
+                $isOfflineConfirmed = false;
+
+                foreach ($cands as $c) {
+                    if ($matched === null && isset($metaMap[$c])) {
+                        $matched = $metaMap[$c];
+                    }
+                    if ($dbOnu === null && isset($dbOnuMap[$c])) {
+                        $dbOnu = $dbOnuMap[$c];
+                    }
+                    if ($dbAcsRec === null && isset($dbAcsMap[$c])) {
+                        $dbAcsRec = $dbAcsMap[$c];
+                    }
+                    if (\Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$c}")) {
+                        $isOfflineConfirmed = true;
                     }
                 }
 
-                foreach ($devices as &$d) {
-                    $devSn = strtoupper(trim((string) ($d['serial_number'] ?? ($d['_id'] ?? ''))));
-                    $snParts = explode('-', $devSn);
-                    $snShort = end($snParts);
-                    
-                    $matched = $metaMap[$devSn] ?? ($metaMap[$snShort] ?? null);
-                    $dbOnu = $dbOnuMap[$devSn] ?? ($dbOnuMap[$snShort] ?? null);
-                    $dbAcs = $dbAcsMap[$devSn] ?? ($dbAcsMap[$snShort] ?? null);
+                // Clean Serial Number & Canonical Vendor / Model
+                $cleanSn = strtoupper(trim((string) (
+                    $d['_deviceId']['_SerialNumber']
+                    ?? $d['serial_number']
+                    ?? ($dbAcsRec?->serial_number)
+                    ?? ($dbOnu?->serial_number)
+                    ?? (str_contains((string) ($d['_id'] ?? ''), '-') ? last(explode('-', (string) $d['_id'])) : ($d['_id'] ?? ''))
+                )));
+                $d['serial_number'] = $cleanSn;
 
-                    $isOfflineConfirmed = \Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$devSn}")
-                        || \Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$snShort}");
+                $rawMfg = trim((string) ($d['_deviceId']['_Manufacturer'] ?? $d['manufacturer'] ?? ''));
+                $isGenericMfg = ($rawMfg === '' || in_array(strtolower($rawMfg), ['unknown', 'ont', 'onu', 'modem', 'generic'], true));
+                if ($isGenericMfg) {
+                    $resolvedMfg = \App\Services\Network\CanonicalOnuDataService::resolveVendorFromSerial($cleanSn)
+                        ?? $dbOnu?->vendor?->name
+                        ?? $dbAcsRec?->manufacturer
+                        ?? $dbAcsRec?->vendor?->name
+                        ?? 'ONT';
+                    $d['_deviceId']['_Manufacturer'] = $resolvedMfg;
+                    $d['manufacturer'] = $resolvedMfg;
+                    $d['vendor'] = $resolvedMfg;
+                } else {
+                    $d['manufacturer'] = $rawMfg;
+                    $d['vendor'] = $rawMfg;
+                }
 
-                    // Sinkronisasi status online/offline real-time dengan basis data lokal dsBilling
-                    if ($isOfflineConfirmed || ($dbAcs && strtolower((string) $dbAcs->status) === 'offline')) {
-                        $d['is_online'] = false;
-                        $d['status'] = 'offline';
-                        $d['status_label'] = 'OFFLINE';
-                        $d['management_status'] = 'OFFLINE';
-                        $d['tr069_status'] = 'offline';
-                    } elseif ($dbOnu && in_array(strtolower((string) $dbOnu->status), ['inactive', 'dismantled', 'replaced'], true)) {
-                        $d['is_online'] = false;
-                        $d['status'] = 'offline';
-                        $d['status_label'] = 'OFFLINE';
-                        $d['management_status'] = 'OFFLINE';
-                        $d['tr069_status'] = 'offline';
-                    } elseif ($dbOnu && ($dbOnu->status === 'los' || ($dbOnu->rx_power_dbm !== null && (float)$dbOnu->rx_power_dbm <= -35.0))) {
-                        $d['is_online'] = false;
-                        $d['status'] = 'offline';
-                        $d['status_label'] = 'LOS';
-                        $d['management_status'] = 'LOS';
-                        $d['pon_status'] = 'los';
-                    } elseif (!isset($d['is_online'])) {
-                        $lastInform = $d['_lastInform'] ?? null;
-                        $diffSec = $lastInform ? abs(now()->diffInSeconds(\Carbon\Carbon::parse($lastInform))) : 999999;
-                        $d['is_online'] = $diffSec <= (\App\Services\Network\CanonicalOnuDataService::TR069_FRESH_MINUTES * 60);
-                        $d['status'] = $d['is_online'] ? 'online' : 'offline';
-                        $d['status_label'] = $d['is_online'] ? 'ONLINE' : 'OFFLINE';
-                        $d['management_status'] = $d['is_online'] ? 'ONLINE' : 'OFFLINE';
-                    } else {
-                        $d['status'] = !empty($d['is_online']) ? 'online' : 'offline';
-                        $d['status_label'] = !empty($d['is_online']) ? 'ONLINE' : 'OFFLINE';
-                        $d['management_status'] = !empty($d['is_online']) ? 'ONLINE' : 'OFFLINE';
+                $rawModel = trim((string) ($d['_deviceId']['_ProductClass'] ?? $d['model'] ?? ''));
+                if ($rawModel === '' || in_array(strtolower($rawModel), ['unknown', 'modem', 'modem onu'], true)) {
+                    $resolvedModel = $dbAcsRec?->model ?: ($dbAcsRec?->product_class ?: ($dbOnu?->model ?: 'ONT'));
+                    $d['_deviceId']['_ProductClass'] = $resolvedModel;
+                    $d['model'] = $resolvedModel;
+                    $d['product_class'] = $resolvedModel;
+                }
+
+                // Optical Power via AcsTelemetryParser (Live TR-069 -> OLT DDM -> ACS DB; ZERO -19.5 placeholder!)
+                $optical = \App\Services\ACS\AcsTelemetryParser::parseOptical($d, $dbOnu, $dbAcsRec);
+                $rxPower = $optical['rx_power'] ?? ($d['rx_power'] ?? ($matched['rx_power'] ?? null));
+                $txPower = $optical['tx_power'] ?? ($d['tx_power'] ?? ($matched['tx_power'] ?? null));
+                $d['rx_power'] = $rxPower !== null ? (float) $rxPower : null;
+                $d['tx_power'] = $txPower !== null ? (float) $txPower : null;
+                if ($d['rx_power'] !== null || $d['tx_power'] !== null) {
+                    $rxStr = $d['rx_power'] !== null ? sprintf('%.2f dBm', $d['rx_power']) : '-';
+                    $txStr = $d['tx_power'] !== null ? sprintf('%.2f dBm', $d['tx_power']) : '-';
+                    $d['rx_tx_power'] = "{$rxStr} / {$txStr}";
+                }
+
+                // Real-time Status Evaluation (100% PARITY with Web /acs/devices pollLiveStatus)
+                $lastInformStr = $d['_lastInform'] ?? ($dbAcsRec?->last_inform?->toISOString());
+                $lastInform = $lastInformStr ? \Carbon\Carbon::parse($lastInformStr) : null;
+                $diffMin = $lastInform ? abs($now->diffInMinutes($lastInform)) : 999999;
+
+                $isPhysicalLinkDown = false;
+                $isLos = false;
+                $hasActiveOnu = false;
+                if ($dbOnu) {
+                    $onuStatus = strtolower((string) $dbOnu->status);
+                    $onuOpStatus = strtolower((string) $dbOnu->operational_status);
+                    $onuRx = $dbOnu->rx_power_dbm !== null ? (float) $dbOnu->rx_power_dbm : null;
+
+                    if (in_array($onuStatus, ['inactive', 'dismantled', 'replaced'], true)) {
+                        $isPhysicalLinkDown = true;
+                    } elseif ($onuStatus === 'los' || $onuOpStatus === 'los' || ($onuRx !== null && $onuRx <= -30.0)) {
+                        $isPhysicalLinkDown = true;
+                        $isLos = true;
+                    } elseif ($onuStatus === 'active' && ($onuRx === null || $onuRx > -30.0)) {
+                        $hasActiveOnu = true;
                     }
+                }
+                if ($d['rx_power'] !== null && $d['rx_power'] <= -30.0) {
+                    $isLos = true;
+                }
 
-                    if (empty($d['customer_name'])) {
-                        $d['customer_name'] = $matched['customer_name'] 
-                            ?? $dbOnu?->customer?->name 
-                            ?? $dbAcs?->customerService?->customer?->name 
-                            ?? null;
-                    }
+                $devIp = $d['_ip'] ?? $d['ip_address'] ?? $dbAcsRec?->ip_address ?? null;
+                $hasActiveIp = !empty($devIp) && isset($activeIpFlip[$devIp]);
 
-                    if (empty($d['pppoe_username']) || $d['pppoe_username'] === '-') {
-                        $d['pppoe_username'] = $matched['pppoe_username'] 
-                            ?? $dbOnu?->pppoe_username 
-                            ?? $dbAcs?->pppoe_username 
-                            ?? '-';
-                    }
+                if ($isOfflineConfirmed) {
+                    $isOnline = false;
+                    $mgmtStatus = 'OFFLINE';
+                    $tr069Status = 'offline';
+                } elseif ($isLos) {
+                    $isOnline = false;
+                    $mgmtStatus = 'LOS';
+                    $tr069Status = ($diffMin <= 15) ? 'online' : 'offline';
+                } elseif ($isPhysicalLinkDown) {
+                    $isOnline = false;
+                    $mgmtStatus = 'OFFLINE';
+                    $tr069Status = 'offline';
+                } elseif ($lastInform && $diffMin <= 15) {
+                    // Fresh live Inform <= 15m: ONLINE (NEVER overridden by stale dbAcs->status === 'offline'!)
+                    $isOnline = true;
+                    $mgmtStatus = ($d['rx_power'] !== null && $d['rx_power'] < -27.0) ? 'LOW_RX' : 'ONLINE';
+                    $tr069Status = 'online';
+                } elseif ($hasActiveOnu && $lastInform && $diffMin <= 60) {
+                    $isOnline = true;
+                    $mgmtStatus = ($d['rx_power'] !== null && $d['rx_power'] < -27.0) ? 'LOW_RX' : 'ONLINE';
+                    $tr069Status = 'stale';
+                } elseif ($hasActiveIp && $lastInform && $diffMin <= 45) {
+                    $isOnline = true;
+                    $mgmtStatus = ($d['rx_power'] !== null && $d['rx_power'] < -27.0) ? 'LOW_RX' : 'ONLINE';
+                    $tr069Status = 'stale';
+                } elseif ($d['data_source'] === 'olt' && isset($d['is_online'])) {
+                    $isOnline = (bool) $d['is_online'];
+                    $mgmtStatus = $d['management_status'] ?? ($isOnline ? 'ONLINE' : 'OFFLINE');
+                    $tr069Status = $d['tr069_status'] ?? 'unprovisioned';
+                } else {
+                    $isOnline = false;
+                    $mgmtStatus = 'OFFLINE';
+                    $tr069Status = ($diffMin <= 120) ? 'stale' : 'offline';
+                }
 
-                    $resolvedLat = $matched['lat'] 
-                        ?? ($dbOnu?->latitude ? (float)$dbOnu->latitude : null)
-                        ?? ($dbAcs?->latitude ? (float)$dbAcs->latitude : null)
-                        ?? ($dbOnu?->customer?->latitude ? (float)$dbOnu->customer->latitude : null);
+                $d['is_online'] = $isOnline;
+                $d['status'] = $isOnline ? 'online' : 'offline';
+                $d['status_label'] = $mgmtStatus;
+                $d['management_status'] = $mgmtStatus;
+                $d['tr069_status'] = $tr069Status;
+                if (!isset($d['pon_status'])) {
+                    $d['pon_status'] = $isLos ? 'los' : ($hasActiveOnu ? 'online' : ($isOnline ? 'online' : 'offline'));
+                }
 
-                    $resolvedLng = $matched['lng'] 
-                        ?? ($dbOnu?->longitude ? (float)$dbOnu->longitude : null)
-                        ?? ($dbAcs?->longitude ? (float)$dbAcs->longitude : null)
-                        ?? ($dbOnu?->customer?->longitude ? (float)$dbOnu->customer->longitude : null);
-
-                    $resolvedOdp = $matched['odp_name'] 
-                        ?? $dbOnu?->odp?->name 
-                        ?? $dbAcs?->odp?->name 
+                // Customer, PPPoE, MAC, IP, OLT/PON, ODP, Branch, ONU ID Enrichment
+                if (empty($d['customer_name'])) {
+                    $d['customer_name'] = $matched['customer_name']
+                        ?? $dbOnu?->customerService?->customer?->name
+                        ?? $dbOnu?->customer?->name
+                        ?? $dbAcsRec?->customerService?->customer?->name
                         ?? null;
+                }
+                if (empty($d['customer_code'])) {
+                    $d['customer_code'] = $matched['customer_code']
+                        ?? $dbOnu?->customerService?->customer?->code
+                        ?? $dbOnu?->customer?->code
+                        ?? $dbAcsRec?->customerService?->customer?->code
+                        ?? null;
+                }
 
-                    if ($resolvedLat !== null && $resolvedLng !== null) {
-                        $d['latitude'] = $resolvedLat;
-                        $d['longitude'] = $resolvedLng;
-                        if (!isset($d['tags']) || !is_array($d['tags'])) {
-                            $d['tags'] = [];
-                        }
-                        $hasGeoTag = false;
-                        foreach ($d['tags'] as $t) {
-                            if (is_string($t) && str_starts_with($t, 'geo:')) {
-                                $hasGeoTag = true;
-                                break;
-                            }
-                        }
-                        if (!$hasGeoTag) {
-                            $d['tags'][] = "geo:{$resolvedLat},{$resolvedLng}";
+                if (empty($d['pppoe_username']) || $d['pppoe_username'] === '-') {
+                    $d['pppoe_username'] = $matched['pppoe_username']
+                        ?? $dbOnu?->customerService?->pppoeUser?->username
+                        ?? $dbOnu?->customerService?->username
+                        ?? $dbOnu?->pppoe_username
+                        ?? $dbAcsRec?->customerService?->pppoeUser?->username
+                        ?? $dbAcsRec?->customerService?->username
+                        ?? $dbAcsRec?->pppoe_username
+                        ?? '-';
+                }
+
+                if (empty($d['mac_address'])) {
+                    $d['mac_address'] = $dbAcsRec?->mac_address
+                        ?? $dbOnu?->mac_address
+                        ?? ($d['VirtualParameters']['PonMac']['_value'] ?? ($d['VirtualParameters']['PonMac'] ?? null))
+                        ?? ($d['InternetGatewayDevice']['LANDevice']['1']['LANEthernetInterfaceConfig']['1']['MACAddress']['_value'] ?? null);
+                }
+
+                if (empty($d['ip_address'])) {
+                    $d['ip_address'] = $d['_ip']
+                        ?? $dbAcsRec?->ip_address
+                        ?? $matched['ip_address']
+                        ?? ($d['VirtualParameters']['pppoeIP']['_value'] ?? ($d['VirtualParameters']['pppoeIP'] ?? null));
+                }
+
+                if (empty($d['onu_id']) && $dbOnu) {
+                    $d['onu_id'] = $dbOnu->id;
+                }
+
+                $resolvedOlt = $dbOnu?->olt ?? $dbAcsRec?->olt;
+                if (empty($d['olt_id']) && $resolvedOlt) {
+                    $d['olt_id'] = $resolvedOlt->id;
+                }
+                if (empty($d['olt_name']) && $resolvedOlt) {
+                    $d['olt_name'] = $resolvedOlt->name;
+                }
+                if (empty($d['olt_pon']) && $resolvedOlt) {
+                    $ponName = $dbOnu?->ponPort?->name
+                        ?: ($dbOnu?->ponPort?->port_number ? 'PON ' . $dbOnu->ponPort->port_number
+                        : ($dbOnu?->pon_port ? 'PON ' . $dbOnu->pon_port : null));
+                    $d['olt_pon'] = $ponName ? "{$resolvedOlt->name} / {$ponName}" : $resolvedOlt->name;
+                }
+
+                $resolvedBranchId = $d['branch_id']
+                    ?? $dbOnu?->branch_id
+                    ?? $matched['branch_id']
+                    ?? $dbOnu?->customer?->branch_id
+                    ?? $dbAcsRec?->customerService?->customer?->branch_id
+                    ?? null;
+                $d['branch_id'] = $resolvedBranchId;
+
+                if (empty($d['branch_name'])) {
+                    $d['branch_name'] = $dbOnu?->branch?->name
+                        ?? $matched['branch_name']
+                        ?? $dbOnu?->customer?->branch?->name
+                        ?? $dbAcsRec?->customerService?->customer?->branch?->name
+                        ?? null;
+                }
+
+                $resolvedLat = $matched['lat']
+                    ?? ($dbOnu?->latitude ? (float) $dbOnu->latitude : null)
+                    ?? ($dbAcsRec?->latitude ? (float) $dbAcsRec->latitude : null)
+                    ?? ($dbOnu?->customer?->latitude ? (float) $dbOnu->customer->latitude : null);
+
+                $resolvedLng = $matched['lng']
+                    ?? ($dbOnu?->longitude ? (float) $dbOnu->longitude : null)
+                    ?? ($dbAcsRec?->longitude ? (float) $dbAcsRec->longitude : null)
+                    ?? ($dbOnu?->customer?->longitude ? (float) $dbOnu->customer->longitude : null);
+
+                $resolvedOdp = $matched['odp_name']
+                    ?? $dbOnu?->odp?->name
+                    ?? $dbOnu?->odp?->code
+                    ?? $dbAcsRec?->odp?->name
+                    ?? null;
+
+                if ($resolvedLat !== null && $resolvedLng !== null) {
+                    $d['latitude'] = $resolvedLat;
+                    $d['longitude'] = $resolvedLng;
+                    if (!isset($d['tags']) || !is_array($d['tags'])) {
+                        $d['tags'] = [];
+                    }
+                    $hasGeoTag = false;
+                    foreach ($d['tags'] as $t) {
+                        if (is_string($t) && str_starts_with($t, 'geo:')) {
+                            $hasGeoTag = true;
+                            break;
                         }
                     }
-
-                    if ($resolvedOdp) {
-                        $d['odp_name'] = $resolvedOdp;
-                        if (!isset($d['tags']) || !is_array($d['tags'])) {
-                            $d['tags'] = [];
-                        }
-                        $hasOdpTag = false;
-                        foreach ($d['tags'] as $t) {
-                            if (is_string($t) && str_starts_with($t, 'odp:')) {
-                                $hasOdpTag = true;
-                                break;
-                            }
-                        }
-                        if (!$hasOdpTag) {
-                            $d['tags'][] = "odp:{$resolvedOdp}";
-                        }
-                    }
-
-                    if (!isset($d['rx_power']) && !empty($matched['rx_power'])) {
-                        $d['rx_power'] = $matched['rx_power'];
+                    if (!$hasGeoTag) {
+                        $d['tags'][] = "geo:{$resolvedLat},{$resolvedLng}";
                     }
                 }
-                unset($d);
+
+                if ($resolvedOdp) {
+                    $d['odp_name'] = $resolvedOdp;
+                    if (!isset($d['tags']) || !is_array($d['tags'])) {
+                        $d['tags'] = [];
+                    }
+                    $hasOdpTag = false;
+                    foreach ($d['tags'] as $t) {
+                        if (is_string($t) && str_starts_with($t, 'odp:')) {
+                            $hasOdpTag = true;
+                            break;
+                        }
+                    }
+                    if (!$hasOdpTag) {
+                        $d['tags'][] = "odp:{$resolvedOdp}";
+                    }
+                }
+            }
+            unset($d);
+
+            // 7. Enforce branch scope for non-global-branch, non-admin staff (keeps same-branch & unassigned)
+            if ($user && !$isReseller && !empty($user->branch_id) && !$user->isSuperAdmin() && !$user->hasRole('administrator')) {
+                $branchName = strtolower($user->branch?->name ?? '');
+                $isGlobalBranch = in_array($branchName, ['pusat', 'cabang pusat', 'utama', 'cabang utama', 'head office', 'kantor pusat']);
+                if (!$isGlobalBranch) {
+                    $allowedBranches = [(int) $user->branch_id];
+                    if (!empty($user->wilayah)) {
+                        $kws = $user->getEffectiveTerritoryKeywords();
+                        if (!empty($kws)) {
+                            $matchedBranches = \App\Models\Master\Branch::where(function ($bq) use ($kws) {
+                                foreach ($kws as $kw) {
+                                    $bq->orWhere('name', 'like', "%{$kw}%")
+                                       ->orWhere('code', 'like', "%{$kw}%");
+                                }
+                            })->pluck('id')->all();
+                            $allowedBranches = array_values(array_unique(array_merge($allowedBranches, $matchedBranches)));
+                        }
+                    }
+                    $devices = array_values(array_filter($devices, function ($dev) use ($allowedBranches) {
+                        $devBranch = $dev['branch_id'] ?? null;
+                        return $devBranch === null || in_array((int) $devBranch, $allowedBranches, true);
+                    }));
+                }
             }
         }
-
-        // Pastikan seluruh item perangkat memiliki atribut real-time is_online dan status eksplisit
-        foreach ($devices as &$devItem) {
-            $itemSn = strtoupper(trim((string) ($devItem['serial_number'] ?? ($devItem['_id'] ?? ''))));
-            $itemParts = explode('-', $itemSn);
-            $itemSnShort = end($itemParts);
-
-            if (\Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$itemSn}") || \Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$itemSnShort}")) {
-                $devItem['is_online'] = false;
-                $devItem['status'] = 'offline';
-                $devItem['status_label'] = 'OFFLINE';
-                $devItem['management_status'] = 'OFFLINE';
-            } elseif (!isset($devItem['is_online'])) {
-                $li = $devItem['_lastInform'] ?? null;
-                $diffSec = $li ? abs(now()->diffInSeconds(\Carbon\Carbon::parse($li))) : 999999;
-                $devItem['is_online'] = $diffSec <= (\App\Services\Network\CanonicalOnuDataService::TR069_FRESH_MINUTES * 60);
-            }
-            if (!isset($devItem['status'])) {
-                $devItem['status'] = !empty($devItem['is_online']) ? 'online' : 'offline';
-            }
-            if (!isset($devItem['status_label'])) {
-                $devItem['status_label'] = !empty($devItem['is_online']) ? 'ONLINE' : 'OFFLINE';
-            }
-            if (!isset($devItem['management_status'])) {
-                $devItem['management_status'] = $devItem['status_label'];
-            }
-        }
-        unset($devItem);
 
         return response()->json([
             'success' => true,
+            'source' => $includePureOlt ? 'all' : 'genieacs',
+            'count' => count($devices),
             'data' => $devices,
         ]);
     }
