@@ -228,14 +228,12 @@ class Create extends AdminComponent
     {
         $serviceProfiles = ServiceProfile::active()
             ->where(fn($q) => $q->where('service_type', 'pppoe')->orWhere('service_type', 'combined'))
-            ->get();
-        $routers = Router::active()->get();
-        $networkProfiles = \App\Models\Provisioning\NetworkProfile::all();
-        $odps = \App\Models\ISP\Odp::all();
-        $onus = \App\Models\ISP\Onu::all();
+            ->get(['id', 'name', 'download_speed', 'upload_speed', 'base_price']);
+        $routers = Router::active()->get(['id', 'name']);
+        $odps = \App\Models\ISP\Odp::orderBy('name')->get(['id', 'name']);
         $userQueryService = app(\App\Services\Auth\UserQueryService::class);
         $resellers = $userQueryService->getResellers();
 
-        return view('livewire.isp.pppoe-user.create', compact('serviceProfiles', 'routers', 'networkProfiles', 'odps', 'onus', 'resellers'));
+        return view('livewire.isp.pppoe-user.create', compact('serviceProfiles', 'routers', 'odps', 'resellers'));
     }
 }

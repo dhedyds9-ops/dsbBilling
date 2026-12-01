@@ -243,6 +243,8 @@ class Edit extends AdminComponent
         // 4. Update / Create PPPoE or Hotspot User
         $formattedMac = $this->mac_address ? strtoupper(str_replace('-', ':', trim($this->mac_address))) : null;
 
+        $needsHardwareSync = false;
+
         if ($this->service_type === 'pppoe') {
             $pppoe = $cs->pppoeUser ?? PPPoEUser::where('customer_service_id', $cs->id)->first();
             $pppoeData = [
@@ -263,6 +265,25 @@ class Edit extends AdminComponent
             }
 
             if ($pppoe) {
+                $before = [
+                    'username'           => (string) $pppoe->username,
+                    'service_profile_id' => $pppoe->service_profile_id ? (int) $pppoe->service_profile_id : null,
+                    'router_id'          => $pppoe->router_id ? (int) $pppoe->router_id : null,
+                    'static_ip'          => $pppoe->static_ip ?: null,
+                    'mac_address'        => $pppoe->mac_address ?: null,
+                    'status'             => (string) $pppoe->status,
+                ];
+                $after = [
+                    'username'           => (string) $pppoeData['username'],
+                    'service_profile_id' => $pppoeData['service_profile_id'] ? (int) $pppoeData['service_profile_id'] : null,
+                    'router_id'          => $pppoeData['router_id'] ? (int) $pppoeData['router_id'] : null,
+                    'static_ip'          => $pppoeData['static_ip'],
+                    'mac_address'        => $pppoeData['mac_address'],
+                    'status'             => (string) $pppoeData['status'],
+                ];
+                $passwordChanged = !empty($this->password) && $this->password !== $pppoe->password;
+                $needsHardwareSync = ($before !== $after) || $passwordChanged;
+
                 $pppoe->update($pppoeData);
             } else {
                 $pppoeData['customer_service_id'] = $cs->id;
@@ -271,6 +292,7 @@ class Edit extends AdminComponent
                 $pppoeData['reseller_id'] = $customer->reseller_id;
                 $pppoeData['password'] = $this->password ?: '123456';
                 $pppoe = PPPoEUser::create($pppoeData);
+                $needsHardwareSync = true;
             }
         } elseif ($this->service_type === 'hotspot') {
             $hotspot = $cs->hotspotUser ?? HotspotUser::where('customer_service_id', $cs->id)->first();
@@ -292,6 +314,25 @@ class Edit extends AdminComponent
             }
 
             if ($hotspot) {
+                $before = [
+                    'username'           => (string) $hotspot->username,
+                    'service_profile_id' => $hotspot->service_profile_id ? (int) $hotspot->service_profile_id : null,
+                    'router_id'          => $hotspot->router_id ? (int) $hotspot->router_id : null,
+                    'static_ip'          => $hotspot->static_ip ?: null,
+                    'mac_address'        => $hotspot->mac_address ?: null,
+                    'status'             => (string) $hotspot->status,
+                ];
+                $after = [
+                    'username'           => (string) $hotspotData['username'],
+                    'service_profile_id' => $hotspotData['service_profile_id'] ? (int) $hotspotData['service_profile_id'] : null,
+                    'router_id'          => $hotspotData['router_id'] ? (int) $hotspotData['router_id'] : null,
+                    'static_ip'          => $hotspotData['static_ip'],
+                    'mac_address'        => $hotspotData['mac_address'],
+                    'status'             => (string) $hotspotData['status'],
+                ];
+                $passwordChanged = !empty($this->password) && $this->password !== $hotspot->password;
+                $needsHardwareSync = ($before !== $after) || $passwordChanged;
+
                 $hotspot->update($hotspotData);
             } else {
                 $hotspotData['customer_service_id'] = $cs->id;
@@ -300,22 +341,25 @@ class Edit extends AdminComponent
                 $hotspotData['reseller_id'] = $customer->reseller_id;
                 $hotspotData['password'] = $this->password ?: '123456';
                 $hotspot = HotspotUser::create($hotspotData);
+                $needsHardwareSync = true;
             }
         }
 
-        // 5. Sinkronisasi Hardware MikroTik
-        $userId = auth()->id() ?? 1;
-        if ($isSuspend) {
-            if ($this->service_type === 'pppoe' && isset($pppoe)) {
-                try { app(\App\Services\ISP\PPPoEService::class)->suspendPPPoEUser($pppoe->id, $userId); } catch (\Throwable) {}
-            } elseif ($this->service_type === 'hotspot' && isset($hotspot)) {
-                try { app(\App\Services\ISP\HotspotService::class)->suspendHotspotUser($hotspot->id, $userId); } catch (\Throwable) {}
-            }
-        } else {
-            if ($this->service_type === 'pppoe' && isset($pppoe)) {
-                try { app(\App\Services\ISP\PPPoEService::class)->reactivatePPPoEUser($pppoe->id, $userId); } catch (\Throwable) {}
-            } elseif ($this->service_type === 'hotspot' && isset($hotspot)) {
-                try { app(\App\Services\ISP\HotspotService::class)->activateHotspotUser($hotspot->id, $userId); } catch (\Throwable) {}
+        // 5. Sinkronisasi Hardware MikroTik HANYA jika ada perubahan kredensial/paket/router/IP/MAC/status
+        if ($needsHardwareSync) {
+            $userId = auth()->id() ?? 1;
+            if ($isSuspend) {
+                if ($this->service_type === 'pppoe' && isset($pppoe)) {
+                    try { app(\App\Services\ISP\PPPoEService::class)->suspendPPPoEUser($pppoe->id, $userId); } catch (\Throwable) {}
+                } elseif ($this->service_type === 'hotspot' && isset($hotspot)) {
+                    try { app(\App\Services\ISP\HotspotService::class)->suspendHotspotUser($hotspot->id, $userId); } catch (\Throwable) {}
+                }
+            } else {
+                if ($this->service_type === 'pppoe' && isset($pppoe)) {
+                    try { app(\App\Services\ISP\PPPoEService::class)->reactivatePPPoEUser($pppoe->id, $userId); } catch (\Throwable) {}
+                } elseif ($this->service_type === 'hotspot' && isset($hotspot)) {
+                    try { app(\App\Services\ISP\HotspotService::class)->activateHotspotUser($hotspot->id, $userId); } catch (\Throwable) {}
+                }
             }
         }
 
@@ -326,9 +370,9 @@ class Edit extends AdminComponent
     public function render()
     {
         $user = auth()->user();
-        $serviceProfiles = ServiceProfile::active()->availableForUser($user)->get();
-        $routers = Router::active()->get();
-        $odps = Odp::all();
+        $serviceProfiles = ServiceProfile::active()->availableForUser($user)->get(['id', 'name', 'download_speed', 'upload_speed', 'base_price', 'service_type']);
+        $routers = Router::active()->get(['id', 'name']);
+        $odps = Odp::orderBy('name')->get(['id', 'name']);
         $availableOnus = Onu::orderBy('serial_number')
             ->take(50)
             ->get(['id', 'serial_number', 'name', 'model']);

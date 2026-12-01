@@ -59,6 +59,25 @@ class HotspotService
         return array_values($routers);
     }
 
+    private function resolveTargetRouters(HotspotUser $hotspotUser): array
+    {
+        try {
+            if (!empty($hotspotUser->router_id)) {
+                $assignedRouter = $hotspotUser->router ?? Router::withoutGlobalScopes()->find($hotspotUser->router_id);
+                if ($assignedRouter) {
+                    return [$assignedRouter];
+                }
+            }
+        } catch (\Throwable) {}
+
+        $routers = $this->resolveRouters($hotspotUser->serviceProfile);
+        if (empty($routers)) {
+            $routers = Router::active()->limit(10)->get()->all();
+        }
+
+        return is_array($routers) ? $routers : $routers->all();
+    }
+
     public function createHotspotUser(
         ?CustomerService $customerService,
         int $serviceProfileId,
@@ -131,9 +150,10 @@ class HotspotService
             return $hotspotUser;
         });
 
+        $isInitialProvisioning = in_array($oldStatus, ['pending', 'pending_provisioning', 'failed_provisioning'], true);
         if ($oldStatus !== 'pending') {
             try {
-                $this->provisionToMikrotik($hotspotUser);
+                $this->provisionToMikrotik($hotspotUser, $isInitialProvisioning, !$isInitialProvisioning);
             } catch (Throwable $e) {
                 Log::warning('HotspotService provisionToMikrotik failed on activate', [
                     'hotspot_user_id' => $hotspotUserId,
@@ -271,61 +291,58 @@ class HotspotService
             $hotspotUser->update($updateData);
 
             $this->provisionToMikrotik($hotspotUser);
-            $this->disconnectFromMikrotik($hotspotUser);
 
             try {
                 if (class_exists(\App\Events\ISP\HotspotUserCredentialsChangedEvent::class)) {
                     Event::dispatch(new \App\Events\ISP\HotspotUserCredentialsChangedEvent($hotspotUser, array_keys($updateData)));
                 }
             } catch (Throwable $e) {
-            \Illuminate\Support\Facades\Log::error("Swallowed exception caught: " . $e->getMessage());
-        }
+                \Illuminate\Support\Facades\Log::error("Swallowed exception caught: " . $e->getMessage());
+            }
 
             return $hotspotUser;
         });
     }
 
-    public function provisionToMikrotik(HotspotUser $hotspotUser, bool $isCreate = false): void
+    public function provisionToMikrotik(HotspotUser $hotspotUser, bool $isCreate = false, bool $kickExistingSession = true): void
     {
         if ($isCreate || $hotspotUser->wasRecentlyCreated) return;
 
-        $routers = $this->resolveRouters($hotspotUser->serviceProfile);
-        try {
-            if (!empty($hotspotUser->router_id) && $hotspotUser->router) {
-                $routers[$hotspotUser->router_id] = $hotspotUser->router;
-            }
-        } catch (\Throwable) {}
-
+        $routers = $this->resolveTargetRouters($hotspotUser);
         if (empty($routers)) {
-            $routers = Router::active()->get();
+            return;
         }
 
         $normalProfile = $hotspotUser->serviceProfile?->hotspot_profile ?: ($hotspotUser->serviceProfile?->user_profile ?: 'default');
         $username = $hotspotUser->username;
 
         foreach ($routers as $router) {
+            $connectedOnRouter = false;
             try {
                 $driver = $this->routerOSService->getDriver($router);
                 if ($driver->connect()) {
+                    $connectedOnRouter = true;
                     $driver->setHotspotUserProfile($username, $normalProfile);
+                    if ($kickExistingSession) {
+                        try {
+                            $driver->disconnectHotspotUser($username);
+                        } catch (\Throwable) {}
+                    }
                     $driver->disconnect();
                 }
             } catch (\Throwable $e) {}
-            $this->kickSessionOnRouter($router, $username);
+
+            if ($kickExistingSession && $connectedOnRouter) {
+                $this->sendRadiusPod($router, $username);
+            }
         }
     }
 
     public function provisionIsolationToMikrotik(HotspotUser $hotspotUser): void
     {
-        $routers = $this->resolveRouters($hotspotUser->serviceProfile);
-        try {
-            if (!empty($hotspotUser->router_id) && $hotspotUser->router) {
-                $routers[$hotspotUser->router_id] = $hotspotUser->router;
-            }
-        } catch (\Throwable) {}
-
+        $routers = $this->resolveTargetRouters($hotspotUser);
         if (empty($routers)) {
-            $routers = Router::active()->get();
+            return;
         }
 
         $isolirProfile = \App\Models\Setting::getValue('billing.isolir_profile', 'ISOLIR');
@@ -336,10 +353,13 @@ class HotspotService
                 $driver = $this->routerOSService->getDriver($router);
                 if ($driver->connect()) {
                     $driver->setHotspotUserProfile($username, $isolirProfile);
+                    try {
+                        $driver->disconnectHotspotUser($username);
+                    } catch (\Throwable) {}
                     $driver->disconnect();
                 }
             } catch (\Throwable $e) {}
-            $this->kickSessionOnRouter($router, $username);
+            $this->sendRadiusPod($router, $username);
         }
     }
 
@@ -357,16 +377,7 @@ class HotspotService
     {
         if ($hotspotUser->wasRecentlyCreated) return;
 
-        $routers = $this->resolveRouters($hotspotUser->serviceProfile);
-        try {
-            if (!empty($hotspotUser->router_id) && $hotspotUser->router) {
-                $routers[$hotspotUser->router_id] = $hotspotUser->router;
-            }
-        } catch (\Throwable) {}
-
-        if (empty($routers)) {
-            $routers = Router::active()->get();
-        }
+        $routers = $this->resolveTargetRouters($hotspotUser);
         if (empty($routers)) return;
 
         $username = $hotspotUser->username;
@@ -376,7 +387,7 @@ class HotspotService
         }
     }
 
-    private function kickSessionOnRouter(Router $router, string $username): void
+    private function sendRadiusPod(Router $router, string $username): void
     {
         // 1. Kirim RADIUS PoD (Packet of Disconnect RFC 5176) via UDP port 3799
         try {
@@ -391,6 +402,11 @@ class HotspotService
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning("Radius PoD hotspot kick failed", ['router' => $router->id, 'user' => $username, 'err' => $e->getMessage()]);
         }
+    }
+
+    private function kickSessionOnRouter(Router $router, string $username): void
+    {
+        $this->sendRadiusPod($router, $username);
 
         // 2. Kirim RouterOS API (/ip hotspot active remove)
         try {

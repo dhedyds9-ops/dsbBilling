@@ -114,6 +114,8 @@ class HotspotUser extends Model
         });
     }
 
+    public const SESSION_FRESH_MINUTES = 10;
+
     public function getIsOnlineAttribute()
     {
         $rawUname = trim((string)$this->username);
@@ -126,29 +128,41 @@ class HotspotUser extends Model
             return true;
         }
 
-        // 2. Cek unified online_sessions store
+        if (!empty($this->router_id)) {
+            $routerFreshlyPolled = \App\Models\ISP\Router::withoutGlobalScopes()
+                ->where('id', $this->router_id)
+                ->where('last_seen_at', '>=', now()->subMinutes(5))
+                ->exists();
+            if ($routerFreshlyPolled) {
+                return false;
+            }
+        }
+
+        $freshThreshold = now()->subMinutes(self::SESSION_FRESH_MINUTES);
+
+        // 2. Cek unified online_sessions store yang masih fresh (<= 10 menit)
         if (\Illuminate\Support\Facades\DB::table('online_sessions')
             ->where('protocol', 'hotspot')
+            ->where('last_seen_at', '>=', $freshThreshold)
             ->where('username', 'like', $rawUname)
             ->exists()) {
             return true;
         }
 
-        // 3. Cek sesi RADIUS accounting yang masih aktif dan fresh (update dalam 30 menit terakhir)
-        $freshThreshold = now()->subMinutes(30);
+        // 3. Cek sesi RADIUS accounting yang masih aktif dan fresh (update dalam 10 menit terakhir)
         return $this->radiusAccountings()
             ->whereNull('acct_stop_time')
             ->where(function ($q) use ($freshThreshold) {
-                $q->where('updated_at', '>=', $freshThreshold)
-                  ->orWhere('received_at', '>=', $freshThreshold)
+                $q->where('received_at', '>=', $freshThreshold)
+                  ->orWhere('updated_at', '>=', $freshThreshold)
                   ->orWhere('created_at', '>=', $freshThreshold);
             })
             ->exists()
             || \App\Models\ISP\RadiusAccounting::where('username', 'like', $rawUname)
                 ->whereNull('acct_stop_time')
                 ->where(function ($q) use ($freshThreshold) {
-                    $q->where('updated_at', '>=', $freshThreshold)
-                      ->orWhere('received_at', '>=', $freshThreshold)
+                    $q->where('received_at', '>=', $freshThreshold)
+                      ->orWhere('updated_at', '>=', $freshThreshold)
                       ->orWhere('created_at', '>=', $freshThreshold);
                 })
                 ->exists();

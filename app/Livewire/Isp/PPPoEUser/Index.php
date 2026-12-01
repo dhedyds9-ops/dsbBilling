@@ -338,25 +338,9 @@ class Index extends BaseNetworkComponent
             })
             ->when(!empty($this->filters['status']), function($q) {
                 if ($this->filters['status'] === 'online') {
-                    $q->where('status', 'active')->where(function($sq) {
-                        $sq->whereHas('radiusAccountings', function($rq) {
-                            $rq->whereNull('acct_stop_time');
-                        })->orWhereExists(function($aq) {
-                            $aq->select(\Illuminate\Support\Facades\DB::raw(1))
-                               ->from('ppp_active_sessions')
-                               ->whereRaw('ppp_active_sessions.name = pppoe_users.username');
-                        });
-                    });
+                    $q->where('status', 'active')->whereOnline();
                 } elseif ($this->filters['status'] === 'offline') {
-                    $q->where('status', 'active')->where(function($sq) {
-                        $sq->whereDoesntHave('radiusAccountings', function($rq) {
-                            $rq->whereNull('acct_stop_time');
-                        })->whereNotExists(function($aq) {
-                            $aq->select(\Illuminate\Support\Facades\DB::raw(1))
-                               ->from('ppp_active_sessions')
-                               ->whereRaw('ppp_active_sessions.name = pppoe_users.username');
-                        });
-                    });
+                    $q->where('status', 'active')->whereNot(fn($sq) => $sq->whereOnline());
                 } else {
                     $q->where('status', $this->filters['status']);
                 }
@@ -389,15 +373,7 @@ class Index extends BaseNetworkComponent
             'active' => PPPoEUser::where('status', 'active')->count(),
             'inactive' => PPPoEUser::where('status', 'inactive')->count(),
             'suspended' => PPPoEUser::where('status', 'suspended')->count(),
-            'online' => \App\Models\ISP\PPPoEUser::where('status', 'active')->where(function($q) {
-                $q->whereHas('radiusAccountings', function($rq) {
-                    $rq->whereNull('acct_stop_time');
-                })->orWhereExists(function($aq) {
-                    $aq->select(\Illuminate\Support\Facades\DB::raw(1))
-                       ->from('ppp_active_sessions')
-                       ->whereRaw('ppp_active_sessions.name = pppoe_users.username');
-                });
-            })->count(),
+            'online' => PPPoEUser::where('status', 'active')->whereOnline()->count(),
         ];
 
         $resellers = \App\Models\User::whereHas('roles', fn($q) => $q->where('name', 'reseller'))

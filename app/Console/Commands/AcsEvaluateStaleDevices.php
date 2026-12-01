@@ -85,17 +85,8 @@ class AcsEvaluateStaleDevices extends Command
                         continue;
                     }
 
-                    // Dynamic threshold: jika modem terkonfirmasi memiliki sesi PPPoE aktif di MikroTik atau link optik OLT aktif,
-                    // gunakan toleransi inform lebih longgar (hingga 45-60 menit) agar modem dengan interval inform bawaan 30 menit tidak berkedip offline.
-                    $hasActivePppoe = false;
-                    $pppoeUsername = $device->customerService?->pppoeUser?->username;
-                    if ($pppoeUsername) {
-                        $hasActivePppoe = \App\Models\ISP\OnlineSession::where('username', $pppoeUsername)->exists();
-                    }
-                    $hasActiveOnu = $device->onu && $device->onu->status === 'active' && $device->onu->rx_power_dbm !== null && (float)$device->onu->rx_power_dbm >= -35.0;
-
-                    $effectiveOnlineThreshold = ($hasActivePppoe || $hasActiveOnu) ? max($onlineThreshold, 2700) : $onlineThreshold; // 45 menit jika PPPoE/OLT aktif
-                    $effectiveOfflineThreshold = ($hasActivePppoe || $hasActiveOnu) ? max($offlineThreshold, 3600) : $offlineThreshold; // 60 menit jika PPPoE/OLT aktif
+                    $effectiveOnlineThreshold = $onlineThreshold;
+                    $effectiveOfflineThreshold = $offlineThreshold;
 
                     if ($elapsedSeconds <= $effectiveOnlineThreshold) {
                         // Recent Inform -> Automatically recover to ONLINE!

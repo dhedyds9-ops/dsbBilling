@@ -213,13 +213,11 @@ class Create extends AdminComponent
     {
         $serviceProfiles = ServiceProfile::active()
             ->where(fn($q) => $q->where('service_type', 'hotspot')->orWhere('service_type', 'combined'))
-            ->get();
-        $routers = Router::active()->get();
-        $networkProfiles = \App\Models\Provisioning\NetworkProfile::all();
-        $odps = \App\Models\ISP\Odp::all();
-        $onus = \App\Models\ISP\Onu::all();
+            ->get(['id', 'name', 'download_speed', 'upload_speed', 'base_price']);
+        $routers = Router::active()->get(['id', 'name']);
+        $odps = \App\Models\ISP\Odp::orderBy('name')->get(['id', 'name']);
         $userQueryService = app(UserQueryService::class);
         $resellers = $userQueryService->getResellers();
-        return view('livewire.isp.hotspot-user.create', compact('serviceProfiles', 'routers', 'resellers', 'odps', 'onus', 'networkProfiles'));
+        return view('livewire.isp.hotspot-user.create', compact('serviceProfiles', 'routers', 'resellers', 'odps'));
     }
 }

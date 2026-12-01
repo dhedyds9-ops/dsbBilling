@@ -217,14 +217,13 @@ class Edit extends AdminComponent
                 }
             }
 
+            $attrs = is_array($cs->attributes) ? $cs->attributes : [];
+            $attrs['genieacs_device_id'] = $this->genieacs_device_id;
             $cs->update([
                 'network_profile_id' => $this->network_profile_id ?: null,
                 'onu_id' => $actualOnuId,
+                'attributes' => $attrs,
             ]);
-            
-            $attrs = is_array($cs->attributes) ? $cs->attributes : [];
-            $attrs['genieacs_device_id'] = $this->genieacs_device_id;
-            $cs->update(['attributes' => $attrs]);
         }
 
         $this->dispatch('toast', type: 'success', message: 'Topologi Jaringan berhasil diperbarui!');
@@ -261,13 +260,12 @@ class Edit extends AdminComponent
 
     public function render()
     {
-        $serviceProfiles = \App\Models\ISP\ServiceProfile::all();
-        $routers = \App\Models\ISP\Router::active()->get();
-        $odps = \App\Models\ISP\Odp::all();
-        $onus = \App\Models\ISP\Onu::all();
+        $serviceProfiles = \App\Models\ISP\ServiceProfile::get(['id', 'name', 'download_speed', 'upload_speed', 'base_price']);
+        $routers = \App\Models\ISP\Router::active()->get(['id', 'name']);
+        $odps = \App\Models\ISP\Odp::orderBy('name')->get(['id', 'name']);
         $userQueryService = app(\App\Services\Auth\UserQueryService::class);
         $resellers = $userQueryService->getResellers();
 
-        return view('livewire.isp.pppoe-user.edit', compact('serviceProfiles', 'routers', 'odps', 'onus', 'resellers'));
+        return view('livewire.isp.pppoe-user.edit', compact('serviceProfiles', 'routers', 'odps', 'resellers'));
     }
 }

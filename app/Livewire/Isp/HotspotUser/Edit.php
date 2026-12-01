@@ -204,14 +204,13 @@ class Edit extends AdminComponent
         
         $cs = $this->hotspotUser->customerService;
         if ($cs) {
+            $attrs = is_array($cs->attributes) ? $cs->attributes : [];
+            $attrs['genieacs_device_id'] = $this->genieacs_device_id;
             $cs->update([
                 'network_profile_id' => $this->network_profile_id ?: null,
                 'onu_id' => $this->onu_id ?: null,
+                'attributes' => $attrs,
             ]);
-            
-            $attrs = is_array($cs->attributes) ? $cs->attributes : [];
-            $attrs['genieacs_device_id'] = $this->genieacs_device_id;
-            $cs->update(['attributes' => $attrs]);
         }
 
         $this->dispatch('toast', type: 'success', message: 'Topologi Jaringan berhasil diperbarui!');
@@ -234,7 +233,7 @@ class Edit extends AdminComponent
             return;
         }
 
-        session()->flash('success', 'Perubahan berhasil disimpan dan disinkronisasikan ke Mikrotik.');
+        session()->flash('success', 'Perubahan berhasil disimpan.');
         return redirect()->route('isp.hotspot-users.index');
     }
 
@@ -247,15 +246,16 @@ class Edit extends AdminComponent
 
     public function render()
     {
-        $serviceProfiles = \App\Models\ISP\ServiceProfile::where('service_type', 'hotspot')->orWhere('service_type', 'combined')->get();
-        $routers = \App\Models\ISP\Router::all();
-        $odps = \App\Models\ISP\Odp::all();
-        $onus = \App\Models\ISP\Onu::all();
+        $serviceProfiles = \App\Models\ISP\ServiceProfile::where('service_type', 'hotspot')
+            ->orWhere('service_type', 'combined')
+            ->get(['id', 'name', 'download_speed', 'upload_speed', 'base_price']);
+        $routers = \App\Models\ISP\Router::get(['id', 'name']);
+        $odps = \App\Models\ISP\Odp::orderBy('name')->get(['id', 'name']);
         $userQueryService = app(\App\Services\Auth\UserQueryService::class);
         $resellers = $userQueryService->getResellers();
 
         return view('livewire.isp.hotspot-user.edit', compact(
-            'serviceProfiles', 'routers', 'resellers', 'odps', 'onus'
+            'serviceProfiles', 'routers', 'resellers', 'odps'
         ));
     }
 }

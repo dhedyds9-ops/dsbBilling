@@ -95,7 +95,7 @@
                         <div>
                             <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Username PPPoE</label>
                             <div class="relative">
-                                <input type="text" wire:model.live="username" id="edit-username" placeholder="Contoh: budi_net" 
+                                <input type="text" wire:model="username" id="edit-username" placeholder="Contoh: budi_net" 
                                        class="w-full pl-4 pr-10 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all dark:bg-slate-900 dark:text-slate-100">
                                 <button type="button" onclick="window.copyToClipboard(document.getElementById('edit-username').value, 'Username disalin!')" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-indigo-500">
                                     <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">content_copy</span>

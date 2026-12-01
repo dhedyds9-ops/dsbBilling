@@ -28,17 +28,19 @@ class Index extends BaseACSComponent
      */
     public function pollLiveStatus(): void
     {
+        $now = now();
+        $freshCutoff = $now->copy()->subMinutes(15);
+
         try {
-            $acsService = new \App\Services\Adapters\Monitoring\GenieACSDriver();
+            $acsService = app(\App\Services\Adapters\Monitoring\GenieACSDriver::class);
             $devices = $acsService->listDevices(['projection' => '_id,_lastInform,_ip'], 5000);
-            if (!empty($devices)) {
-                $now = now();
-                $activeIps = \App\Models\ISP\OnlineSession::pluck('address')->filter()->all();
-                $activeIpFlip = array_flip($activeIps);
+            if (is_array($devices)) {
+                $seenUuids = [];
 
                 foreach ($devices as $d) {
                     $uuid = $d['_id'] ?? null;
                     if (!$uuid) continue;
+                    $seenUuids[] = $uuid;
 
                     try {
                         $rec = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
@@ -51,7 +53,6 @@ class Index extends BaseACSComponent
                             || (!empty($snClean) && \Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$snClean}"));
 
                         // Cek apakah ONU fisik di OLT statusnya LOS atau inactive
-                        $hasActiveOnu = false;
                         $isPhysicalLinkDown = false;
                         if (!empty($snClean)) {
                             $linkedOnu = \App\Models\ISP\Onu::withoutGlobalScopes()
@@ -62,46 +63,26 @@ class Index extends BaseACSComponent
                                     || strtolower((string)$linkedOnu->operational_status) === 'los'
                                     || ($linkedOnu->rx_power_dbm !== null && (float)$linkedOnu->rx_power_dbm <= -35.0)) {
                                     $isPhysicalLinkDown = true;
-                                } elseif ($linkedOnu->status === 'active' && ($linkedOnu->rx_power_dbm !== null && (float)$linkedOnu->rx_power_dbm >= -35.0)) {
-                                    $hasActiveOnu = true;
                                 }
                             }
                         }
 
                         $lastInform = !empty($d['_lastInform']) ? \Carbon\Carbon::parse($d['_lastInform']) : null;
-                        $isOnline = false;
 
-                        // Jika offline telah dikonfirmasi (misal via summon gagal atau kabel optik tercabut)
-                        if ($isOfflineConfirmed || $isPhysicalLinkDown) {
-                            $isOnline = false;
-                        } elseif ($rec->status === 'offline') {
-                            // Jika saat ini tercatat offline, verifikasi apakah Inform terakhir masih aktif (<= 15 menit)
-                            if ($lastInform && abs($now->diffInMinutes($lastInform)) <= 15) {
-                                $isOnline = true;
-                            } else {
-                                $isOnline = false;
-                            }
-                        } else {
-                            // Status saat ini online / belum diketahui: evaluasi inform dan OLT
-                            if ($lastInform && abs($now->diffInMinutes($lastInform)) <= 15) {
-                                $isOnline = true;
-                            } elseif ($hasActiveOnu && $lastInform && abs($now->diffInMinutes($lastInform)) <= 60) {
-                                $isOnline = true;
-                            } elseif (!empty($d['_ip']) && isset($activeIpFlip[$d['_ip']]) && $lastInform && abs($now->diffInMinutes($lastInform)) <= 45) {
-                                $isOnline = true;
-                            } else {
-                                $isOnline = false;
-                            }
-                        }
+                        // Ketat berdasarkan TR-069 _lastInform (<= 15 menit dan Inform bukan di masa depan yang tidak valid)
+                        $isOnline = !$isOfflineConfirmed
+                            && !$isPhysicalLinkDown
+                            && $lastInform !== null
+                            && $lastInform->gte($freshCutoff);
 
                         $updateData = [];
-                        if (isset($lastInform)) {
+                        if ($lastInform !== null) {
                             $updateData['last_inform'] = $lastInform;
                         }
 
                         if ($isOnline) {
                             $updateData['status'] = 'online';
-                            $updateData['last_contact'] = $lastInform ?? $now;
+                            $updateData['last_contact'] = $lastInform;
                         } else {
                             $updateData['status'] = 'offline';
                         }
@@ -111,10 +92,30 @@ class Index extends BaseACSComponent
                             ->update($updateData);
                     } catch (\Throwable) {}
                 }
+
+                // Device lokal berstatus online yang tidak muncul lagi di hasil NBI otomatis ditandai offline jika stale
+                \App\Models\ACS\ACSDevice::withoutGlobalScopes()
+                    ->where('status', 'online')
+                    ->when(!empty($seenUuids), fn($q) => $q->whereNotIn('uuid', $seenUuids))
+                    ->where(function ($q) use ($freshCutoff) {
+                        $q->whereNull('last_inform')
+                            ->orWhere('last_inform', '<', $freshCutoff);
+                    })
+                    ->update(['status' => 'offline']);
             }
         } catch (\Throwable $e) {
-            // Abaikan error jika GenieACS tidak dapat dihubungi
+            // Jika GenieACS NBI tidak dapat dihubungi, tetap turunkan device DB lokal yang last_inform-nya sudah basi (> 15 menit)
         }
+
+        try {
+            \App\Models\ACS\ACSDevice::withoutGlobalScopes()
+                ->where('status', 'online')
+                ->where(function ($q) use ($freshCutoff) {
+                    $q->whereNull('last_inform')
+                        ->orWhere('last_inform', '<', $freshCutoff);
+                })
+                ->update(['status' => 'offline']);
+        } catch (\Throwable) {}
     }
 
     public function delete($id)
@@ -434,7 +435,7 @@ class Index extends BaseACSComponent
         $identity = \App\Services\ACS\AcsTelemetryParser::parseDeviceIdentity($flat, $deviceData, $serialNumber);
 
         $lastInform = isset($deviceData['_lastInform']) ? \Carbon\Carbon::parse($deviceData['_lastInform']) : null;
-        $status = ($lastInform && abs(now()->diffInMinutes($lastInform)) <= 20) ? 'online' : 'offline';
+        $status = ($lastInform && $lastInform->gte(now()->subMinutes(15))) ? 'online' : 'offline';
 
         // Auto-queue refresh task for online devices lacking TR-069 optical power telemetry
         if ($status === 'online' && $optical['onu_rx_power'] === null) {
@@ -573,30 +574,8 @@ class Index extends BaseACSComponent
             $acsDeviceParams['customer_service_id'] = null;
         }
 
-        // Validasi status: utamakan lastInform TR-069.
-        // JANGAN blind override jika PPPoE online (karena pelanggan bisa jadi sedang pakai modem baru, sedangkan modem ini modem lama!)
-        if ($status !== 'online') {
-            $hasActiveOnu = false;
-            if (!empty($acsDeviceParams['onu_id'])) {
-                $linkedOnu = \App\Models\ISP\Onu::find($acsDeviceParams['onu_id']);
-                if ($linkedOnu && $linkedOnu->status === 'active' && (!empty($linkedOnu->rx_power_dbm) || ($linkedOnu->last_seen_at && abs(now()->diffInMinutes($linkedOnu->last_seen_at)) <= 60))) {
-                    $hasActiveOnu = true;
-                }
-            } elseif (!empty($serialNumber)) {
-                $matchedOnu = $findOnu($serialNumber, $mac);
-                if ($matchedOnu && $matchedOnu->status === 'active' && (!empty($matchedOnu->rx_power_dbm) || ($matchedOnu->last_seen_at && abs(now()->diffInMinutes($matchedOnu->last_seen_at)) <= 60))) {
-                    $hasActiveOnu = true;
-                }
-            }
-
-            if ($hasActiveOnu && $lastInform && abs(now()->diffInMinutes($lastInform)) <= 60) {
-                $acsDeviceParams['status'] = 'online';
-            } else {
-                $acsDeviceParams['status'] = 'offline';
-            }
-        } else {
-            $acsDeviceParams['status'] = 'online';
-        }
+        // Validasi status: ketatkan berdasarkan _lastInform TR-069 agar konsisten dengan status GenieACS aktual
+        $acsDeviceParams['status'] = $status;
 
         // Penanganan SoftDeletes + Unique Constraint
         $deviceRecord = $existingRecord ?? \App\Models\ACS\ACSDevice::forUserArea(auth()->user())->withTrashed()->where('uuid', $deviceId)->first();

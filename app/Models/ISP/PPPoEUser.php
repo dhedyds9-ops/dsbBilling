@@ -113,6 +113,47 @@ class PPPoEUser extends Model
         });
     }
 
+    public const SESSION_FRESH_MINUTES = 10;
+
+    public function scopeWhereOnline($query)
+    {
+        $freshThreshold = now()->subMinutes(self::SESSION_FRESH_MINUTES);
+        $pollThreshold = now()->subMinutes(5);
+
+        return $query->where(function ($q) use ($freshThreshold, $pollThreshold) {
+            $q->whereExists(function ($aq) {
+                $aq->select(\Illuminate\Support\Facades\DB::raw(1))
+                    ->from('ppp_active_sessions')
+                    ->whereColumn('ppp_active_sessions.name', 'pppoe_users.username');
+            })->orWhere(function ($nonPolled) use ($freshThreshold, $pollThreshold) {
+                $nonPolled->where(function ($rp) use ($pollThreshold) {
+                    $rp->whereNull('pppoe_users.router_id')
+                        ->orWhereNotExists(function ($rq) use ($pollThreshold) {
+                            $rq->select(\Illuminate\Support\Facades\DB::raw(1))
+                                ->from('routers')
+                                ->whereColumn('routers.id', 'pppoe_users.router_id')
+                                ->where('routers.last_seen_at', '>=', $pollThreshold);
+                        });
+                })->where(function ($sub) use ($freshThreshold) {
+                    $sub->whereExists(function ($oq) use ($freshThreshold) {
+                        $oq->select(\Illuminate\Support\Facades\DB::raw(1))
+                            ->from('online_sessions')
+                            ->where('online_sessions.protocol', 'pppoe')
+                            ->whereColumn('online_sessions.username', 'pppoe_users.username')
+                            ->where('online_sessions.last_seen_at', '>=', $freshThreshold);
+                    })->orWhereHas('radiusAccountings', function ($rq) use ($freshThreshold) {
+                        $rq->whereNull('acct_stop_time')
+                            ->where(function ($tq) use ($freshThreshold) {
+                                $tq->where('received_at', '>=', $freshThreshold)
+                                    ->orWhere('updated_at', '>=', $freshThreshold)
+                                    ->orWhere('created_at', '>=', $freshThreshold);
+                            });
+                    });
+                });
+            });
+        });
+    }
+
     public function getIsOnlineAttribute()
     {
         $rawUname = trim((string)$this->username);
@@ -128,22 +169,36 @@ class PPPoEUser extends Model
             return true;
         }
 
-        // 2. Cek unified online_sessions store
+        // Jika router milik user ini baru saja di-poll (<= 5 menit) dan tidak ada di ppp_active_sessions,
+        // MikroTik mengonfirmasi user sedang OFFLINE (abaikan sisa cache/accounting).
+        if (!empty($this->router_id)) {
+            $routerFreshlyPolled = \App\Models\ISP\Router::withoutGlobalScopes()
+                ->where('id', $this->router_id)
+                ->where('last_seen_at', '>=', now()->subMinutes(5))
+                ->exists();
+            if ($routerFreshlyPolled) {
+                return false;
+            }
+        }
+
+        $freshThreshold = now()->subMinutes(self::SESSION_FRESH_MINUTES);
+
+        // 2. Cek unified online_sessions store hanya yang masih fresh (<= 10 menit)
         if (\Illuminate\Support\Facades\DB::table('online_sessions')
             ->where('protocol', 'pppoe')
+            ->where('last_seen_at', '>=', $freshThreshold)
             ->where(function ($q) use ($rawUname, $stripped) {
                 $q->where('username', 'like', $rawUname)->orWhere('username', 'like', $stripped);
             })->exists()) {
             return true;
         }
 
-        // 3. Cek sesi RADIUS accounting yang masih aktif dan fresh (update dalam 30 menit terakhir)
-        $freshThreshold = now()->subMinutes(30);
+        // 3. Cek sesi RADIUS accounting yang masih aktif dan fresh (update dalam 10 menit terakhir)
         return $this->radiusAccountings()
             ->whereNull('acct_stop_time')
             ->where(function ($q) use ($freshThreshold) {
-                $q->where('updated_at', '>=', $freshThreshold)
-                  ->orWhere('received_at', '>=', $freshThreshold)
+                $q->where('received_at', '>=', $freshThreshold)
+                  ->orWhere('updated_at', '>=', $freshThreshold)
                   ->orWhere('created_at', '>=', $freshThreshold);
             })
             ->exists()
@@ -151,8 +206,8 @@ class PPPoEUser extends Model
                 $q->where('username', 'like', $rawUname)->orWhere('username', 'like', $stripped);
             })->whereNull('acct_stop_time')
               ->where(function ($q) use ($freshThreshold) {
-                  $q->where('updated_at', '>=', $freshThreshold)
-                    ->orWhere('received_at', '>=', $freshThreshold)
+                  $q->where('received_at', '>=', $freshThreshold)
+                    ->orWhere('updated_at', '>=', $freshThreshold)
                     ->orWhere('created_at', '>=', $freshThreshold);
               })
               ->exists();
@@ -198,8 +253,23 @@ class PPPoEUser extends Model
             return $active->address;
         }
 
-        // 5. Query unified online_sessions store
+        // Jika router milik user baru saja di-poll dan tidak ada activeSession, jangan fallback ke cache lama
+        if (!empty($this->router_id)) {
+            $routerFreshlyPolled = \App\Models\ISP\Router::withoutGlobalScopes()
+                ->where('id', $this->router_id)
+                ->where('last_seen_at', '>=', now()->subMinutes(5))
+                ->exists();
+            if ($routerFreshlyPolled) {
+                return null;
+            }
+        }
+
+        // Jika user terkonfirmasi offline di MikroTik, jangan tampilkan IP dinamis dari sisa tabel lama
+        $freshThreshold = now()->subMinutes(self::SESSION_FRESH_MINUTES);
+
+        // 5. Query unified online_sessions store yang masih fresh
         $online = \App\Models\ISP\OnlineSession::where('protocol', 'pppoe')
+            ->where('last_seen_at', '>=', $freshThreshold)
             ->where(function($q) use ($rawUname, $stripped) {
                 if ($this->id) {
                     $q->where('pppoe_user_id', $this->id)
@@ -226,14 +296,23 @@ class PPPoEUser extends Model
             return $online->ip_address;
         }
 
-        // 6. Eager loaded latest RADIUS accounting if active
-        if ($this->relationLoaded('latestAccounting') && !empty($this->latestAccounting?->framed_ip_address) && empty($this->latestAccounting?->acct_stop_time)) {
+        // 6. Eager loaded latest RADIUS accounting if active & fresh
+        $latestAcctTime = $this->latestAccounting?->received_at ?? $this->latestAccounting?->updated_at ?? $this->latestAccounting?->created_at;
+        if ($this->relationLoaded('latestAccounting')
+            && !empty($this->latestAccounting?->framed_ip_address)
+            && empty($this->latestAccounting?->acct_stop_time)
+            && $latestAcctTime && $latestAcctTime->gte($freshThreshold)) {
             return $this->latestAccounting->framed_ip_address;
         }
 
-        // 7. Active RADIUS accounting record
+        // 7. Active fresh RADIUS accounting record
         $radiusAcct = $this->radiusAccountings()
             ->whereNull('acct_stop_time')
+            ->where(function ($q) use ($freshThreshold) {
+                $q->where('received_at', '>=', $freshThreshold)
+                    ->orWhere('updated_at', '>=', $freshThreshold)
+                    ->orWhere('created_at', '>=', $freshThreshold);
+            })
             ->whereNotNull('framed_ip_address')
             ->where('framed_ip_address', '!=', '')
             ->where('framed_ip_address', '!=', '0.0.0.0')
@@ -251,6 +330,11 @@ class PPPoEUser extends Model
               ->orWhere('username', 'like', "{$stripped}@%");
         })
         ->whereNull('acct_stop_time')
+        ->where(function ($q) use ($freshThreshold) {
+            $q->where('received_at', '>=', $freshThreshold)
+                ->orWhere('updated_at', '>=', $freshThreshold)
+                ->orWhere('created_at', '>=', $freshThreshold);
+        })
         ->whereNotNull('framed_ip_address')
         ->where('framed_ip_address', '!=', '')
         ->where('framed_ip_address', '!=', '0.0.0.0')

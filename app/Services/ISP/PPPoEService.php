@@ -60,6 +60,25 @@ class PPPoEService
         return array_values($routers);
     }
 
+    private function resolveTargetRouters(PPPoEUser $pppoeUser): array
+    {
+        try {
+            if (!empty($pppoeUser->router_id)) {
+                $assignedRouter = $pppoeUser->router ?? Router::withoutGlobalScopes()->find($pppoeUser->router_id);
+                if ($assignedRouter) {
+                    return [$assignedRouter];
+                }
+            }
+        } catch (\Throwable) {}
+
+        $routers = $this->resolveRouters($pppoeUser->serviceProfile);
+        if (empty($routers)) {
+            $routers = Router::active()->limit(10)->get()->all();
+        }
+
+        return is_array($routers) ? $routers : $routers->all();
+    }
+
     public function createPPPoEUser(
         CustomerService $customerService,
         int $serviceProfileId,
@@ -67,9 +86,10 @@ class PPPoEService
         int $userId,
         ?string $username = null,
         ?string $password = null,
-        array $networkData = []
+        array $networkData = [],
+        bool $provisionImmediately = true
     ): PPPoEUser {
-        return DB::transaction(function () use (
+        $pppoeUser = DB::transaction(function () use (
             $customerService,
             $serviceProfileId,
             $ipAllocationId,
@@ -78,7 +98,7 @@ class PPPoEService
             $password,
             $networkData
         ) {
-            $pppoeUser = $this->pppoeUserRepository->create(array_merge([
+            return $this->pppoeUserRepository->create(array_merge([
                 'uuid' => (string) Str::uuid(),
                 'username' => $username ?? 'user_' . $customerService->id,
                 'password' => $password ?? Str::random(12),
@@ -90,40 +110,44 @@ class PPPoEService
                 'created_by' => $userId,
                 'updated_by' => $userId,
             ], $networkData));
+        });
 
+        if ($provisionImmediately) {
             try {
-                $this->provisionToMikrotik($pppoeUser, true);
+                $this->provisionToMikrotik($pppoeUser, true, false);
             } catch (Throwable $e) {
                 Log::warning('Create PPPoE initial provision non-fatal', [
                     'user_id' => $pppoeUser->id,
                     'err' => $e->getMessage(),
                 ]);
             }
+        }
 
-            return $pppoeUser;
-        });
+        return $pppoeUser;
     }
 
     public function activatePPPoEUser(int $pppoeUserId, int $userId, bool $ignoreHardwareError = false): PPPoEUser
     {
-        return DB::transaction(function () use ($pppoeUserId, $userId, $ignoreHardwareError) {
-            $pppoeUser = $this->pppoeUserRepository->find($pppoeUserId);
-            $oldStatus = $pppoeUser->status;
+        $pppoeUser = $this->pppoeUserRepository->find($pppoeUserId);
+        $oldStatus = $pppoeUser->status;
+        $isInitialProvisioning = in_array($oldStatus, ['pending', 'pending_provisioning', 'failed_provisioning'], true);
 
-            // Provisi ke router terlebih dahulu sebelum mengesahkan status active di DB
-            try {
-                $this->provisionToMikrotik($pppoeUser, false);
-            } catch (\Throwable $e) {
-                $pppoeUser->update([
-                    'status' => 'failed_provisioning',
-                    'updated_by' => $userId,
-                ]);
-                Log::error("PPPoE Activation failed on hardware router for user {$pppoeUser->username}: " . $e->getMessage());
-                if (!$ignoreHardwareError) {
-                    throw $e;
-                }
+        // Provisi ke router terlebih dahulu di luar DB transaction agar tidak menahan write-lock database saat I/O jaringan
+        try {
+            $this->provisionToMikrotik($pppoeUser, $isInitialProvisioning, !$isInitialProvisioning);
+        } catch (\Throwable $e) {
+            $pppoeUser->update([
+                'status' => 'failed_provisioning',
+                'updated_by' => $userId,
+            ]);
+            Log::error("PPPoE Activation failed on hardware router for user {$pppoeUser->username}: " . $e->getMessage());
+            if (!$ignoreHardwareError) {
+                throw $e;
             }
+        }
 
+        return DB::transaction(function () use ($pppoeUser, $oldStatus, $userId) {
+            $pppoeUser->refresh();
             if ($pppoeUser->status !== 'failed_provisioning') {
                 $pppoeUser->update([
                     'status' => 'active',
@@ -141,7 +165,8 @@ class PPPoEService
 
     public function suspendPPPoEUser(int $pppoeUserId, int $userId, ?\Carbon\Carbon $suspendedAt = null): PPPoEUser
     {
-        return DB::transaction(function () use ($pppoeUserId, $userId, $suspendedAt) {
+        $oldStatus = null;
+        $pppoeUser = DB::transaction(function () use ($pppoeUserId, $userId, $suspendedAt, &$oldStatus) {
             $pppoeUser = $this->pppoeUserRepository->find($pppoeUserId);
             $oldStatus = $pppoeUser->status;
             $suspTime = $suspendedAt ?? now();
@@ -168,17 +193,19 @@ class PPPoEService
                 }
             }
 
-            Event::dispatch(new PPPoEUserStatusChangedEvent($pppoeUser, $oldStatus, 'suspended'));
-
-            $this->provisionIsolationToMikrotik($pppoeUser);
-
             return $pppoeUser;
         });
+
+        Event::dispatch(new PPPoEUserStatusChangedEvent($pppoeUser, $oldStatus, 'suspended'));
+        $this->provisionIsolationToMikrotik($pppoeUser);
+
+        return $pppoeUser;
     }
 
     public function reactivatePPPoEUser(int $pppoeUserId, int $userId): PPPoEUser
     {
-        return DB::transaction(function () use ($pppoeUserId, $userId) {
+        $oldStatus = null;
+        $pppoeUser = DB::transaction(function () use ($pppoeUserId, $userId, &$oldStatus) {
             $pppoeUser = $this->pppoeUserRepository->find($pppoeUserId);
             $oldStatus = $pppoeUser->status;
 
@@ -204,17 +231,19 @@ class PPPoEService
                 }
             }
 
-            Event::dispatch(new PPPoEUserStatusChangedEvent($pppoeUser, $oldStatus, 'active'));
-
-            $this->provisionToMikrotik($pppoeUser);
-
             return $pppoeUser;
         });
+
+        Event::dispatch(new PPPoEUserStatusChangedEvent($pppoeUser, $oldStatus, 'active'));
+        $this->provisionToMikrotik($pppoeUser, false, true);
+
+        return $pppoeUser;
     }
 
     public function terminatePPPoEUser(int $pppoeUserId, int $userId): PPPoEUser
     {
-        return DB::transaction(function () use ($pppoeUserId, $userId) {
+        $oldStatus = null;
+        $pppoeUser = DB::transaction(function () use ($pppoeUserId, $userId, &$oldStatus) {
             $pppoeUser = $this->pppoeUserRepository->find($pppoeUserId);
             $oldStatus = $pppoeUser->status;
 
@@ -225,28 +254,20 @@ class PPPoEService
                 'updated_by' => $userId,
             ]);
 
-            Event::dispatch(new PPPoEUserStatusChangedEvent($pppoeUser, $oldStatus, 'terminated'));
-
-            $this->removeFromMikrotik($pppoeUser);
-
             return $pppoeUser;
         });
+
+        Event::dispatch(new PPPoEUserStatusChangedEvent($pppoeUser, $oldStatus, 'terminated'));
+        $this->removeFromMikrotik($pppoeUser);
+
+        return $pppoeUser;
     }
 
-    public function provisionToMikrotik(PPPoEUser $pppoeUser, bool $isCreate = false): bool
+    public function provisionToMikrotik(PPPoEUser $pppoeUser, bool $isCreate = false, bool $kickExistingSession = true): bool
     {
-        $routers = $this->resolveRouters($pppoeUser->serviceProfile);
-        try {
-            if (!empty($pppoeUser->router_id) && $pppoeUser->router) {
-                $routers[$pppoeUser->router_id] = $pppoeUser->router;
-            }
-        } catch (\Throwable) {}
+        $routers = $this->resolveTargetRouters($pppoeUser);
 
         if (empty($routers)) {
-            $routers = Router::active()->get();
-        }
-
-        if (empty($routers) || (is_object($routers) && method_exists($routers, 'isEmpty') && $routers->isEmpty())) {
             Log::info("No active router configured for PPPoE {$pppoeUser->username}; RADIUS fallback assumed.");
             return true;
         }
@@ -260,13 +281,20 @@ class PPPoEService
         $lastError = null;
 
         foreach ($routers as $router) {
+            $connectedOnRouter = false;
             try {
                 $driver = $this->routerOSService->getDriver($router);
                 if ($driver->connect()) {
+                    $connectedOnRouter = true;
                     if ($isCreate || !$driver->setPppSecretProfile($username, $normalProfile)) {
                         $driver->addPPPoESecret($username, $password, $normalProfile, $staticIp);
                     } else {
                         $driver->enablePppSecret($username);
+                    }
+                    if ($kickExistingSession) {
+                        try {
+                            $driver->disconnectPppoeUser($username);
+                        } catch (\Throwable) {}
                     }
                     $driver->disconnect();
                     $successCount++;
@@ -275,7 +303,10 @@ class PPPoEService
                 $lastError = $e->getMessage();
                 Log::error("Failed to provision PPPoE {$username} on router {$router->name}: " . $e->getMessage());
             }
-            $this->kickSessionOnRouter($router, $username);
+
+            if ($kickExistingSession && $connectedOnRouter) {
+                $this->sendRadiusPod($router, $username);
+            }
         }
 
         if ($successCount === 0 && !empty($lastError)) {
@@ -287,29 +318,32 @@ class PPPoEService
 
     public function provisionIsolationToMikrotik(PPPoEUser $pppoeUser): void
     {
-        $routers = $this->resolveRouters($pppoeUser->serviceProfile);
-        try {
-            if (!empty($pppoeUser->router_id) && $pppoeUser->router) {
-                $routers[$pppoeUser->router_id] = $pppoeUser->router;
-            }
-        } catch (\Throwable) {}
-
+        $routers = $this->resolveTargetRouters($pppoeUser);
         if (empty($routers)) {
-            $routers = Router::active()->get();
+            return;
         }
 
         $isolirProfile = \App\Models\Setting::getValue('billing.isolir_profile', 'ISOLIR');
         $username = $pppoeUser->username;
 
         foreach ($routers as $router) {
+            $connectedOnRouter = false;
             try {
                 $driver = $this->routerOSService->getDriver($router);
                 if ($driver->connect()) {
+                    $connectedOnRouter = true;
                     $driver->setPppSecretProfile($username, $isolirProfile);
+                    try {
+                        $driver->disconnectPppoeUser($username);
+                    } catch (\Throwable) {}
                     $driver->disconnect();
                 }
             } catch (\Throwable $e) {}
-            $this->kickSessionOnRouter($router, $username);
+
+            $this->sendRadiusPod($router, $username);
+            if (!$connectedOnRouter) {
+                continue;
+            }
         }
     }
 
@@ -322,16 +356,7 @@ class PPPoEService
     {
         if ($pppoeUser->wasRecentlyCreated) return;
 
-        $routers = $this->resolveRouters($pppoeUser->serviceProfile);
-        try {
-            if (!empty($pppoeUser->router_id) && $pppoeUser->router) {
-                $routers[$pppoeUser->router_id] = $pppoeUser->router;
-            }
-        } catch (\Throwable) {}
-
-        if (empty($routers)) {
-            $routers = Router::active()->get();
-        }
+        $routers = $this->resolveTargetRouters($pppoeUser);
         if (empty($routers)) return;
 
         $username = $pppoeUser->username;
@@ -341,7 +366,7 @@ class PPPoEService
         }
     }
 
-    private function kickSessionOnRouter(Router $router, string $username): void
+    private function sendRadiusPod(Router $router, string $username): void
     {
         // 1. Kirim RADIUS PoD (Packet of Disconnect RFC 5176) via UDP port 3799
         try {
@@ -356,6 +381,11 @@ class PPPoEService
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning("Radius PoD kick failed", ['router' => $router->id, 'user' => $username, 'err' => $e->getMessage()]);
         }
+    }
+
+    private function kickSessionOnRouter(Router $router, string $username): void
+    {
+        $this->sendRadiusPod($router, $username);
 
         // 2. Kirim RouterOS API (/ppp active remove)
         try {

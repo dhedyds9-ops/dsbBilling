@@ -214,8 +214,9 @@ class OnlineSessionStore
             $startedAt = $acct->acct_start_time ?? now();
 
             // Sync legacy active session tables used by web UI
+            $exactRouter = !empty($nasIp) ? Router::where('ip_address', $nasIp)->first() : null;
             try {
-                $router = Router::where('ip_address', $nasIp)->first() ?? Router::first();
+                $router = $exactRouter ?? Router::first();
                 $routerId = $router?->id ?? 1;
 
                 if ($isHotspot && (!empty($caller) || !empty($address))) {
@@ -255,6 +256,7 @@ class OnlineSessionStore
                 [
                     'protocol' => $protocol,
                     'username' => $username,
+                    'router_id' => $exactRouter?->id,
                     'nas_device_id' => $acct->nas_device_id,
                     'radius_nas_id' => $acct->radius_nas_id,
                     'pppoe_user_id' => $acct->pppoe_user_id,
@@ -281,20 +283,56 @@ class OnlineSessionStore
     private function removeStale(string $protocol, Router $router, array $freshKeys): void
     {
         try {
-            if (count($freshKeys) === 0) {
-                OnlineSession::query()
-                    ->where('protocol', $protocol)
-                    ->where('router_id', $router->id)
-                    ->where('source', 'router_poller')
-                    ->delete();
-                return;
+            $activeUsernames = [];
+            if ($protocol === 'pppoe') {
+                $activeUsernames = PppActiveSession::withoutGlobalScopes()->where('router_id', $router->id)->pluck('name')->filter()->all();
+            } elseif ($protocol === 'hotspot') {
+                $activeUsernames = HotspotActiveSession::withoutGlobalScopes()->where('router_id', $router->id)->pluck('user')->filter()->all();
             }
-            OnlineSession::query()
+
+            $query = OnlineSession::withoutGlobalScopes()
                 ->where('protocol', $protocol)
-                ->where('router_id', $router->id)
-                ->where('source', 'router_poller')
-                ->whereNotIn('session_key', $freshKeys)
-                ->delete();
+                ->where(function ($q) use ($protocol, $router) {
+                    $q->where('router_id', $router->id);
+                    if (!empty($router->ip_address)) {
+                        $q->orWhere('session_key', 'like', "{$protocol}|{$router->ip_address}|%");
+                    }
+                });
+
+            if (count($freshKeys) > 0) {
+                $query->whereNotIn('session_key', $freshKeys);
+            }
+
+            // Hapus sesi router_poller yang hilang, maupun radius_accounting yang tidak ada di MikroTik (> 30 detik agar tidak balapan handshake)
+            $query->where(function ($q) {
+                $q->where('source', 'router_poller')
+                    ->orWhere('last_seen_at', '<=', now()->subSeconds(30))
+                    ->orWhereNull('last_seen_at');
+            })->delete();
+
+            // Tutup juga ghost rows di radius_accounting untuk NAS/router ini yang sudah tidak aktif di MikroTik
+            if (!empty($router->ip_address)) {
+                $raQuery = RadiusAccounting::withoutGlobalScopes()
+                    ->whereNull('acct_stop_time')
+                    ->where('nas_ip_address', $router->ip_address)
+                    ->where(function ($q) {
+                        $cut = now()->subSeconds(60);
+                        $q->where('received_at', '<=', $cut)
+                            ->orWhere(function ($sq) use ($cut) {
+                                $sq->whereNull('received_at')->where('updated_at', '<=', $cut);
+                            });
+                    });
+
+                if (!empty($activeUsernames)) {
+                    $raQuery->whereNotIn('username', $activeUsernames);
+                }
+
+                $raQuery->update([
+                    'acct_stop_time' => now(),
+                    'acct_terminate_cause' => 'Lost-Carrier',
+                    'updated_at' => now(),
+                ]);
+            }
         } catch (Throwable $e) {
             Log::warning('OnlineSession removeStale gagal', ['err' => $e->getMessage()]);
         }
