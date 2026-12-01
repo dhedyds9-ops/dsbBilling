@@ -1,4 +1,11 @@
-<div class="space-y-6 pb-12">
+<div x-data="{
+    quickModalOpen: false,
+    activeItem: {},
+    closeQuickModal() {
+        this.quickModalOpen = false;
+        this.activeItem = {};
+    }
+}" class="space-y-6 pb-12">
     {{-- Header --}}
     <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
         <div>
@@ -167,7 +174,7 @@
             <table class="w-full text-left text-sm whitespace-nowrap">
                 <thead class="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
                     <tr>
-                        <th class="px-4 py-3.5 text-center w-28">Aksi</th>
+                        <th class="w-[95px] px-2 py-3.5 text-center whitespace-nowrap">Aksi</th>
                         <th class="px-4 py-3.5">Pegawai / Teknisi</th>
                         <th class="px-4 py-3.5 text-center">Status</th>
                         <th class="px-4 py-3.5 text-center">Check-In</th>
@@ -181,41 +188,65 @@
                         @php
                             $tech = $att->technician;
                             $emp = $tech?->employee;
+                            $stVal = $att->status instanceof \BackedEnum ? $att->status->value : (string) $att->status;
+                            $stLabel = match($stVal) {
+                                'checked_in' => 'BEKERJA',
+                                'checked_out' => 'SELESAI',
+                                'late' => 'TERLAMBAT',
+                                'sick' => 'SAKIT',
+                                'permission', 'leave' => 'IZIN / CUTI',
+                                'absent' => 'ALPA',
+                                default => strtoupper($stVal),
+                            };
+                            $stClass = match($stVal) {
+                                'checked_in' => 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400',
+                                'checked_out' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400',
+                                'late' => 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
+                                'sick' => 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400',
+                                'permission', 'leave' => 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-400',
+                                default => 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
+                            };
+                            $stDot = match($stVal) {
+                                'checked_in' => 'bg-blue-500',
+                                'checked_out' => 'bg-emerald-500',
+                                'late' => 'bg-amber-500',
+                                'sick' => 'bg-red-500',
+                                'permission', 'leave' => 'bg-purple-500',
+                                default => 'bg-slate-400',
+                            };
+                            $jf = $tech?->job_function;
+                            $jfLabel = $jf instanceof \App\Enums\JobFunction
+                                ? $jf->label()
+                                : (is_string($jf) && $jf
+                                    ? (\App\Enums\JobFunction::tryFrom($jf)?->label() ?? $jf)
+                                    : ($emp?->department ?? 'STAF'));
+                            $quickPayload = [
+                                'id' => (string) $att->id,
+                                'code' => $att->date ? \Carbon\Carbon::parse($att->date)->translatedFormat('d M Y') : '-',
+                                'title' => $tech?->name ?? 'Unknown',
+                                'subtitle' => trim(($emp?->nik ? $emp->nik . ' • ' : '') . strtoupper((string)$jfLabel)),
+                                'status' => $stLabel,
+                                'status_class' => $stClass,
+                                'status_dot_class' => $stDot,
+                                'selected_status' => in_array($stVal, ['checked_in', 'checked_out', 'late', 'sick', 'permission', 'absent']) ? $stVal : 'checked_in',
+                                'extra_notes' => '',
+                                'checked_in' => $att->checked_in_at ? $att->checked_in_at->format('H:i') : '-',
+                                'checked_out' => $att->checked_out_at ? $att->checked_out_at->format('H:i') : '-',
+                                'notes' => $att->notes ?: '-',
+                                'maps_url' => ($att->check_in_latitude && $att->check_in_longitude)
+                                    ? "https://maps.google.com/?q={$att->check_in_latitude},{$att->check_in_longitude}"
+                                    : '',
+                                'employee_url' => $emp ? route('admin.employee.edit', $emp->id) : '',
+                            ];
                         @endphp
-                        <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                        <tr wire:key="attendance-row-{{ $att->id }}" class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
                             {{-- Aksi di sisi KIRI --}}
-                            <td class="px-4 py-3.5 text-center whitespace-nowrap">
-                                <div x-data="{ open: false }" class="relative inline-block text-left">
-                                    <button @click="open = !open" @click.away="open = false"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold transition-colors cursor-pointer"
-                                            title="Ubah Status">
-                                        Status
-                                        <span class="material-symbols-outlined notranslate" style="font-size:16px" translate="no">expand_more</span>
-                                    </button>
-                                    <div x-show="open" x-cloak
-                                         class="absolute left-0 mt-1 w-40 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-100 dark:border-slate-700 z-50 overflow-hidden text-xs py-1">
-                                        <button wire:click="updateStatus('{{ $att->id }}', 'checked_in')" @click="open = false"
-                                                class="w-full text-left px-3 py-2 hover:bg-blue-50 dark:hover:bg-blue-900/30 text-blue-700 dark:text-blue-300 flex items-center gap-2">
-                                            <span class="material-symbols-outlined text-blue-500" style="font-size:16px">login</span> Set Bekerja
-                                        </button>
-                                        <button wire:click="updateStatus('{{ $att->id }}', 'checked_out')" @click="open = false"
-                                                class="w-full text-left px-3 py-2 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
-                                            <span class="material-symbols-outlined text-emerald-500" style="font-size:16px">logout</span> Set Selesai
-                                        </button>
-                                        <button wire:click="updateStatus('{{ $att->id }}', 'late')" @click="open = false"
-                                                class="w-full text-left px-3 py-2 hover:bg-amber-50 dark:hover:bg-amber-900/30 text-amber-700 dark:text-amber-300 flex items-center gap-2">
-                                            <span class="material-symbols-outlined text-amber-500" style="font-size:16px">warning</span> Set Terlambat
-                                        </button>
-                                        <button wire:click="updateStatus('{{ $att->id }}', 'sick')" @click="open = false"
-                                                class="w-full text-left px-3 py-2 hover:bg-red-50 dark:hover:bg-red-900/30 text-red-700 dark:text-red-300 flex items-center gap-2">
-                                            <span class="material-symbols-outlined text-red-500" style="font-size:16px">sick</span> Set Sakit
-                                        </button>
-                                        <button wire:click="updateStatus('{{ $att->id }}', 'permission')" @click="open = false"
-                                                class="w-full text-left px-3 py-2 hover:bg-purple-50 dark:hover:bg-purple-900/30 text-purple-700 dark:text-purple-300 flex items-center gap-2">
-                                            <span class="material-symbols-outlined text-purple-500" style="font-size:16px">event_busy</span> Set Izin / Cuti
-                                        </button>
-                                    </div>
-                                </div>
+                            <td class="w-[95px] px-2 py-3.5 text-center whitespace-nowrap">
+                                <button type="button"
+                                        @click="activeItem = {{ \Illuminate\Support\Js::from($quickPayload) }}; quickModalOpen = true;"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
                             </td>
 
                             {{-- Pegawai / Teknisi --}}
@@ -342,4 +373,78 @@
             </div>
         @endif
     </div>
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3.5">
+            {{-- Inline Form Ubah Status Kehadiran --}}
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+                        Status Kehadiran
+                    </label>
+                    <select x-model="activeItem.selected_status"
+                            class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="checked_in">🔵 Bekerja (Checked In)</option>
+                        <option value="checked_out">🟢 Selesai (Checked Out)</option>
+                        <option value="late">🟡 Terlambat</option>
+                        <option value="sick">🔴 Sakit</option>
+                        <option value="permission">🟣 Izin / Cuti</option>
+                        <option value="absent">⚪ Alpa / Tidak Hadir</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+                        Catatan Tambahan (Opsional)
+                    </label>
+                    <input type="text"
+                           x-model="activeItem.extra_notes"
+                           placeholder="Contoh: Koreksi jam masuk oleh HR..."
+                           class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+            </div>
+
+            {{-- Ringkasan Kehadiran --}}
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Jam Check-In:</span>
+                    <span class="font-mono font-bold text-emerald-600 dark:text-emerald-400" x-text="activeItem.checked_in || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Jam Check-Out:</span>
+                    <span class="font-mono font-bold text-rose-600 dark:text-rose-400" x-text="activeItem.checked_out || '-'"></span>
+                </div>
+                <div class="flex justify-between items-start gap-3">
+                    <span class="text-slate-500 dark:text-slate-400 shrink-0">Catatan Saat Ini:</span>
+                    <span class="text-right text-slate-700 dark:text-slate-300" x-text="activeItem.notes || '-'"></span>
+                </div>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <template x-if="activeItem.maps_url">
+                <a :href="activeItem.maps_url" target="_blank" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                    📍 Buka Google Maps
+                </a>
+            </template>
+            <template x-if="activeItem.employee_url">
+                <a :href="activeItem.employee_url" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                    👤 Profil Pegawai
+                </a>
+            </template>
+        </x-slot:utility>
+
+        <x-slot:footer>
+            <button type="button"
+                    @click="$wire.updateStatus(activeItem.id, activeItem.selected_status, activeItem.extra_notes || null); closeQuickModal();"
+                    class="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition shadow-xs cursor-pointer">
+                Simpan Perubahan
+            </button>
+        </x-slot:footer>
+    </x-quick-action-modal>
 </div>
+

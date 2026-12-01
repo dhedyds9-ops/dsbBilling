@@ -1,4 +1,11 @@
-<div class="space-y-6 pb-12">
+<div x-data="{
+    quickModalOpen: false,
+    activeItem: {},
+    closeQuickModal() {
+        this.quickModalOpen = false;
+        this.activeItem = {};
+    }
+}" class="space-y-6 pb-12">
     {{-- Header & Tombol Tambah --}}
     <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
         <div>
@@ -108,7 +115,7 @@
                         <th class="px-4 py-3.5 w-10 text-center">
                             <input type="checkbox" wire:model.live="selectAll" class="rounded border-slate-300 text-indigo-600 shadow-xs focus:ring-indigo-500 dark:bg-slate-700 dark:border-slate-600">
                         </th>
-                        <th class="px-4 py-3.5 text-center w-32">Aksi</th>
+                        <th class="w-[95px] px-2 py-3.5 text-center whitespace-nowrap">Aksi</th>
                         <th class="px-4 py-3.5">
                             <button wire:click="sortBy('nik')" class="flex items-center gap-1 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer">
                                 NIK
@@ -133,8 +140,37 @@
                     @forelse($employees as $employee)
                         @php
                             $isActive = $employee->status === 'active';
+                            $cleanPhone = preg_replace('/[^0-9]/', '', (string)($employee->phone ?? ''));
+                            if (str_starts_with($cleanPhone, '08')) {
+                                $cleanPhone = '628' . substr($cleanPhone, 2);
+                            } elseif (str_starts_with($cleanPhone, '8')) {
+                                $cleanPhone = '628' . substr($cleanPhone, 1);
+                            } elseif (str_starts_with($cleanPhone, '6208')) {
+                                $cleanPhone = '628' . substr($cleanPhone, 4);
+                            }
+                            $uName = $employee->user?->username ?? ($employee->user?->email ?? ($employee->email ?: '-'));
+                            $manualWaText = rawurlencode("Halo *{$employee->name}*,\n\nBerikut informasi akun login sistem Anda:\n━━━━━━━━━━━━━━━━━━━━\n🏢 *Aplikasi:* dsBilling & MStore\n👤 *Nama:* {$employee->name}\n💼 *Jabatan:* " . ($employee->position ?: ($employee->department ?: 'Staff')) . "\n🌐 *Link Login:* " . url('/login') . "\n\n🔐 *Kredensial Login:*\n• Username: *{$uName}*\n• Password: *Password123!*\n━━━━━━━━━━━━━━━━━━━━\nSilakan gunakan informasi di atas untuk masuk ke sistem. Demi keamanan, segera ganti password Anda setelah login pertama kali.\n\nTerima kasih.");
+                            $quickPayload = [
+                                'id' => $employee->id,
+                                'code' => $employee->nik ?: ('EMP-' . $employee->id),
+                                'title' => $employee->name,
+                                'subtitle' => trim(($employee->position ?: 'Staf') . ($employee->department ? ' • ' . strtoupper($employee->department) : '')),
+                                'status' => $isActive ? 'AKTIF' : 'NONAKTIF',
+                                'status_class' => $isActive ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400',
+                                'status_dot_class' => $isActive ? 'bg-emerald-500' : 'bg-rose-500',
+                                'email' => $employee->email ?: '-',
+                                'phone' => $employee->phone ?: '-',
+                                'has_phone' => !empty($cleanPhone),
+                                'wa_web_url' => $cleanPhone ? "https://wa.me/{$cleanPhone}?text={$manualWaText}" : '',
+                                'base_salary' => 'Rp ' . number_format((float)$employee->base_salary, 0, ',', '.'),
+                                'join_date' => $employee->join_date ? $employee->join_date->format('d/m/Y') : '-',
+                                'has_user' => (bool)$employee->user,
+                                'user_label' => $employee->user ? ($employee->user->username ?: $employee->user->name) : 'Belum tertaut',
+                                'user_edit_url' => $employee->user ? route('admin.users.edit', $employee->user->id) : '',
+                                'edit_url' => route('admin.employee.edit', $employee->id),
+                            ];
                         @endphp
-                        <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                        <tr wire:key="employee-row-{{ $employee->id }}" class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
                             {{-- Checkbox --}}
                             <td class="px-4 py-3.5 text-center">
                                 <input type="checkbox" wire:model.live="selectedIds" value="{{ $employee->id }}"
@@ -142,55 +178,12 @@
                             </td>
 
                             {{-- Aksi di sisi KIRI --}}
-                            <td class="px-4 py-3.5 text-center whitespace-nowrap">
-                                <div class="flex items-center justify-center gap-1.5">
-                                    {{-- Tombol WhatsApp --}}
-                                    @php
-                                        $cleanPhone = preg_replace('/[^0-9]/', '', (string)($employee->phone ?? ''));
-                                        if (str_starts_with($cleanPhone, '08')) {
-                                            $cleanPhone = '628' . substr($cleanPhone, 2);
-                                        } elseif (str_starts_with($cleanPhone, '8')) {
-                                            $cleanPhone = '628' . substr($cleanPhone, 1);
-                                        } elseif (str_starts_with($cleanPhone, '6208')) {
-                                            $cleanPhone = '628' . substr($cleanPhone, 4);
-                                        }
-                                        $uName = $employee->user?->username ?? ($employee->user?->email ?? ($employee->email ?: '-'));
-                                        $manualWaText = rawurlencode("Halo *{$employee->name}*,\n\nBerikut informasi akun login sistem Anda:\n━━━━━━━━━━━━━━━━━━━━\n🏢 *Aplikasi:* dsBilling & MStore\n👤 *Nama:* {$employee->name}\n💼 *Jabatan:* " . ($employee->position ?: ($employee->department ?: 'Staff')) . "\n🌐 *Link Login:* " . url('/login') . "\n\n🔐 *Kredensial Login:*\n• Username: *{$uName}*\n• Password: *Password123!*\n━━━━━━━━━━━━━━━━━━━━\nSilakan gunakan informasi di atas untuk masuk ke sistem. Demi keamanan, segera ganti password Anda setelah login pertama kali.\n\nTerima kasih.");
-                                    @endphp
-                                    @if($cleanPhone)
-                                        <div class="relative inline-block text-left" x-data="{ open: false }">
-                                            <button type="button" @click="open = !open"
-                                                    class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 transition-colors cursor-pointer"
-                                                    title="Kirim Akun via WhatsApp">
-                                                <svg class="w-4 h-4 fill-current text-emerald-600 dark:text-emerald-400" viewBox="0 0 24 24">
-                                                    <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
-                                                </svg>
-                                            </button>
-                                            <div x-show="open" @click.outside="open = false" x-cloak
-                                                 class="origin-top-left absolute left-0 mt-1 w-52 rounded-xl shadow-lg bg-white dark:bg-slate-800 ring-1 ring-black ring-opacity-5 z-50 py-1 text-xs">
-                                                <button type="button" wire:click="sendWhatsAppCredentials({{ $employee->id }})" @click="open = false"
-                                                        class="w-full text-left px-3 py-2 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 flex items-center gap-2 cursor-pointer font-medium">
-                                                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">send</span> Kirim Otomatis (Gateway)
-                                                </button>
-                                                <a href="https://wa.me/{{ $cleanPhone }}?text={{ $manualWaText }}" target="_blank" @click="open = false"
-                                                   class="w-full text-left px-3 py-2 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2">
-                                                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">open_in_new</span> Buka WhatsApp Web
-                                                </a>
-                                            </div>
-                                        </div>
-                                    @endif
-
-                                    <a href="{{ route('admin.employee.edit', $employee->id) }}"
-                                       class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 transition-colors"
-                                       title="Edit Pegawai">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">edit</span>
-                                    </a>
-                                    <button wire:click="confirmDelete({{ $employee->id }})"
-                                            class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-red-50 hover:bg-red-100 dark:bg-red-900/30 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 transition-colors cursor-pointer"
-                                            title="Hapus Pegawai">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
-                                    </button>
-                                </div>
+                            <td class="w-[95px] px-2 py-3.5 text-center whitespace-nowrap">
+                                <button type="button"
+                                        @click="activeItem = {{ \Illuminate\Support\Js::from($quickPayload) }}; quickModalOpen = true;"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
                             </td>
 
                             {{-- NIK --}}
@@ -314,4 +307,85 @@
             </div>
         </div>
     @endif
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3.5">
+            {{-- Aksi WhatsApp Kredensial --}}
+            <template x-if="activeItem.has_phone">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button type="button"
+                            @click="$wire.sendWhatsAppCredentials(activeItem.id); closeQuickModal();"
+                            class="flex items-center justify-center gap-1.5 py-2.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition shadow-xs cursor-pointer">
+                        <span class="material-symbols-outlined notranslate text-base" translate="no">send</span>
+                        <span>Kirim WA (Gateway)</span>
+                    </button>
+                    <a :href="activeItem.wa_web_url"
+                       target="_blank"
+                       @click="closeQuickModal()"
+                       class="flex items-center justify-center gap-1.5 py-2.5 px-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 rounded-lg transition cursor-pointer">
+                        <span class="material-symbols-outlined notranslate text-base" translate="no">open_in_new</span>
+                        <span>Buka WA Web</span>
+                    </a>
+                </div>
+            </template>
+
+            {{-- Buat Akun Login Otomatis (Jika belum punya) --}}
+            <template x-if="!activeItem.has_user">
+                <button type="button"
+                        @click="$wire.createUserAccount(activeItem.id); closeQuickModal();"
+                        class="w-full flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 rounded-lg transition cursor-pointer">
+                    <span class="material-symbols-outlined notranslate text-base" translate="no">person_add</span>
+                    <span>Buat Akun Login Otomatis</span>
+                </button>
+            </template>
+
+            {{-- Ringkasan Data Pegawai --}}
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Email:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.email || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">No. Telepon / WA:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.phone || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Gaji Pokok:</span>
+                    <span class="font-mono font-bold text-slate-800 dark:text-slate-200" x-text="activeItem.base_salary || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Tanggal Gabung:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.join_date || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Akun Login:</span>
+                    <span class="font-semibold text-indigo-600 dark:text-indigo-400" x-text="activeItem.user_label || 'Belum tertaut'"></span>
+                </div>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a :href="activeItem.edit_url" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                ✏️ Edit Pegawai
+            </a>
+            <template x-if="activeItem.user_edit_url">
+                <a :href="activeItem.user_edit_url" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                    🔐 Edit Akun User
+                </a>
+            </template>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button"
+                    @click="$wire.confirmDelete(activeItem.id); closeQuickModal();"
+                    class="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:underline font-medium cursor-pointer">
+                🗑️ Hapus
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>
+

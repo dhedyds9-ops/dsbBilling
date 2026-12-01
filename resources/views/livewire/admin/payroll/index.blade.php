@@ -6,7 +6,14 @@
     ];
 @endphp
 
-<div class="space-y-6 pb-12">
+<div x-data="{
+    quickModalOpen: false,
+    activeItem: {},
+    closeQuickModal() {
+        this.quickModalOpen = false;
+        this.activeItem = {};
+    }
+}" class="space-y-6 pb-12">
     {{-- Header & Tombol Generate --}}
     <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
         <div>
@@ -112,7 +119,7 @@
             <table class="w-full text-left text-sm whitespace-nowrap">
                 <thead class="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
                     <tr>
-                        <th class="px-4 py-3.5 text-center w-28">Aksi</th>
+                        <th class="w-[95px] px-2 py-3.5 text-center whitespace-nowrap">Aksi</th>
                         <th class="px-4 py-3.5">Pegawai</th>
                         <th class="px-4 py-3.5">Periode</th>
                         {{-- Rekap Absensi --}}
@@ -136,39 +143,34 @@
                             $emp = $payroll->employee;
                             $isPaid = $payroll->status === 'paid';
                             $namaBulan = $bulanIndo[$payroll->period_month] ?? $payroll->period_month;
+                            $sickIzinCount = ($payroll->sick_days ?? 0) + ($payroll->permission_days ?? 0);
+                            $quickPayload = [
+                                'id' => $payroll->id,
+                                'code' => $emp?->nik ?: ('PAY-' . $payroll->id),
+                                'title' => $emp?->name ?? 'Pegawai Terhapus',
+                                'subtitle' => "{$namaBulan} {$payroll->period_year}" . ($emp?->position ? ' • ' . $emp->position : ''),
+                                'status' => $isPaid ? 'LUNAS' : 'DRAFT / PENDING',
+                                'status_class' => $isPaid ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
+                                'status_dot_class' => $isPaid ? 'bg-emerald-500' : 'bg-amber-500',
+                                'is_paid' => $isPaid,
+                                'base_salary' => 'Rp ' . number_format((float)$payroll->base_salary, 0, ',', '.'),
+                                'allowances' => '+ Rp ' . number_format((float)($payroll->allowances ?? 0), 0, ',', '.'),
+                                'deductions' => '- Rp ' . number_format((float)($payroll->deductions ?? 0), 0, ',', '.'),
+                                'net_salary' => 'Rp ' . number_format((float)$payroll->net_salary, 0, ',', '.'),
+                                'attendance_summary' => 'Hadir ' . ($payroll->present_days ?? 0) . '/' . ($payroll->work_days ?? '-') . ' • Telat ' . ($payroll->late_days ?? 0) . ' • S/I ' . $sickIzinCount . ' • Alpa ' . ($payroll->absent_days ?? 0),
+                                'payment_date' => $payroll->payment_date ? $payroll->payment_date->format('d/m/Y') : '-',
+                                'show_url' => route('admin.payroll.show', $payroll->id),
+                                'edit_url' => route('admin.payroll.edit', $payroll->id),
+                            ];
                         @endphp
-                        <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                        <tr wire:key="payroll-row-{{ $payroll->id }}" class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
                             {{-- Aksi di sisi KIRI --}}
-                            <td class="px-4 py-3.5 text-center whitespace-nowrap">
-                                <div class="flex items-center justify-center gap-1">
-                                    {{-- Lihat Slip Gaji --}}
-                                    <a href="{{ route('admin.payroll.show', $payroll->id) }}"
-                                       class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 transition-colors"
-                                       title="Lihat Slip Gaji">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">description</span>
-                                    </a>
-
-                                    {{-- Tombol Bayar / Mark Paid --}}
-                                    @if(!$isPaid)
-                                        <button wire:click="markAsPaid({{ $payroll->id }})" wire:confirm="Tandai slip gaji ini sudah dibayar?"
-                                                class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 transition-colors"
-                                                title="Tandai Sudah Dibayar">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">check_circle</span>
-                                        </button>
-                                        <a href="{{ route('admin.payroll.edit', $payroll->id) }}"
-                                           class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 text-blue-600 dark:text-blue-400 transition-colors"
-                                           title="Edit Gaji">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">edit</span>
-                                        </a>
-                                    @endif
-
-                                    {{-- Hapus --}}
-                                    <button wire:click="confirmDelete({{ $payroll->id }})"
-                                            class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-red-50 hover:bg-red-100 dark:bg-red-900/30 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 transition-colors"
-                                            title="Hapus Slip">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
-                                    </button>
-                                </div>
+                            <td class="w-[95px] px-2 py-3.5 text-center whitespace-nowrap">
+                                <button type="button"
+                                        @click="activeItem = {{ \Illuminate\Support\Js::from($quickPayload) }}; quickModalOpen = true;"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
                             </td>
 
                             {{-- Pegawai --}}
@@ -326,4 +328,70 @@
             </div>
         </div>
     @endif
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3.5">
+            {{-- Tombol Konfirmasi Pelunasan (Hanya muncul saat belum dibayar) --}}
+            <template x-if="!activeItem.is_paid">
+                <button type="button"
+                        @click="if(confirm('Tandai slip gaji ' + activeItem.title + ' (' + activeItem.net_salary + ') sudah dibayar?')) { $wire.markAsPaid(activeItem.id); closeQuickModal(); }"
+                        class="w-full flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition shadow-xs cursor-pointer">
+                    <span class="material-symbols-outlined notranslate text-base" translate="no">check_circle</span>
+                    <span>💵 Tandai Sudah Dibayar (Lunas)</span>
+                </button>
+            </template>
+
+            {{-- Ringkasan Finansial & Kehadiran --}}
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Gaji Pokok:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.base_salary || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Tunjangan:</span>
+                    <span class="font-mono text-emerald-600 dark:text-emerald-400" x-text="activeItem.allowances || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Potongan:</span>
+                    <span class="font-mono text-rose-600 dark:text-rose-400" x-text="activeItem.deductions || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center pt-1.5 border-t border-slate-200 dark:border-slate-700">
+                    <span class="font-bold text-slate-700 dark:text-slate-200">Gaji Bersih (Net):</span>
+                    <span class="font-mono font-bold text-indigo-600 dark:text-indigo-400" x-text="activeItem.net_salary || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center pt-1">
+                    <span class="text-slate-500 dark:text-slate-400">Absensi:</span>
+                    <span class="font-medium text-slate-700 dark:text-slate-300 text-right" x-text="activeItem.attendance_summary || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Tgl Pembayaran:</span>
+                    <span class="font-mono text-slate-700 dark:text-slate-300" x-text="activeItem.payment_date || '-'"></span>
+                </div>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a :href="activeItem.show_url" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                👁️ Lihat Slip Gaji
+            </a>
+            <template x-if="!activeItem.is_paid">
+                <a :href="activeItem.edit_url" class="text-slate-600 dark:text-slate-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                    ✏️ Edit Gaji
+                </a>
+            </template>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button"
+                    @click="$wire.confirmDelete(activeItem.id); closeQuickModal();"
+                    class="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:underline font-medium cursor-pointer">
+                🗑️ Hapus
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>
+

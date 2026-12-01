@@ -7,7 +7,14 @@
     </div>
 @endsection
 
-<div class="space-y-4 pb-12">
+<div x-data="{
+    quickModalOpen: false,
+    activeItem: {},
+    closeQuickModal() {
+        this.quickModalOpen = false;
+        this.activeItem = {};
+    }
+}" class="space-y-4 pb-12">
     {{-- Flash Notifications --}}
     @if(session()->has('success'))
         <div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-sm flex items-center justify-between shadow-sm">
@@ -88,17 +95,45 @@
             <table class="w-full text-left text-sm text-slate-600 dark:text-slate-300">
                 <thead class="bg-slate-50/75 dark:bg-slate-900/40 text-xs uppercase font-bold text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700 tracking-wider">
                     <tr>
+                        <th class="w-[95px] px-2 py-3.5 text-center whitespace-nowrap">Aksi</th>
                         <th class="px-6 py-3.5">Nama Role & Jabatan</th>
                         <th class="px-6 py-3.5">Tipe Role</th>
                         <th class="px-6 py-3.5">Jumlah User</th>
                         <th class="px-6 py-3.5">Izin Aktif</th>
                         <th class="px-6 py-3.5">Deskripsi</th>
-                        <th class="px-6 py-3.5 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700/60">
                     @forelse($roles as $role)
-                        <tr class="hover:bg-slate-50/60 dark:hover:bg-slate-700/30 transition-colors">
+                        @php
+                            $permText = $role->name === 'administrator'
+                                ? 'Semua Hak Akses (Full Bypass)'
+                                : ($role->name === 'reseller' ? "{$role->permissions_count} izin (Portal Reseller)" : "{$role->permissions_count} izin");
+                            $quickPayload = [
+                                'id' => $role->id,
+                                'code' => $role->name,
+                                'title' => $role->display_name,
+                                'subtitle' => "{$role->users_count} pengguna • {$permText}",
+                                'status' => $role->is_system ? 'SISTEM' : 'KUSTOM',
+                                'status_class' => $role->is_system ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+                                'status_dot_class' => $role->is_system ? 'bg-indigo-500' : 'bg-emerald-500',
+                                'is_system' => (bool) $role->is_system,
+                                'users_count' => $role->users_count . ' pengguna',
+                                'permissions_text' => $permText,
+                                'description' => $role->description ?: '-',
+                                'permissions_url' => route('admin.roles.permissions', $role->id),
+                            ];
+                        @endphp
+                        <tr wire:key="role-row-{{ $role->id }}" class="hover:bg-slate-50/60 dark:hover:bg-slate-700/30 transition-colors">
+                            {{-- Actions (Left) --}}
+                            <td class="w-[95px] px-2 py-4 text-center whitespace-nowrap">
+                                <button type="button"
+                                        @click="activeItem = {{ \Illuminate\Support\Js::from($quickPayload) }}; quickModalOpen = true;"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
+                            </td>
+
                             {{-- Role Name --}}
                             <td class="px-6 py-4">
                                 <div class="flex items-center gap-3">
@@ -168,35 +203,6 @@
                             {{-- Description --}}
                             <td class="px-6 py-4 max-w-xs truncate text-xs text-slate-500 dark:text-slate-400">
                                 {{ $role->description ?: '-' }}
-                            </td>
-
-                            {{-- Actions --}}
-                            <td class="px-6 py-4 text-right">
-                                <div class="flex items-center justify-end gap-1.5">
-                                    {{-- Atur Permissions Matrix Button --}}
-                                    <a href="{{ route('admin.roles.permissions', $role->id) }}" 
-                                        class="inline-flex items-center gap-1 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 rounded-lg text-xs font-semibold transition-colors shadow-sm"
-                                        title="Atur Matriks Hak Akses">
-                                        <span class="material-symbols-outlined notranslate text-[16px]" translate="no">rule</span>
-                                        <span>Atur Izin</span>
-                                    </a>
-
-                                    {{-- Edit Role Metadata --}}
-                                    <button wire:click="openEditModal({{ $role->id }})" 
-                                        class="p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 rounded-lg transition-colors"
-                                        title="Edit Informasi Role">
-                                        <span class="material-symbols-outlined notranslate text-[18px]" translate="no">edit</span>
-                                    </button>
-
-                                    {{-- Delete Role (Custom only) --}}
-                                    @if(!$role->is_system)
-                                        <button wire:click="confirmDelete({{ $role->id }})" 
-                                            class="p-1.5 text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors"
-                                            title="Hapus Role">
-                                            <span class="material-symbols-outlined notranslate text-[18px]" translate="no">delete</span>
-                                        </button>
-                                    @endif
-                                </div>
                             </td>
                         </tr>
                     @empty
@@ -307,4 +313,58 @@
             </div>
         </div>
     @endif
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3.5">
+            {{-- Aksi Utama: Matriks Hak Akses --}}
+            <a :href="activeItem.permissions_url"
+               class="w-full flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition shadow-xs cursor-pointer">
+                <span class="material-symbols-outlined notranslate text-base" translate="no">rule</span>
+                <span>🛡️ Atur Matriks Hak Akses (Permissions)</span>
+            </a>
+
+            {{-- Ringkasan Info Role --}}
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Kode Slug:</span>
+                    <span class="font-mono font-semibold text-slate-800 dark:text-slate-200" x-text="activeItem.code || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Jumlah Pengguna:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="activeItem.users_count || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Izin Aktif:</span>
+                    <span class="font-semibold text-indigo-600 dark:text-indigo-400" x-text="activeItem.permissions_text || '-'"></span>
+                </div>
+                <div class="flex justify-between items-start gap-3">
+                    <span class="text-slate-500 dark:text-slate-400 shrink-0">Deskripsi:</span>
+                    <span class="text-right text-slate-700 dark:text-slate-300" x-text="activeItem.description || '-'"></span>
+                </div>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <button type="button"
+                    @click="$wire.openEditModal(activeItem.id); closeQuickModal();"
+                    class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                ✏️ Edit Informasi Role
+            </button>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <template x-if="!activeItem.is_system">
+                <button type="button"
+                        @click="$wire.confirmDelete(activeItem.id); closeQuickModal();"
+                        class="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:underline font-medium cursor-pointer">
+                    🗑️ Hapus
+                </button>
+            </template>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>
+

@@ -7,7 +7,14 @@
     </div>
 @endsection
 
-<div class="space-y-6 pb-10">
+<div x-data="{
+    quickModalOpen: false,
+    activeItem: {},
+    closeQuickModal() {
+        this.quickModalOpen = false;
+        this.activeItem = {};
+    }
+}" class="space-y-6 pb-10">
 
     {{-- Header Actions & Stats --}}
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -89,18 +96,43 @@
             <table class="w-full text-left text-sm text-slate-600 dark:text-slate-300">
                 <thead class="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-700 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     <tr>
+                        <th class="w-[95px] px-2 py-3.5 text-center whitespace-nowrap">Aksi</th>
                         <th class="px-5 py-3.5">Kode</th>
                         <th class="px-5 py-3.5">Nama Cabang</th>
                         <th class="px-5 py-3.5">Kota / Provinsi</th>
                         <th class="px-5 py-3.5">Kontak</th>
                         <th class="px-5 py-3.5 text-center">Pelanggan</th>
                         <th class="px-5 py-3.5 text-center">Status</th>
-                        <th class="px-5 py-3.5 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50">
                     @forelse($branches as $branch)
-                        <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-900/40 transition-colors">
+                        @php
+                            $locationStr = trim(($branch->city ?: '-') . ($branch->province ? ', ' . $branch->province : ''));
+                            $quickPayload = [
+                                'id' => $branch->id,
+                                'code' => $branch->code,
+                                'title' => $branch->name,
+                                'subtitle' => $locationStr,
+                                'status' => $branch->is_active ? 'AKTIF' : 'NONAKTIF',
+                                'status_class' => $branch->is_active ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
+                                'status_dot_class' => $branch->is_active ? 'bg-emerald-500' : 'bg-slate-400',
+                                'is_active' => (bool) $branch->is_active,
+                                'address' => $branch->address ?: '-',
+                                'location' => $locationStr,
+                                'phone' => $branch->phone ?: '-',
+                                'email' => $branch->email ?: '-',
+                                'customers_count' => $branch->customers_count . ' pelanggan',
+                            ];
+                        @endphp
+                        <tr wire:key="branch-row-{{ $branch->id }}" class="hover:bg-slate-50/80 dark:hover:bg-slate-900/40 transition-colors">
+                            <td class="w-[95px] px-2 py-3.5 text-center whitespace-nowrap">
+                                <button type="button"
+                                        @click="activeItem = {{ \Illuminate\Support\Js::from($quickPayload) }}; quickModalOpen = true;"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
+                            </td>
                             <td class="px-5 py-3.5 font-mono text-xs font-bold text-blue-600 dark:text-blue-400">
                                 <span class="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800">
                                     {{ $branch->code }}
@@ -147,19 +179,6 @@
                                         <span class="px-2.5 py-1 text-xs font-bold rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700">NONAKTIF</span>
                                     @endif
                                 </button>
-                            </td>
-                            <td class="px-5 py-3.5 text-right">
-                                <div class="flex items-center justify-end gap-1.5">
-                                    <button type="button" wire:click="openEdit({{ $branch->id }})"
-                                        class="p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded-lg transition-colors" title="Edit Cabang">
-                                        <span class="material-symbols-outlined text-[18px]">edit</span>
-                                    </button>
-                                    <button type="button" wire:click="delete({{ $branch->id }})"
-                                        wire:confirm="Yakin ingin menghapus cabang '{{ $branch->name }}'?"
-                                        class="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors" title="Hapus Cabang">
-                                        <span class="material-symbols-outlined text-[18px]">delete</span>
-                                    </button>
-                                </div>
                             </td>
                         </tr>
                     @empty
@@ -305,6 +324,65 @@
             </div>
         </div>
     @endif
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3.5">
+            {{-- Aksi Cepat Status --}}
+            <button type="button"
+                    @click="$wire.toggleActive(activeItem.id); closeQuickModal();"
+                    :class="activeItem.is_active
+                        ? 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800'
+                        : 'text-white bg-emerald-600 hover:bg-emerald-700 shadow-xs'"
+                    class="w-full flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold rounded-lg transition cursor-pointer">
+                <span class="material-symbols-outlined notranslate text-base" translate="no" x-text="activeItem.is_active ? 'pause_circle' : 'check_circle'"></span>
+                <span x-text="activeItem.is_active ? 'Nonaktifkan Cabang' : 'Aktifkan Cabang'"></span>
+            </button>
+
+            {{-- Ringkasan Info Cabang --}}
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Kota / Provinsi:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.location || '-'"></span>
+                </div>
+                <div class="flex justify-between items-start gap-3">
+                    <span class="text-slate-500 dark:text-slate-400 shrink-0">Alamat:</span>
+                    <span class="text-right text-slate-700 dark:text-slate-300" x-text="activeItem.address || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Telepon / WA:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.phone || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Email:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.email || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Total Pelanggan:</span>
+                    <span class="font-bold text-indigo-600 dark:text-indigo-400" x-text="activeItem.customers_count || '0 pelanggan'"></span>
+                </div>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <button type="button"
+                    @click="$wire.openEdit(activeItem.id); closeQuickModal();"
+                    class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                ✏️ Edit Cabang
+            </button>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button"
+                    @click="if(confirm('Yakin ingin menghapus cabang ' + activeItem.title + '?')) { $wire.delete(activeItem.id); closeQuickModal(); }"
+                    class="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:underline font-medium cursor-pointer">
+                🗑️ Hapus
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>
 
 @push('styles')

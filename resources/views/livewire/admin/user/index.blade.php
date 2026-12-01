@@ -7,7 +7,16 @@
     </div>
 @endsection
 
-<div class="space-y-4 pb-10" x-data x-on:open-wa-tab.window="if ($event.detail && $event.detail.url) window.open($event.detail.url, '_blank')">
+<div class="space-y-4 pb-10"
+     x-data="{
+         quickModalOpen: false,
+         activeItem: {},
+         closeQuickModal() {
+             this.quickModalOpen = false;
+             this.activeItem = {};
+         }
+     }"
+     x-on:open-wa-tab.window="if ($event.detail && $event.detail.url) window.open($event.detail.url, '_blank')">
     {{-- Role Tabs Navigation --}}
     <div class="bg-white dark:bg-slate-800 rounded-xl shadow-xs border border-slate-200/80 dark:border-slate-700/80 p-1.5 overflow-x-auto">
         <div class="flex items-center gap-1.5 min-w-max">
@@ -135,12 +144,12 @@
             <table class="w-full text-xs text-left whitespace-nowrap">
                 <thead class="bg-slate-50/80 dark:bg-slate-900/60 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200/80 dark:border-slate-700/80 uppercase tracking-wider text-[11px]">
                     <tr>
+                        <th class="w-[95px] px-2 py-3 text-center whitespace-nowrap">Aksi</th>
                         <th class="px-4 py-3">Pengguna / Akun</th>
                         <th class="px-4 py-3">Jabatan & Role</th>
                         <th class="px-4 py-3">Kepegawaian</th>
                         <th class="px-4 py-3 text-center">Status</th>
                         <th class="px-4 py-3">Terdaftar</th>
-                        <th class="px-4 py-3 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50">
@@ -157,11 +166,40 @@
                             }
                             $roleLabel = $user->roles->pluck('display_name')->implode(', ') ?: ($user->roles->pluck('name')->implode(', ') ?: 'User');
                             $jabatanLabel = $user->job_title ?: ($user->job_function ?: $roleLabel);
-                            $uName = $user->username ?: $user->email;
-                            $manualWaText = rawurlencode("Halo *{$user->name}*,\n\nBerikut informasi akun login sistem Anda:\n━━━━━━━━━━━━━━━━━━━━\n🏢 *Aplikasi:* dsBilling & MStore\n👤 *Nama:* {$user->name}\n💼 *Peran/Jabatan:* {$jabatanLabel}\n🌐 *Link Login:* " . url('/login') . "\n\n🔐 *Kredensial Login:*\n• Username / Email: *{$uName}*\n• Password: *Password123!*\n━━━━━━━━━━━━━━━━━━━━\nSilakan gunakan informasi di atas untuk masuk ke sistem. Demi keamanan akun, segera ganti password Anda setelah login pertama kali.\n\nTerima kasih.");
+                            $canCreateEmployee = !$user->employee && !$user->isReseller() && !$user->hasRole('customer');
+                            $quickPayload = [
+                                'id' => $user->id,
+                                'code' => $user->username ? ('@' . $user->username) : ('USR-' . $user->id),
+                                'title' => $user->name ?? '-',
+                                'subtitle' => trim(($user->email ?? '-') . ' • ' . $roleLabel),
+                                'status' => $user->is_active ? 'AKTIF' : 'NONAKTIF',
+                                'status_class' => $user->is_active ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
+                                'status_dot_class' => $user->is_active ? 'bg-emerald-500' : 'bg-slate-400',
+                                'email' => $user->email ?? '-',
+                                'phone' => $cleanPhone ?: '-',
+                                'has_phone' => !empty($cleanPhone),
+                                'jabatan' => $jabatanLabel,
+                                'roles' => $roleLabel,
+                                'branch' => $user->branch?->name ?? '-',
+                                'employee_nik' => $user->employee ? ('NIK: ' . $user->employee->nik) : ($canCreateEmployee ? 'Belum terhubung' : 'Non-Pegawai'),
+                                'employee_edit_url' => $user->employee ? route('admin.employee.edit', $user->employee->id) : '',
+                                'can_create_employee' => $canCreateEmployee,
+                                'created_at' => $user->created_at?->translatedFormat('d M Y') ?? '-',
+                                'edit_url' => route('admin.users.edit', $user->id),
+                                'is_self' => $user->id === auth()->id(),
+                            ];
                         @endphp
-                        <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-750 transition-colors">
-                            {{-- Col 1: Pengguna / Akun --}}
+                        <tr wire:key="user-row-{{ $user->id }}" class="hover:bg-slate-50/70 dark:hover:bg-slate-750 transition-colors">
+                            {{-- Col 1: Aksi (Kiri) --}}
+                            <td class="w-[95px] px-2 py-3 text-center whitespace-nowrap">
+                                <button type="button"
+                                        @click="activeItem = {{ \Illuminate\Support\Js::from($quickPayload) }}; quickModalOpen = true;"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
+                            </td>
+
+                            {{-- Col 2: Pengguna / Akun --}}
                             <td class="px-4 py-3">
                                 <div class="flex items-center gap-3">
                                     <div class="relative w-9 h-9 rounded-full bg-indigo-100 dark:bg-indigo-900/60 flex items-center justify-center text-indigo-700 dark:text-indigo-300 font-bold shrink-0 text-sm">
@@ -186,7 +224,7 @@
                                 </div>
                             </td>
 
-                            {{-- Col 2: Jabatan & Role --}}
+                            {{-- Col 3: Jabatan & Role --}}
                             <td class="px-4 py-3">
                                 <div class="font-semibold text-slate-800 dark:text-slate-200">
                                     {{ $user->job_title ?: ($user->job_function ?: 'Staf') }}
@@ -206,7 +244,7 @@
                                 </div>
                             </td>
 
-                            {{-- Col 3: Kepegawaian --}}
+                            {{-- Col 4: Kepegawaian --}}
                             <td class="px-4 py-3">
                                 @if($user->employee)
                                     <a href="{{ route('admin.employee.edit', $user->employee->id) }}" class="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors" title="Buka data pegawai">
@@ -215,7 +253,7 @@
                                     </a>
                                 @elseif(!$user->isReseller() && !$user->hasRole('customer'))
                                     <button type="button" wire:click="createEmployeeProfile({{ $user->id }})"
-                                            class="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors"
+                                            class="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors cursor-pointer"
                                             title="Klik untuk otomatis membuat profil data kepegawaian (HR) untuk user ini">
                                         <span class="material-symbols-outlined text-[13px]">person_add</span>
                                         <span>+ Buat Profil Pegawai</span>
@@ -225,7 +263,7 @@
                                 @endif
                             </td>
 
-                            {{-- Col 4: Status Akun --}}
+                            {{-- Col 5: Status Akun --}}
                             <td class="px-4 py-3 text-center">
                                 @if($user->is_active)
                                     <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/60">
@@ -240,52 +278,9 @@
                                 @endif
                             </td>
 
-                            {{-- Col 5: Terdaftar --}}
+                            {{-- Col 6: Terdaftar --}}
                             <td class="px-4 py-3 text-slate-500 dark:text-slate-400 text-xs">
                                 {{ $user->created_at?->translatedFormat('d M Y') ?? '-' }}
-                            </td>
-
-                            {{-- Col 6: Aksi --}}
-                            <td class="px-4 py-3 text-right">
-                                <div class="inline-flex items-center justify-end gap-1">
-                                    {{-- WhatsApp Dropdown --}}
-                                    @if($cleanPhone)
-                                        <div class="relative inline-block text-left" x-data="{ open: false }">
-                                            <button type="button" @click="open = !open"
-                                                    class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 transition-colors cursor-pointer"
-                                                    title="Kirim Info Akun via WhatsApp ({{ $cleanPhone }})">
-                                                <svg class="w-3.5 h-3.5 fill-current text-emerald-600 dark:text-emerald-400" viewBox="0 0 24 24">
-                                                    <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
-                                                </svg>
-                                            </button>
-                                            <div x-show="open" @click.outside="open = false" x-cloak
-                                                 class="origin-top-right absolute right-0 mt-1 w-52 rounded-xl shadow-lg bg-white dark:bg-slate-800 ring-1 ring-black/5 z-50 py-1 text-xs text-left">
-                                                <button type="button" wire:click="sendWhatsAppCredentials({{ $user->id }})" @click="open = false"
-                                                        class="w-full text-left px-3 py-2 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center gap-2 cursor-pointer font-medium">
-                                                    <span class="material-symbols-outlined notranslate text-[15px]" translate="no">send</span> Kirim Otomatis (Gateway)
-                                                </button>
-                                                <button type="button" wire:click="openWhatsAppWeb({{ $user->id }})" @click="open = false"
-                                                        class="w-full text-left px-3 py-2 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2 cursor-pointer font-medium">
-                                                    <span class="material-symbols-outlined notranslate text-[15px]" translate="no">open_in_new</span> Buka WhatsApp Web
-                                                </button>
-                                            </div>
-                                        </div>
-                                    @endif
-
-                                    <button wire:click="showSummary({{ $user->id }})" class="w-7 h-7 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 flex items-center justify-center transition-colors" title="Lihat Ringkasan">
-                                        <span class="material-symbols-outlined notranslate text-[16px]" translate="no">visibility</span>
-                                    </button>
-                                    
-                                    <a href="{{ route('admin.users.edit', $user->id) }}" class="w-7 h-7 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex items-center justify-center transition-colors" title="Edit Akun">
-                                        <span class="material-symbols-outlined notranslate text-[16px]" translate="no">edit</span>
-                                    </a>
-
-                                    @if($user->id !== auth()->id())
-                                        <button wire:click="delete({{ $user->id }})" wire:confirm="Yakin ingin menghapus user ini?" class="w-7 h-7 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center justify-center transition-colors" title="Hapus User">
-                                            <span class="material-symbols-outlined notranslate text-[16px]" translate="no">delete</span>
-                                        </button>
-                                    @endif
-                                </div>
                             </td>
                         </tr>
                     @empty
@@ -425,4 +420,103 @@
             </div>
         </div>
     @endif
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal
+        model="quickModalOpen"
+        on-close="closeQuickModal()"
+    >
+        <div class="space-y-3.5">
+            {{-- Kirim Kredensial Login via WhatsApp --}}
+            <template x-if="activeItem.has_phone">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button type="button"
+                            @click="$wire.sendWhatsAppCredentials(activeItem.id); closeQuickModal();"
+                            class="flex items-center justify-center gap-1.5 py-2.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition shadow-xs cursor-pointer">
+                        <span class="material-symbols-outlined notranslate text-base" translate="no">send</span>
+                        <span>Kirim WA (Gateway)</span>
+                    </button>
+                    <button type="button"
+                            @click="$wire.openWhatsAppWeb(activeItem.id); closeQuickModal();"
+                            class="flex items-center justify-center gap-1.5 py-2.5 px-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 rounded-lg transition cursor-pointer">
+                        <span class="material-symbols-outlined notranslate text-base" translate="no">open_in_new</span>
+                        <span>Buka WA Web</span>
+                    </button>
+                </div>
+            </template>
+
+            {{-- Aksi Laporan & Profil Pegawai --}}
+            <div class="grid grid-cols-1 gap-2">
+                <button type="button"
+                        @click="$wire.showSummary(activeItem.id); closeQuickModal();"
+                        class="w-full flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 rounded-lg transition cursor-pointer">
+                    <span class="material-symbols-outlined notranslate text-base" translate="no">analytics</span>
+                    <span>📊 Lihat Ringkasan Laporan</span>
+                </button>
+
+                <template x-if="activeItem.can_create_employee">
+                    <button type="button"
+                            @click="$wire.createEmployeeProfile(activeItem.id); closeQuickModal();"
+                            class="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-800 rounded-lg transition cursor-pointer">
+                        <span class="material-symbols-outlined notranslate text-base" translate="no">person_add</span>
+                        <span>🪪 Buat Profil Pegawai (HR)</span>
+                    </button>
+                </template>
+            </div>
+
+            {{-- Ringkasan Info Akun --}}
+            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Email:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.email || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">WhatsApp / HP:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.phone || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Jabatan:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="activeItem.jabatan || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Role:</span>
+                    <span class="font-semibold text-indigo-600 dark:text-indigo-400" x-text="activeItem.roles || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Cabang:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.branch || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Kepegawaian:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.employee_nik || '-'"></span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500 dark:text-slate-400">Terdaftar:</span>
+                    <span class="text-slate-700 dark:text-slate-300" x-text="activeItem.created_at || '-'"></span>
+                </div>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a :href="activeItem.edit_url" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                ✏️ Edit Akun
+            </a>
+            <template x-if="activeItem.employee_edit_url">
+                <a :href="activeItem.employee_edit_url" class="text-emerald-600 dark:text-emerald-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                    🪪 Data Pegawai
+                </a>
+            </template>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <template x-if="!activeItem.is_self">
+                <button type="button"
+                        @click="if(confirm('Yakin ingin menghapus user ' + activeItem.title + '?')) { $wire.delete(activeItem.id); closeQuickModal(); }"
+                        class="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:underline font-medium cursor-pointer">
+                    🗑️ Hapus
+                </button>
+            </template>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>
+
