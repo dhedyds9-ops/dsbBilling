@@ -1,4 +1,4 @@
-<div class="p-4 bg-slate-50 dark:bg-slate-900/30 min-h-screen">
+<div class="p-4 bg-slate-50 dark:bg-slate-900/30 min-h-screen" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
 
     <!-- Page Header -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
@@ -142,13 +142,13 @@
             <table class="w-full text-left text-sm">
                 <thead class="bg-slate-50 dark:bg-slate-700/50 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                     <tr>
+                        <th class="w-[95px] px-2 py-3.5 text-center whitespace-nowrap">Aksi</th>
                         <th class="px-4 py-3.5">Tanggal & Kode</th>
                         <th class="px-4 py-3.5">Kategori</th>
                         <th class="px-4 py-3.5">Keterangan</th>
                         <th class="px-4 py-3.5">Bukti / Nota</th>
                         <th class="px-4 py-3.5 text-right">Nominal</th>
                         <th class="px-4 py-3.5 text-center">Status</th>
-                        <th class="px-4 py-3.5 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700/60">
@@ -170,14 +170,44 @@
                                 default => 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
                             };
 
+                            $statusDot = match($item->status) {
+                                'approved' => 'bg-emerald-500',
+                                'pending_approval' => 'bg-amber-500',
+                                'rejected' => 'bg-rose-500',
+                                default => 'bg-slate-400'
+                            };
+
                             $statusLabel = match($item->status) {
                                 'approved' => 'Disetujui',
                                 'pending_approval' => 'Menunggu',
                                 'rejected' => 'Ditolak',
                                 default => 'Draft'
                             };
+
+                            $quickPayload = [
+                                'id' => $item->id,
+                                'code' => $item->code ?? ('EXP-' . $item->id),
+                                'title' => $categories[$item->category] ?? ucfirst($item->category ?? 'Pengeluaran'),
+                                'subtitle' => ($item->expense_date ? $item->expense_date->format('d M Y') : '-') . ' • Rp ' . number_format($item->amount, 0, ',', '.'),
+                                'status_badge_class' => $statusBadge,
+                                'status_dot_class' => $statusDot,
+                                'status_label' => $statusLabel,
+                                'expense_date' => $item->expense_date ? $item->expense_date->format('d M Y') : '-',
+                                'category' => $categories[$item->category] ?? ucfirst($item->category ?? 'Lain'),
+                                'description' => $item->description ?? '-',
+                                'reject_reason' => $item->reject_reason ?? null,
+                                'amount' => 'Rp ' . number_format($item->amount, 0, ',', '.'),
+                                'attachment_url' => $item->attachment_file ? Storage::disk('public')->url($item->attachment_file) : null,
+                            ];
                         @endphp
                         <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition-colors">
+                            <td class="w-[95px] px-2 py-3.5 text-center whitespace-nowrap">
+                                <button type="button"
+                                        @click="activeItem = {{ \Illuminate\Support\Js::from($quickPayload) }}; quickModalOpen = true;"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
+                            </td>
                             <td class="px-4 py-3.5 whitespace-nowrap">
                                 <p class="text-xs font-semibold text-slate-900 dark:text-white">
                                     {{ $item->expense_date ? $item->expense_date->format('d M Y') : '-' }}
@@ -216,16 +246,6 @@
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold {{ $statusBadge }}">
                                     {{ $statusLabel }}
                                 </span>
-                            </td>
-                            <td class="px-4 py-3.5 whitespace-nowrap text-right">
-                                <div class="inline-flex items-center gap-1">
-                                    <button wire:click="openEditModal({{ $item->id }})" type="button" class="p-1 rounded text-slate-400 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors" title="Edit">
-                                        <span class="material-symbols-outlined notranslate text-lg" translate="no">edit</span>
-                                    </button>
-                                    <button wire:click="confirmDelete({{ $item->id }})" type="button" class="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition-colors" title="Hapus">
-                                        <span class="material-symbols-outlined notranslate text-lg" translate="no">delete</span>
-                                    </button>
-                                </div>
                             </td>
                         </tr>
                     @empty
@@ -425,4 +445,55 @@
     </div>
     @endif
 
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal model="quickModalOpen" on-close="closeQuickModal()">
+        <div class="space-y-3">
+            <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-xl p-3">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Tanggal</div>
+                    <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.expense_date || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Nominal</div>
+                    <div class="font-bold text-slate-900 dark:text-white mt-0.5" x-text="activeItem.amount || '-'"></div>
+                </div>
+                <div class="col-span-2 pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Keterangan</div>
+                    <div class="text-slate-700 dark:text-slate-200 mt-0.5 break-words" x-text="activeItem.description || '-'"></div>
+                </div>
+                <template x-if="activeItem.reject_reason">
+                    <div class="col-span-2 pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
+                        <div class="text-[10px] uppercase tracking-wider text-rose-500">Alasan Ditolak</div>
+                        <div class="text-rose-600 dark:text-rose-400 mt-0.5" x-text="activeItem.reject_reason"></div>
+                    </div>
+                </template>
+            </div>
+
+            <template x-if="activeItem.attachment_url">
+                <a :href="activeItem.attachment_url" target="_blank" rel="noopener noreferrer"
+                   class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-xl hover:bg-indigo-100 transition dark:text-indigo-300 dark:bg-indigo-900/30 dark:border-indigo-800/60">
+                    <span>📎</span>
+                    <span>Lihat Bukti / Nota</span>
+                </a>
+            </template>
+        </div>
+
+        <x-slot:utility>
+            <button type="button"
+                    @click="$wire.openEditModal(activeItem.id); closeQuickModal();"
+                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-xl hover:bg-amber-100 transition dark:text-amber-300 dark:bg-amber-900/30 dark:border-amber-800/60 cursor-pointer">
+                <span>✏️</span>
+                <span>Edit</span>
+            </button>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button"
+                    @click="$wire.confirmDelete(activeItem.id); closeQuickModal();"
+                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition dark:text-rose-300 dark:bg-rose-900/30 dark:border-rose-800/60 cursor-pointer">
+                <span>🗑️</span>
+                <span>Hapus</span>
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>

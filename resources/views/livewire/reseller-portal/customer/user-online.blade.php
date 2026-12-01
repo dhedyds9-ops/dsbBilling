@@ -1,4 +1,4 @@
-<div>
+<div x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
     @section('page_title')
         <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-600 dark:text-blue-400">
@@ -93,7 +93,7 @@
             <table class="w-full text-sm">
                 <thead>
                     <tr class="border-b border-slate-200 dark:border-slate-700 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/80">
-                        <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Aksi</th>
+                        <th class="w-[95px] px-2 py-3 text-center font-semibold whitespace-nowrap">Aksi</th>
                         <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Nama Pelanggan</th>
                         <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Akun (Username)</th>
                         <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Owner / Reseller</th>
@@ -107,17 +107,48 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
                     @forelse($results as $session)
+                        @php
+                            $sessionCustomer = match($activeTab) {
+                                'pppoe' => $session->pppoeUser?->real_customer?->name ?? $session->pppoeUser?->customer?->name ?? $session->pppoeUser?->customerService?->customer?->name ?? 'Anonim / Tidak Ditemukan',
+                                'voucher' => 'Pengguna Voucher',
+                                default => $session->hotspotUser?->real_customer?->name ?? $session->hotspotUser?->customer?->name ?? $session->hotspotUser?->customerService?->customer?->name ?? 'Anonim / Tidak Ditemukan',
+                            };
+                            $sessionUsername = $activeTab === 'pppoe' ? ($session->name ?? '') : ($session->user ?? '');
+                            $sessionOwner = match($activeTab) {
+                                'pppoe' => $session->pppoeUser?->reseller?->name ?? $session->pppoeUser?->customer?->reseller?->name ?? $session->pppoeUser?->customerService?->customer?->reseller?->name ?? 'Pusat (HQ)',
+                                'voucher' => $session->voucher?->reseller?->name ?? 'Pusat (HQ)',
+                                default => $session->hotspotUser?->reseller?->name ?? $session->hotspotUser?->customer?->reseller?->name ?? $session->hotspotUser?->customerService?->customer?->reseller?->name ?? 'Pusat (HQ)',
+                            };
+                            $sessionMac = $activeTab === 'pppoe'
+                                ? ($session->caller_id ?: ($session->pppoeUser?->mac_address ?: '-'))
+                                : ($session->mac_address ?? '-');
+                            $quickPayload = [
+                                'id' => $session->id,
+                                'tab' => $activeTab,
+                                'session_id' => $session->id,
+                                'username' => $sessionUsername,
+                                'router_id' => $session->router_id ? (int) $session->router_id : null,
+                                'code' => strtoupper($activeTab),
+                                'title' => $sessionCustomer,
+                                'subtitle' => ($sessionUsername ?: '-') . ' • ' . ($session->address ?? '-'),
+                                'status_badge_class' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400',
+                                'status_dot_class' => 'bg-emerald-500',
+                                'status_label' => 'Online (' . ($session->uptime ?? '-') . ')',
+                                'router' => $session->router?->name ?? '-',
+                                'owner' => $sessionOwner,
+                                'ip_address' => $session->address ?? '-',
+                                'mac_address' => $sessionMac,
+                                'uptime' => $session->uptime ?? '-',
+                                'traffic' => number_format($session->bytes_in ?? 0) . ' / ' . number_format($session->bytes_out ?? 0),
+                                'started_at' => $session->session_started_at ? $session->session_started_at->format('d/m/Y H:i:s') : '-',
+                            ];
+                        @endphp
                         <tr class="hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-800/50 transition-colors">
-                            <td class="px-4 py-3 text-center whitespace-nowrap">
-                                <button 
-                                    @if($activeTab === 'pppoe')
-                                        wire:click="kickPppoe({{ $session->id }}, '{{ addslashes($session->name ?? '') }}', {{ $session->router_id ? $session->router_id : 'null' }})" 
-                                    @else
-                                        wire:click="kickHotspot({{ $session->id }}, '{{ addslashes($session->user ?? '') }}', {{ $session->router_id ? $session->router_id : 'null' }})" 
-                                    @endif
-                                    wire:confirm="Yakin ingin memutuskan koneksi sesi ini?"
-                                    class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-red-50 hover:bg-red-100 text-red-600 dark:text-red-400 dark:bg-red-900/20 dark:hover:bg-red-900/40 transition-colors" title="Kick / Putuskan Koneksi">
-                                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">power_settings_new</span>
+                            <td class="w-[95px] px-2 py-3 text-center whitespace-nowrap">
+                                <button type="button"
+                                        @click="activeItem = {{ \Illuminate\Support\Js::from($quickPayload) }}; quickModalOpen = true;"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
                                 </button>
                             </td>
                             <td class="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
@@ -198,4 +229,45 @@
             @endif
         </div>
     </div>
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal model="quickModalOpen" on-close="closeQuickModal()">
+        <div class="space-y-3">
+            <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-xl p-3">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Router</div>
+                    <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.router || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Owner / Reseller</div>
+                    <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.owner || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Alamat IP</div>
+                    <div class="font-mono font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.ip_address || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">MAC Address</div>
+                    <div class="font-mono text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.mac_address || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Traffic (In/Out)</div>
+                    <div class="font-mono text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.traffic || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Mulai Session</div>
+                    <div class="text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.started_at || '-'"></div>
+                </div>
+            </div>
+        </div>
+
+        <x-slot:destructive>
+            <button type="button"
+                    @click="if (confirm('Yakin ingin memutuskan koneksi sesi ini?')) { if (activeItem.tab === 'pppoe') { $wire.kickPppoe(activeItem.session_id, activeItem.username, activeItem.router_id); } else { $wire.kickHotspot(activeItem.session_id, activeItem.username, activeItem.router_id); } closeQuickModal(); }"
+                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition dark:text-rose-300 dark:bg-rose-900/30 dark:border-rose-800/60 cursor-pointer">
+                <span>🔌</span>
+                <span>Putuskan Sesi (Kick)</span>
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>

@@ -3,7 +3,7 @@
     <span class="text-lg">Data Pelanggan</span>
 @endsection
 
-<div class="space-y-5 pb-10 min-w-0 max-w-full overflow-x-hidden">
+<div class="space-y-5 pb-10 min-w-0 max-w-full overflow-x-hidden" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
 
     {{-- SESSION FLASH --}}
     @if(session('success'))
@@ -123,7 +123,7 @@
             <table class="w-full text-sm min-w-[950px]">
                 <thead>
                     <tr class="border-b border-slate-200 dark:border-slate-700 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-800/80">
-                        <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Aksi</th>
+                        <th class="w-[95px] px-2 py-3 text-center font-semibold whitespace-nowrap">Aksi</th>
                         <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Status</th>
                         <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">
                             <button wire:click="sortBy('id')" class="flex items-center gap-1 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer">
@@ -216,47 +216,53 @@
                                 $textSecondary = 'text-slate-500 dark:text-slate-400';
                                 $idColor = 'text-slate-600 dark:text-slate-400';
                             }
+                            $onuDevice = $customer->onu_device;
+                            $onuUrl = null;
+                            if ($onuDevice && !empty($onuDevice['sn'])) {
+                                $deviceId = $onuDevice['acs_device_id'] ?? $onuDevice['sn'];
+                                if (\Illuminate\Support\Facades\Route::has('reseller-portal.network.acs-devices.show')) {
+                                    $onuUrl = route('reseller-portal.network.acs-devices.show', $deviceId);
+                                } elseif (\Illuminate\Support\Facades\Route::has('reseller-portal.acs-devices.show')) {
+                                    $onuUrl = route('reseller-portal.acs-devices.show', $deviceId);
+                                } else {
+                                    $onuUrl = route('acs.devices.show', $deviceId);
+                                }
+                            }
+                            $quickStatusBadge = $isSuspended
+                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400'
+                                : ($isOnline ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300');
+                            $quickStatusDot = $isSuspended ? 'bg-rose-500' : ($isOnline ? 'bg-emerald-500' : 'bg-slate-400');
+                            $quickStatusLabel = $isSuspended ? 'Suspend' : ($isOnline ? 'Online' : 'Offline');
+                            $quickPayload = [
+                                'id' => $customer->id,
+                                'code' => $dynamicId ?: ('#' . $customer->id),
+                                'title' => $customer->name ?? '-',
+                                'subtitle' => ($username ?: '-') . ' • ' . $layanan . ($paket !== '-' ? ' (' . $paket . ')' : ''),
+                                'status_badge_class' => $quickStatusBadge,
+                                'status_dot_class' => $quickStatusDot,
+                                'status_label' => $quickStatusLabel,
+                                'is_active' => !$isInactive && !$isSuspended,
+                                'layanan' => $layanan,
+                                'paket' => $paket,
+                                'ip_address' => $ipAddress,
+                                'owner' => $reseller !== 'Default' ? $reseller : 'Pusat (HQ)',
+                                'whatsapp' => $customer->phone ?? '-',
+                                'tgl_register' => $tglRegister ?? '-',
+                                'tgl_isolir' => $tglIsolir,
+                                'onu_url' => $onuUrl,
+                                'onu_sn' => $onuDevice['sn'] ?? null,
+                                'edit_url' => route('reseller-portal.customers.edit', $customer->id),
+                                'show_url' => route('reseller-portal.customers.show', $customer->id),
+                            ];
                         @endphp
                         <tr wire:key="customer-{{ $customer->id }}" class="{{ $rowBg }} transition-colors group">
                             {{-- Aksi --}}
-                            <td class="px-4 py-3 whitespace-nowrap text-center">
-                                <div class="flex items-center justify-center gap-2">
-                                    {{-- Tombol ONU (GenieACS Detail) jika SN ONU terisi --}}
-                                    @php
-                                        $onuDevice = $customer->onu_device;
-                                    @endphp
-                                    @if($onuDevice && !empty($onuDevice['sn']))
-                                        @php
-                                            $deviceId = $onuDevice['acs_device_id'] ?? $onuDevice['sn'];
-                                            if (\Illuminate\Support\Facades\Route::has('reseller-portal.network.acs-devices.show')) {
-                                                $targetRoute = route('reseller-portal.network.acs-devices.show', $deviceId);
-                                            } elseif (\Illuminate\Support\Facades\Route::has('reseller-portal.acs-devices.show')) {
-                                                $targetRoute = route('reseller-portal.acs-devices.show', $deviceId);
-                                            } else {
-                                                $targetRoute = route('acs.devices.show', $deviceId);
-                                            }
-                                        @endphp
-                                        <a href="{{ $targetRoute }}" 
-                                           target="_blank" 
-                                           rel="noopener noreferrer"
-                                           class="p-1.5 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors" 
-                                           title="Lihat Detail GenieACS ONU (SN: {{ $onuDevice['sn'] }})">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">router</span>
-                                        </a>
-                                    @endif
-                                    {{-- Edit --}}
-                                    <a href="{{ route('reseller-portal.customers.edit', $customer->id) }}" class="p-1.5 bg-amber-50 dark:bg-amber-900/30 text-amber-600 rounded hover:bg-amber-100 dark:bg-amber-900/50 dark:hover:bg-amber-900/50 transition-colors" title="Edit Pelanggan & SN ONU">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">edit</span>
-                                    </a>
-                                    {{-- Detail Customer 360 --}}
-                                    <a href="{{ route('reseller-portal.customers.show', $customer->id) }}" class="p-1.5 bg-sky-50 dark:bg-sky-900/30 text-sky-600 rounded hover:bg-sky-100 dark:bg-sky-900/50 transition-colors" title="Detail Customer 360">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">account_circle</span>
-                                    </a>
-                                    {{-- Hapus --}}
-                                    <button wire:click="delete({{ $customer->id }})" wire:confirm="Yakin ingin menghapus pelanggan ini?" class="p-1.5 bg-red-50 dark:bg-red-900/30 text-red-600 rounded hover:bg-red-100 dark:bg-red-900/50 dark:hover:bg-red-900/50 transition-colors" title="Hapus">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">delete</span>
-                                    </button>
-                                </div>
+                            <td class="w-[95px] px-2 py-3 whitespace-nowrap text-center">
+                                <button type="button"
+                                        @click="activeItem = {{ \Illuminate\Support\Js::from($quickPayload) }}; quickModalOpen = true;"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
                             </td>
 
                             {{-- Status Online/Offline/Suspend --}}
@@ -484,5 +490,82 @@
         </div>
     </div>
     @endif
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal model="quickModalOpen" on-close="closeQuickModal()">
+        <div class="space-y-3">
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button"
+                        @click="$wire.toggleStatus(activeItem.id); closeQuickModal();"
+                        :class="activeItem.is_active ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700'"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-white rounded-xl shadow-sm transition cursor-pointer">
+                    <span x-text="activeItem.is_active ? '⏸️' : '▶️'"></span>
+                    <span x-text="activeItem.is_active ? 'Suspend' : 'Aktifkan'"></span>
+                </button>
+                <button type="button"
+                        @click="$wire.openEditIsolirModal(activeItem.id); closeQuickModal();"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition cursor-pointer">
+                    <span>📅</span>
+                    <span>Tgl Isolir / Janji</span>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-xl p-3">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Layanan / Paket</div>
+                    <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="(activeItem.layanan || '-') + ' • ' + (activeItem.paket || '-')"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">IP Address</div>
+                    <div class="font-mono font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.ip_address || 'Dynamic'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">WhatsApp</div>
+                    <div class="text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.whatsapp || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Owner / Reseller</div>
+                    <div class="text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.owner || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Tgl Register</div>
+                    <div class="text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.tgl_register || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Tgl Isolir</div>
+                    <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.tgl_isolir || '-'"></div>
+                </div>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a :href="activeItem.show_url"
+               class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded-xl hover:bg-sky-100 transition dark:text-sky-300 dark:bg-sky-900/30 dark:border-sky-800/60">
+                <span>👤</span>
+                <span>Detail 360</span>
+            </a>
+            <a :href="activeItem.edit_url"
+               class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-xl hover:bg-amber-100 transition dark:text-amber-300 dark:bg-amber-900/30 dark:border-amber-800/60">
+                <span>✏️</span>
+                <span>Edit</span>
+            </a>
+            <template x-if="activeItem.onu_url">
+                <a :href="activeItem.onu_url" target="_blank" rel="noopener noreferrer"
+                   class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 transition dark:text-emerald-300 dark:bg-emerald-900/30 dark:border-emerald-800/60">
+                    <span>📟</span>
+                    <span>ONU</span>
+                </a>
+            </template>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button"
+                    @click="if (confirm('Yakin ingin menghapus pelanggan ini?')) { $wire.delete(activeItem.id); closeQuickModal(); }"
+                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition dark:text-rose-300 dark:bg-rose-900/30 dark:border-rose-800/60 cursor-pointer">
+                <span>🗑️</span>
+                <span>Hapus</span>
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>
 

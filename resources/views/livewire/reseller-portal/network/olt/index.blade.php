@@ -3,7 +3,7 @@
     <span class="text-lg">Data OLT</span>
 @endsection
 
-<div class="space-y-5 pb-10">
+<div class="space-y-5 pb-10" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
     @if (session()->has('success'))
         <div class="p-4 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 rounded-xl flex items-center gap-3">
             <span class="material-symbols-outlined notranslate text-emerald-600 dark:text-emerald-400" translate="no">check_circle</span>
@@ -152,7 +152,7 @@
             <table class="min-w-full divide-y divide-slate-200 dark:divide-slate-700">
                 <thead class="bg-slate-50/80 dark:bg-slate-800/80">
                     <tr class="border-b border-slate-200 dark:border-slate-700 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">Aksi</th>
+                        <th scope="col" class="w-[95px] px-2 py-3 text-center whitespace-nowrap">Aksi</th>
                         <th scope="col" class="px-4 py-3 text-left whitespace-nowrap">Status</th>
                         <th scope="col" class="px-4 py-3 text-left whitespace-nowrap">Kode & Nama OLT</th>
                         <th scope="col" class="px-4 py-3 text-left whitespace-nowrap">IP Address</th>
@@ -167,25 +167,32 @@
                         @php
                             $onuOnline  = $olt->onus_online_count  ?? 0;
                             $onuOffline = $olt->onus_offline_count ?? 0;
+                            $oltQuickPayload = [
+                                'id' => $olt->id,
+                                'code' => $olt->code ?: ('OLT-' . $olt->id),
+                                'title' => $olt->name,
+                                'subtitle' => ($olt->ip_address ?? '-') . ' • ' . ($olt->vendor?->name ?? ($olt->model ?: '-')),
+                                'status_badge_class' => $olt->status === 'active' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400',
+                                'status_dot_class' => $olt->status === 'active' ? 'bg-emerald-500' : 'bg-slate-400',
+                                'status_label' => $olt->status === 'active' ? 'Aktif' : 'Nonaktif',
+                                'ip_address' => $olt->ip_address ?? '-',
+                                'pop_name' => $olt->pop?->name ?? '-',
+                                'vendor_name' => $olt->vendor?->name ?? ($olt->model ?: '-'),
+                                'branch_name' => $olt->branch?->name ?? 'Global',
+                                'onu_online' => $onuOnline,
+                                'onu_offline' => $onuOffline,
+                                'last_error' => (!empty($olt->last_error) && $olt->status !== 'active') ? $olt->last_error : null,
+                                'onus_url' => route('reseller-portal.network.onus.index', ['oltFilter' => $olt->id]),
+                                'show_url' => route('reseller-portal.network.olts.show', $olt->id),
+                            ];
                         @endphp
                         <tr wire:key="olt-{{ $olt->id }}" class="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
-                            <td class="px-4 py-3.5 whitespace-nowrap text-center">
-                                <div class="flex items-center justify-center gap-1.5">
-                                    <button type="button"
-                                            wire:click="rowSync({{ $olt->id }})"
-                                            wire:loading.attr="disabled"
-                                            class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 dark:text-emerald-400 transition-colors cursor-pointer"
-                                            title="Sinkronkan OLT ini sekarang">
-                                        <span wire:loading.remove wire:target="rowSync({{ $olt->id }})" class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">sync</span>
-                                        <span wire:loading wire:target="rowSync({{ $olt->id }})" class="material-symbols-outlined notranslate animate-spin" translate="no" style="font-size:18px">sync</span>
-                                    </button>
-                                    <a href="{{ route('reseller-portal.network.onus.index', ['oltFilter' => $olt->id]) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-purple-50 hover:bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:hover:bg-purple-900/50 dark:text-purple-400 transition-colors" title="Lihat ONU Terpasang">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">router</span>
-                                    </a>
-                                    <a href="{{ route('reseller-portal.network.olts.show', $olt->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 dark:text-blue-400 transition-colors" title="Detail OLT & Distribusi PON">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">visibility</span>
-                                    </a>
-                                </div>
+                            <td class="w-[95px] px-2 py-3.5 whitespace-nowrap text-center">
+                                <button type="button"
+                                        @click="activeItem = {{ \Illuminate\Support\Js::from($oltQuickPayload) }}; quickModalOpen = true;"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
                             </td>
                             <td class="px-4 py-3.5 whitespace-nowrap">
                                 <span class="px-2.5 py-1 inline-flex items-center gap-1.5 text-xs font-semibold rounded-full {{ $olt->status === 'active' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400' }}">
@@ -271,4 +278,54 @@
             </div>
         @endif
     </div>
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal model="quickModalOpen" on-close="closeQuickModal()">
+        <div class="space-y-3">
+            <button type="button"
+                    @click="$wire.rowSync(activeItem.id); closeQuickModal();"
+                    class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition cursor-pointer">
+                <span>🔄</span>
+                <span>Sinkronkan OLT Ini Sekarang</span>
+            </button>
+
+            <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-xl p-3">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">IP Address</div>
+                    <div class="font-mono font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.ip_address || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">POP / Vendor</div>
+                    <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="(activeItem.pop_name || '-') + ' • ' + (activeItem.vendor_name || '-')"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Cabang / Wilayah</div>
+                    <div class="text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.branch_name || 'Global'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">ONU Online / Offline</div>
+                    <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="(activeItem.onu_online ?? 0) + ' Online / ' + (activeItem.onu_offline ?? 0) + ' Offline'"></div>
+                </div>
+                <template x-if="activeItem.last_error">
+                    <div class="col-span-2 pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
+                        <div class="text-[10px] uppercase tracking-wider text-amber-500">Kendala Sync</div>
+                        <div class="text-amber-600 dark:text-amber-400 mt-0.5 break-words" x-text="activeItem.last_error"></div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a :href="activeItem.onus_url"
+               class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-purple-700 bg-purple-50 border border-purple-200 rounded-xl hover:bg-purple-100 transition dark:text-purple-300 dark:bg-purple-900/30 dark:border-purple-800/60">
+                <span>📟</span>
+                <span>Lihat ONU Terpasang</span>
+            </a>
+            <a :href="activeItem.show_url"
+               class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-xl hover:bg-blue-100 transition dark:text-blue-300 dark:bg-blue-900/30 dark:border-blue-800/60">
+                <span>👁️</span>
+                <span>Detail OLT</span>
+            </a>
+        </x-slot:utility>
+    </x-quick-action-modal>
 </div>

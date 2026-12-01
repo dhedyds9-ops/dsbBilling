@@ -3,7 +3,7 @@
     <span class="text-lg">Data ONU</span>
 @endsection
 
-<div class="space-y-5 pb-10 min-w-0 max-w-full overflow-x-hidden">
+<div class="space-y-5 pb-10 min-w-0 max-w-full overflow-x-hidden" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
 
     {{-- SESSION FLASH --}}
     @if(session('success'))
@@ -203,7 +203,7 @@
             <table class="min-w-[850px] w-full divide-y divide-slate-200 dark:divide-slate-700">
                 <thead class="bg-slate-50/80 dark:bg-slate-800/80">
                     <tr class="border-b border-slate-200 dark:border-slate-700 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        <th scope="col" class="px-4 py-3 text-center whitespace-nowrap">Aksi</th>
+                        <th scope="col" class="w-[95px] px-2 py-3 text-center whitespace-nowrap">Aksi</th>
                         <th scope="col" class="px-4 py-3 text-left whitespace-nowrap cursor-pointer" wire:click="sort('status')">
                             Status {!! $sortField === 'status' ? ($sortDirection === 'asc' ? '&uarr;' : '&darr;') : '' !!}
                         </th>
@@ -241,36 +241,37 @@
                             $rxClass = $onu->rx_power_dbm !== null
                                 ? ($onu->rx_power_dbm < -30 ? 'text-red-600 dark:text-red-400' : ($onu->rx_power_dbm < -27 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'))
                                 : 'text-slate-400';
+
+                            $onuQuickPayload = [
+                                'id' => $onu->id,
+                                'code' => $onu->serial_number ?: ($onu->code ?: ('ONU-' . $onu->id)),
+                                'title' => $onu->name ?: ($onu->customerService?->customer?->name ?? ($onu->serial_number ?: 'ONU')),
+                                'subtitle' => ($onu->olt?->name ?? '-') . ' • PON ' . ($onu->ponPort?->name ?? ($onu->pon_port ?? '-')),
+                                'status_badge_class' => $badgeClass,
+                                'status_dot_class' => $dotClass,
+                                'status_label' => str_replace('_', ' ', $st),
+                                'serial_number' => $onu->serial_number ?: null,
+                                'onu_name' => (string) ($onu->name ?? ''),
+                                'mac_address' => $onu->mac_address ?? $onu->acsDevice?->mac_address ?? '-',
+                                'ip_address' => $onu->ip_address ?? $onu->acsDevice?->ip_address ?? '-',
+                                'olt_pon' => ($onu->olt?->name ?? '-') . ' / ' . ($onu->ponPort?->name ?? ($onu->pon_port ?? '-')),
+                                'branch_name' => $onu->branch?->name ?? 'Global',
+                                'customer_id' => (string) ($onu->customerService?->customer_id ?? ''),
+                                'customer_name' => $onu->customerService?->customer?->name ?? '-',
+                                'rx_power' => $onu->rx_power_dbm !== null ? number_format($onu->rx_power_dbm, 2) . ' dBm' : '-',
+                                'tx_power' => $onu->tx_power_dbm !== null ? number_format($onu->tx_power_dbm, 2) . ' dBm' : '-',
+                                'last_seen' => $onu->last_seen_at ? $onu->last_seen_at->diffForHumans() : '-',
+                                'acs_url' => $onu->serial_number ? route('reseller-portal.network.acs-devices.index', ['search' => $onu->serial_number]) : null,
+                                'swap_url' => $onu->serial_number ? route('reseller-portal.network.swap-ont', ['onu_id' => $onu->id]) : null,
+                            ];
                         @endphp
                         <tr wire:key="onu-{{ $onu->id }}" class="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
-                            <td class="px-4 py-3.5 whitespace-nowrap text-center">
-                                <div class="flex items-center justify-center gap-1.5">
-                                    <button type="button" 
-                                            wire:click="syncSingleOnu({{ $onu->id }})" 
-                                            wire:loading.attr="disabled" 
-                                            class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 dark:text-indigo-400 transition-colors cursor-pointer" 
-                                            title="Sinkronkan status & redaman ONU ini dari OLT">
-                                        <span class="material-symbols-outlined notranslate" wire:loading.class="animate-spin" wire:target="syncSingleOnu({{ $onu->id }})" translate="no" style="font-size:18px">sync</span>
-                                    </button>
-                                    @if($onu->serial_number)
-                                        <a href="{{ route('reseller-portal.network.acs-devices.index', ['search' => $onu->serial_number]) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 dark:text-indigo-400 transition-colors" title="Kelola TR-069 (GenieACS)">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">settings_remote</span>
-                                        </a>
-                                        <a href="{{ route('reseller-portal.network.swap-ont', ['onu_id' => $onu->id]) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-teal-50 hover:bg-teal-100 text-teal-600 dark:bg-teal-900/30 dark:hover:bg-teal-900/50 dark:text-teal-400 transition-colors" title="Ganti / Swap ONT Ini">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">sync_alt</span>
-                                        </a>
-                                    @endif
-                                    <button type="button" wire:click="startEditName({{ $onu->id }}, '{{ addslashes((string) $onu->name) }}')" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 dark:text-emerald-400 transition-colors cursor-pointer" title="Ubah Nama ONU">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">edit</span>
-                                    </button>
-                                    <button type="button" 
-                                            wire:click="deleteOnu({{ $onu->id }})" 
-                                            wire:confirm="Yakin ingin menghapus ONU {{ $onu->serial_number ?: ('#' . $onu->id) }}? Data di dsBilling dan registrasi di perangkat fisik OLT akan dihapus bersamaan." 
-                                            class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-red-50 hover:bg-red-100 text-red-600 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 transition-colors cursor-pointer" 
-                                            title="Hapus ONU">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
-                                    </button>
-                                </div>
+                            <td class="w-[95px] px-2 py-3.5 whitespace-nowrap text-center">
+                                <button type="button"
+                                        @click="activeItem = {{ \Illuminate\Support\Js::from($onuQuickPayload) }}; quickModalOpen = true;"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
                             </td>
                             <td class="px-4 py-3.5 whitespace-nowrap">
                                 <span class="px-2.5 py-1 inline-flex items-center gap-1.5 text-xs font-semibold rounded-full {{ $badgeClass }}">
@@ -374,4 +375,81 @@
             </div>
         @endif
     </div>
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal model="quickModalOpen" on-close="closeQuickModal()">
+        <div class="space-y-3">
+            <button type="button"
+                    @click="$wire.syncSingleOnu(activeItem.id); closeQuickModal();"
+                    class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition cursor-pointer">
+                <span>🔄</span>
+                <span>Sinkronkan Status & Redaman ONU</span>
+            </button>
+
+            <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-xl p-3">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">OLT / PON</div>
+                    <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.olt_pon || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Pelanggan</div>
+                    <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.customer_name || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">MAC Address</div>
+                    <div class="font-mono text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.mac_address || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">IP Host</div>
+                    <div class="font-mono text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.ip_address || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Redaman (RX / TX)</div>
+                    <div class="font-mono font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="(activeItem.rx_power || '-') + ' / ' + (activeItem.tx_power || '-')"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Terakhir Aktif</div>
+                    <div class="text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.last_seen || '-'"></div>
+                </div>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <template x-if="activeItem.acs_url">
+                <a :href="activeItem.acs_url"
+                   class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-xl hover:bg-indigo-100 transition dark:text-indigo-300 dark:bg-indigo-900/30 dark:border-indigo-800/60">
+                    <span>🛠️</span>
+                    <span>TR-069 (GenieACS)</span>
+                </a>
+            </template>
+            <template x-if="activeItem.swap_url">
+                <a :href="activeItem.swap_url"
+                   class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-xl hover:bg-teal-100 transition dark:text-teal-300 dark:bg-teal-900/30 dark:border-teal-800/60">
+                    <span>🔁</span>
+                    <span>Swap ONT</span>
+                </a>
+            </template>
+            <button type="button"
+                    @click="$wire.startEditName(activeItem.id, activeItem.onu_name || ''); closeQuickModal();"
+                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 transition dark:text-emerald-300 dark:bg-emerald-900/30 dark:border-emerald-800/60 cursor-pointer">
+                <span>✏️</span>
+                <span>Ubah Nama</span>
+            </button>
+            <button type="button"
+                    @click="$wire.editCustomer(activeItem.id, activeItem.customer_id || ''); closeQuickModal();"
+                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded-xl hover:bg-sky-100 transition dark:text-sky-300 dark:bg-sky-900/30 dark:border-sky-800/60 cursor-pointer">
+                <span>👤</span>
+                <span>Tautkan Pelanggan</span>
+            </button>
+        </x-slot:utility>
+
+        <x-slot:destructive>
+            <button type="button"
+                    @click="if (confirm('Yakin ingin menghapus ONU ' + (activeItem.serial_number || ('#' + activeItem.id)) + '? Data di dsBilling dan registrasi di perangkat fisik OLT akan dihapus bersamaan.')) { $wire.deleteOnu(activeItem.id); closeQuickModal(); }"
+                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition dark:text-rose-300 dark:bg-rose-900/30 dark:border-rose-800/60 cursor-pointer">
+                <span>🗑️</span>
+                <span>Hapus ONU</span>
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>

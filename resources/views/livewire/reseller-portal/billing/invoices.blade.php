@@ -1,4 +1,4 @@
-<div class="space-y-6 pb-10 min-w-0 max-w-full overflow-x-hidden">
+<div class="space-y-6 pb-10 min-w-0 max-w-full overflow-x-hidden" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
     <div class="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
             <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Semua Tagihan</h1>
@@ -36,17 +36,58 @@
             <table class="w-full text-sm min-w-[650px]">
                 <thead>
                     <tr class="border-b border-slate-200 dark:border-slate-700 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/80">
+                        <th class="w-[95px] px-2 py-3 text-center font-semibold whitespace-nowrap">Aksi</th>
                         <th class="px-4 py-3 text-left font-semibold">No Tagihan</th>
                         <th class="px-4 py-3 text-left font-semibold">Pelanggan</th>
                         <th class="px-4 py-3 text-left font-semibold">Total Tagihan</th>
                         <th class="px-4 py-3 text-left font-semibold">Tgl Jatuh Tempo</th>
                         <th class="px-4 py-3 text-left font-semibold">Status</th>
-                        <th class="px-4 py-3 text-center font-semibold">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
                     @forelse($invoices as $row)
+                        @php
+                            $invStatusClass = match($row->status) {
+                                'paid' => 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400',
+                                'unpaid' => 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400',
+                                'overdue' => 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400',
+                                default => 'bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-300',
+                            };
+                            $invStatusDot = match($row->status) {
+                                'paid' => 'bg-emerald-500',
+                                'unpaid' => 'bg-amber-500',
+                                'overdue' => 'bg-red-500',
+                                default => 'bg-slate-400',
+                            };
+                            $invStatusLabel = match($row->status) {
+                                'paid' => 'Lunas',
+                                'unpaid' => 'Belum Lunas',
+                                'overdue' => 'Jatuh Tempo',
+                                default => ucfirst((string) $row->status),
+                            };
+                            $quickPayload = [
+                                'id' => $row->id,
+                                'code' => $row->invoice_number,
+                                'title' => $row->customer->name ?? 'Unknown',
+                                'subtitle' => ($row->customer->username ?? '-') . ' • Rp ' . number_format($row->total_amount ?? 0, 0, ',', '.'),
+                                'status_badge_class' => $invStatusClass,
+                                'status_dot_class' => $invStatusDot,
+                                'status_label' => $invStatusLabel,
+                                'created_date' => $row->created_at ? $row->created_at->format('d M Y') : '-',
+                                'due_date' => $row->due_date ? $row->due_date->format('d M Y') : '-',
+                                'amount' => 'Rp ' . number_format($row->total_amount ?? 0, 0, ',', '.'),
+                                'can_pay' => in_array($row->status, ['unpaid', 'partial', 'overdue', 'pending']),
+                                'show_url' => route('reseller-portal.billing.invoices.show', $row->id),
+                            ];
+                        @endphp
                         <tr class="hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-800/50 transition-colors">
+                            <td class="w-[95px] px-2 py-3 text-center whitespace-nowrap">
+                                <button type="button"
+                                        @click="activeItem = {{ \Illuminate\Support\Js::from($quickPayload) }}; quickModalOpen = true;"
+                                        class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                    ⚡ Kelola
+                                </button>
+                            </td>
                             <td class="px-4 py-3 text-slate-700 dark:text-slate-300 font-medium">
                                 {{ $row->invoice_number }}
                                 <div class="text-xs text-slate-400 font-normal mt-0.5">{{ $row->created_at->format('d M Y') }}</div>
@@ -79,16 +120,6 @@
                                         {{ ucfirst($row->status) }}
                                     </span>
                                 @endif
-                            </td>
-                            <td class="px-4 py-3 text-center">
-                                <div class="flex items-center justify-center gap-2">
-                                    <a href="{{ route('reseller-portal.billing.invoices.show', $row->id) }}" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-900/20 dark:hover:bg-blue-900/40 dark:text-blue-400 transition-colors" title="Detail">
-                                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">visibility</span>
-                                    </a>
-                                    @if(in_array($row->status, ['unpaid', 'partial', 'overdue', 'pending']))
-                                        <button wire:click="openPaymentModal({{ $row->id }})" type="button" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-900/20 dark:hover:bg-emerald-900/40 dark:text-emerald-400 transition-colors" title="Proses Bayar"> <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">payments</span> </button>
-                                    @endif
-                                </div>
                             </td>
                         </tr>
                     @empty
@@ -250,4 +281,47 @@
             });
         });
     </script>
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal model="quickModalOpen" on-close="closeQuickModal()">
+        <div class="space-y-3">
+            <template x-if="activeItem.can_pay">
+                <button type="button"
+                        @click="$wire.openPaymentModal(activeItem.id); closeQuickModal();"
+                        class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition cursor-pointer">
+                    <span>💵</span>
+                    <span>Proses Pembayaran Tagihan</span>
+                </button>
+            </template>
+
+            <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-xl p-3">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Tgl Terbit</div>
+                    <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.created_date || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Jatuh Tempo</div>
+                    <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.due_date || '-'"></div>
+                </div>
+                <div class="col-span-2 pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Total Tagihan</div>
+                    <div class="text-sm font-bold text-indigo-600 dark:text-indigo-400 mt-0.5" x-text="activeItem.amount || '-'"></div>
+                </div>
+            </div>
+        </div>
+
+        <x-slot:utility>
+            <a :href="activeItem.show_url"
+               class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-xl hover:bg-blue-100 transition dark:text-blue-300 dark:bg-blue-900/30 dark:border-blue-800/60 dark:hover:bg-blue-900/50">
+                <span>👁️</span>
+                <span>Detail Tagihan</span>
+            </a>
+            <button type="button"
+                    @click="$wire.viewDetail(activeItem.id); closeQuickModal();"
+                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-xl hover:bg-slate-200 transition dark:text-slate-200 dark:bg-slate-700 dark:border-slate-600 dark:hover:bg-slate-600 cursor-pointer">
+                <span>🧾</span>
+                <span>Preview Ringkas</span>
+            </button>
+        </x-slot:utility>
+    </x-quick-action-modal>
 </div>

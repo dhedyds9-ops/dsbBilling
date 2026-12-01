@@ -1,4 +1,4 @@
-<div>
+<div x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
     @section('page_title')
         <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-indigo-500/10 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
@@ -137,6 +137,7 @@
                             <th class="px-4 py-3 text-left font-semibold">
                                 <input type="checkbox" wire:model.live="selectAll" class="rounded border-slate-300 dark:border-slate-600 text-indigo-600 dark:text-indigo-400 shadow-sm focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100">
                             </th>
+                            <th class="w-[95px] px-2 py-3 text-center font-semibold whitespace-nowrap">Aksi</th>
                             <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Id</th>
                             <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Username</th>
                             <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Password</th>
@@ -148,7 +149,6 @@
                             <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Jatuh Tempo</th>
                             <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Owner Data</th>
                             <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Status</th>
-                            <th class="px-4 py-3 text-right font-semibold whitespace-nowrap">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
@@ -179,10 +179,41 @@
                                     $textSecondary = 'text-emerald-700 dark:text-emerald-300';
                                     $idColor = 'text-emerald-800 dark:text-emerald-200';
                                 }
+
+                                $vcUsername = $voucher->login_method === 'username_password' ? ($voucher->hotspotUser?->username ?? $voucher->code) : $voucher->code;
+                                $vcStatusBadge = $isAvailable
+                                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+                                    : ($isUsed ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300');
+                                $vcStatusDot = $isAvailable ? 'bg-emerald-500' : ($isUsed ? 'bg-amber-500' : 'bg-rose-500');
+                                $vcStatusLabel = $isAvailable ? 'Tersedia' : ($isUsed ? 'Terpakai' : 'Expired');
+
+                                $quickPayload = [
+                                    'id' => $voucher->id,
+                                    'code' => '#' . $voucher->id,
+                                    'title' => $vcUsername,
+                                    'subtitle' => ($voucher->serviceProfile?->name ?? 'Voucher') . ' • Rp ' . number_format($voucher->serviceProfile?->price ?? 0, 0, ',', '.'),
+                                    'status_badge_class' => $vcStatusBadge,
+                                    'status_dot_class' => $vcStatusDot,
+                                    'status_label' => $vcStatusLabel,
+                                    'profile' => $voucher->serviceProfile?->name ?? '-',
+                                    'price' => 'Rp ' . number_format($voucher->serviceProfile?->price ?? 0, 0, ',', '.'),
+                                    'server' => $voucher->nasDevice?->name ?? 'Semua Server',
+                                    'service' => strtoupper((string) ($voucher->type ?? 'HOTSPOT')),
+                                    'created_at' => $voucher->created_at ? 'vc-' . $voucher->created_at->format('d-m-Y-H:i:s') : '-',
+                                    'expires_at' => $voucher->expires_at ? $voucher->expires_at->format('d-m-Y') : '-',
+                                    'owner' => $voucher->reseller?->name ?? 'Pusat (HQ)',
+                                ];
                             @endphp
                             <tr class="{{ $rowBg }}">
                                 <td class="px-4 py-3">
                                     <input type="checkbox" wire:model.live="selectedIds" value="{{ $voucher->id }}" class="rounded border-slate-300 dark:border-slate-600 text-indigo-600 dark:text-indigo-400 shadow-sm focus:ring-indigo-500">
+                                </td>
+                                <td class="w-[95px] px-2 py-3 text-center whitespace-nowrap">
+                                    <button type="button"
+                                            @click="activeItem = {{ \Illuminate\Support\Js::from($quickPayload) }}; quickModalOpen = true;"
+                                            class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                        ⚡ Kelola
+                                    </button>
                                 </td>
                                 <td class="px-4 py-3 {{ $textSecondary }} font-mono text-xs">
                                     {{ $voucher->id }}
@@ -238,21 +269,10 @@
                                         </span>
                                     @endif
                                 </td>
-                                <td class="px-4 py-3 text-right whitespace-nowrap">
-                                    <div class="flex items-center justify-end gap-1">
-                                        <button wire:click="printSingle({{ $voucher->id }})" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 transition-colors" title="Cetak Voucher & Batch">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">print</span>
-                                        </button>
-
-                                        <button wire:click="delete({{ $voucher->id }})" wire:confirm="Yakin ingin menghapus voucher ini?" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-red-50 dark:bg-red-900/30 hover:bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-400 transition-colors" title="Hapus">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete</span>
-                                        </button>
-                                    </div>
-                                </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="12" class="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
+                                <td colspan="13" class="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
                                     <div class="flex flex-col items-center justify-center">
                                         <span class="material-symbols-outlined notranslate mb-2 text-slate-300" translate="no" style="font-size:48px">confirmation_number</span>
                                         <p>Belum ada data Voucher</p>
@@ -505,4 +525,52 @@
     });
 </script>
 @endpush
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal model="quickModalOpen" on-close="closeQuickModal()">
+        <div class="space-y-3">
+            <button type="button"
+                    @click="$wire.printSingle(activeItem.id); closeQuickModal();"
+                    class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition cursor-pointer">
+                <span>🖨️</span>
+                <span>Cetak Voucher & Batch</span>
+            </button>
+
+            <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-xl p-3">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Nama Profil</div>
+                    <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.profile || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Harga Jual</div>
+                    <div class="font-bold text-slate-900 dark:text-white mt-0.5" x-text="activeItem.price || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Server / Service</div>
+                    <div class="text-slate-700 dark:text-slate-200 mt-0.5" x-text="(activeItem.server || '-') + ' • ' + (activeItem.service || '-')"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Owner Data</div>
+                    <div class="text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.owner || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Tanggal Dibuat</div>
+                    <div class="font-mono text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.created_at || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Jatuh Tempo</div>
+                    <div class="text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.expires_at || '-'"></div>
+                </div>
+            </div>
+        </div>
+
+        <x-slot:destructive>
+            <button type="button"
+                    @click="if (confirm('Yakin ingin menghapus voucher ini?')) { $wire.delete(activeItem.id); closeQuickModal(); }"
+                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition dark:text-rose-300 dark:bg-rose-900/30 dark:border-rose-800/60 cursor-pointer">
+                <span>🗑️</span>
+                <span>Hapus Voucher</span>
+            </button>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>

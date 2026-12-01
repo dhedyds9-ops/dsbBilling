@@ -1,4 +1,4 @@
-<div>
+<div x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
     @section('page_title')
         <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-indigo-500/10 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
@@ -133,6 +133,7 @@
                 <table class="w-full text-left text-xs">
                     <thead class="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider">
                         <tr>
+                            <th class="w-[95px] py-3 px-2 text-center whitespace-nowrap">Aksi</th>
                             <th class="py-3 px-4">No. Permintaan</th>
                             <th class="py-3 px-4">Paket Voucher</th>
                             <th class="py-3 px-4 text-center">Jumlah</th>
@@ -140,12 +141,60 @@
                             <th class="py-3 px-4">Total Modal</th>
                             <th class="py-3 px-4">Tipe Pengiriman</th>
                             <th class="py-3 px-4 text-center">Status</th>
-                            <th class="py-3 px-4 text-right">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 dark:divide-slate-700/60 text-slate-700 dark:text-slate-300">
                         @forelse($requests as $req)
+                            @php
+                                $color = $req->status_color;
+                                $label = $req->status_label;
+                                $reqStatusBadge = match($color) {
+                                    'amber' => 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
+                                    'blue' => 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300',
+                                    'indigo' => 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300',
+                                    'cyan' => 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-300',
+                                    'emerald' => 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
+                                    'rose' => 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300',
+                                    default => 'bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-300',
+                                };
+                                $reqStatusDot = match($color) {
+                                    'amber' => 'bg-amber-500',
+                                    'blue' => 'bg-blue-500',
+                                    'indigo' => 'bg-indigo-500',
+                                    'cyan' => 'bg-cyan-500',
+                                    'emerald' => 'bg-emerald-500',
+                                    'rose' => 'bg-rose-500',
+                                    default => 'bg-slate-400',
+                                };
+                                $quickPayload = [
+                                    'id' => $req->id,
+                                    'code' => $req->request_no,
+                                    'title' => $req->serviceProfile?->name ?? 'Paket Voucher',
+                                    'subtitle' => number_format($req->quantity) . ' Pcs • Total Rp ' . number_format($req->total_amount),
+                                    'status_badge_class' => $reqStatusBadge,
+                                    'status_dot_class' => $reqStatusDot,
+                                    'status_label' => $label,
+                                    'quantity' => number_format($req->quantity) . ' Pcs',
+                                    'unit_price' => 'Rp ' . number_format($req->unit_price),
+                                    'cost_price' => 'Rp ' . number_format($req->cost_price),
+                                    'total_amount' => 'Rp ' . number_format($req->total_amount),
+                                    'estimated_profit' => 'Rp ' . number_format($req->estimated_profit),
+                                    'delivery_type' => $req->delivery_type === 'physical_print' ? 'Cetak Fisik' : 'Softcopy Digital',
+                                    'payment_info' => strtoupper((string) $req->payment_method) . ' (' . $req->payment_status . ')',
+                                    'notes' => $req->notes ?? null,
+                                    'rejection_reason' => ($req->status === 'rejected' && $req->rejection_reason) ? $req->rejection_reason : null,
+                                    'is_pending' => $req->status === 'pending',
+                                    'has_vouchers' => $req->status !== 'pending' && !empty($req->generated_voucher_ids),
+                                ];
+                            @endphp
                             <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-700/40 transition-colors">
+                                <td class="w-[95px] py-3 px-2 text-center whitespace-nowrap">
+                                    <button type="button"
+                                            @click="activeItem = {{ \Illuminate\Support\Js::from($quickPayload) }}; quickModalOpen = true;"
+                                            class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
+                                        ⚡ Kelola
+                                    </button>
+                                </td>
                                 <td class="py-3 px-4 font-mono font-bold text-indigo-600 dark:text-indigo-400">
                                     {{ $req->request_no }}
                                     <div class="text-[10px] text-slate-400 font-normal">{{ $req->created_at?->format('d/m/Y H:i') }}</div>
@@ -182,41 +231,12 @@
                                     <div class="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5">{{ $req->payment_method }} ({{ $req->payment_status }})</div>
                                 </td>
                                 <td class="py-3 px-4 text-center">
-                                    @php
-                                        $color = $req->status_color;
-                                        $label = $req->status_label;
-                                    @endphp
-                                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold
-                                        @if($color === 'amber') bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300
-                                        @elseif($color === 'blue') bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300
-                                        @elseif($color === 'indigo') bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300
-                                        @elseif($color === 'cyan') bg-cyan-100 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-300
-                                        @elseif($color === 'emerald') bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300
-                                        @elseif($color === 'rose') bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300
-                                        @else bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-300
-                                        @endif">
+                                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold {{ $reqStatusBadge }}">
                                         {{ $label }}
                                     </span>
                                     @if($req->status === 'rejected' && $req->rejection_reason)
                                         <div class="text-[10px] text-rose-500 mt-1 italic">{{ $req->rejection_reason }}</div>
                                     @endif
-                                </td>
-                                <td class="py-3 px-4 text-right">
-                                    <div class="flex items-center justify-end gap-1.5">
-                                        @if($req->status === 'pending')
-                                            <button wire:click="cancelRequest({{ $req->id }})" wire:confirm="Yakin ingin membatalkan permintaan ini?" class="inline-flex items-center px-2 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 text-rose-600 dark:text-rose-400 rounded-lg text-xs font-medium transition-colors">
-                                                <span class="material-symbols-outlined notranslate mr-1" translate="no" style="font-size:14px">close</span>
-                                                Batalkan
-                                            </button>
-                                        @elseif(!empty($req->generated_voucher_ids))
-                                            <button wire:click="printVouchers({{ $req->id }})" class="inline-flex items-center px-2.5 py-1 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 rounded-lg text-xs font-semibold transition-colors">
-                                                <span class="material-symbols-outlined notranslate mr-1" translate="no" style="font-size:14px">print</span>
-                                                Cetak Mandiri
-                                            </button>
-                                        @else
-                                            <span class="text-[11px] text-slate-400">-</span>
-                                        @endif
-                                    </div>
                                 </td>
                             </tr>
                         @empty
@@ -364,6 +384,70 @@
         <input type="hidden" name="ids_string" id="resellerPrintIdsString">
         <input type="hidden" name="template_id" id="resellerPrintTemplateId">
     </form>
+
+    {{-- Quick Action Modal --}}
+    <x-quick-action-modal model="quickModalOpen" on-close="closeQuickModal()">
+        <div class="space-y-3">
+            <template x-if="activeItem.has_vouchers">
+                <button type="button"
+                        @click="$wire.printVouchers(activeItem.id); closeQuickModal();"
+                        class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition cursor-pointer">
+                    <span>🖨️</span>
+                    <span>Cetak Voucher Mandiri</span>
+                </button>
+            </template>
+
+            <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-xl p-3">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Jumlah</div>
+                    <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.quantity || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Tipe Pengiriman</div>
+                    <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.delivery_type || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Harga Jual / Modal</div>
+                    <div class="text-slate-700 dark:text-slate-200 mt-0.5" x-text="(activeItem.unit_price || '-') + ' / ' + (activeItem.cost_price || '-')"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Total Modal</div>
+                    <div class="font-bold text-emerald-600 dark:text-emerald-400 mt-0.5" x-text="activeItem.total_amount || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Estimasi Margin</div>
+                    <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.estimated_profit || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Pembayaran</div>
+                    <div class="text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.payment_info || '-'"></div>
+                </div>
+                <template x-if="activeItem.notes">
+                    <div class="col-span-2 pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400">Catatan</div>
+                        <div class="text-slate-700 dark:text-slate-200 italic mt-0.5" x-text="activeItem.notes"></div>
+                    </div>
+                </template>
+                <template x-if="activeItem.rejection_reason">
+                    <div class="col-span-2 pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
+                        <div class="text-[10px] uppercase tracking-wider text-rose-500">Alasan Penolakan</div>
+                        <div class="text-rose-600 dark:text-rose-400 mt-0.5" x-text="activeItem.rejection_reason"></div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <x-slot:destructive>
+            <template x-if="activeItem.is_pending">
+                <button type="button"
+                        @click="if (confirm('Yakin ingin membatalkan permintaan ini?')) { $wire.cancelRequest(activeItem.id); closeQuickModal(); }"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition dark:text-rose-300 dark:bg-rose-900/30 dark:border-rose-800/60 cursor-pointer">
+                    <span>❌</span>
+                    <span>Batalkan Permintaan</span>
+                </button>
+            </template>
+        </x-slot:destructive>
+    </x-quick-action-modal>
 </div>
 
 @push('scripts')
