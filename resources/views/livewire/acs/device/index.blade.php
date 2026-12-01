@@ -176,8 +176,8 @@
                                             software_version: '{{ addslashes($device->software_version ?? '-') }}',
                                             has_customer: {{ $cust ? 'true' : 'false' }},
                                             customer_name: '{{ addslashes($cust?->name ?? '') }}',
-                                            detail_url: '{{ route('acs.devices.show', $device->id) }}',
-                                            edit_url: '{{ route('acs.devices.edit', $device->id) }}',
+                                            detail_url: '{{ route($isNocLayout ? 'noc.acs.devices.show' : 'acs.devices.show', $device->id) }}',
+                                            edit_url: '{{ route($isNocLayout ? 'noc.acs.devices.edit' : 'acs.devices.edit', $device->id) }}',
                                             onu_url: '{{ $resolvedOnu ? route('isp.onus.show', $resolvedOnu->id) : '' }}'
                                         }; quickModalOpen = true;"
                                         class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
@@ -212,7 +212,13 @@
                                     </span>
                                 @endif
                             </td>
-                            <td class="px-4 py-3 font-medium {{ $isNocLayout ? 'text-gray-100' : 'text-slate-900 dark:text-slate-100' }}">{{ $device->serial_number }}</td>
+                            <td class="px-4 py-3 font-medium whitespace-nowrap">
+                                <a href="{{ route($isNocLayout ? 'noc.acs.devices.show' : 'acs.devices.show', $device->id) }}"
+                                   class="font-mono font-semibold {{ $isNocLayout ? 'text-emerald-400 hover:text-emerald-300' : 'text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300' }} hover:underline transition-colors"
+                                   title="Lihat Detail Perangkat">
+                                    {{ $device->serial_number }}
+                                </a>
+                            </td>
                             <td class="px-4 py-3 font-mono text-xs">{{ $device->mac_address ?? '-' }}</td>
                             <td class="px-4 py-3">
                                 <div class="font-medium {{ $isNocLayout ? 'text-gray-100' : 'text-slate-900 dark:text-slate-100' }}">{{ $device->model ?? '-' }}</div>
