@@ -93,6 +93,10 @@ class Show extends AdminComponent
             $driver = app(GenieACSDriver::class);
             $targetId = $this->device->uuid ?: $this->device->serial_number;
             $params = $driver->getDeviceParameters((string) $targetId);
+
+            if (!empty($params)) {
+                app(\App\Services\ACS\MonitoringService::class)->syncSingleDeviceStatusFromParams($this->device, $params);
+            }
             
             $extract = function($path) use ($params) {
                 $parts = explode('.', $path);
@@ -242,7 +246,8 @@ class Show extends AdminComponent
         try {
             $driver = app(GenieACSDriver::class);
             $targetId = $this->device->uuid ?: $this->device->serial_number;
-            $success = $driver->summonDevice((string) $targetId);
+            $res = $driver->summonDeviceResult((string) $targetId);
+            $success = !empty($res['connection_request_success']) || !empty($res['is_online']);
             
             \App\Models\ACS\DeviceTask::create([
                 'uuid' => (string) \Illuminate\Support\Str::uuid(),
@@ -261,7 +266,7 @@ class Show extends AdminComponent
                 }
                 session()->flash('success', 'Perintah Summon (Connection Request) berhasil: modem merespons online.');
                 $this->dispatch('notify', ['type' => 'success', 'message' => 'Summon berhasil, perangkat online.']);
-            } else {
+            } elseif (!array_key_exists('nbi_reachable', $res) || !empty($res['nbi_reachable'])) {
                 $this->device->update(['status' => 'offline', 'last_contact' => now()->subHours(1)]);
                 if ($this->device->onu_id) {
                     \App\Models\ISP\Onu::withoutGlobalScopes()
@@ -271,6 +276,9 @@ class Show extends AdminComponent
                 $this->device->refresh();
                 session()->flash('error', '⚠️ Perangkat tidak merespons Connection Request dan tidak aktif di ACS (Offline / Kabel optik tercabut / Modem mati). Status diperbarui ke OFFLINE.');
                 $this->dispatch('notify', ['type' => 'error', 'message' => 'Perangkat tidak merespons (Offline).']);
+            } else {
+                session()->flash('warning', '⚠️ Server GenieACS NBI tidak merespons tepat waktu. Status perangkat tidak diubah ke offline.');
+                $this->dispatch('notify', ['type' => 'warning', 'message' => 'API GenieACS NBI timeout; status dipertahankan.']);
             }
         } catch (\Throwable $e) {
             session()->flash('error', 'Gagal mengirim perintah Summon: ' . $e->getMessage());

@@ -13,29 +13,65 @@ use Illuminate\Support\Facades\Log;
 
 class AcsEvaluateStaleDevices extends Command
 {
-    protected $signature = 'acs:evaluate-stale-devices {--interval= : Override default inform interval in seconds}';
+    protected $signature = 'acs:evaluate-stale-devices {--interval= : Override default inform interval in seconds} {--tenant= : Jalankan hanya untuk tenant tertentu}';
     protected $description = 'Evaluate database-driven online/stale/offline state of ACS devices and ONUs without NBI polling';
 
     public function handle(UnifiedDeviceStateEngine $stateEngine): int
     {
         $this->info('Starting database-driven stale device evaluation...');
 
-        // 1. Auto-refresh last_inform directly from GenieACS NBI (lightweight projection _id, _lastInform)
+        $specificTenant = $this->option('tenant') ? (string) $this->option('tenant') : null;
+        \App\Services\ACS\MonitoringService::runAcrossTenants(function (?string $tenantName) use ($stateEngine) {
+            return $this->evaluateCurrentDatabase($stateEngine, $tenantName);
+        }, $specificTenant);
+
+        return Command::SUCCESS;
+    }
+
+    protected function evaluateCurrentDatabase(UnifiedDeviceStateEngine $stateEngine, ?string $tenantName = null): array
+    {
+        $deviceIntervals = [];
+
+        // 1. Auto-refresh last_inform directly from GenieACS NBI (lightweight projection)
         try {
-            $acsDriver = new \App\Services\Adapters\Monitoring\GenieACSDriver();
-            $gDevices = $acsDriver->listDevices(['projection' => '_id,_lastInform'], 5000);
+            $acsDriver = app(\App\Services\Adapters\Monitoring\GenieACSDriver::class);
+            $projection = '_id,_lastInform,_deviceId._SerialNumber,InternetGatewayDevice.ManagementServer.PeriodicInformInterval,Device.ManagementServer.PeriodicInformInterval';
+            $gDevices = $acsDriver->listDevices(['projection' => $projection], 5000);
             if (!empty($gDevices)) {
                 foreach ($gDevices as $gd) {
                     $gId = $gd['_id'] ?? null;
-                    if ($gId && !empty($gd['_lastInform'])) {
+                    if (!$gId) {
+                        continue;
+                    }
+
+                    $snClean = strtoupper(\App\Services\ACS\MonitoringService::extractSerialFromGeniePayload($gd));
+                    $interval = \App\Services\ACS\MonitoringService::extractInformInterval($gd);
+
+                    if (!empty($gd['_lastInform'])) {
                         try {
                             $dt = Carbon::parse($gd['_lastInform']);
-                            ACSDevice::withoutGlobalScopes()
-                                ->where('uuid', $gId)
-                                ->update([
-                                    'last_inform' => $dt,
-                                    'last_contact' => $dt,
-                                ]);
+                            $matchedIds = ACSDevice::withoutGlobalScopes()
+                                ->where(function ($q) use ($gId, $snClean) {
+                                    $q->where('uuid', $gId);
+                                    if ($snClean !== '') {
+                                        $q->orWhereRaw('UPPER(serial_number) = ?', [$snClean]);
+                                    }
+                                })
+                                ->pluck('id')
+                                ->all();
+
+                            if (!empty($matchedIds)) {
+                                ACSDevice::withoutGlobalScopes()
+                                    ->whereIn('id', $matchedIds)
+                                    ->update([
+                                        'last_inform' => $dt,
+                                        'last_contact' => $dt,
+                                    ]);
+
+                                foreach ($matchedIds as $mId) {
+                                    $deviceIntervals[$mId] = $interval;
+                                }
+                            }
                         } catch (\Throwable) {}
                     }
                 }
@@ -44,11 +80,9 @@ class AcsEvaluateStaleDevices extends Command
             Log::info("AcsEvaluateStaleDevices: NBI sync skipped ({$e->getMessage()}), evaluating local records.");
         }
 
-        $defaultInterval = (int) ($this->option('interval')
+        $overrideInterval = $this->option('interval') ? (int) $this->option('interval') : null;
+        $defaultInterval = (int) ($overrideInterval
             ?: config('genieacs.cpe_defaults.periodic_inform_interval_seconds', 300));
-
-        $onlineThreshold = max(600, $defaultInterval * 2); // 10 menit toleransi online
-        $offlineThreshold = max(720, ($defaultInterval * 2) + 120); // 12 menit toleransi offline (sesuai standard TR-069 inform)
 
         $now = now();
         $transitionedOnline = 0;
@@ -59,14 +93,13 @@ class AcsEvaluateStaleDevices extends Command
         // Query all devices to evaluate and auto-recover online state
         ACSDevice::withoutGlobalScopes()
             ->with(['customerService.pppoeUser', 'customerService.hotspotUser', 'onu'])
-            ->chunkById(250, function ($devices) use ($now, $onlineThreshold, $offlineThreshold, $stateEngine, &$transitionedOnline, &$transitionedOffline, &$transitionedStale, &$evaluatedCount) {
+            ->chunkById(250, function ($devices) use ($now, $defaultInterval, $overrideInterval, $deviceIntervals, $stateEngine, &$transitionedOnline, &$transitionedOffline, &$transitionedStale, &$evaluatedCount) {
                 foreach ($devices as $device) {
                     $evaluatedCount++;
 
                     $lastInform = $device->last_inform ?: $device->last_contact;
 
                     if (!$lastInform) {
-                        // Never contacted or informed
                         if ($device->status !== 'offline') {
                             $oldStatus = $device->status;
                             $device->update(['status' => 'offline']);
@@ -85,8 +118,9 @@ class AcsEvaluateStaleDevices extends Command
                         continue;
                     }
 
-                    $effectiveOnlineThreshold = $onlineThreshold;
-                    $effectiveOfflineThreshold = $offlineThreshold;
+                    $devInterval = $overrideInterval ?: ($deviceIntervals[$device->id] ?? $defaultInterval);
+                    $effectiveOnlineThreshold = \App\Services\ACS\MonitoringService::computeOnlineThresholdSeconds($devInterval);
+                    $effectiveOfflineThreshold = max($effectiveOnlineThreshold + 180, ($devInterval * 2) + 300);
 
                     if ($elapsedSeconds <= $effectiveOnlineThreshold) {
                         // Recent Inform -> Automatically recover to ONLINE!
@@ -121,7 +155,7 @@ class AcsEvaluateStaleDevices extends Command
                                 Onu::withoutGlobalScopes(['branch_isolation'])
                                     ->where('id', $device->onu_id)
                                     ->where('status', 'active')
-                                    ->where(function($oq) {
+                                    ->where(function ($oq) {
                                         $oq->whereNull('rx_power_dbm')
                                            ->orWhere('rx_power_dbm', '<', -35.0);
                                     })
@@ -141,10 +175,16 @@ class AcsEvaluateStaleDevices extends Command
                 }
             });
 
-        $this->info("Evaluation finished. Evaluated: {$evaluatedCount}, Online: {$transitionedOnline}, Stale: {$transitionedStale}, Offline: {$transitionedOffline}.");
-        Log::info("AcsEvaluateStaleDevices: Evaluated {$evaluatedCount} devices. {$transitionedOnline} transitioned to ONLINE, {$transitionedStale} to STALE, {$transitionedOffline} to OFFLINE.");
+        $scopeLabel = $tenantName ? "[tenant:{$tenantName}]" : '[central]';
+        $this->info("{$scopeLabel} Evaluation finished. Evaluated: {$evaluatedCount}, Online: {$transitionedOnline}, Stale: {$transitionedStale}, Offline: {$transitionedOffline}.");
+        Log::info("AcsEvaluateStaleDevices {$scopeLabel}: Evaluated {$evaluatedCount} devices. {$transitionedOnline} ONLINE, {$transitionedStale} STALE, {$transitionedOffline} OFFLINE.");
 
-        return Command::SUCCESS;
+        return [
+            'evaluated' => $evaluatedCount,
+            'online' => $transitionedOnline,
+            'stale' => $transitionedStale,
+            'offline' => $transitionedOffline,
+        ];
     }
 
     protected function notifyStatusChange(ACSDevice $device, string $newStatus, Carbon $time, UnifiedDeviceStateEngine $stateEngine, string $oldStatus = 'unknown'): void

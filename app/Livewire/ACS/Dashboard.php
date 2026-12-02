@@ -23,6 +23,11 @@ class Dashboard extends BaseACSComponent
 
     public function render()
     {
+        try {
+            app(\App\Services\ACS\MonitoringService::class)->syncLiveDeviceStatuses(force: false, cacheSeconds: 30);
+        } catch (\Throwable) {
+        }
+
         $stats = [
             'online_devices' => ACSDevice::online()->count(),
             'offline_devices' => ACSDevice::offline()->count(),

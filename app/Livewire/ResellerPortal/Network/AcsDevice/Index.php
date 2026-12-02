@@ -39,6 +39,11 @@ class Index extends AdminComponent
         if (request()->query('search')) {
             $this->search = (string) request()->query('search');
         }
+
+        try {
+            app(\App\Services\ACS\MonitoringService::class)->syncLiveDeviceStatuses(force: false, cacheSeconds: 30);
+        } catch (\Throwable) {
+        }
     }
 
     public function updatingSearch(): void
@@ -177,8 +182,8 @@ class Index extends AdminComponent
 
         try {
             $driver = app(GenieACSDriver::class);
-            $success = $driver->summonDevice((string) $targetId);
-            if ($success) {
+            $res = $driver->summonDeviceResult((string) $targetId);
+            if (!empty($res['connection_request_success']) || !empty($res['is_online'])) {
                 $device->update(['status' => 'online', 'last_contact' => now()]);
                 if ($device->onu_id) {
                     \App\Models\ISP\Onu::withoutGlobalScopes()
@@ -186,7 +191,7 @@ class Index extends AdminComponent
                         ->update(['status' => 'active', 'last_seen_at' => now()]);
                 }
                 session()->flash('success', "Perintah Summon (Refresh Data) berhasil dikirim ke perangkat ({$device->serial_number}).");
-            } else {
+            } elseif (!array_key_exists('nbi_reachable', $res) || !empty($res['nbi_reachable'])) {
                 $device->update(['status' => 'offline', 'last_contact' => now()->subHours(1)]);
                 if ($device->onu_id) {
                     \App\Models\ISP\Onu::withoutGlobalScopes()
@@ -194,6 +199,8 @@ class Index extends AdminComponent
                         ->update(['status' => 'inactive', 'last_seen_at' => now()->subHours(1)]);
                 }
                 session()->flash('error', "Gagal melakukan summon. Perangkat ({$device->serial_number}) tidak merespons dan tidak aktif di ACS. Status diperbarui ke OFFLINE.");
+            } else {
+                session()->flash('warning', "API GenieACS NBI gagal dihubungi untuk perangkat ({$device->serial_number}). Status perangkat tidak diubah ke offline.");
             }
         } catch (\Throwable $e) {
             session()->flash('error', 'Gagal summon perangkat: ' . $e->getMessage());

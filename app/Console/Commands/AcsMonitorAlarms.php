@@ -13,31 +13,52 @@ use Illuminate\Support\Str;
 
 class AcsMonitorAlarms extends Command
 {
-    protected $signature = 'acs:monitor-alarms';
+    protected $signature = 'acs:monitor-alarms {--tenant= : Jalankan hanya untuk tenant tertentu}';
     protected $description = 'Monitor ACS devices for alarms (Offline, bad RX Power) and notify via Telegram';
 
     public function handle(TelegramService $telegram)
     {
         $this->info('Starting ACS alarm monitoring...');
-        
-        $acs = new GenieACSDriver();
+
+        $specificTenant = $this->option('tenant') ? (string) $this->option('tenant') : null;
+        \App\Services\ACS\MonitoringService::runAcrossTenants(function (?string $tenantName) use ($telegram) {
+            return $this->monitorCurrentDatabase($telegram, $tenantName);
+        }, $specificTenant);
+
+        $this->info('Monitoring completed.');
+        return 0;
+    }
+
+    protected function monitorCurrentDatabase(TelegramService $telegram, ?string $tenantName = null): int
+    {
+        $acs = app(GenieACSDriver::class);
         
         try {
             // Fetch devices from GenieACS in bulk to avoid hammering the API
             $acsDevices = $acs->listDevices([], 5000);
         } catch (\Exception $e) {
-            $this->error('Failed to connect to GenieACS: ' . $e->getMessage());
+            $scopeLabel = $tenantName ? "[tenant:{$tenantName}]" : '[central]';
+            $this->error("{$scopeLabel} Failed to connect to GenieACS: " . $e->getMessage());
             return 1;
         }
 
-        $localDevices = ACSDevice::withTrashed()->get()->keyBy('uuid');
+        $allLocal = ACSDevice::withoutGlobalScopes()->withTrashed()->get();
+        $byUuid = $allLocal->keyBy('uuid');
+        $bySerial = $allLocal->filter(fn ($d) => !empty($d->serial_number))
+            ->keyBy(fn ($d) => strtoupper(trim((string) $d->serial_number)));
 
         foreach ($acsDevices as $deviceData) {
-            $deviceId = $deviceData['_id'];
-            if (!$localDevices->has($deviceId)) {
+            $deviceId = $deviceData['_id'] ?? null;
+            if (!$deviceId) {
+                continue;
+            }
+            $sn = \App\Services\ACS\MonitoringService::extractSerialFromGeniePayload($deviceData);
+            $snUpper = strtoupper($sn);
+
+            $device = $byUuid->get($deviceId) ?? ($snUpper !== '' ? $bySerial->get($snUpper) : null);
+            if (!$device) {
                 // Auto-discover new ACS Device
-                $sn = $deviceData['_deviceId']['_SerialNumber'] ?? null;
-                $mac = null; // Can extract from WANDevice or let the system update later
+                $mac = null;
                 if (isset($deviceData['InternetGatewayDevice']['WANDevice']['1']['WANConnectionDevice']['1']['WANIPConnection']['1']['MACAddress']['_value'])) {
                     $mac = $deviceData['InternetGatewayDevice']['WANDevice']['1']['WANConnectionDevice']['1']['WANIPConnection']['1']['MACAddress']['_value'];
                 }
@@ -51,56 +72,55 @@ class AcsMonitorAlarms extends Command
                 }
                 
                 try {
-                    $device = ACSDevice::withTrashed()->updateOrCreate(
+                    $device = ACSDevice::withoutGlobalScopes()->withTrashed()->updateOrCreate(
                         ['uuid' => $deviceId],
                         [
-                            'serial_number' => $sn,
+                            'serial_number' => $sn !== '' ? $sn : null,
                             'mac_address' => $mac,
                             'ip_address' => $ip,
                             'manufacturer' => $deviceData['_deviceId']['_Manufacturer'] ?? null,
                             'product_class' => $deviceData['_deviceId']['_ProductClass'] ?? null,
-                            'status' => 'online', // Initial assumption if we just got it
-                            'deleted_at' => null, // Restore if soft deleted
+                            'status' => 'online',
+                            'deleted_at' => null,
                         ]
                     );
-                    $localDevices->put($deviceId, $device);
+                    $byUuid->put($deviceId, $device);
+                    if ($snUpper !== '') {
+                        $bySerial->put($snUpper, $device);
+                    }
                 } catch (\Illuminate\Database\QueryException $e) {
                     if ($e->getCode() == 23000) {
-                        // Race condition with another process (like the Web UI) creating the device at the exact same time
-                        // We can just fetch it from the DB now
-                        $device = ACSDevice::withTrashed()->where('uuid', $deviceId)->first();
+                        $device = ACSDevice::withoutGlobalScopes()->withTrashed()->where('uuid', $deviceId)->first();
                         if ($device) {
-                            $localDevices->put($deviceId, $device);
+                            $byUuid->put($deviceId, $device);
                         }
                     } else {
                         throw $e;
                     }
                 }
                 
-                try {
-                    app(\App\Services\ISP\CorrelationService::class)->evaluateAcsDevice($device);
-                } catch (\Throwable $e) {
-                    Log::error('CorrelationService evaluateAcsDevice error', ['msg' => $e->getMessage()]);
+                if ($device) {
+                    try {
+                        app(\App\Services\ISP\CorrelationService::class)->evaluateAcsDevice($device);
+                    } catch (\Throwable $e) {
+                        \Illuminate\Support\Facades\Log::error('CorrelationService evaluateAcsDevice error', ['msg' => $e->getMessage()]);
+                    }
                 }
             }
 
-            $device = $localDevices->get($deviceId);
-            $lastInform = $deviceData['_lastInform'] ?? null;
-            
-            // Extract PeriodicInformInterval
-            $informInterval = 300; // Default 5 mins
-            if (isset($deviceData['InternetGatewayDevice']['ManagementServer']['PeriodicInformInterval']['_value'])) {
-                $informInterval = (int)$deviceData['InternetGatewayDevice']['ManagementServer']['PeriodicInformInterval']['_value'];
-            } elseif (isset($deviceData['Device']['ManagementServer']['PeriodicInformInterval']['_value'])) {
-                $informInterval = (int)$deviceData['Device']['ManagementServer']['PeriodicInformInterval']['_value'];
+            if (!$device) {
+                continue;
             }
+
+            $lastInform = $deviceData['_lastInform'] ?? null;
+            $informInterval = \App\Services\ACS\MonitoringService::extractInformInterval($deviceData);
 
             $newStatus = 'offline';
 
             if ($lastInform) {
-                $diffInSeconds = now()->diffInSeconds(Carbon::parse($lastInform));
-                $onlineThreshold = max(600, ($informInterval * 2)); // 10 menit toleransi
-                $offlineThreshold = max(720, ($informInterval * 2) + 120); // 12 menit toleransi
+                $diffInSeconds = abs(now()->diffInSeconds(Carbon::parse($lastInform)));
+                $onlineThreshold = \App\Services\ACS\MonitoringService::computeOnlineThresholdSeconds($informInterval);
+                $offlineThreshold = max($onlineThreshold + 180, ($informInterval * 2) + 300);
                 
                 if ($diffInSeconds <= $onlineThreshold) {
                     $newStatus = 'online';

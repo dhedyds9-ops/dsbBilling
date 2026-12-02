@@ -1112,6 +1112,7 @@ JS;
             'task_queued' => false,
             'connection_request_success' => false,
             'is_online' => false,
+            'nbi_reachable' => false,
             'last_inform' => null,
             'last_inform_diff' => null,
             'error' => null,
@@ -1131,12 +1132,19 @@ JS;
             $lastInformDiff = null;
 
             try {
-                $q = urlencode(json_encode(['_id' => $realDeviceId]));
-                $checkResp = Http::timeout(4)
+                $q = urlencode(json_encode([
+                    '$or' => [
+                        ['_id' => $realDeviceId],
+                        ['_deviceId._SerialNumber' => $deviceId],
+                        ['_deviceId._SerialNumber' => $realDeviceId],
+                    ],
+                ]));
+                $checkResp = Http::timeout(max(8, $this->timeout))
                     ->withBasicAuth($this->username, $this->password)
-                    ->get("{$this->baseUrl}/devices?query={$q}&projection=_id,_lastInform");
+                    ->get("{$this->baseUrl}/devices?query={$q}&projection=_id,_lastInform,InternetGatewayDevice.ManagementServer.PeriodicInformInterval,Device.ManagementServer.PeriodicInformInterval");
 
                 if ($checkResp->successful()) {
+                    $result['nbi_reachable'] = true;
                     $devArr = $checkResp->json();
                     if (!empty($devArr[0]['_lastInform'])) {
                         $lastInformStr = $devArr[0]['_lastInform'];
@@ -1145,8 +1153,12 @@ JS;
                         $result['last_inform'] = $lastInformStr;
                         $result['last_inform_diff'] = $lastInformDiff;
 
-                        // Jika perangkat mengirim Inform dalam 20 menit terakhir, modem terkonfirmasi AKTIF/ONLINE di server
-                        if (abs(now()->diffInMinutes($lastInformCarbon)) <= 20) {
+                        $interval = \App\Services\ACS\MonitoringService::extractInformInterval($devArr[0]);
+                        $thresholdSecs = max(1200, \App\Services\ACS\MonitoringService::computeOnlineThresholdSeconds($interval));
+                        $elapsedSecs = now()->timestamp - $lastInformCarbon->timestamp;
+
+                        // Jika perangkat mengirim Inform dalam batas toleransi aktif di server GenieACS, konfirmasi ONLINE
+                        if ($elapsedSecs >= -120 && $elapsedSecs <= $thresholdSecs) {
                             $isOnlineViaInform = true;
                             $result['is_online'] = true;
                         }
