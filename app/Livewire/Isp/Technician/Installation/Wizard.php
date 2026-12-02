@@ -1105,6 +1105,7 @@ class Wizard extends Component
             });
 
             // 6. Eksekusi Non-Blocking Post-Commit Actions (di luar database transaction)
+            $customer = $executionResult['customer'] ?? null;
             $onu = $executionResult['onu'];
             $username = $executionResult['username'] ?? '';
             $password = $executionResult['password'] ?? '';
@@ -1127,13 +1128,13 @@ class Wizard extends Component
                 // Push Konfigurasi WAN PPPoE & Wi-Fi via TR-069 GenieACS untuk PPPoE
                 $wifiSsid = $onu->wifi_ssid ?: trim((string)($this->wifi_ssid ?? ''));
                 $wifiPass = $onu->wifi_password ?: trim((string)($this->wifi_password ?? ''));
-                $npVlan = $npId ? (\App\Models\ISP\NetworkProfile::withoutGlobalScopes()->where('id', $npId)->value('vlan_id') ?? 200) : 200;
+                $npVlan = $npId ? (NetworkProfile::withoutGlobalScopes()->where('id', $npId)->value('vlan_id') ?? 200) : 200;
 
                 try {
                     $acsProv = app(\App\Services\ISP\GenieAcsProvisioningService::class);
                     $acsProv->provisionOnt($onu, [
-                        'pppoe_username' => $service->username ?? $this->pppoe_username,
-                        'pppoe_password' => $this->pppoe_password,
+                        'pppoe_username' => $username,
+                        'pppoe_password' => $password,
                         'vlan_id' => $npVlan,
                         'wifi_ssid' => $wifiSsid,
                         'wifi_password' => $wifiPass ?: null,
@@ -1197,7 +1198,7 @@ class Wizard extends Component
                     ], null, $user->id);
 
                     // Auto-Provisioning WAN PPPoE_Bridged & Port Binding via GenieACS (Hotspot ZTP)
-                    $npVlan = $npId ? (\App\Models\ISP\NetworkProfile::withoutGlobalScopes()->where('id', $npId)->value('vlan_id') ?? 300) : 300;
+                    $npVlan = $npId ? (NetworkProfile::withoutGlobalScopes()->where('id', $npId)->value('vlan_id') ?? 300) : 300;
                     $acsProv = app(\App\Services\ISP\GenieAcsProvisioningService::class);
                     $acsProv->provisionHotspotBridge($onu, [
                         'vlan_id' => $npVlan,
@@ -1227,7 +1228,7 @@ class Wizard extends Component
                     $oltModel = Olt::withoutGlobalScopes()->find($this->olt_id);
                     if ($oltModel) {
                         $driver = app(\App\Services\Adapters\Provisioning\OltRegistry::class)->forOlt($oltModel);
-                        $npVlan = $npId ? (\App\Models\ISP\NetworkProfile::withoutGlobalScopes()->where('id', $npId)->value('vlan_id') ?? 200) : 200;
+                        $npVlan = $npId ? (NetworkProfile::withoutGlobalScopes()->where('id', $npId)->value('vlan_id') ?? 200) : 200;
                         $driver->pushOnuWanConfig($onu, [
                             'mode' => $this->service_type === 'hotspot' ? 'dhcp' : 'pppoe',
                             'vlan_id' => $npVlan,
