@@ -121,6 +121,18 @@ class Index extends BaseACSComponent
         session()->flash('success', "Profil '{$profile->name}' berhasil dihapus.");
     }
 
+    public function seedDefaultPresets(): void
+    {
+        $this->authorizeManage();
+
+        $created = AcsParameterMapResolver::seedDefaultProfiles(auth()->id());
+        if ($created > 0) {
+            session()->flash('success', "Berhasil memuat {$created} profil preset default (ZTE, Huawei, FiberHome).");
+        } else {
+            session()->flash('success', 'Semua profil preset default (ZTE, Huawei, FiberHome) sudah tersedia.');
+        }
+    }
+
     public function render()
     {
         $baseQuery = ConfigurationProfile::with(['createdBy:id,name', 'updatedBy:id,name'])

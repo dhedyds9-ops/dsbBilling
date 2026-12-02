@@ -300,4 +300,20 @@ class AcsParameterConfigTest extends TestCase
             'event' => 'deleted',
         ]);
     }
+
+    public function test_seed_default_presets_creates_nine_profiles_idempotently_and_logs_audit(): void
+    {
+        $admin = $this->makeUserWithRole(UserRole::Administrator->value);
+
+        Livewire::actingAs($admin)
+            ->test(ParameterConfigIndex::class)
+            ->call('seedDefaultPresets')
+            ->assertSee('ZTE Default - WiFi')
+            ->assertSee('Huawei Default - PPPoE')
+            ->assertSee('FiberHome Default - Parameter ONT')
+            ->call('seedDefaultPresets');
+
+        $this->assertSame(9, ConfigurationProfile::whereIn('type', ['wifi', 'pppoe', 'ont'])->count());
+        $this->assertSame(9, AuditLog::where('auditable_type', ConfigurationProfile::class)->where('event', 'created')->count());
+    }
 }

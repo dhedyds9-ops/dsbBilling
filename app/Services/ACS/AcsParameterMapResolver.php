@@ -402,4 +402,71 @@ class AcsParameterMapResolver
 
         return is_array($vendors[$vendorKey] ?? null) ? $vendors[$vendorKey] : ($vendors['default'] ?? []);
     }
+
+    /**
+     * Muat profil preset default (ZTE, Huawei, FiberHome untuk wifi, pppoe, ont) secara idempoten.
+     */
+    public static function seedDefaultProfiles(?int $userId = null): int
+    {
+        if (!Schema::hasTable('acs_configuration_profiles')) {
+            return 0;
+        }
+
+        $vendors = [
+            'zte' => 'ZTE',
+            'huawei' => 'Huawei',
+            'fiberhome' => 'FiberHome',
+        ];
+        $typeLabels = [
+            'wifi' => 'WiFi',
+            'pppoe' => 'PPPoE',
+            'ont' => 'Parameter ONT',
+        ];
+
+        $createdCount = 0;
+        foreach ($vendors as $vendorKey => $vendorLabel) {
+            foreach (self::TYPES as $type) {
+                $exists = ConfigurationProfile::query()
+                    ->where('type', $type)
+                    ->whereRaw('LOWER(vendor) = ?', [$vendorKey])
+                    ->whereNull('model')
+                    ->exists();
+
+                if ($exists) {
+                    continue;
+                }
+
+                $profile = ConfigurationProfile::create([
+                    'uuid' => (string) \Illuminate\Support\Str::uuid(),
+                    'name' => "{$vendorLabel} Default - {$typeLabels[$type]}",
+                    'type' => $type,
+                    'vendor' => $vendorKey,
+                    'model' => null,
+                    'config' => self::defaultPresets($type, $vendorKey),
+                    'description' => "Preset default TR-069 {$vendorLabel} untuk kategori {$typeLabels[$type]}.",
+                    'status' => 'active',
+                    'created_by' => $userId,
+                    'updated_by' => $userId,
+                ]);
+
+                if ($userId) {
+                    \App\Models\AuditLog::record(
+                        $userId,
+                        'created',
+                        "Memuat preset default Parameter Config '{$profile->name}'",
+                        $profile->only(['name', 'type', 'vendor', 'status']),
+                        $profile
+                    );
+                }
+
+                $createdCount++;
+            }
+        }
+
+        if ($createdCount > 0) {
+            self::clearCache();
+        }
+
+        return $createdCount;
+    }
 }

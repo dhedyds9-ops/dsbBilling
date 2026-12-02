@@ -3,11 +3,18 @@
     ob_start();
   @endphp
     @if($canManage)
-      <a href="{{ route($isNocLayout ? 'noc.acs.parameter-config.create' : 'acs.parameter-config.create') }}"
-         class="inline-flex items-center justify-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-sm shadow-indigo-200 dark:shadow-none transition-all">
-        <span class="material-symbols-outlined notranslate mr-1.5" translate="no" style="font-size:18px">add</span>
-        Tambah Parameter Config
-      </a>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" wire:click="seedDefaultPresets" wire:loading.attr="disabled"
+                class="inline-flex items-center justify-center px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-sm font-medium rounded-lg transition-all cursor-pointer">
+          <span class="material-symbols-outlined notranslate mr-1.5" translate="no" style="font-size:18px">auto_fix_high</span>
+          Muat Preset Default
+        </button>
+        <a href="{{ route($isNocLayout ? 'noc.acs.parameter-config.create' : 'acs.parameter-config.create') }}"
+           class="inline-flex items-center justify-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-sm shadow-indigo-200 dark:shadow-none transition-all">
+          <span class="material-symbols-outlined notranslate mr-1.5" translate="no" style="font-size:18px">add</span>
+          Tambah Parameter Config
+        </a>
+      </div>
     @endif
   @php
     $actions = ob_get_clean();
