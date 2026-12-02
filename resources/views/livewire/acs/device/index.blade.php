@@ -5,7 +5,7 @@
         this.quickModalOpen = false;
         this.activeItem = {};
     }
-}" class="{{ $isNocLayout ? 'noc-bg noc-text h-full flex flex-col w-full' : '' }}" style="{{ $isNocLayout ? 'background-color: #0a0e1a !important; min-height: 100vh;' : '' }}">
+}" class="{{ $isNocLayout ? 'noc-bg noc-text h-full flex flex-col w-full min-w-0 max-w-full overflow-x-hidden' : 'min-w-0 max-w-full overflow-x-hidden' }}" style="{{ $isNocLayout ? 'background-color: #0a0e1a !important; min-height: 100vh;' : '' }}">
     <!-- Flash Messages -->
     <div class="mb-4 px-4 sm:px-0">
         @if(session()->has('success'))
@@ -334,71 +334,71 @@
         model="quickModalOpen"
         on-close="closeQuickModal()"
     >
-        <div class="space-y-3.5">
+        <div class="space-y-3">
             {{-- Quick Action Buttons --}}
-            <div class="grid grid-cols-2 gap-2.5">
+            <div class="grid grid-cols-2 gap-2">
                 <button type="button"
                         @click="$wire.summon(activeItem.uuid); closeQuickModal();"
-                        class="flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition shadow-xs cursor-pointer">
+                        class="flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition shadow-xs whitespace-nowrap cursor-pointer">
                     <span class="material-symbols-outlined notranslate text-base" translate="no">sensors</span>
-                    <span>Summon / Refresh</span>
+                    <span>Summon</span>
                 </button>
                 <button type="button"
                         @click="if(confirm('Yakin ingin restart / reboot modem ' + activeItem.code + ' via TR-069?')) { $wire.reboot(activeItem.uuid); closeQuickModal(); }"
-                        class="flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 rounded-lg transition cursor-pointer">
+                        class="flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 rounded-lg transition whitespace-nowrap cursor-pointer">
                     <span class="material-symbols-outlined notranslate text-base" translate="no">restart_alt</span>
-                    <span>Reboot Modem</span>
+                    <span>Reboot</span>
                 </button>
             </div>
 
             <template x-if="activeItem.has_customer">
                 <button type="button"
                         @click="if(confirm('Lepaskan kaitan pelanggan ' + activeItem.customer_name + ' dari perangkat ACS ini?')) { $wire.unlinkCustomer(activeItem.id); closeQuickModal(); }"
-                        class="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-medium text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 border border-rose-200 dark:border-rose-900/60 rounded-lg transition cursor-pointer">
-                    <span class="material-symbols-outlined notranslate text-base" translate="no">link_off</span>
-                    <span>Lepas Kaitan Pelanggan</span>
+                        class="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-medium text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 border border-rose-200 dark:border-rose-900/60 rounded-lg transition whitespace-nowrap cursor-pointer">
+                    <span class="material-symbols-outlined notranslate text-sm" translate="no">link_off</span>
+                    <span>Lepas Kaitan</span>
                 </button>
             </template>
 
             {{-- Device Specs & Telemetry Summary --}}
-            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
-                <div class="flex justify-between items-center">
-                    <span class="text-slate-500 dark:text-slate-400">Model / Vendor:</span>
-                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="(activeItem.model || '-') + ' / ' + (activeItem.vendor || '-')"></span>
+            <div class="p-2.5 sm:p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between items-center gap-2 min-w-0">
+                    <span class="text-slate-500 dark:text-slate-400 shrink-0">Model:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200 truncate text-right" x-text="(activeItem.model || '-') + ' / ' + (activeItem.vendor || '-')"></span>
                 </div>
-                <div class="flex justify-between items-center">
-                    <span class="text-slate-500 dark:text-slate-400">MAC Address:</span>
-                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.mac || '-'"></span>
+                <div class="flex justify-between items-center gap-2 min-w-0">
+                    <span class="text-slate-500 dark:text-slate-400 shrink-0">MAC:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200 truncate text-right" x-text="activeItem.mac || '-'"></span>
                 </div>
-                <div class="flex justify-between items-center">
-                    <span class="text-slate-500 dark:text-slate-400">OLT / PON:</span>
-                    <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.olt_pon || '-'"></span>
+                <div class="flex justify-between items-center gap-2 min-w-0">
+                    <span class="text-slate-500 dark:text-slate-400 shrink-0">OLT / PON:</span>
+                    <span class="font-medium text-slate-800 dark:text-slate-200 truncate text-right" x-text="activeItem.olt_pon || '-'"></span>
                 </div>
-                <div class="flex justify-between items-center">
-                    <span class="text-slate-500 dark:text-slate-400">IP Address:</span>
-                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.ip || '-'"></span>
+                <div class="flex justify-between items-center gap-2 min-w-0">
+                    <span class="text-slate-500 dark:text-slate-400 shrink-0">IP:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200 truncate text-right" x-text="activeItem.ip || '-'"></span>
                 </div>
-                <div class="flex justify-between items-center">
-                    <span class="text-slate-500 dark:text-slate-400">Redaman Optik (RX):</span>
-                    <span class="font-bold text-slate-800 dark:text-slate-200" x-text="activeItem.rx_power || '-'"></span>
+                <div class="flex justify-between items-center gap-2 min-w-0">
+                    <span class="text-slate-500 dark:text-slate-400 shrink-0">RX Power:</span>
+                    <span class="font-bold text-slate-800 dark:text-slate-200 truncate text-right" x-text="activeItem.rx_power || '-'"></span>
                 </div>
-                <div class="flex justify-between items-center">
-                    <span class="text-slate-500 dark:text-slate-400">Software Version:</span>
-                    <span class="font-mono text-slate-700 dark:text-slate-300" x-text="activeItem.software_version || '-'"></span>
+                <div class="flex justify-between items-center gap-2 min-w-0">
+                    <span class="text-slate-500 dark:text-slate-400 shrink-0">Firmware:</span>
+                    <span class="font-mono text-slate-700 dark:text-slate-300 truncate text-right" x-text="activeItem.software_version || '-'"></span>
                 </div>
             </div>
         </div>
 
         <x-slot:utility>
-            <a :href="activeItem.detail_url" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+            <a :href="activeItem.detail_url" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer">
                 👁️ Detail
             </a>
-            <a :href="activeItem.edit_url" class="text-slate-600 dark:text-slate-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+            <a :href="activeItem.edit_url" class="text-slate-600 dark:text-slate-400 hover:underline font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer">
                 ✏️ Edit
             </a>
             <template x-if="activeItem.onu_url">
-                <a :href="activeItem.onu_url" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
-                    📟 Data ONU
+                <a :href="activeItem.onu_url" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer">
+                    📟 ONU
                 </a>
             </template>
         </x-slot:utility>
@@ -406,7 +406,7 @@
         <x-slot:destructive>
             <button type="button"
                     @click="if(confirm('Yakin ingin menghapus device ' + activeItem.code + ' dari dsBilling dan GenieACS?')) { $wire.delete(activeItem.id); closeQuickModal(); }"
-                    class="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:underline font-medium cursor-pointer">
+                    class="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:underline font-medium whitespace-nowrap cursor-pointer">
                 🗑️ Hapus
             </button>
         </x-slot:destructive>

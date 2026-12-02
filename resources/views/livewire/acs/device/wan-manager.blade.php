@@ -1,7 +1,7 @@
 <div>
-    <button wire:click="openModal" class="inline-flex items-center justify-center px-4 py-2 bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/50 border border-purple-200 dark:border-purple-800 rounded-lg text-sm font-semibold transition-colors">
-        <span class="material-symbols-outlined notranslate mr-2" translate="no" style="font-size:18px">settings_ethernet</span>
-        Pengaturan Lanjutan
+    <button wire:click="openModal" class="w-full sm:w-auto inline-flex items-center justify-center px-3 py-2 bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/50 border border-purple-200 dark:border-purple-800 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap">
+        <span class="material-symbols-outlined notranslate mr-1.5 text-base sm:text-lg" translate="no">settings_ethernet</span>
+        <span>Atur WAN</span>
     </button>
 
     @if($showWanModal)
@@ -9,32 +9,32 @@
         <div class="{{ $isNocLayout ? 'noc-panel-bg noc-border' : 'bg-white dark:bg-slate-800' }} rounded-2xl shadow-2xl w-full max-w-5xl overflow-hidden flex flex-col max-h-[92vh] border border-slate-200 dark:border-slate-700 my-auto">
             
             {{-- Header --}}
-            <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between shrink-0 bg-slate-50 dark:bg-slate-900/50">
-                <div class="flex items-center gap-2.5">
-                    <span class="material-symbols-outlined text-purple-600 dark:text-purple-400 text-[24px]">settings_ethernet</span>
-                    <div>
-                        <h3 class="text-base font-bold text-slate-900 dark:text-slate-100">Manajemen Koneksi WAN & Binding (TR-069)</h3>
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400">
-                            Vendor: <span class="font-semibold uppercase text-purple-600 dark:text-purple-400">{{ $detectedVendor !== 'generic' ? strtoupper($detectedVendor) : ($device->vendor?->name ?? 'Generic / Unknown') }}</span>
-                            @if($device->product_class) &bull; Tipe: <span class="font-medium text-slate-700 dark:text-slate-300">{{ $device->product_class }}</span>@endif
+            <div class="px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between shrink-0 bg-slate-50 dark:bg-slate-900/50 gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="material-symbols-outlined text-purple-600 dark:text-purple-400 text-[22px] shrink-0">settings_ethernet</span>
+                    <div class="min-w-0">
+                        <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">Manajemen WAN (TR-069)</h3>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            Vendor: <span class="font-semibold uppercase text-purple-600 dark:text-purple-400">{{ $detectedVendor !== 'generic' ? strtoupper($detectedVendor) : ($device->vendor?->name ?? 'Generic') }}</span>
+                            @if($device->product_class) &bull; <span class="font-medium text-slate-700 dark:text-slate-300">{{ $device->product_class }}</span>@endif
                         </p>
                     </div>
                 </div>
-                <button wire:click="$set('showWanModal', false)" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors">
+                <button wire:click="$set('showWanModal', false)" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors shrink-0">
                     <span class="material-symbols-outlined text-[20px]" translate="no">close</span>
                 </button>
             </div>
             
             {{-- Body --}}
-            <div class="p-6 overflow-y-auto flex-1 space-y-5">
+            <div class="p-3.5 sm:p-6 overflow-y-auto flex-1 space-y-4 sm:space-y-5">
                 @if(session()->has('error'))
-                    <div class="p-3.5 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 flex items-center gap-2">
+                    <div class="p-3 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 flex items-center gap-2">
                         <span class="material-symbols-outlined text-[18px]">error</span>
                         <span>{{ session('error') }}</span>
                     </div>
                 @endif
                 @if(session()->has('success'))
-                    <div class="p-3.5 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                    <div class="p-3 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300 flex items-center gap-2">
                         <span class="material-symbols-outlined text-[18px]">check_circle</span>
                         <span>{{ session('success') }}</span>
                     </div>
@@ -47,24 +47,24 @@
                     </div>
                 @else
                     {{-- Active WANs Table Header --}}
-                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2.5">
                         <div>
-                            <h4 class="font-bold text-sm text-slate-800 dark:text-slate-200">Daftar Koneksi WAN Aktif</h4>
-                            <p class="text-[11px] text-slate-400">Koneksi WAN yang terkonfigurasi pada perangkat modem ONT saat ini.</p>
+                            <h4 class="font-bold text-sm text-slate-800 dark:text-slate-200">Koneksi WAN Aktif</h4>
+                            <p class="text-[11px] text-slate-400">Konfigurasi WAN pada perangkat ONT saat ini.</p>
                         </div>
-                        <div class="flex items-center gap-2">
-                            <button wire:click="summonDevice" wire:loading.attr="disabled" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 rounded-xl transition-colors" title="Kirim Connection Request untuk memicu modem Inform dan mengeksekusi task">
+                        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                            <button wire:click="summonDevice" wire:loading.attr="disabled" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 rounded-lg sm:rounded-xl whitespace-nowrap transition-colors" title="Kirim Connection Request untuk memicu modem Inform dan mengeksekusi task">
                                 <span class="material-symbols-outlined text-[15px]" wire:loading.remove wire:target="summonDevice">sync</span>
                                 <span class="animate-spin material-symbols-outlined text-[15px]" wire:loading wire:target="summonDevice">progress_activity</span>
-                                <span>Summon / Refresh</span>
+                                <span>Summon</span>
                             </button>
-                            <button wire:click="rebootDevice" wire:confirm="Apakah Anda yakin ingin me-reboot modem sekarang? Modem akan restart dan menerapkan konfigurasi baru." wire:loading.attr="disabled" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800 rounded-xl transition-colors" title="Restart modem agar konfigurasi baru dimuat">
+                            <button wire:click="rebootDevice" wire:confirm="Apakah Anda yakin ingin me-reboot modem sekarang? Modem akan restart dan menerapkan konfigurasi baru." wire:loading.attr="disabled" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800 rounded-lg sm:rounded-xl whitespace-nowrap transition-colors" title="Restart modem agar konfigurasi baru dimuat">
                                 <span class="material-symbols-outlined text-[15px]">restart_alt</span>
-                                <span>Reboot Modem</span>
+                                <span>Reboot</span>
                             </button>
-                            <button wire:click="createWan" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-sm transition-colors">
+                            <button wire:click="createWan" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-lg sm:rounded-xl shadow-sm whitespace-nowrap transition-colors">
                                 <span class="material-symbols-outlined text-[16px]">add</span>
-                                <span>Tambah WAN Baru</span>
+                                <span>Tambah WAN</span>
                             </button>
                         </div>
                     </div>

@@ -36,22 +36,22 @@
                 </div>
             </div>
         </div>
-        <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-            <button wire:click="summonDevice" wire:loading.attr="disabled" class="w-full sm:w-auto inline-flex items-center justify-center px-3 py-2 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 rounded-lg text-xs sm:text-sm font-semibold transition-colors">
-                <span wire:loading.remove wire:target="summonDevice" class="material-symbols-outlined notranslate mr-1.5 text-base sm:text-lg" translate="no">sensors</span>
-                <span wire:loading wire:target="summonDevice" class="material-symbols-outlined notranslate mr-1.5 text-base sm:text-lg animate-spin" translate="no">hourglass_empty</span>
+        <div class="grid grid-cols-2 sm:flex sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+            <button wire:click="summonDevice" wire:loading.attr="disabled" class="w-full sm:w-auto inline-flex items-center justify-center px-3 py-1.5 sm:py-2 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors">
+                <span wire:loading.remove wire:target="summonDevice" class="material-symbols-outlined notranslate mr-1 text-base sm:text-lg" translate="no">sensors</span>
+                <span wire:loading wire:target="summonDevice" class="material-symbols-outlined notranslate mr-1 text-base sm:text-lg animate-spin" translate="no">hourglass_empty</span>
                 <span>Summon</span>
             </button>
-            <button wire:click="openWifiModal" class="w-full sm:w-auto inline-flex items-center justify-center px-3 py-2 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 rounded-lg text-xs sm:text-sm font-semibold transition-colors">
-                <span class="material-symbols-outlined notranslate mr-1.5 text-base sm:text-lg" translate="no">wifi</span>
-                <span>Ganti WiFi</span>
+            <button wire:click="openWifiModal" class="w-full sm:w-auto inline-flex items-center justify-center px-3 py-1.5 sm:py-2 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors">
+                <span class="material-symbols-outlined notranslate mr-1 text-base sm:text-lg" translate="no">wifi</span>
+                <span>WiFi</span>
             </button>
             <div class="w-full sm:w-auto">
                 @livewire(\App\Livewire\ACS\Device\WanManager::class, ['device' => $device])
             </div>
-            <button wire:click="rebootDevice" wire:confirm="Yakin ingin me-reboot modem {{ $device->serial_number }} ini dari jarak jauh via TR-069?" wire:loading.attr="disabled" class="w-full sm:w-auto inline-flex items-center justify-center px-3 py-2 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 rounded-lg text-xs sm:text-sm font-semibold transition-colors">
-                <span wire:loading.remove wire:target="rebootDevice" class="material-symbols-outlined notranslate mr-1.5 text-base sm:text-lg" translate="no">restart_alt</span>
-                <span wire:loading wire:target="rebootDevice" class="material-symbols-outlined notranslate mr-1.5 text-base sm:text-lg animate-spin" translate="no">hourglass_empty</span>
+            <button wire:click="rebootDevice" wire:confirm="Yakin ingin me-reboot modem {{ $device->serial_number }} ini dari jarak jauh via TR-069?" wire:loading.attr="disabled" class="w-full sm:w-auto inline-flex items-center justify-center px-3 py-1.5 sm:py-2 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors">
+                <span wire:loading.remove wire:target="rebootDevice" class="material-symbols-outlined notranslate mr-1 text-base sm:text-lg" translate="no">restart_alt</span>
+                <span wire:loading wire:target="rebootDevice" class="material-symbols-outlined notranslate mr-1 text-base sm:text-lg animate-spin" translate="no">hourglass_empty</span>
                 <span>Reboot</span>
             </button>
         </div>

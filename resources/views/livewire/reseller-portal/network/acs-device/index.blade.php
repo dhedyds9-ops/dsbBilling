@@ -254,50 +254,50 @@
         model="quickModalOpen"
         on-close="closeQuickModal()"
     >
-        <div class="space-y-3.5">
+        <div class="space-y-3">
             {{-- Quick Action Buttons --}}
-            <div class="grid grid-cols-2 gap-2.5">
+            <div class="grid grid-cols-2 gap-2">
                 <button type="button"
                         @click="$wire.summon(activeItem.id); closeQuickModal();"
-                        class="flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition shadow-xs cursor-pointer">
+                        class="flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition shadow-xs whitespace-nowrap cursor-pointer">
                     <span class="material-symbols-outlined notranslate text-base" translate="no">sensors</span>
-                    <span>Summon / Refresh</span>
+                    <span>Summon</span>
                 </button>
                 <button type="button"
                         @click="if(confirm('Yakin ingin restart / reboot modem ' + activeItem.code + ' via TR-069?')) { $wire.rebootDevice(activeItem.id); closeQuickModal(); }"
-                        class="flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 rounded-lg transition cursor-pointer">
+                        class="flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 rounded-lg transition whitespace-nowrap cursor-pointer">
                     <span class="material-symbols-outlined notranslate text-base" translate="no">restart_alt</span>
-                    <span>Reboot Modem</span>
+                    <span>Reboot</span>
                 </button>
             </div>
 
             {{-- Device Specs & Telemetry Summary --}}
-            <div class="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
-                <div class="flex justify-between items-center">
-                    <span class="text-slate-500 dark:text-slate-400">Model / Vendor:</span>
-                    <span class="font-semibold text-slate-800 dark:text-slate-200" x-text="(activeItem.model || '-') + ' / ' + (activeItem.vendor || '-')"></span>
+            <div class="p-2.5 sm:p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
+                <div class="flex justify-between items-center gap-2 min-w-0">
+                    <span class="text-slate-500 dark:text-slate-400 shrink-0">Model:</span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-200 truncate text-right" x-text="(activeItem.model || '-') + ' / ' + (activeItem.vendor || '-')"></span>
                 </div>
-                <div class="flex justify-between items-center">
-                    <span class="text-slate-500 dark:text-slate-400">MAC Address:</span>
-                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.mac || '-'"></span>
+                <div class="flex justify-between items-center gap-2 min-w-0">
+                    <span class="text-slate-500 dark:text-slate-400 shrink-0">MAC:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200 truncate text-right" x-text="activeItem.mac || '-'"></span>
                 </div>
-                <div class="flex justify-between items-center">
-                    <span class="text-slate-500 dark:text-slate-400">IP Address:</span>
-                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.ip || '-'"></span>
+                <div class="flex justify-between items-center gap-2 min-w-0">
+                    <span class="text-slate-500 dark:text-slate-400 shrink-0">IP:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200 truncate text-right" x-text="activeItem.ip || '-'"></span>
                 </div>
-                <div class="flex justify-between items-center">
-                    <span class="text-slate-500 dark:text-slate-400">Redaman Optik (RX):</span>
-                    <span class="font-bold text-slate-800 dark:text-slate-200" x-text="activeItem.rx_power || '-'"></span>
+                <div class="flex justify-between items-center gap-2 min-w-0">
+                    <span class="text-slate-500 dark:text-slate-400 shrink-0">RX Power:</span>
+                    <span class="font-bold text-slate-800 dark:text-slate-200 truncate text-right" x-text="activeItem.rx_power || '-'"></span>
                 </div>
-                <div class="flex justify-between items-center">
-                    <span class="text-slate-500 dark:text-slate-400">Software Version:</span>
-                    <span class="font-mono text-slate-700 dark:text-slate-300" x-text="activeItem.software_version || '-'"></span>
+                <div class="flex justify-between items-center gap-2 min-w-0">
+                    <span class="text-slate-500 dark:text-slate-400 shrink-0">Firmware:</span>
+                    <span class="font-mono text-slate-700 dark:text-slate-300 truncate text-right" x-text="activeItem.software_version || '-'"></span>
                 </div>
             </div>
         </div>
 
         <x-slot:utility>
-            <a :href="activeItem.detail_url" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+            <a :href="activeItem.detail_url" class="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer">
                 👁️ Detail
             </a>
         </x-slot:utility>

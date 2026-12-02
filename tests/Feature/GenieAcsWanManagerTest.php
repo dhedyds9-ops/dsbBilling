@@ -46,9 +46,9 @@ class GenieAcsWanManagerTest extends TestCase
             ->assertSet('formVlanEnabled', true)
             ->set('showWanModal', true)
             ->set('isLoading', false)
-            ->assertSee('Manajemen Koneksi WAN')
-            ->assertSee('Reboot Modem')
-            ->assertSee('Summon / Refresh');
+            ->assertSee('Manajemen WAN')
+            ->assertSee('Reboot')
+            ->assertSee('Summon');
     }
 
     public function test_save_new_wan_does_not_throw_undefined_variable_form_mode(): void
