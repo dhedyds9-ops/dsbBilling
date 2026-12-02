@@ -211,6 +211,16 @@ class AcsTelemetryParser
             'VirtualParameters.OpticalInfo.OpticalTxPower',
         ];
 
+        // 0. Parameter Config DB Profile (prioritas tertinggi bila dikonfigurasi)
+        $dbRx = AcsParameterMapResolver::resolvePath('ont', 'rx_power', $vendor, $model, $ad?->product_class, 1, false, true);
+        if ($dbRx) {
+            array_unshift($rxCandidates, $dbRx);
+        }
+        $dbTx = AcsParameterMapResolver::resolvePath('ont', 'tx_power', $vendor, $model, $ad?->product_class, 1, false, true);
+        if ($dbTx) {
+            array_unshift($txCandidates, $dbTx);
+        }
+
         // 2. Profile-defined verified paths
         if (!empty($profile['optical']['rx_path'])) {
             $rxCandidates[] = $profile['optical']['rx_path'];
@@ -1228,8 +1238,17 @@ class AcsTelemetryParser
     /**
      * Extract PPPoE Credentials and Management IP vs PPPoE IP.
      */
-    public static function parsePppoeAndIp(array $flat, ?string $connReqUrl = null): array
-    {
+    public static function parsePppoeAndIp(
+        array $flat,
+        ?string $connReqUrl = null,
+        ?string $vendor = null,
+        ?string $model = null,
+        ?string $productClass = null
+    ): array {
+        $resolvedVendor = $vendor ?: self::detectVendor($flat);
+        $resolvedModel = $model ?: self::parseModelName($flat);
+        $pppoeMap = AcsParameterMapResolver::resolveCategory('pppoe', $resolvedVendor, $resolvedModel, $productClass);
+
         $pppoeCandidates = [
             'VirtualParameters.pppoeUsername',
             'VirtualParameters.pppoeUsername2',
@@ -1244,6 +1263,9 @@ class AcsTelemetryParser
             'Device.PPP.Interface.1.Username',
             'Device.PPP.Interface.2.Username',
         ];
+        if (!empty($pppoeMap['username']['path'])) {
+            array_unshift($pppoeCandidates, $pppoeMap['username']['path']);
+        }
 
         $pppoeUser = self::extractValue($flat, $pppoeCandidates);
         if (!$pppoeUser) {
@@ -1266,6 +1288,9 @@ class AcsTelemetryParser
             'Device.PPP.Interface.1.Password',
             'Device.PPP.Interface.2.Password',
         ];
+        if (!empty($pppoeMap['password']['path'])) {
+            array_unshift($passCandidates, $pppoeMap['password']['path']);
+        }
         $pppoePass = self::extractValue($flat, $passCandidates);
 
         // TR-069 Management IP (from ConnectionRequestURL)
@@ -1278,11 +1303,15 @@ class AcsTelemetryParser
         }
 
         // PPPoE Client IP
-        $rawPppIp = self::extractValue($flat, [
+        $ipCandidates = [
             'VirtualParameters.pppoeIP',
             'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.ExternalIPAddress',
             'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANPPPConnection.1.ExternalIPAddress',
-        ]);
+        ];
+        if (!empty($pppoeMap['ip_address']['path'])) {
+            array_unshift($ipCandidates, $pppoeMap['ip_address']['path']);
+        }
+        $rawPppIp = self::extractValue($flat, $ipCandidates);
         if (!$rawPppIp) {
             foreach ($flat as $k => $v) {
                 if (str_contains($k, 'ExternalIPAddress') && is_scalar($v) && $v !== '0.0.0.0' && filter_var($v, FILTER_VALIDATE_IP)) {
@@ -1308,14 +1337,27 @@ class AcsTelemetryParser
     /**
      * Extract Multi-SSID Wi-Fi settings (SSID 1 / 2.4GHz & SSID 2 / 5GHz) and Wi-Fi security.
      */
-    public static function parseWifi(array $flat): array
-    {
-        $ssid1 = self::extractValue($flat, [
+    public static function parseWifi(
+        array $flat,
+        ?string $vendor = null,
+        ?string $model = null,
+        ?string $productClass = null
+    ): array {
+        $resolvedVendor = $vendor ?: self::detectVendor($flat);
+        $resolvedModel = $model ?: self::parseModelName($flat);
+        $wifiMap = AcsParameterMapResolver::resolveCategory('wifi', $resolvedVendor, $resolvedModel, $productClass);
+
+        $ssidCandidates = [
             'VirtualParameters.SSID',
             'VirtualParameters.WlanSSID',
             'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID',
             'Device.WiFi.SSID.1.SSID',
-        ]);
+        ];
+        if (!empty($wifiMap['ssid']['path']) && ($wifiMap['ssid']['source'] ?? '') === 'db') {
+            array_unshift($ssidCandidates, AcsParameterMapResolver::formatIndexedPath($wifiMap['ssid']['path'], 1, !empty($wifiMap['ssid']['wlan_indexed'])));
+        }
+
+        $ssid1 = self::extractValue($flat, $ssidCandidates);
         if (!$ssid1) {
             foreach ($flat as $k => $v) {
                 if (str_contains($k, 'WLANConfiguration.1.SSID') && is_scalar($v) && trim((string)$v) !== '') {
@@ -1340,7 +1382,7 @@ class AcsTelemetryParser
         }
 
         // Wi-Fi Passwords (KeyPassphrase / PreSharedKey / Vendor Keys)
-        $wlanPass1 = self::extractValue($flat, [
+        $wifiPassCandidates = [
             'VirtualParameters.wlanPassword',
             'VirtualParameters.wifiPassword',
             'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.PreSharedKey.1.KeyPassphrase',
@@ -1348,7 +1390,11 @@ class AcsTelemetryParser
             'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.X_ZTE-COM_WPAKey',
             'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.X_HW_KeyPassphrase',
             'Device.WiFi.AccessPoint.1.Security.KeyPassphrase',
-        ]);
+        ];
+        if (!empty($wifiMap['password']['path']) && ($wifiMap['password']['source'] ?? '') === 'db') {
+            array_unshift($wifiPassCandidates, AcsParameterMapResolver::formatIndexedPath($wifiMap['password']['path'], 1, !empty($wifiMap['password']['wlan_indexed'])));
+        }
+        $wlanPass1 = self::extractValue($flat, $wifiPassCandidates);
 
         return [
             'ssid_1' => $ssid1,
@@ -1395,16 +1441,18 @@ class AcsTelemetryParser
                         ?? (is_scalar($wNode['BSSID'] ?? null) ? $wNode['BSSID'] : ($flat["{$prefix}.BSSID"] ?? null));
                     $bssid = self::normalizeMac($rawBssid);
 
+                    $defaultEnable = ((int) $wIdx === 1 && (int) $ldIdx === 1);
                     $rawEnable = $wNode['Enable']['_value'] 
-                        ?? (is_scalar($wNode['Enable'] ?? null) ? $wNode['Enable'] : ($flat["{$prefix}.Enable"] ?? true));
+                        ?? (is_scalar($wNode['Enable'] ?? null) ? $wNode['Enable'] : ($flat["{$prefix}.Enable"] ?? $defaultEnable));
                     $parsedEnable = filter_var($rawEnable, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
                     $enable = $parsedEnable !== null ? $parsedEnable : (bool) $rawEnable;
 
                     // Retain all physical/virtual WLAN instances reported by hardware
-                    $ssidAdv = $wNode['SSIDAdvertisementEnabled']['_value'] 
-                        ?? $wNode['SSIDAdvertisementEnabled'] 
-                        ?? ($flat["{$prefix}.SSIDAdvertisementEnabled"] ?? true);
-                    $hidden = !((bool)$ssidAdv);
+                    $rawSsidAdv = $wNode['SSIDAdvertisementEnabled']['_value'] 
+                        ?? (is_scalar($wNode['SSIDAdvertisementEnabled'] ?? null) ? $wNode['SSIDAdvertisementEnabled'] : ($flat["{$prefix}.SSIDAdvertisementEnabled"] ?? true));
+                    $parsedAdv = filter_var($rawSsidAdv, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                    $ssidAdvBool = $parsedAdv !== null ? $parsedAdv : (bool) $rawSsidAdv;
+                    $hidden = !$ssidAdvBool;
 
                     $channel = $wNode['Channel']['_value'] 
                         ?? $wNode['Channel'] 
@@ -1453,31 +1501,46 @@ class AcsTelemetryParser
 
                     // Security & Passwords
                     $beacon = $wNode['BeaconType']['_value'] ?? ($flat["{$prefix}.BeaconType"] ?? null);
+                    $basicEnc = $wNode['BasicEncryptionModes']['_value'] ?? ($flat["{$prefix}.BasicEncryptionModes"] ?? null);
                     $authMode = $wNode['IEEE80211iAuthenticationMode']['_value'] ?? ($flat["{$prefix}.IEEE80211iAuthenticationMode"] ?? null);
                     $secMode = 'WPA/WPA2-PSK';
-                    if ($beacon === 'Basic') {
+                    if (
+                        $beacon === 'Basic'
+                        || strcasecmp((string) $beacon, 'None') === 0
+                        || ($beacon === null && strcasecmp((string) $basicEnc, 'None') === 0)
+                    ) {
                         $secMode = 'Open';
                     } elseif ($beacon === '11i' || $authMode === 'PSKAuthentication') {
                         $secMode = 'WPA2-PSK';
                     }
 
-                    // Passphrase resolution
-                    $passPath = "{$prefix}.KeyPassphrase";
+                    // Passphrase resolution (TR-098 standard PreSharedKey.1.KeyPassphrase default for Huawei/FiberHome compatibility)
+                    $passPath = "{$prefix}.PreSharedKey.1.KeyPassphrase";
                     $rawPass = $wNode['PreSharedKey']['1']['KeyPassphrase']['_value']
+                        ?? (is_scalar($wNode['PreSharedKey']['1']['KeyPassphrase'] ?? null) ? $wNode['PreSharedKey']['1']['KeyPassphrase'] : null)
                         ?? $wNode['PreSharedKey']['1']['PreSharedKey']['_value']
+                        ?? (is_scalar($wNode['PreSharedKey']['1']['PreSharedKey'] ?? null) ? $wNode['PreSharedKey']['1']['PreSharedKey'] : null)
                         ?? $wNode['KeyPassphrase']['_value']
+                        ?? (is_scalar($wNode['KeyPassphrase'] ?? null) ? $wNode['KeyPassphrase'] : null)
                         ?? $wNode['X_ZTE-COM_WPAKey']['_value']
+                        ?? (is_scalar($wNode['X_ZTE-COM_WPAKey'] ?? null) ? $wNode['X_ZTE-COM_WPAKey'] : null)
                         ?? $wNode['X_HW_KeyPassphrase']['_value']
+                        ?? (is_scalar($wNode['X_HW_KeyPassphrase'] ?? null) ? $wNode['X_HW_KeyPassphrase'] : null)
                         ?? ($flat["{$prefix}.PreSharedKey.1.KeyPassphrase"] ?? null)
+                        ?? ($flat["{$prefix}.PreSharedKey.1.PreSharedKey"] ?? null)
                         ?? ($flat["{$prefix}.KeyPassphrase"] ?? null)
                         ?? ($flat["{$prefix}.X_ZTE-COM_WPAKey"] ?? null)
                         ?? ($flat["{$prefix}.X_HW_KeyPassphrase"] ?? null);
 
-                    if (isset($flat["{$prefix}.PreSharedKey.1.KeyPassphrase"])) {
+                    if (isset($wNode['PreSharedKey']['1']['KeyPassphrase']) || array_key_exists("{$prefix}.PreSharedKey.1.KeyPassphrase", $flat)) {
                         $passPath = "{$prefix}.PreSharedKey.1.KeyPassphrase";
-                    } elseif (isset($flat["{$prefix}.X_ZTE-COM_WPAKey"])) {
+                    } elseif (isset($wNode['PreSharedKey']['1']['PreSharedKey']) || array_key_exists("{$prefix}.PreSharedKey.1.PreSharedKey", $flat)) {
+                        $passPath = "{$prefix}.PreSharedKey.1.PreSharedKey";
+                    } elseif (isset($wNode['KeyPassphrase']) || array_key_exists("{$prefix}.KeyPassphrase", $flat)) {
+                        $passPath = "{$prefix}.KeyPassphrase";
+                    } elseif (isset($wNode['X_ZTE-COM_WPAKey']) || array_key_exists("{$prefix}.X_ZTE-COM_WPAKey", $flat)) {
                         $passPath = "{$prefix}.X_ZTE-COM_WPAKey";
-                    } elseif (isset($flat["{$prefix}.X_HW_KeyPassphrase"])) {
+                    } elseif (isset($wNode['X_HW_KeyPassphrase']) || array_key_exists("{$prefix}.X_HW_KeyPassphrase", $flat)) {
                         $passPath = "{$prefix}.X_HW_KeyPassphrase";
                     }
 
@@ -1533,7 +1596,7 @@ class AcsTelemetryParser
 
                     $rawBssid = $sNode['BSSID']['_value'] ?? (is_scalar($sNode['BSSID'] ?? null) ? $sNode['BSSID'] : ($flat["{$prefix}.BSSID"] ?? null));
                     $bssid = self::normalizeMac($rawBssid);
-                    $rawEnable = $sNode['Enable']['_value'] ?? (is_scalar($sNode['Enable'] ?? null) ? $sNode['Enable'] : true);
+                    $rawEnable = $sNode['Enable']['_value'] ?? (is_scalar($sNode['Enable'] ?? null) ? $sNode['Enable'] : ((int) $sIdx === 1));
                     $parsedEnable = filter_var($rawEnable, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
                     $enable = $parsedEnable !== null ? $parsedEnable : (bool) $rawEnable;
                     $lowerLayers = (string) ($sNode['LowerLayers']['_value'] ?? '');

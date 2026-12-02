@@ -66,6 +66,10 @@ class PermissionSeeder extends Seeder
             ['name' => UserPermission::OnuUnlockExecute->value, 'display_name' => 'Execute Unlock', 'description' => 'Menjalankan unlock (Telnet/Bridge) pada ONU'],
             ['name' => UserPermission::OnuUnlockApprove->value, 'display_name' => 'Approve Unlock', 'description' => 'Menyetujui request unlock (HIGH RISK)'],
 
+            // GenieACS Parameter Config
+            ['name' => UserPermission::AcsParameterConfigView->value, 'display_name' => 'View ACS Parameter Config', 'description' => 'Melihat mapping parameter TR-069 GenieACS'],
+            ['name' => UserPermission::AcsParameterConfigManage->value, 'display_name' => 'Manage ACS Parameter Config', 'description' => 'Mengelola mapping parameter TR-069 GenieACS'],
+
             // Network & service profile legacy permissions
             ['name' => 'service-profile.view', 'display_name' => 'Lihat Service Profile', 'description' => 'Melihat Daftar Service Profile'],
             ['name' => 'service-profile.create', 'display_name' => 'Buat Service Profile', 'description' => 'Membuat Service Profile baru'],

@@ -10,6 +10,7 @@ class Index extends BaseACSComponent
     public function mount()
     {
         parent::mount();
+        $this->authorizeAcsAdminOrManager('Hanya Administrator atau Manager yang dapat mengakses Firmware GenieACS.');
         $this->activeModule = 'acs';
         $this->activePage = 'firmware';
         $this->filters = ['status' => ''];

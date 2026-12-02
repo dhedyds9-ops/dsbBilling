@@ -23,6 +23,7 @@ class Edit extends BaseACSComponent
     public function mount($id = null)
     {
         parent::mount();
+        $this->authorizeAcsAdminOrManager('Hanya Administrator atau Manager yang dapat mengubah Firmware GenieACS.');
         $this->firmwareId = $id;
         $this->firmware = Firmware::findOrFail($id);
         $this->fill($this->firmware->toArray());

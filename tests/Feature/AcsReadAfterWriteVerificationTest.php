@@ -216,6 +216,7 @@ class AcsReadAfterWriteVerificationTest extends TestCase
         ])->zeroOrMoreTimes();
 
         $driverMock->shouldReceive('setParameterValues')->once()->andReturn(true);
+        $driverMock->shouldReceive('resolveOpenBeaconValue')->zeroOrMoreTimes()->andReturn('None');
         $driverMock->shouldReceive('refreshObject')->zeroOrMoreTimes()->andReturn(true);
 
         $this->app->instance(GenieACSDriver::class, $driverMock);

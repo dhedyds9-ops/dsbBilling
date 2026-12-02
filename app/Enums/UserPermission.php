@@ -278,6 +278,12 @@ enum UserPermission: string
     case OnuUnlockExecute = 'onu.unlock.execute';
     case OnuUnlockApprove = 'onu.unlock.approve';
 
+    // =============================================
+    // GENIEACS PARAMETER CONFIG (TR-069 Mapping)
+    // =============================================
+    case AcsParameterConfigView = 'acs.parameter_config.view';
+    case AcsParameterConfigManage = 'acs.parameter_config.manage';
+
     // ===== Inventory & Warehouse Permissions (Enterprise Module) =====
     case InventoryView        = 'inventory.view';
     case InventoryManage      = 'inventory.manage';
@@ -381,6 +387,10 @@ enum UserPermission: string
 
             // Role & Permission (view only, Manage only Administrator)
             self::RoleView->value,
+
+            // GenieACS Parameter Config
+            self::AcsParameterConfigView->value,
+            self::AcsParameterConfigManage->value,
         ];
     }
 

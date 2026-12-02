@@ -63,4 +63,12 @@ abstract class BaseACSComponent extends AdminComponent
             $view->layout('layouts.enterprise');
         }
     }
+
+    protected function authorizeAcsAdminOrManager(string $message = 'Hanya Administrator atau Manager yang dapat mengakses halaman ini.'): void
+    {
+        $user = auth()->user();
+        if (!$user || (!$user->isSuperAdmin() && $user->roles->whereIn('name', ['administrator', 'manager', 'superadmin'])->isEmpty())) {
+            abort(403, $message);
+        }
+    }
 }

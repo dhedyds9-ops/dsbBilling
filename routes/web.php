@@ -211,11 +211,14 @@ Route::middleware(['auth'])->group(function () use ($cs) {
         Route::get('/tasks', \App\Livewire\ACS\Task\Index::class)->name('tasks.index');
         Route::get('/alarms', \App\Livewire\ACS\Alarm\Index::class)->name('alarms.index');
 
-        // Pengaturan Sistem & Firmware ACS dibatasi untuk Administrator & Manager
+        // Pengaturan Sistem, Parameter Config & Firmware ACS dibatasi untuk Administrator & Manager
         Route::middleware(['role:administrator,manager'])->group(function () {
             Route::get('/firmware', \App\Livewire\ACS\Firmware\Index::class)->name('firmware.index');
             Route::get('/firmware/create', \App\Livewire\ACS\Firmware\Create::class)->name('firmware.create');
             Route::get('/firmware/{id}/edit', \App\Livewire\ACS\Firmware\Edit::class)->name('firmware.edit');
+            Route::get('/parameter-config', \App\Livewire\ACS\ParameterConfig\Index::class)->name('parameter-config.index');
+            Route::get('/parameter-config/create', \App\Livewire\ACS\ParameterConfig\Form::class)->name('parameter-config.create');
+            Route::get('/parameter-config/{id}/edit', \App\Livewire\ACS\ParameterConfig\Form::class)->name('parameter-config.edit');
             Route::get('/settings', \App\Livewire\ACS\Settings::class)->name('settings');
         });
     });
@@ -526,10 +529,15 @@ Route::middleware(['auth'])->group(function () use ($cs) {
                     Route::get('/devices/{id}', \App\Livewire\ACS\Device\Show::class)->name('devices.show');
                     Route::get('/tasks', \App\Livewire\ACS\Task\Index::class)->name('tasks.index');
                     Route::get('/alarms', \App\Livewire\ACS\Alarm\Index::class)->name('alarms.index');
-                    Route::get('/firmware', \App\Livewire\ACS\Firmware\Index::class)->name('firmware.index');
-                    Route::get('/firmware/create', \App\Livewire\ACS\Firmware\Create::class)->name('firmware.create');
-                    Route::get('/firmware/{id}/edit', \App\Livewire\ACS\Firmware\Edit::class)->name('firmware.edit');
-                    Route::get('/settings', \App\Livewire\ACS\Settings::class)->name('settings');
+                    Route::middleware(['role:administrator,manager'])->group(function () {
+                        Route::get('/firmware', \App\Livewire\ACS\Firmware\Index::class)->name('firmware.index');
+                        Route::get('/firmware/create', \App\Livewire\ACS\Firmware\Create::class)->name('firmware.create');
+                        Route::get('/firmware/{id}/edit', \App\Livewire\ACS\Firmware\Edit::class)->name('firmware.edit');
+                        Route::get('/parameter-config', \App\Livewire\ACS\ParameterConfig\Index::class)->name('parameter-config.index');
+                        Route::get('/parameter-config/create', \App\Livewire\ACS\ParameterConfig\Form::class)->name('parameter-config.create');
+                        Route::get('/parameter-config/{id}/edit', \App\Livewire\ACS\ParameterConfig\Form::class)->name('parameter-config.edit');
+                        Route::get('/settings', \App\Livewire\ACS\Settings::class)->name('settings');
+                    });
                 });
                 Route::get('/alarms', \App\Livewire\NOC\Alarms\Index::class)->name('alarms.index');
                 Route::get('/alerts', fn() => redirect()->route('noc.alarms.index'))->name('alerts.index');

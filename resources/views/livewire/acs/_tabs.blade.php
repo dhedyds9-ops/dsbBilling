@@ -30,19 +30,38 @@
         </div>
     </a>
 
+    @php
+      $acsUser = auth()->user();
+      $canAdminAcs = $acsUser && ($acsUser->isSuperAdmin() || $acsUser->roles->whereIn('name', ['administrator', 'manager', 'superadmin'])->isNotEmpty());
+      $canParamConfig = $canAdminAcs || ($acsUser && ($acsUser->hasPermission('acs.parameter_config.view') || $acsUser->hasPermission('acs.parameter_config.manage')));
+    @endphp
+
+    @if($canAdminAcs)
     <a href="{{ route($isNocLayout ? 'noc.acs.firmware.index' : 'acs.firmware.index') }}" class="px-3 py-2 text-sm font-medium border-b-2 shrink-0 {{ request()->routeIs('*.acs.firmware.*', 'acs.firmware.*') ? ($isNocLayout ? 'noc-border noc-bg noc-text' : 'border-indigo-500 text-indigo-600 dark:text-indigo-400') : ($isNocLayout ? 'border-transparent text-gray-500 hover:text-gray-300 hover:border-gray-600' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 dark:border-transparent dark:text-slate-400 dark:hover:text-slate-300 dark:hover:border-slate-600') }}">
         <div class="flex items-center gap-1.5">
             <span class="material-symbols-outlined notranslate" style="font-size:18px">system_update</span>
             Firmware
         </div>
     </a>
+    @endif
 
+    @if($canParamConfig)
+    <a href="{{ route($isNocLayout ? 'noc.acs.parameter-config.index' : 'acs.parameter-config.index') }}" class="px-3 py-2 text-sm font-medium border-b-2 shrink-0 {{ request()->routeIs('*.acs.parameter-config.*', 'acs.parameter-config.*') ? ($isNocLayout ? 'noc-border noc-bg noc-text' : 'border-indigo-500 text-indigo-600 dark:text-indigo-400') : ($isNocLayout ? 'border-transparent text-gray-500 hover:text-gray-300 hover:border-gray-600' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 dark:border-transparent dark:text-slate-400 dark:hover:text-slate-300 dark:hover:border-slate-600') }}">
+        <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined notranslate" style="font-size:18px">tune</span>
+            Parameter Config
+        </div>
+    </a>
+    @endif
+
+    @if($canAdminAcs)
     <a href="{{ route($isNocLayout ? 'noc.acs.settings' : 'acs.settings') }}" class="px-3 py-2 text-sm font-medium border-b-2 shrink-0 {{ request()->routeIs('*.acs.settings', 'acs.settings') ? ($isNocLayout ? 'noc-border noc-bg noc-text' : 'border-indigo-500 text-indigo-600 dark:text-indigo-400') : ($isNocLayout ? 'border-transparent text-gray-500 hover:text-gray-300 hover:border-gray-600' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 dark:border-transparent dark:text-slate-400 dark:hover:text-slate-300 dark:hover:border-slate-600') }}">
         <div class="flex items-center gap-1.5">
             <span class="material-symbols-outlined notranslate" style="font-size:18px">settings</span>
             Pengaturan
         </div>
     </a>
+    @endif
   </div>
   
   <div class="py-2">

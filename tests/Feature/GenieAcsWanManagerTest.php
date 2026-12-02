@@ -269,7 +269,7 @@ class GenieAcsWanManagerTest extends TestCase
     public function test_summon_device_when_nated_but_online_via_inform_does_not_mark_offline(): void
     {
         Http::fake([
-            '*/devices?query=*&projection=_id,_lastInform' => Http::response([
+            '*/devices?query=*&projection=_id,_lastInform*' => Http::response([
                 [
                     '_id' => $this->device->uuid,
                     '_lastInform' => now()->subMinutes(2)->toISOString(),

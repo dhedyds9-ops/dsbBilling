@@ -24,6 +24,7 @@ class Create extends BaseACSComponent
     public function mount()
     {
         parent::mount();
+        $this->authorizeAcsAdminOrManager('Hanya Administrator atau Manager yang dapat mengunggah Firmware GenieACS.');
         $this->activeModule = 'acs';
         $this->activePage = 'firmware';
         $this->breadcrumbs = [

@@ -37,8 +37,32 @@ class GenieACSDriver
         $this->timeout = (int)($settings['timeout'] ?? config('genieacs.timeout', 10));
     }
 
-    private function getWifiParameterPath(string $vendor = 'default', string $parameter = 'wpa_passphrase'): string
-    {
+    private function getWifiParameterPath(
+        string $vendor = 'default',
+        string $parameter = 'wpa_passphrase',
+        ?string $model = null,
+        ?string $productClass = null
+    ): string {
+        $logicalKey = match ($parameter) {
+            'wpa_passphrase', 'wpa_pre_shared_key' => 'password',
+            'wlan_enable' => 'enabled',
+            default => $parameter,
+        };
+
+        $dbPath = \App\Services\ACS\AcsParameterMapResolver::resolvePath(
+            'wifi',
+            $logicalKey,
+            $vendor,
+            $model,
+            $productClass,
+            1,
+            false,
+            true
+        );
+        if ($dbPath) {
+            return $dbPath;
+        }
+
         $vendors = config('acs_vendors', []);
         $vendorKey = strtolower(trim($vendor));
         if (!isset($vendors[$vendorKey])) {
@@ -751,7 +775,7 @@ class GenieACSDriver
             ->post("{$this->baseUrl}/devices/{$encodedId}/tasks", $payload);
     }
 
-    public function setParameterValues(string $deviceId, array $keyValuePairs): bool
+    public function setParameterValues(string $deviceId, array $keyValuePairs, array $xsdTypeOverrides = []): bool
     {
         try {
             $realDeviceId = $this->resolveDeviceId($deviceId);
@@ -764,15 +788,19 @@ class GenieACSDriver
                 if (str_starts_with($path, 'VirtualParameters.') || str_starts_with($path, 'Tags.')) {
                     continue;
                 }
-                $type = is_bool($value) ? 'xsd:boolean' : (is_int($value) ? 'xsd:int' : (is_numeric($value) ? 'xsd:unsignedInt' : 'xsd:string'));
-                if ($type === 'xsd:unsignedInt' && str_contains($path, 'SSID')) {
-                    $type = 'xsd:string';
-                }
-                if (str_contains(strtoupper($path), 'VLAN') && !is_bool($value)) {
-                    $type = 'xsd:unsignedInt';
-                }
-                if (str_ends_with($path, '.Mode')) {
-                    $type = 'xsd:unsignedInt';
+                if (!empty($xsdTypeOverrides[$path])) {
+                    $type = (string) $xsdTypeOverrides[$path];
+                } else {
+                    $type = is_bool($value) ? 'xsd:boolean' : (is_int($value) ? 'xsd:int' : (is_numeric($value) ? 'xsd:unsignedInt' : 'xsd:string'));
+                    if ($type === 'xsd:unsignedInt' && str_contains($path, 'SSID')) {
+                        $type = 'xsd:string';
+                    }
+                    if (str_contains(strtoupper($path), 'VLAN') && !is_bool($value)) {
+                        $type = 'xsd:unsignedInt';
+                    }
+                    if (str_ends_with($path, '.Mode')) {
+                        $type = 'xsd:unsignedInt';
+                    }
                 }
                 $parameterValues[] = [$path, $value, $type];
             }
@@ -939,8 +967,15 @@ class GenieACSDriver
         }
     }
 
-    public function provisionPppoe(string $deviceId, string $username, string $password, ?string $vlanId = null): bool
-    {
+    public function provisionPppoe(
+        string $deviceId,
+        string $username,
+        string $password,
+        ?string $vlanId = null,
+        ?string $vendor = null,
+        ?string $model = null,
+        ?string $productClass = null
+    ): bool {
         try {
             $realDeviceId = $this->resolveDeviceId($deviceId);
             $cleanId = preg_replace('/[^a-zA-Z0-9_-]/', '_', $realDeviceId);
@@ -949,6 +984,10 @@ class GenieACSDriver
             $escUser = addslashes($username);
             $escPass = addslashes($password);
             $vlanVal = $vlanId ? (int)$vlanId : 0;
+
+            $pppoeUserEntry = \App\Services\ACS\AcsParameterMapResolver::resolveEntry('pppoe', 'username', $vendor, $model, $productClass, true, true);
+            $pppoePassEntry = \App\Services\ACS\AcsParameterMapResolver::resolveEntry('pppoe', 'password', $vendor, $model, $productClass, true, true);
+            $pppoeVlanEntry = \App\Services\ACS\AcsParameterMapResolver::resolveEntry('pppoe', 'vlan_id', $vendor, $model, $productClass, true, true);
 
             $script = <<<JS
 const now = Date.now();
@@ -1019,20 +1058,36 @@ JS;
 
             // 1. Direct SetParameterValues attempt for immediate WAN PPPoE push
             try {
+                $userPath = $pppoeUserEntry['path'] ?? 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Username';
+                $passPath = $pppoePassEntry['path'] ?? 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Password';
                 $directWanParams = [
                     'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Enable' => true,
                     'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.ConnectionType' => 'IP_Routed',
                     'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.NATEnabled' => true,
-                    'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Username' => $username,
-                    'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Password' => $password,
+                    $userPath => $username,
+                    $passPath => $password,
                     'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.ConnectionTrigger' => 'AlwaysOn',
                 ];
-                if ($vlanVal > 0) {
-                    $directWanParams['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.X_ZTE-COM_VLANID'] = $vlanVal;
-                    $directWanParams['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.X_ZTE-COM_VLANEnable'] = 1;
-                    $directWanParams['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANEthernetLinkConfig.X_HW_VLAN'] = $vlanVal;
+                $typeOverrides = [];
+                if (!empty($pppoeUserEntry['xsd_type'])) {
+                    $typeOverrides[$userPath] = $pppoeUserEntry['xsd_type'];
                 }
-                $this->setParameterValues($realDeviceId, $directWanParams);
+                if (!empty($pppoePassEntry['xsd_type'])) {
+                    $typeOverrides[$passPath] = $pppoePassEntry['xsd_type'];
+                }
+                if ($vlanVal > 0) {
+                    if (!empty($pppoeVlanEntry['path'])) {
+                        $directWanParams[$pppoeVlanEntry['path']] = $vlanVal;
+                        if (!empty($pppoeVlanEntry['xsd_type'])) {
+                            $typeOverrides[$pppoeVlanEntry['path']] = $pppoeVlanEntry['xsd_type'];
+                        }
+                    } else {
+                        $directWanParams['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.X_ZTE-COM_VLANID'] = $vlanVal;
+                        $directWanParams['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.X_ZTE-COM_VLANEnable'] = 1;
+                        $directWanParams['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANEthernetLinkConfig.X_HW_VLAN'] = $vlanVal;
+                    }
+                }
+                $this->setParameterValues($realDeviceId, $directWanParams, $typeOverrides);
             } catch (\Throwable $de) {
                 \Illuminate\Support\Facades\Log::info("Direct WAN setParameterValues skipped or deferred: " . $de->getMessage());
             }
@@ -1171,6 +1226,7 @@ JS;
             $refreshObjects = [
                 'InternetGatewayDevice.LANDevice.1.Hosts',
                 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                'InternetGatewayDevice.LANDevice.2.WLANConfiguration',
                 'InternetGatewayDevice.WANDevice.1.X_HW_PONInterfaceConfig',
                 'InternetGatewayDevice.WANDevice.1.X_HW_DEBUG.AMP.OpticalInfo',
                 'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig',
@@ -1561,6 +1617,7 @@ JS;
             $objects = [
                 'InternetGatewayDevice.LANDevice.1.Hosts',
                 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                'InternetGatewayDevice.LANDevice.2.WLANConfiguration',
                 'Device.Hosts',
                 'Device.WiFi'
             ];
@@ -2025,26 +2082,61 @@ JS;
         int $wlanIndex = 1,
         string $securityMode = 'WPA_WPA2',
         ?bool $isHidden = null,
-        ?bool $isEnabled = null
+        ?bool $isEnabled = null,
+        ?string $model = null,
+        ?string $productClass = null
     ): bool {
         $prefix = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.";
+        $dbMap = \App\Services\ACS\AcsParameterMapResolver::resolveCategory('wifi', $vendor, $model, $productClass);
+        $resolveWifiField = function (string $key, string $defaultPath) use ($dbMap, $wlanIndex): array {
+            $entry = $dbMap[$key] ?? null;
+            if ($entry && ($entry['source'] ?? '') === 'db' && !empty($entry['writable']) && !empty($entry['path'])) {
+                $path = \App\Services\ACS\AcsParameterMapResolver::formatIndexedPath(
+                    $entry['path'],
+                    $wlanIndex,
+                    !empty($entry['wlan_indexed'])
+                );
+                return [$path, $entry['xsd_type'] ?? null];
+            }
+            return [$defaultPath, null];
+        };
+
         $params = [];
+        $typeOverrides = [];
 
         // 1. Radio status (Enable)
         $targetEnabled = $isEnabled !== null ? (bool) $isEnabled : true;
-        $params[$prefix . 'Enable'] = $targetEnabled;
+        [$enablePath, $enableType] = $resolveWifiField('enabled', $prefix . 'Enable');
+        $params[$enablePath] = $targetEnabled;
+        if ($enableType) {
+            $typeOverrides[$enablePath] = $enableType;
+        }
 
         $trimmedSsid = trim($ssid);
 
         // 2. SSID Broadcast (Hidden / Visible)
         if ($isHidden !== null && ($targetEnabled || $trimmedSsid !== '')) {
-            $params[$prefix . 'SSIDAdvertisementEnabled'] = !$isHidden;
+            [$hiddenPath, $hiddenType] = $resolveWifiField('hidden', $prefix . 'SSIDAdvertisementEnabled');
+            $isHideFlag = str_contains(strtolower($hiddenPath), 'hide') && !str_contains(strtolower($hiddenPath), 'advertisement');
+            $params[$hiddenPath] = $isHideFlag ? (bool) $isHidden : !(bool) $isHidden;
+            if ($hiddenType) {
+                $typeOverrides[$hiddenPath] = $hiddenType;
+            }
         }
 
         // 3. SSID Name (Standard TR-098) — jangan timpa SSID dengan string kosong saat disable
+        [$ssidPath, $ssidType] = $resolveWifiField('ssid', $prefix . 'SSID');
         if ($trimmedSsid !== '') {
-            $params[$prefix . 'SSID'] = $trimmedSsid;
+            $params[$ssidPath] = $trimmedSsid;
+            if ($ssidType) {
+                $typeOverrides[$ssidPath] = $ssidType;
+            }
         }
+
+        $isZteVendor = strtolower($vendor) === 'zte' || str_contains(strtolower($deviceId), 'zte');
+        $defaultPassPath = $isZteVendor ? $prefix . 'KeyPassphrase' : $prefix . 'PreSharedKey.1.KeyPassphrase';
+        [$passPath, $passType] = $resolveWifiField('password', $defaultPassPath);
+        [$secPath, $secType] = $resolveWifiField('security_mode', $prefix . 'BeaconType');
 
         // 4. Security Mode & Password
         if ($password !== null && $password !== '') {
@@ -2052,31 +2144,44 @@ JS;
             $openBeacon = $this->resolveOpenBeaconValue($vendor, $deviceId);
 
             if ($securityMode === 'OPEN' || $securityMode === 'None' || $securityMode === 'none') {
-                $params[$prefix . 'BeaconType'] = $openBeacon;
+                $params[$secPath] = $openBeacon;
                 if ($openBeacon === 'Basic') {
                     $params[$prefix . 'BasicEncryptionModes'] = 'None';
                 }
             } elseif ($securityMode === 'WPA2') {
-                $params[$prefix . 'BeaconType'] = '11i';
+                $params[$secPath] = '11i';
+                $params[$prefix . 'IEEE80211iAuthenticationMode'] = 'PSKAuthentication';
+                $params[$prefix . 'IEEE80211iEncryptionModes'] = 'AESEncryption';
                 $params[$prefix . 'WPAEncryptionModes'] = 'AESEncryption';
-                $params[$prefix . 'KeyPassphrase'] = $trimmedPass;
+                $params[$passPath] = $trimmedPass;
             } elseif ($securityMode === 'WPA') {
-                $params[$prefix . 'BeaconType'] = 'WPA';
+                $params[$secPath] = 'WPA';
                 $params[$prefix . 'WPAEncryptionModes'] = 'TKIPEncryption';
-                $params[$prefix . 'KeyPassphrase'] = $trimmedPass;
+                $params[$passPath] = $trimmedPass;
             } else { // WPA_WPA2 (Default Rekomendasi)
-                $params[$prefix . 'BeaconType'] = '11i';
+                $params[$secPath] = '11i';
+                $params[$prefix . 'IEEE80211iAuthenticationMode'] = 'PSKAuthentication';
+                $params[$prefix . 'IEEE80211iEncryptionModes'] = 'TKIPandAESEncryption';
                 $params[$prefix . 'WPAEncryptionModes'] = 'TKIPandAESEncryption';
-                $params[$prefix . 'KeyPassphrase'] = $trimmedPass;
+                $params[$passPath] = $trimmedPass;
+            }
+            if ($secType) {
+                $typeOverrides[$secPath] = $secType;
+            }
+            if ($passType && isset($params[$passPath])) {
+                $typeOverrides[$passPath] = $passType;
             }
 
             // Vendor-specific ZTE fallback if ZTE-specific WPAKey is configured
-            if (strtolower($vendor) === 'zte' || str_contains(strtolower($deviceId), 'zte')) {
+            if ($isZteVendor && $passPath !== $prefix . 'X_ZTE-COM_WPAKey') {
                 $params[$prefix . 'X_ZTE-COM_WPAKey'] = $trimmedPass;
             }
         } elseif ($securityMode === 'OPEN' || $securityMode === 'None' || $securityMode === 'none') {
             $openBeacon = $this->resolveOpenBeaconValue($vendor, $deviceId);
-            $params[$prefix . 'BeaconType'] = $openBeacon;
+            $params[$secPath] = $openBeacon;
+            if ($secType) {
+                $typeOverrides[$secPath] = $secType;
+            }
             if ($openBeacon === 'Basic') {
                 $params[$prefix . 'BasicEncryptionModes'] = 'None';
             }
@@ -2084,19 +2189,19 @@ JS;
 
         // Try primary batch with fallback to essential parameters if CPE rejects optional vendor keys
         try {
-            return $this->setParameterValues($deviceId, $params);
+            return $this->setParameterValues($deviceId, $params, $typeOverrides);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning("updateWifiSsidAndPassword primary batch failed for device {$deviceId}: {$e->getMessage()}, attempting fallback to core parameters.");
             $coreParams = [
-                $prefix . 'Enable' => $targetEnabled,
+                $enablePath => $targetEnabled,
             ];
             if ($trimmedSsid !== '') {
-                $coreParams[$prefix . 'SSID'] = $trimmedSsid;
+                $coreParams[$ssidPath] = $trimmedSsid;
             }
             if ($password !== null && $password !== '' && !in_array($securityMode, ['OPEN', 'None', 'none'], true)) {
-                $coreParams[$prefix . 'KeyPassphrase'] = (string)$password;
+                $coreParams[$passPath] = (string)$password;
             }
-            return $this->setParameterValues($deviceId, $coreParams);
+            return $this->setParameterValues($deviceId, $coreParams, $typeOverrides);
         }
     }
 
@@ -2117,9 +2222,9 @@ JS;
 
         $haystack = $vendorKey . ' ' . strtolower((string) $deviceId);
         $signatures = [
-            'zte' => ['zte'],
-            'huawei' => ['huawei', 'hwtc', 'hg8'],
-            'fiberhome' => ['fiberhome', 'fhtt', 'an55'],
+            'zte' => ['zte', '5a544547'],
+            'huawei' => ['huawei', 'hwtc', '48575443', 'hg8', 'eg8', 'hs8', 'echolife', 'ecomtech', '00259e', '001e10', 'e0247f'],
+            'fiberhome' => ['fiberhome', 'fhtt', '46485454', 'an55', 'hg6', '000a17', 'e067b3'],
         ];
         foreach ($signatures as $key => $needles) {
             foreach ($needles as $needle) {

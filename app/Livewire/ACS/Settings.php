@@ -31,6 +31,11 @@ class Settings extends BaseACSComponent
     public function mount()
     {
         parent::mount();
+        $user = auth()->user();
+        if (!$user || (!$user->isSuperAdmin() && $user->roles->whereIn('name', ['administrator', 'manager', 'superadmin'])->isEmpty())) {
+            abort(403, 'Hanya Administrator atau Manager yang dapat mengakses Pengaturan GenieACS.');
+        }
+
         $this->activeTab = 'genieacs';
         $acsConfig = Setting::getValue('connection.acs', []);
         if (!empty($acsConfig)) {

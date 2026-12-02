@@ -369,7 +369,12 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
             );
 
             // 3. SuperAdmin (Web GUI) Account Extraction
+            $ontVendor = $this->device->vendor?->name ?? ($this->device->manufacturer ?? 'default');
+            $dbAdminUserPath = \App\Services\ACS\AcsParameterMapResolver::resolvePath('ont', 'superadmin_user', $ontVendor, $this->device->model, $this->device->product_class, 1, false, true);
+            $dbAdminPassPath = \App\Services\ACS\AcsParameterMapResolver::resolvePath('ont', 'superadmin_pass', $ontVendor, $this->device->model, $this->device->product_class, 1, false, true);
+
             $adminUser = $firstNonEmpty(
+                $dbAdminUserPath ? ($flat[$dbAdminUserPath] ?? null) : null,
                 $flat['VirtualParameters.superAdmin'] ?? null,
                 $flat['InternetGatewayDevice.DeviceInfo.X_CMCC_TeleComAccount.Username'] ?? null,
                 $flat['InternetGatewayDevice.UserInterface.X_HW_WebUserInfo.2.UserName'] ?? null,
@@ -380,6 +385,7 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
             );
 
             $adminPass = $firstNonEmpty(
+                $dbAdminPassPath ? ($flat[$dbAdminPassPath] ?? null) : null,
                 $flat['VirtualParameters.superPassword'] ?? null,
                 $flat['InternetGatewayDevice.DeviceInfo.X_CMCC_TeleComAccount.Password'] ?? null,
                 $flat['InternetGatewayDevice.UserInterface.X_HW_WebUserInfo.2.Password'] ?? null,
@@ -519,6 +525,23 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
         }
     }
 
+    private function authorizeDeviceAction(array $permissions, string $actionLabel): void
+    {
+        $user = auth()->user();
+        if (!$user) {
+            abort(403, 'Autentikasi diperlukan untuk melakukan aksi ini.');
+        }
+        if ($user->isSuperAdmin()) {
+            return;
+        }
+        foreach ($permissions as $perm) {
+            if ($user->hasPermission($perm)) {
+                return;
+            }
+        }
+        abort(403, "Anda tidak memiliki izin untuk {$actionLabel}.");
+    }
+
     public function loadConnectedDevices()
     {
         try {
@@ -535,6 +558,11 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 'uuid' => (string) \Illuminate\Support\Str::uuid(),
                 'acs_device_id' => $this->device->id,
                 'type' => 'refresh_hosts',
+                'parameters' => [
+                    'action' => 'refresh_hosts',
+                    'device_uuid' => $this->device->uuid,
+                    'clients_found' => count($this->connectedDevices),
+                ],
                 'status' => 'completed',
                 'created_by' => auth()->id()
             ]);
@@ -564,6 +592,12 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 'uuid' => (string) \Illuminate\Support\Str::uuid(),
                 'acs_device_id' => $this->device->id,
                 'type' => 'connection_request',
+                'parameters' => [
+                    'action' => 'summon',
+                    'device_uuid' => $this->device->uuid,
+                    'connection_request_success' => !empty($res['connection_request_success']),
+                    'task_queued' => !empty($res['task_queued']),
+                ],
                 'status' => !empty($res['connection_request_success']) ? 'completed' : 'failed',
                 'created_by' => auth()->id()
             ]);
@@ -618,6 +652,8 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
     public function rebootDevice()
     {
+        $this->authorizeDeviceAction(['onu.reboot', 'noc.onu.manage'], 'me-reboot perangkat ONT');
+
         try {
             $driver = new \App\Services\Adapters\Monitoring\GenieACSDriver();
             $driver->rebootDevice($this->device->uuid);
@@ -626,6 +662,10 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 'uuid' => (string) \Illuminate\Support\Str::uuid(),
                 'acs_device_id' => $this->device->id,
                 'type' => 'reboot',
+                'parameters' => [
+                    'action' => 'reboot',
+                    'device_uuid' => $this->device->uuid,
+                ],
                 'status' => 'pending',
                 'created_by' => auth()->id()
             ]);
@@ -639,6 +679,8 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
     public function factoryResetDevice()
     {
+        $this->authorizeDeviceAction(['onu.factory_reset'], 'melakukan factory reset perangkat ONT');
+
         try {
             $driver = new \App\Services\Adapters\Monitoring\GenieACSDriver();
             $driver->factoryResetDevice($this->device->uuid);
@@ -647,6 +689,10 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 'uuid' => (string) \Illuminate\Support\Str::uuid(),
                 'acs_device_id' => $this->device->id,
                 'type' => 'factory_reset',
+                'parameters' => [
+                    'action' => 'factory_reset',
+                    'device_uuid' => $this->device->uuid,
+                ],
                 'status' => 'pending',
                 'created_by' => auth()->id()
             ]);
@@ -792,6 +838,8 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
     public function saveWifi()
     {
+        $this->authorizeDeviceAction(['onu.configure.wifi', 'noc.onu.manage'], 'mengubah konfigurasi WiFi ONT');
+
         if ($this->wifiEnabled) {
             $this->validate([
                 'wifiSsid' => 'required|string|min:2|max:32',
@@ -809,7 +857,7 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
         try {
             $driver = new \App\Services\Adapters\Monitoring\GenieACSDriver();
             $wlanIndex = (int) $this->wlanTarget;
-            $vendor = $this->device->vendor?->name ?? 'default';
+            $vendor = $this->device->vendor?->name ?? ($this->device->manufacturer ?? 'default');
 
             $success = $driver->updateWifiSsidAndPassword(
                 $this->device->uuid,
@@ -819,7 +867,9 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 $wlanIndex,
                 $this->wifiSecurity,
                 $this->wifiHidden,
-                (bool) $this->wifiEnabled
+                (bool) $this->wifiEnabled,
+                $this->device->model,
+                $this->device->product_class
             );
 
             // Record task
@@ -827,6 +877,14 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 'uuid' => (string) \Illuminate\Support\Str::uuid(),
                 'acs_device_id' => $this->device->id,
                 'type' => "change_wifi_{$wlanIndex}",
+                'parameters' => [
+                    'wlan_index' => $wlanIndex,
+                    'ssid' => (string) $this->wifiSsid,
+                    'password' => ($this->wifiEnabled && $this->wifiSecurity !== 'OPEN' && !empty($this->wifiPassword)) ? '***' : null,
+                    'security' => $this->wifiSecurity,
+                    'hidden' => (bool) $this->wifiHidden,
+                    'enabled' => (bool) $this->wifiEnabled,
+                ],
                 'status' => $success ? 'completed' : 'failed',
                 'created_by' => auth()->id()
             ]);
@@ -896,6 +954,20 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
     private function findPppoePaths(array $params): array
     {
+        $vendor = $this->device->vendor?->name ?? ($this->device->manufacturer ?? ($this->detectedVendor ?? 'default'));
+        $dbUserEntry = \App\Services\ACS\AcsParameterMapResolver::resolveEntry('pppoe', 'username', $vendor, $this->device->model, $this->device->product_class, true, true);
+        $dbPassEntry = \App\Services\ACS\AcsParameterMapResolver::resolveEntry('pppoe', 'password', $vendor, $this->device->model, $this->device->product_class, true, true);
+        if (!empty($dbUserEntry['path']) && !empty($dbPassEntry['path'])) {
+            return [
+                'username' => $dbUserEntry['path'],
+                'password' => $dbPassEntry['path'],
+                'xsd_types' => array_filter([
+                    $dbUserEntry['path'] => $dbUserEntry['xsd_type'] ?? null,
+                    $dbPassEntry['path'] => $dbPassEntry['xsd_type'] ?? null,
+                ]),
+            ];
+        }
+
         $parsedWans = AcsTelemetryParser::parseWanTree($params, $this->detectedVendor ?? 'generic');
         $primaryPpp = $this->resolvePrimaryPppoeWan($parsedWans);
         if (!empty($primaryPpp['fullPath'])) {
@@ -937,6 +1009,8 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
     public function savePppoe()
     {
+        $this->authorizeDeviceAction(['onu.configure.wan', 'noc.onu.manage'], 'mengubah konfigurasi PPPoE WAN ONT');
+
         $this->validate([
             'pppoeEditUsername' => 'required|string|min:2|max:64',
             'pppoeEditPassword' => 'required|string|min:3|max:64',
@@ -955,13 +1029,21 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 $paths['password'] => (string) $this->pppoeEditPassword,
             ];
 
-            $success = $driver->setParameterValues($this->device->uuid, $paramsToSet);
+            $success = $driver->setParameterValues($this->device->uuid, $paramsToSet, $paths['xsd_types'] ?? []);
 
             // Record task
             \App\Models\ACS\DeviceTask::create([
                 'uuid' => (string) \Illuminate\Support\Str::uuid(),
                 'acs_device_id' => $this->device->id,
                 'type' => 'change_pppoe_credentials',
+                'parameters' => [
+                    'username' => trim($this->pppoeEditUsername),
+                    'password' => '***',
+                    'paths' => [
+                        'username' => $paths['username'],
+                        'password' => $paths['password'],
+                    ],
+                ],
                 'status' => $success ? 'completed' : 'pending',
                 'created_by' => auth()->id()
             ]);
@@ -1018,6 +1100,8 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
     public function saveSuperadmin()
     {
+        $this->authorizeDeviceAction(['onu.configure.admin'], 'mengubah kredensial Web SuperAdmin ONT');
+
         $this->validate([
             'superadminEditUser' => 'required|string|min:2|max:32',
             'superadminEditPassword' => 'required|string|min:3|max:32',
@@ -1026,12 +1110,30 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
         try {
             $driver = new \App\Services\Adapters\Monitoring\GenieACSDriver();
             $manufacturer = strtolower((string)($this->device->manufacturer ?? ''));
+            $vendor = $this->device->vendor?->name ?? ($this->device->manufacturer ?? 'default');
 
             $paramsToSet = [];
+            $typeOverrides = [];
             $u = trim($this->superadminEditUser);
             $p = (string) $this->superadminEditPassword;
 
-            if (str_contains($manufacturer, 'fiberhome') || str_contains($manufacturer, 'fh') || str_starts_with(strtoupper($this->device->serial_number ?? ''), 'FHTT')) {
+            $dbAdminUser = \App\Services\ACS\AcsParameterMapResolver::resolveEntry('ont', 'superadmin_user', $vendor, $this->device->model, $this->device->product_class, true, true);
+            $dbAdminPass = \App\Services\ACS\AcsParameterMapResolver::resolveEntry('ont', 'superadmin_pass', $vendor, $this->device->model, $this->device->product_class, true, true);
+
+            if (!empty($dbAdminUser['path']) || !empty($dbAdminPass['path'])) {
+                if (!empty($dbAdminUser['path'])) {
+                    $paramsToSet[$dbAdminUser['path']] = $u;
+                    if (!empty($dbAdminUser['xsd_type'])) {
+                        $typeOverrides[$dbAdminUser['path']] = $dbAdminUser['xsd_type'];
+                    }
+                }
+                if (!empty($dbAdminPass['path'])) {
+                    $paramsToSet[$dbAdminPass['path']] = $p;
+                    if (!empty($dbAdminPass['xsd_type'])) {
+                        $typeOverrides[$dbAdminPass['path']] = $dbAdminPass['xsd_type'];
+                    }
+                }
+            } elseif (str_contains($manufacturer, 'fiberhome') || str_contains($manufacturer, 'fh') || str_starts_with(strtoupper($this->device->serial_number ?? ''), 'FHTT')) {
                 $paramsToSet['InternetGatewayDevice.DeviceInfo.X_FH_Account.X_FH_WebUserInfo.WebSuperUsername'] = $u;
                 $paramsToSet['InternetGatewayDevice.DeviceInfo.X_FH_Account.X_FH_WebUserInfo.WebSuperPassword'] = $p;
             } elseif (str_contains($manufacturer, 'huawei') || str_contains($manufacturer, 'hw') || str_starts_with(strtoupper($this->device->serial_number ?? ''), 'HWTC')) {
@@ -1044,13 +1146,18 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 $paramsToSet['InternetGatewayDevice.UserInterface.Password'] = $p;
             }
 
-            $success = $driver->setParameterValues($this->device->uuid, $paramsToSet);
+            $success = $driver->setParameterValues($this->device->uuid, $paramsToSet, $typeOverrides);
 
             // Record task
             \App\Models\ACS\DeviceTask::create([
                 'uuid' => (string) \Illuminate\Support\Str::uuid(),
                 'acs_device_id' => $this->device->id,
                 'type' => 'change_superadmin_credentials',
+                'parameters' => [
+                    'username' => $u,
+                    'password' => '***',
+                    'paths' => array_keys($paramsToSet),
+                ],
                 'status' => $success ? 'completed' : 'pending',
                 'created_by' => auth()->id()
             ]);
@@ -1230,6 +1337,8 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
     public function saveWan()
     {
+        $this->authorizeDeviceAction(['onu.configure.wan', 'noc.onu.manage'], 'mengubah konfigurasi WAN ONT');
+
         if ($this->wanFormMode === 'pppoe_route') {
             $this->validate(['wanFormUsername' => 'required|string']);
         }
@@ -1275,6 +1384,8 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
     public function deleteWan(string $fullPath)
     {
+        $this->authorizeDeviceAction(['onu.configure.wan', 'noc.onu.manage'], 'menghapus konfigurasi WAN ONT');
+
         try {
             $driver = new GenieACSDriver();
             $wanService = new AcsWanManagerService($driver);
@@ -1329,6 +1440,12 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 'uuid' => (string) \Illuminate\Support\Str::uuid(),
                 'acs_device_id' => $this->device->id,
                 'type' => 'refresh_optical',
+                'parameters' => [
+                    'action' => 'refresh_optical',
+                    'device_uuid' => $this->device->uuid,
+                    'connection_request_success' => !empty($res['connection_request_success']),
+                    'task_queued' => !empty($res['task_queued']),
+                ],
                 'status' => ($res['connection_request_success'] || $res['task_queued']) ? 'completed' : 'pending',
                 'created_by' => auth()->id()
             ]);
