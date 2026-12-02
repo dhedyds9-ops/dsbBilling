@@ -405,28 +405,31 @@ class ProvisioningService
                 SendNotificationJob::dispatch($notification);
             } catch (\Throwable $ne) {}
 
-            // Otomatis kirim notifikasi WhatsApp ke Pelanggan Baru via Gateway
+            // Otomatis kirim notifikasi WhatsApp ke Pelanggan Baru via Gateway (jika diaktifkan)
             $portalPasswordPlain = $this->generatedPortalPasswords[$customer->id] ?? null;
             unset($this->generatedPortalPasswords[$customer->id]);
-            try {
-                $user = \App\Models\User::find($customer->user_id);
-                $dueDate = isset($invoice) && $invoice?->due_date 
-                    ? (is_object($invoice->due_date) ? $invoice->due_date->format('d M Y') : (string)$invoice->due_date)
-                    : now()->addMonth()->format('d M Y');
+            $sendWhatsapp = (bool) ($data['send_whatsapp'] ?? true);
+            if ($sendWhatsapp) {
+                try {
+                    $user = \App\Models\User::find($customer->user_id);
+                    $dueDate = isset($invoice) && $invoice?->due_date 
+                        ? (is_object($invoice->due_date) ? $invoice->due_date->format('d M Y') : (string)$invoice->due_date)
+                        : now()->addMonth()->format('d M Y');
 
-                app(\App\Services\Notifications\WhatsApp\WhatsAppNotificationService::class)->notifyCustomerCreated(
-                    $customer,
-                    [
-                        'service_type' => 'pppoe',
-                        'package_name' => $serviceProfile?->name ?? 'Internet PPPoE',
-                        'due_date' => $dueDate,
-                        'portal_username' => $user?->username ?? $customer->code ?? $customer->phone,
-                        'portal_password' => $portalPasswordPlain,
-                    ],
-                    sync: false
-                );
-            } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning('[ProvisioningService] Gagal kirim WA notif pelanggan PPPoE baru: ' . $e->getMessage());
+                    app(\App\Services\Notifications\WhatsApp\WhatsAppNotificationService::class)->notifyCustomerCreated(
+                        $customer,
+                        [
+                            'service_type' => 'pppoe',
+                            'package_name' => $serviceProfile?->name ?? 'Internet PPPoE',
+                            'due_date' => $dueDate,
+                            'portal_username' => $user?->username ?? $customer->code ?? $customer->phone,
+                            'portal_password' => $portalPasswordPlain,
+                        ],
+                        sync: true
+                    );
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('[ProvisioningService] Gagal kirim WA notif pelanggan PPPoE baru: ' . $e->getMessage());
+                }
             }
         } else {
             $customerService->update([
@@ -445,7 +448,8 @@ class ProvisioningService
 
             $portalPasswordPlain = $this->generatedPortalPasswords[$customer->id] ?? null;
             unset($this->generatedPortalPasswords[$customer->id]);
-            if ($portalPasswordPlain && $customer->user_id) {
+            $sendWhatsapp = (bool) ($data['send_whatsapp'] ?? true);
+            if ($sendWhatsapp && $portalPasswordPlain && $customer->user_id) {
                 if ($user = \App\Models\User::find($customer->user_id)) {
                     app(\App\Services\CustomerPortal\CustomerCredentialService::class)->sendCredentialsViaWhatsApp(
                         $customer,
@@ -456,7 +460,7 @@ class ProvisioningService
                             'package_name' => $serviceProfile?->name ?? 'Internet PPPoE',
                             'portal_only' => true,
                         ],
-                        sync: false
+                        sync: true
                     );
                 }
             }
@@ -472,6 +476,7 @@ class ProvisioningService
             'subscription' => $subscription,
             'invoice' => $invoice,
             'pppoe_user' => $pppoeUser,
+            'portal_password' => $portalPasswordPlain ?? null,
         ];
     }
 
@@ -1030,7 +1035,10 @@ class ProvisioningService
                         $portalEmail = null;
                     }
 
-                    $plainPortalPassword = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
+                    $preferredPortalPass = isset($data['portal_password']) ? trim((string) $data['portal_password']) : '';
+                    $plainPortalPassword = ($preferredPortalPass !== '' && $preferredPortalPass !== '123456')
+                        ? $preferredPortalPass
+                        : \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
                     $user = \App\Models\User::create([
                         'name' => $data['name'],
                         'email' => $portalEmail,

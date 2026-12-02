@@ -460,7 +460,13 @@ class AcsVerificationEngine
             // String / Enum with case-insensitive and trimmed comparison
             $expStr = trim((string)$expVal);
             $actStr = trim((string)$actVal);
-            if (strcasecmp($expStr, $actStr) === 0) {
+            if (
+                $expStr !== ''
+                && preg_match('/^\*{3,}$/', $actStr)
+                && preg_match('/(KeyPassphrase|PreSharedKey|WPAKey|Password)$/i', (string) $path)
+            ) {
+                $matchedParams[$path] = $actVal;
+            } elseif (strcasecmp($expStr, $actStr) === 0) {
                 $matchedParams[$path] = $actVal;
             } else {
                 $mismatches[$path] = [

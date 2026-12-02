@@ -96,7 +96,7 @@
                 class="px-3.5 py-1.5 rounded-full font-bold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1
                        {{ $jobType === 'ticket' ? 'bg-amber-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700' }}">
             <span class="material-symbols-outlined text-sm">build</span>
-            Tiket Gangguan ({{ $activeTab === 'active' ? ($stats['active_tickets'] ?? 0) : ($stats['history_tickets'] ?? 0) }})
+            Gangguan ({{ $activeTab === 'active' ? ($stats['active_tickets'] ?? 0) : ($stats['history_tickets'] ?? 0) }})
         </button>
         <button wire:click="filterJobType('maintenance')" type="button"
                 class="px-3.5 py-1.5 rounded-full font-bold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1
@@ -470,7 +470,7 @@
                         <a href="{{ route('technician.installation.wizard', $job->source === 'installation' ? ['installation_id' => $job->raw_id, 'customer_id' => $job->customer_id] : ['customer_id' => $job->customer_id]) }}"
                            class="flex-1 py-2 px-3 bg-[#0866F5] hover:bg-blue-600 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all">
                             <span class="material-symbols-outlined text-base">rocket_launch</span>
-                            <span>Kerjakan Pasang Baru (PSB)</span>
+                            <span>Kerjakan (PSB)</span>
                         </a>
                         @if($job->onu_sn)
                             <a href="{{ route('technician.diagnostic.index', ['customer_id' => $job->customer_id]) }}"

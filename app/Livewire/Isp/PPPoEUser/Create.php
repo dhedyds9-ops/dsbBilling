@@ -40,6 +40,8 @@ class Create extends AdminComponent
     public $activation_date;
     public $due_date;
     public $status = 'active';
+    public $portal_password = '';
+    public bool $send_whatsapp = true;
     public $isSaving = false;
 
     public function mount()
@@ -57,6 +59,12 @@ class Create extends AdminComponent
         $this->activation_date = now()->format('Y-m-d');
         $dueDays = (int) \App\Models\Setting::getValue('billing.due_days', 7);
         $this->due_date = now()->addDays($dueDays)->format('Y-m-d');
+        $this->portal_password = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
+    }
+
+    public function generatePortalPassword()
+    {
+        $this->portal_password = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
     }
 
     public function updatedLoginMethod($value)
@@ -203,9 +211,13 @@ class Create extends AdminComponent
                 'billing_cycle' => $this->billing_cycle,
                 'setup_fee' => $this->setup_fee,
                 'due_date' => $this->due_date,
+                'portal_password' => !empty(trim((string) $this->portal_password)) ? trim((string) $this->portal_password) : null,
+                'send_whatsapp' => (bool) $this->send_whatsapp,
             ], auth()->id());
 
-            session()->flash('success', "User PPPoE berhasil dibuat! Username: {$result['pppoe_user']->username}");
+            $portalUser = $result['customer']->code ?? $result['pppoe_user']->username;
+            $portalPassInfo = !empty($result['portal_password']) ? " | Login Portal: {$portalUser} / Pass: {$result['portal_password']}" : '';
+            session()->flash('success', "User PPPoE berhasil dibuat! Username: {$result['pppoe_user']->username}{$portalPassInfo}");
             return redirect()->route('billing.invoices.show', $result['invoice']->id);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('[PPPoEUser Create] Gagal membuat user: ' . $e->getMessage(), [

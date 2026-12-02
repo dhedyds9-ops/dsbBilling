@@ -1668,14 +1668,40 @@ class MobileAcsProxyController extends Controller
             }
 
             // Discover actual WLANs using AcsTelemetryParser
+            $flat = \App\Services\ACS\AcsTelemetryParser::flatten($params);
             $wifiDetailed = \App\Services\ACS\AcsTelemetryParser::parseWifiDetailed($params, $onu);
             $targetWlan = null;
 
-            // Search by instance number, or by display_index
+            $detectedVendor = strtolower(\App\Services\ACS\AcsTelemetryParser::detectVendor($params));
+            if (($detectedVendor === 'unknown' || $detectedVendor === '') && $onu && !empty($onu->vendor)) {
+                $detectedVendor = strtolower((string) $onu->vendor);
+            }
+            if (($detectedVendor === 'unknown' || $detectedVendor === '') && $ad && !empty($ad->manufacturer)) {
+                $detectedVendor = strtolower((string) $ad->manufacturer);
+            }
+            $vendorKey = match (true) {
+                str_contains($detectedVendor, 'zte') => 'zte',
+                str_contains($detectedVendor, 'huawei') || str_contains($detectedVendor, 'hwtc') || str_contains($detectedVendor, 'echolife') => 'huawei',
+                str_contains($detectedVendor, 'fiberhome') || str_contains($detectedVendor, 'fhtt') || str_contains($detectedVendor, 'an55') => 'fiberhome',
+                default => 'default',
+            };
+
+            // 1. Match global instance first (1..4 = 2.4GHz, 5..8 = 5GHz) so 5GHz display_index never hijacks 2.4GHz slots
             foreach ($wifiDetailed['all_ssids'] as $slot) {
-                if ($slot['instance'] === $wlanIndex || $slot['display_index'] === $wlanIndex) {
+                if ((int) ($slot['instance'] ?? 0) === $wlanIndex) {
                     $targetWlan = $slot;
                     break;
+                }
+            }
+            // 2. Band-scoped display_index fallback
+            if (!$targetWlan) {
+                $bandPool = $wlanIndex >= 5 ? ($wifiDetailed['wifi_5ghz'] ?? []) : ($wifiDetailed['wifi_24ghz'] ?? []);
+                $bandTargetIdx = $wlanIndex >= 5 ? ($wlanIndex - 4) : $wlanIndex;
+                foreach ($bandPool as $slot) {
+                    if ((int) ($slot['display_index'] ?? 0) === $bandTargetIdx) {
+                        $targetWlan = $slot;
+                        break;
+                    }
                 }
             }
 
@@ -1691,30 +1717,77 @@ class MobileAcsProxyController extends Controller
             } else {
                 $prefix = $targetWlan['prefix'] ?? $targetWlan['full_path'] ?? "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}";
             }
+
+            // If secondary WLANConfiguration instance does not exist in ACS parameter tree yet, attempt safe addObject
+            if (
+                $wlanIndex >= 2
+                && !$targetWlan
+                && !str_starts_with($prefix, 'Device.')
+                && array_key_exists('InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID', $flat)
+                && !array_key_exists("{$prefix}.SSID", $flat)
+                && !array_key_exists("{$prefix}.Enable", $flat)
+                && preg_match('/^(InternetGatewayDevice\.LANDevice\.\d+\.WLANConfiguration)\.(\d+)$/', $prefix, $wlanMatch)
+            ) {
+                try {
+                    $addRes = $this->driver->addObject($realDeviceId, $wlanMatch[1]);
+                    if (!empty($addRes['success'])) {
+                        $createdIdx = $addRes['data']['instanceName'] ?? null;
+                        if (is_numeric($createdIdx) && (int) $createdIdx > 0) {
+                            $prefix = "{$wlanMatch[1]}.{$createdIdx}";
+                        }
+                        try {
+                            $this->driver->refreshObject($realDeviceId, $wlanMatch[1]);
+                        } catch (\Throwable) {
+                        }
+                    }
+                } catch (\Throwable) {
+                }
+            }
+
             $ssidPath = $targetWlan['ssid_path'] ?? "{$prefix}.SSID";
-            $passPath = $targetWlan['password_path'] ?? "{$prefix}.PreSharedKey.1.KeyPassphrase";
+            if (!empty($targetWlan['password_path'])) {
+                $passPath = $targetWlan['password_path'];
+            } elseif (array_key_exists("{$prefix}.PreSharedKey.1.KeyPassphrase", $flat)) {
+                $passPath = "{$prefix}.PreSharedKey.1.KeyPassphrase";
+            } elseif (array_key_exists("{$prefix}.PreSharedKey.1.PreSharedKey", $flat)) {
+                $passPath = "{$prefix}.PreSharedKey.1.PreSharedKey";
+            } elseif (array_key_exists("{$prefix}.KeyPassphrase", $flat)) {
+                $passPath = "{$prefix}.KeyPassphrase";
+            } elseif (array_key_exists("{$prefix}.X_ZTE-COM_WPAKey", $flat)) {
+                $passPath = "{$prefix}.X_ZTE-COM_WPAKey";
+            } else {
+                $passPath = str_starts_with($prefix, 'Device.')
+                    ? "Device.WiFi.AccessPoint.{$wlanIndex}.Security.KeyPassphrase"
+                    : "{$prefix}.PreSharedKey.1.KeyPassphrase";
+            }
             $enablePath = $targetWlan['enable_path'] ?? "{$prefix}.Enable";
             $hidePath = $targetWlan['hide_path'] ?? "{$prefix}.SSIDAdvertisementEnabled";
 
             $kv = [];
             $expected = [];
 
-            if ($request->has('ssid')) {
-                $ssid = trim($request->input('ssid'));
-                $kv[$ssidPath] = $ssid;
-                $expected[$ssidPath] = $ssid;
+            $requestedSsid = $request->has('ssid') ? trim((string) $request->input('ssid', '')) : null;
+            if ($request->has('ssid') && $requestedSsid !== '') {
+                $kv[$ssidPath] = $requestedSsid;
+                $expected[$ssidPath] = $requestedSsid;
                 if ($wlanIndex === 1) {
-                    $kv["VirtualParameters.WlanSsid"] = $ssid;
-                    $kv["VirtualParameters.WlanSSID"] = $ssid;
+                    $kv["VirtualParameters.WlanSsid"] = $requestedSsid;
+                    $kv["VirtualParameters.WlanSSID"] = $requestedSsid;
                 }
             }
 
             $secUpper = strtoupper((string) $request->input('security_mode', ''));
+            $hasPasswordInput = $request->has('password') && (string) $request->input('password', '') !== '';
 
-            if ($request->has('password') && $secUpper !== 'OPEN') {
-                $pass = $request->input('password');
+            if ($hasPasswordInput && $secUpper !== 'OPEN') {
+                $pass = (string) $request->input('password');
                 $kv[$passPath] = $pass;
-                if ($passPath !== "{$prefix}.KeyPassphrase" && !str_starts_with($prefix, 'Device.')) {
+                // Only also send legacy root KeyPassphrase when CPE exposes it or vendor is ZTE (avoids Fault 9005 on Huawei/FiberHome)
+                if (
+                    $passPath !== "{$prefix}.KeyPassphrase"
+                    && !str_starts_with($prefix, 'Device.')
+                    && (array_key_exists("{$prefix}.KeyPassphrase", $flat) || $vendorKey === 'zte')
+                ) {
                     $kv["{$prefix}.KeyPassphrase"] = $pass;
                 }
                 $expected[$passPath] = $pass;
@@ -1723,10 +1796,51 @@ class MobileAcsProxyController extends Controller
                 }
             }
 
-            if ($request->has('enabled')) {
-                $val = $request->boolean('enabled');
-                $kv[$enablePath] = $val;
-                $expected[$enablePath] = $val;
+            $willEnable = $request->has('enabled') ? $request->boolean('enabled') : null;
+            if ($willEnable !== null) {
+                $kv[$enablePath] = $willEnable;
+                $expected[$enablePath] = $willEnable;
+
+                if ($willEnable === true && !str_starts_with($prefix, 'Device.')) {
+                    // Ensure parent WLAN radio gates on Huawei / Multi-SSID firmwares are enabled when present
+                    if (array_key_exists("{$prefix}.RadioEnabled", $flat)) {
+                        $kv["{$prefix}.RadioEnabled"] = true;
+                    }
+                    if (array_key_exists('InternetGatewayDevice.LANDevice.1.X_HW_WlanEnable', $flat)) {
+                        $kv['InternetGatewayDevice.LANDevice.1.X_HW_WlanEnable'] = true;
+                    }
+
+                    // Huawei / FiberHome reject Enable=true on secondary slots (2..4) when SSID is empty or uninitialized
+                    $existingSsid = trim((string) ($targetWlan['ssid'] ?? ($flat[$ssidPath] ?? '')));
+                    if (!isset($kv[$ssidPath]) && $existingSsid === '') {
+                        $primarySsid = trim((string) (
+                            ($wifiDetailed['all_ssids'][0]['ssid'] ?? '')
+                            ?: ($flat['InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID'] ?? '')
+                        ));
+                        $baseName = $primarySsid !== '' ? $primarySsid : 'WiFi';
+                        $fallbackSsid = mb_substr($baseName, 0, 29) . "-{$wlanIndex}";
+                        $kv[$ssidPath] = $fallbackSsid;
+                        $expected[$ssidPath] = $fallbackSsid;
+                    }
+
+                    // Initialize valid BeaconType if slot security hasn't been configured yet
+                    $existingBeacon = trim((string) ($flat["{$prefix}.BeaconType"] ?? ''));
+                    if (!$request->has('security_mode') && ($existingBeacon === '' || strcasecmp($existingBeacon, 'None') === 0)) {
+                        if ($hasPasswordInput || !empty($targetWlan['has_password'])) {
+                            $kv["{$prefix}.BeaconType"] = '11i';
+                            $kv["{$prefix}.IEEE80211iAuthenticationMode"] = 'PSKAuthentication';
+                            if (in_array($vendorKey, ['huawei', 'fiberhome'], true) || array_key_exists("{$prefix}.IEEE80211iEncryptionModes", $flat)) {
+                                $kv["{$prefix}.IEEE80211iEncryptionModes"] = 'AESEncryption';
+                            }
+                        } else {
+                            $openBeacon = $this->driver->resolveOpenBeaconValue($vendorKey, $cleanId);
+                            $kv["{$prefix}.BeaconType"] = $openBeacon;
+                            if ($openBeacon === 'Basic') {
+                                $kv["{$prefix}.BasicEncryptionModes"] = 'None';
+                            }
+                        }
+                    }
+                }
             }
 
             if ($request->has('hide_ssid')) {
@@ -1736,9 +1850,9 @@ class MobileAcsProxyController extends Controller
             }
 
             if ($request->has('security_mode') && !str_starts_with($prefix, 'Device.')) {
-                $sec = strtoupper((string) $request->input('security_mode'));
-                if ($sec === 'OPEN') {
-                    $openBeacon = $this->driver->resolveOpenBeaconValue('default', $cleanId);
+                $sec = $secUpper;
+                $openBeacon = $this->driver->resolveOpenBeaconValue($vendorKey, $cleanId);
+                if ($sec === 'OPEN' || $sec === 'NONE') {
                     $kv["{$prefix}.BeaconType"] = $openBeacon;
                     if ($openBeacon === 'Basic') {
                         $kv["{$prefix}.BasicEncryptionModes"] = 'None';
@@ -1746,8 +1860,18 @@ class MobileAcsProxyController extends Controller
                 } elseif ($sec === 'WPA2') {
                     $kv["{$prefix}.BeaconType"] = '11i';
                     $kv["{$prefix}.IEEE80211iAuthenticationMode"] = 'PSKAuthentication';
+                    if (in_array($vendorKey, ['huawei', 'fiberhome'], true) || array_key_exists("{$prefix}.IEEE80211iEncryptionModes", $flat)) {
+                        $kv["{$prefix}.IEEE80211iEncryptionModes"] = 'AESEncryption';
+                    }
                 } else {
                     $kv["{$prefix}.BeaconType"] = 'WPAand11i';
+                    $kv["{$prefix}.IEEE80211iAuthenticationMode"] = 'PSKAuthentication';
+                    if (in_array($vendorKey, ['huawei', 'fiberhome'], true) || array_key_exists("{$prefix}.WPAEncryptionModes", $flat)) {
+                        $kv["{$prefix}.WPAEncryptionModes"] = 'TKIPandAESEncryption';
+                    }
+                    if (in_array($vendorKey, ['huawei', 'fiberhome'], true) || array_key_exists("{$prefix}.IEEE80211iEncryptionModes", $flat)) {
+                        $kv["{$prefix}.IEEE80211iEncryptionModes"] = 'TKIPandAESEncryption';
+                    }
                 }
             }
 
@@ -1755,13 +1879,44 @@ class MobileAcsProxyController extends Controller
                 return response()->json(['success' => false, 'message' => 'Tidak ada parameter Wi-Fi yang diubah.'], 400);
             }
 
-            // Execute through AcsVerificationEngine with read-after-write verification
+            $coreFallbackKv = [];
+            if (isset($kv[$enablePath])) {
+                $coreFallbackKv[$enablePath] = $kv[$enablePath];
+            }
+            if (isset($kv[$ssidPath])) {
+                $coreFallbackKv[$ssidPath] = $kv[$ssidPath];
+            }
+            if (isset($kv[$passPath])) {
+                $coreFallbackKv[$passPath] = $kv[$passPath];
+            }
+            if (isset($kv["{$prefix}.BeaconType"])) {
+                $coreFallbackKv["{$prefix}.BeaconType"] = ($kv["{$prefix}.BeaconType"] === 'WPAand11i')
+                    ? '11i'
+                    : $kv["{$prefix}.BeaconType"];
+                if ($coreFallbackKv["{$prefix}.BeaconType"] === 'Basic') {
+                    $coreFallbackKv["{$prefix}.BasicEncryptionModes"] = 'None';
+                }
+            }
+            if (empty($coreFallbackKv)) {
+                $coreFallbackKv = $kv;
+            }
+
+            // Execute through AcsVerificationEngine with read-after-write verification and Fault 9003/9005 core fallback
             $verifyResult = $this->verificationEngine->executeWithVerification(
                 deviceId: $realDeviceId,
                 taskType: 'wifi_update',
                 expectedChanges: $expected,
-                writeCallback: function () use ($realDeviceId, $kv) {
-                    $ok = $this->driver->setParameterValues($realDeviceId, $kv);
+                writeCallback: function () use ($realDeviceId, $kv, $coreFallbackKv) {
+                    try {
+                        $ok = $this->driver->setParameterValues($realDeviceId, $kv);
+                    } catch (\Throwable $e) {
+                        if ($coreFallbackKv !== $kv) {
+                            \Illuminate\Support\Facades\Log::warning("Mobile setWifi primary batch failed for {$realDeviceId}: {$e->getMessage()}, retrying core parameters.");
+                            $ok = $this->driver->setParameterValues($realDeviceId, $coreFallbackKv);
+                        } else {
+                            throw $e;
+                        }
+                    }
                     return [
                         'success' => $ok,
                         'message' => $ok ? 'Task setParameterValues Wi-Fi terkirim ke GenieACS.' : 'Gagal mengirim task ke GenieACS.',
@@ -1773,7 +1928,7 @@ class MobileAcsProxyController extends Controller
             );
 
             // Sync with local ONU record if primary SSID
-            if ($onu && ($wlanIndex === 1 || ($targetWlan && $targetWlan['display_index'] === 1))) {
+            if ($onu && ($wlanIndex === 1 || ($targetWlan && (int) ($targetWlan['instance'] ?? 0) === 1))) {
                 if (isset($kv[$ssidPath])) {
                     $onu->wifi_ssid = $kv[$ssidPath];
                 }

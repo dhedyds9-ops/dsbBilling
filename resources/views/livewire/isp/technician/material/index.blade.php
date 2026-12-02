@@ -21,7 +21,7 @@
             class="flex-1 min-w-[110px] py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5
                    {{ $activeTab === 'stok' ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm' : 'text-slate-500 dark:text-slate-400' }}">
             <span class="material-symbols-outlined text-sm">work</span>
-            <span>Stok Saya</span>
+            <span>Stok</span>
             <span class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] {{ $activeTab === 'stok' ? 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-300' : 'bg-slate-300 dark:bg-slate-700 text-slate-600 dark:text-slate-300' }}">
                 {{ $materials->count() }}
             </span>
@@ -31,7 +31,7 @@
             class="flex-1 min-w-[110px] py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5
                    {{ $activeTab === 'gudang' ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm' : 'text-slate-500 dark:text-slate-400' }}">
             <span class="material-symbols-outlined text-sm">warehouse</span>
-            <span>Gudang Kantor</span>
+            <span>Gudang</span>
             <span class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] {{ $activeTab === 'gudang' ? 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-300' : 'bg-slate-300 dark:bg-slate-700 text-slate-600 dark:text-slate-300' }}">
                 {{ $warehouseMaterials->count() }}
             </span>

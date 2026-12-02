@@ -22,6 +22,11 @@ class Edit extends AdminComponent
     // Network
     public $router_id, $mac_address, $static_ip, $odp_id, $port_number, $onu_id, $genieacs_device_id, $network_profile_id;
 
+    // Customer Portal & WhatsApp
+    public $portal_username = '';
+    public $portal_password = '';
+    public bool $send_whatsapp_on_save = false;
+
     public function mount($id = null)
     {
         parent::mount();
@@ -41,6 +46,18 @@ class Edit extends AdminComponent
         $this->longitude = $cust?->longitude;
         $this->reseller_id = $cust?->reseller_id ?? $this->pppoeUser->reseller_id;
         $this->notes = is_array($cs?->attributes) ? ($cs->attributes['notes'] ?? '') : '';
+
+        $portalUser = null;
+        if (!empty($cust?->user_id)) {
+            $portalUser = \App\Models\User::find($cust->user_id);
+        }
+        if (!$portalUser && !empty($cust?->code)) {
+            $lowerCode = mb_strtolower(trim((string) $cust->code));
+            $portalUser = \App\Models\User::whereRaw('LOWER(username) = ?', [$lowerCode])
+                ->orWhereRaw('LOWER(customer_code) = ?', [$lowerCode])
+                ->first();
+        }
+        $this->portal_username = $portalUser?->username ?: ($cust?->code ?: $this->pppoeUser->username);
 
         $this->username = $this->pppoeUser->username;
         $this->password = $this->pppoeUser->password;
@@ -229,6 +246,136 @@ class Edit extends AdminComponent
         $this->dispatch('toast', type: 'success', message: 'Topologi Jaringan berhasil diperbarui!');
     }
 
+    public function generatePortalPassword()
+    {
+        $this->portal_password = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
+    }
+
+    protected function syncPortalAccount(?string $plainPassword = null): array
+    {
+        $cs = $this->pppoeUser->customerService;
+        $cust = $this->pppoeUser->real_customer ?? $cs?->customer;
+        if (!$cust) {
+            return [null, null, null];
+        }
+
+        if (!empty($this->phone) || !empty($this->name)) {
+            $cust->update([
+                'name' => $this->name ?: $cust->name,
+                'phone' => $this->phone ?: $cust->phone,
+                'email' => $this->email ?: $cust->email,
+            ]);
+        }
+
+        $credService = app(\App\Services\CustomerPortal\CustomerCredentialService::class);
+        $attached = $credService->createOrAttachPortalUser($cust, $plainPassword);
+        /** @var \App\Models\User $user */
+        $user = $attached['user'];
+        $finalPlain = $attached['plain_password'];
+
+        $updates = [
+            'name' => $this->name ?: $cust->name,
+            'whatsapp' => $this->phone ?: $cust->phone,
+            'pppoe_username' => $this->username ?: $this->pppoeUser->username,
+            'is_active' => true,
+        ];
+
+        $trimmedNew = $plainPassword !== null ? trim($plainPassword) : '';
+        if ($trimmedNew !== '') {
+            $updates['password'] = \Illuminate\Support\Facades\Hash::make($trimmedNew);
+            $updates['password_changed_at'] = null;
+            $finalPlain = $trimmedNew;
+        }
+
+        $user->update($updates);
+        $this->portal_username = $user->username ?: ($cust->code ?: $this->username);
+
+        return [$cust, $user, $finalPlain];
+    }
+
+    public function sendPortalWhatsApp()
+    {
+        $this->validate([
+            'phone' => 'required|string',
+            'portal_password' => 'nullable|string|min:4',
+        ]);
+
+        if (trim((string) $this->portal_password) === '') {
+            $this->portal_password = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
+        }
+
+        [$cust, $user, $plainPass] = $this->syncPortalAccount($this->portal_password);
+        if (!$cust || !$user) {
+            $this->dispatch('toast', type: 'error', message: 'Data pelanggan belum tertaut pada akun PPPoE ini.');
+            session()->flash('error', 'Data pelanggan belum tertaut pada akun PPPoE ini.');
+            return;
+        }
+
+        $profile = \App\Models\ISP\ServiceProfile::find($this->service_profile_id);
+        $dueStr = !empty($this->due_date) ? \Carbon\Carbon::parse($this->due_date)->format('d M Y') : '-';
+
+        $sent = app(\App\Services\CustomerPortal\CustomerCredentialService::class)->sendCredentialsViaWhatsApp(
+            $cust,
+            $user,
+            (string) $plainPass,
+            [
+                'service_type' => 'pppoe',
+                'package_name' => $profile?->name ?? 'Internet PPPoE',
+                'due_date' => $dueStr,
+            ],
+            sync: true
+        );
+
+        if ($sent) {
+            $msg = "Password portal disimpan & kredensial dikirim ke WhatsApp ({$cust->phone})! Login: {$this->portal_username} / Pass: {$plainPass}";
+            $this->dispatch('toast', type: 'success', message: $msg);
+            session()->flash('success', $msg);
+        } else {
+            $msg = "Password portal disimpan ({$plainPass}), namun pengiriman WA Gateway gagal. Gunakan tombol Kirim Manual WA.";
+            $this->dispatch('toast', type: 'warning', message: $msg);
+            session()->flash('info', $msg);
+        }
+    }
+
+    public function openManualWhatsapp()
+    {
+        $this->validate([
+            'phone' => 'required|string',
+            'portal_password' => 'nullable|string|min:4',
+        ]);
+
+        if (trim((string) $this->portal_password) === '') {
+            $this->portal_password = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
+        }
+
+        [$cust, $user, $plainPass] = $this->syncPortalAccount($this->portal_password);
+        if (!$cust || !$user) {
+            $this->dispatch('toast', type: 'error', message: 'Data pelanggan belum tertaut pada akun PPPoE ini.');
+            return;
+        }
+
+        $profile = \App\Models\ISP\ServiceProfile::find($this->service_profile_id);
+        $dueStr = !empty($this->due_date) ? \Carbon\Carbon::parse($this->due_date)->format('d M Y') : '-';
+
+        $text = app(\App\Services\Notifications\WhatsApp\WaTemplateEngine::class)->customerCreated([
+            'customer_name' => $cust->name,
+            'service_type' => 'pppoe',
+            'package_name' => $profile?->name ?? 'Internet PPPoE',
+            'due_date' => $dueStr,
+            'portal_username' => $this->portal_username,
+            'portal_password' => $plainPass,
+        ]);
+
+        $cleanPhone = preg_replace('/[^0-9]/', '', (string) $this->phone);
+        if (str_starts_with($cleanPhone, '0')) {
+            $cleanPhone = '62' . substr($cleanPhone, 1);
+        }
+        $waUrl = 'https://api.whatsapp.com/send?phone=' . $cleanPhone . '&text=' . rawurlencode($text);
+
+        $this->dispatch('toast', type: 'success', message: "Password portal disimpan ({$plainPass}). Membuka WhatsApp...");
+        $this->dispatch('open-wa-url', url: $waUrl);
+    }
+
     public function save()
     {
         // Execute all updates sequentially
@@ -245,6 +392,30 @@ class Edit extends AdminComponent
         $this->updateNetwork();
         if ($this->getErrorBag()->isNotEmpty()) {
             return;
+        }
+
+        // Update Portal Account if portal_password filled or send_whatsapp_on_save checked
+        $trimmedPortalPass = trim((string) $this->portal_password);
+        if ($trimmedPortalPass !== '' || $this->send_whatsapp_on_save) {
+            if ($trimmedPortalPass === '' && $this->send_whatsapp_on_save) {
+                $trimmedPortalPass = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
+            }
+            [$cust, $user, $plainPass] = $this->syncPortalAccount($trimmedPortalPass);
+            if ($this->send_whatsapp_on_save && $cust && $user && !empty($plainPass)) {
+                $profile = \App\Models\ISP\ServiceProfile::find($this->service_profile_id);
+                $dueStr = !empty($this->due_date) ? \Carbon\Carbon::parse($this->due_date)->format('d M Y') : '-';
+                app(\App\Services\CustomerPortal\CustomerCredentialService::class)->sendCredentialsViaWhatsApp(
+                    $cust,
+                    $user,
+                    (string) $plainPass,
+                    [
+                        'service_type' => 'pppoe',
+                        'package_name' => $profile?->name ?? 'Internet PPPoE',
+                        'due_date' => $dueStr,
+                    ],
+                    sync: true
+                );
+            }
         }
         
         session()->flash('success', 'Perubahan pada PPPoE User berhasil disimpan!');

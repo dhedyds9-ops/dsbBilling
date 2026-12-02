@@ -737,4 +737,339 @@ class MobileAcsProxySecurityTest extends TestCase
                 'is_online' => true,
             ]);
     }
+
+    /**
+     * Requirement 16: Enabling secondary SSIDs (2, 3, 4) on Huawei ONT initializes missing SSID/BeaconType,
+     * avoids 5GHz display_index collision, omits invalid root KeyPassphrase, and accepts masked ****** readback.
+     */
+    public function test_huawei_enable_secondary_ssids_2_3_4_avoids_fault_9005_and_5g_index_collision(): void
+    {
+        $this->grantPermission($this->resellerA, UserPermission::OnuConfigureWifi->value);
+        $token = $this->resellerA->createToken('test-token')->plainTextToken;
+
+        $onuHw = Onu::create([
+            'code' => 'ONU-HUAWEI-A',
+            'name' => 'Huawei HG8245H5 A',
+            'serial_number' => 'HWTC12345678',
+            'vendor' => 'Huawei',
+            'branch_id' => $this->branch1->id,
+            'created_by' => $this->resellerA->id,
+        ]);
+        $csA = CustomerService::where('reseller_id', $this->resellerA->id)->firstOrFail();
+        $csHw = CustomerService::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $csA->customer_id,
+            'contract_id' => $csA->contract_id,
+            'service_id' => $csA->service_id,
+            'username' => 'cs_huawei_a',
+            'password' => 'secret_hw',
+            'onu_id' => $onuHw->id,
+            'reseller_id' => $this->resellerA->id,
+            'branch_id' => $this->branch1->id,
+            'created_by' => $this->resellerA->id,
+        ]);
+        $acsHw = ACSDevice::create([
+            'uuid' => '00259E-HG8245H5-HWTC12345678',
+            'serial_number' => 'HWTC12345678',
+            'manufacturer' => 'Huawei',
+            'model_name' => 'HG8245H5',
+            'customer_service_id' => $csHw->id,
+            'onu_id' => $onuHw->id,
+            'created_by' => $this->resellerA->id,
+        ]);
+
+        // Device has WLANConfiguration.1 (2.4GHz), WLANConfiguration.5 & .6 (5GHz), while 2.4GHz slot 2 is missing!
+        // Also slot 3 exists with empty SSID & disabled state, and readback returns '******' for passphrase.
+        $initialTree = [
+            '_deviceId' => [
+                '_Manufacturer' => 'Huawei Technologies Co., Ltd',
+                '_OUI' => '00259E',
+                '_ProductClass' => 'HG8245H5',
+                '_SerialNumber' => 'HWTC12345678',
+            ],
+            'InternetGatewayDevice' => [
+                'LANDevice' => [
+                    1 => [
+                        'X_HW_WlanEnable' => ['_value' => true],
+                        'WLANConfiguration' => [
+                            1 => [
+                                'Enable' => ['_value' => true],
+                                'SSID' => ['_value' => 'RumahHuawei'],
+                                'BeaconType' => ['_value' => '11i'],
+                                'PreSharedKey' => [1 => ['KeyPassphrase' => ['_value' => '******']]],
+                            ],
+                            3 => [
+                                'Enable' => ['_value' => false],
+                                'SSID' => ['_value' => ''],
+                                'BeaconType' => ['_value' => 'Basic'],
+                                'PreSharedKey' => [1 => ['KeyPassphrase' => ['_value' => '******']]],
+                            ],
+                            5 => [
+                                'Enable' => ['_value' => true],
+                                'SSID' => ['_value' => 'RumahHuawei_5G'],
+                                'Channel' => ['_value' => 149],
+                                'BeaconType' => ['_value' => '11i'],
+                            ],
+                            6 => [
+                                'Enable' => ['_value' => false],
+                                'SSID' => ['_value' => 'RumahHuawei_5G_2'],
+                                'Channel' => ['_value' => 149],
+                                'BeaconType' => ['_value' => '11i'],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $updatedTreeSlot3 = $initialTree;
+        $updatedTreeSlot3['InternetGatewayDevice']['LANDevice'][1]['WLANConfiguration'][3] = [
+            'Enable' => ['_value' => true],
+            'SSID' => ['_value' => 'TamuHuawei3'],
+            'BeaconType' => ['_value' => '11i'],
+            'PreSharedKey' => [1 => ['KeyPassphrase' => ['_value' => '******']]],
+        ];
+
+        $driverMock = Mockery::mock(GenieACSDriver::class)->makePartial();
+        $driverMock->shouldReceive('resolveDeviceId')->andReturn($acsHw->uuid);
+        $driverMock->shouldReceive('getDeviceParameters')
+            ->with($acsHw->uuid)
+            ->andReturn($initialTree, $updatedTreeSlot3);
+        $driverMock->shouldReceive('refreshObject')->andReturn(true);
+
+        // Must target WLANConfiguration.3, enable X_HW_WlanEnable, use PreSharedKey.1.KeyPassphrase (NOT root KeyPassphrase)
+        $driverMock->shouldReceive('setParameterValues')
+            ->once()
+            ->with($acsHw->uuid, Mockery::on(function ($kv) {
+                return ($kv['InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.Enable'] ?? null) === true
+                    && ($kv['InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.SSID'] ?? null) === 'TamuHuawei3'
+                    && ($kv['InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.PreSharedKey.1.KeyPassphrase'] ?? null) === 'sandihuawei3'
+                    && ($kv['InternetGatewayDevice.LANDevice.1.X_HW_WlanEnable'] ?? null) === true
+                    && !array_key_exists('InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.KeyPassphrase', $kv)
+                    && !array_key_exists('InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.Enable', $kv);
+            }))
+            ->andReturn(true);
+
+        $this->app->instance(GenieACSDriver::class, $driverMock);
+
+        $response3 = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson("/api/mobile/acs/devices/{$acsHw->uuid}/wifi", [
+                'wlan_index' => 3,
+                'enabled' => true,
+                'ssid' => 'TamuHuawei3',
+                'password' => 'sandihuawei3',
+                'security_mode' => 'WPA_WPA2',
+            ]);
+
+        $response3->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'status' => 'verified',
+            ]);
+    }
+
+    public function test_huawei_enable_missing_slot_2_initializes_ssid_without_colliding_with_5g_slot_6(): void
+    {
+        $this->grantPermission($this->resellerA, UserPermission::OnuConfigureWifi->value);
+        $token = $this->resellerA->createToken('test-token')->plainTextToken;
+
+        $onuHw = Onu::create([
+            'code' => 'ONU-HUAWEI-B',
+            'name' => 'Huawei HG8245H5 B',
+            'serial_number' => 'HWTC87654321',
+            'vendor' => 'Huawei',
+            'branch_id' => $this->branch1->id,
+            'created_by' => $this->resellerA->id,
+        ]);
+        $csA = CustomerService::where('reseller_id', $this->resellerA->id)->firstOrFail();
+        $csHw = CustomerService::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $csA->customer_id,
+            'contract_id' => $csA->contract_id,
+            'service_id' => $csA->service_id,
+            'username' => 'cs_huawei_b',
+            'password' => 'secret_hw_b',
+            'onu_id' => $onuHw->id,
+            'reseller_id' => $this->resellerA->id,
+            'branch_id' => $this->branch1->id,
+            'created_by' => $this->resellerA->id,
+        ]);
+        $acsHw = ACSDevice::create([
+            'uuid' => '00259E-HG8245H5-HWTC87654321',
+            'serial_number' => 'HWTC87654321',
+            'manufacturer' => 'Huawei',
+            'model_name' => 'HG8245H5',
+            'customer_service_id' => $csHw->id,
+            'onu_id' => $onuHw->id,
+            'created_by' => $this->resellerA->id,
+        ]);
+
+        $initialTree = [
+            '_deviceId' => [
+                '_Manufacturer' => 'Huawei Technologies Co., Ltd',
+                '_OUI' => '00259E',
+                '_ProductClass' => 'HG8245H5',
+                '_SerialNumber' => 'HWTC87654321',
+            ],
+            'InternetGatewayDevice' => [
+                'LANDevice' => [
+                    1 => [
+                        'X_HW_WlanEnable' => ['_value' => true],
+                        'WLANConfiguration' => [
+                            1 => [
+                                'Enable' => ['_value' => true],
+                                'SSID' => ['_value' => 'RumahHuawei'],
+                                'BeaconType' => ['_value' => '11i'],
+                            ],
+                            5 => [
+                                'Enable' => ['_value' => true],
+                                'SSID' => ['_value' => 'RumahHuawei_5G'],
+                                'Channel' => ['_value' => 149],
+                                'BeaconType' => ['_value' => '11i'],
+                            ],
+                            6 => [
+                                'Enable' => ['_value' => false],
+                                'SSID' => ['_value' => 'RumahHuawei_5G_2'],
+                                'Channel' => ['_value' => 149],
+                                'BeaconType' => ['_value' => '11i'],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $captured = [];
+        $driverMock2 = Mockery::mock(GenieACSDriver::class)->makePartial();
+        $driverMock2->shouldReceive('resolveDeviceId')->andReturn($acsHw->uuid);
+        $driverMock2->shouldReceive('getDeviceParameters')->with($acsHw->uuid)->andReturn($initialTree);
+        $driverMock2->shouldReceive('addObject')
+            ->once()
+            ->with($acsHw->uuid, 'InternetGatewayDevice.LANDevice.1.WLANConfiguration')
+            ->andReturn(['success' => true, 'data' => ['instanceName' => '2']]);
+        $driverMock2->shouldReceive('refreshObject')->andReturn(true);
+        $driverMock2->shouldReceive('setParameterValues')
+            ->once()
+            ->andReturnUsing(function ($devId, $kv) use (&$captured) {
+                $captured = $kv;
+                return true;
+            });
+
+        $this->app->instance(GenieACSDriver::class, $driverMock2);
+
+        $response2 = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson("/api/mobile/acs/devices/{$acsHw->uuid}/wifi", [
+                'wlan_index' => 2,
+                'enabled' => true,
+            ]);
+
+        $response2->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+            ]);
+        $this->assertTrue($captured['InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.Enable'] ?? false);
+        $this->assertSame('RumahHuawei-2', $captured['InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.SSID'] ?? null);
+        $this->assertSame('Basic', $captured['InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.BeaconType'] ?? null);
+        $this->assertSame('None', $captured['InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.BasicEncryptionModes'] ?? null);
+        $this->assertArrayNotHasKey('InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.Enable', $captured);
+    }
+
+    /**
+     * Requirement 17: Enabling FiberHome secondary SSID 4 retries core parameters cleanly if optional encryption params trigger Fault 9005.
+     */
+    public function test_fiberhome_enable_ssid_4_retries_core_params_on_fault_9005(): void
+    {
+        $this->grantPermission($this->resellerA, UserPermission::OnuConfigureWifi->value);
+        $token = $this->resellerA->createToken('test-token')->plainTextToken;
+
+        $onuFh = Onu::create([
+            'code' => 'ONU-FIBERHOME-A',
+            'name' => 'FiberHome HG6145F A',
+            'serial_number' => 'FHTT12345678',
+            'vendor' => 'FiberHome',
+            'branch_id' => $this->branch1->id,
+            'created_by' => $this->resellerA->id,
+        ]);
+        $csA = CustomerService::where('reseller_id', $this->resellerA->id)->firstOrFail();
+        $csFh = CustomerService::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $csA->customer_id,
+            'contract_id' => $csA->contract_id,
+            'service_id' => $csA->service_id,
+            'username' => 'cs_fh_a',
+            'password' => 'secret_fh',
+            'onu_id' => $onuFh->id,
+            'reseller_id' => $this->resellerA->id,
+            'branch_id' => $this->branch1->id,
+            'created_by' => $this->resellerA->id,
+        ]);
+        $acsFh = ACSDevice::create([
+            'uuid' => '000A17-HG6145F-FHTT12345678',
+            'serial_number' => 'FHTT12345678',
+            'manufacturer' => 'FiberHome',
+            'model_name' => 'HG6145F',
+            'customer_service_id' => $csFh->id,
+            'onu_id' => $onuFh->id,
+            'created_by' => $this->resellerA->id,
+        ]);
+
+        $fhParams = [
+            '_deviceId' => [
+                '_Manufacturer' => 'FiberHome',
+                '_OUI' => '000A17',
+                '_ProductClass' => 'HG6145F',
+                '_SerialNumber' => 'FHTT12345678',
+            ],
+            'InternetGatewayDevice' => [
+                'LANDevice' => [
+                    1 => [
+                        'WLANConfiguration' => [
+                            1 => ['Enable' => ['_value' => true], 'SSID' => ['_value' => 'FH_Main']],
+                            4 => [
+                                'Enable' => ['_value' => false],
+                                'SSID' => ['_value' => ''],
+                                'PreSharedKey' => [1 => ['PreSharedKey' => ['_value' => '******']]],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $capturedPayloads = [];
+        $driverMock = Mockery::mock(GenieACSDriver::class)->makePartial();
+        $driverMock->shouldReceive('resolveDeviceId')->andReturn($acsFh->uuid);
+        $driverMock->shouldReceive('getDeviceParameters')->with($acsFh->uuid)->andReturn($fhParams);
+        $driverMock->shouldReceive('refreshObject')->andReturn(true);
+        $driverMock->shouldReceive('setParameterValues')
+            ->twice()
+            ->andReturnUsing(function ($devId, $kv) use (&$capturedPayloads) {
+                $capturedPayloads[] = $kv;
+                if (count($capturedPayloads) === 1) {
+                    throw new \RuntimeException('CWMP Fault 9005: Invalid parameter name');
+                }
+                return true;
+            });
+
+        $this->app->instance(GenieACSDriver::class, $driverMock);
+
+        $response = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson("/api/mobile/acs/devices/{$acsFh->uuid}/wifi", [
+                'wlan_index' => 4,
+                'enabled' => true,
+                'password' => 'fhsecret44',
+                'security_mode' => 'WPA_WPA2',
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+            ]);
+        $this->assertCount(2, $capturedPayloads);
+        $this->assertTrue($capturedPayloads[0]['InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.Enable'] ?? false);
+        $this->assertSame('fhsecret44', $capturedPayloads[0]['InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.PreSharedKey.1.PreSharedKey'] ?? null);
+        $this->assertSame('11i', $capturedPayloads[1]['InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.BeaconType'] ?? null);
+        $this->assertSame('FH_Main-4', $capturedPayloads[1]['InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.SSID'] ?? null);
+        $this->assertArrayNotHasKey('InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WPAEncryptionModes', $capturedPayloads[1]);
+    }
 }
