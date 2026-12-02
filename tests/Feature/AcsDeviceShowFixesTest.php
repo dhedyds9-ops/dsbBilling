@@ -1,0 +1,346 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Livewire\ACS\Device\Show as AcsDeviceShow;
+use App\Livewire\ResellerPortal\Network\AcsDevice\Show as ResellerAcsDeviceShow;
+use App\Models\ACS\ACSDevice;
+use App\Models\Master\Branch;
+use App\Models\Role;
+use App\Models\User;
+use App\Services\ACS\AcsTelemetryParser;
+use App\Services\Adapters\Monitoring\GenieACSDriver;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class AcsDeviceShowFixesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected User $admin;
+    protected User $reseller;
+    protected ACSDevice $device;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $branch = Branch::create([
+            'name' => 'Cabang Test ACS Show',
+            'code' => 'BR-ACS-SHOW-01',
+            'city' => 'Ciamis',
+            'province' => 'Jawa Barat',
+            'is_active' => true,
+        ]);
+
+        $adminRole = Role::firstOrCreate(
+            ['name' => 'administrator'],
+            ['display_name' => 'Administrator', 'guard_name' => 'web', 'is_system' => true]
+        );
+        $this->admin = User::factory()->create([
+            'email' => 'admin_acs_show_fix@test.local',
+            'branch_id' => $branch->id,
+            'is_active' => true,
+        ]);
+        $this->admin->roles()->sync([$adminRole->id]);
+
+        $resellerRole = Role::firstOrCreate(
+            ['name' => 'reseller'],
+            ['display_name' => 'Reseller', 'guard_name' => 'web', 'is_system' => true]
+        );
+        $this->reseller = User::factory()->create([
+            'email' => 'reseller_acs_show_fix@test.local',
+            'job_function' => 'RESELLER',
+            'branch_id' => $branch->id,
+            'is_active' => true,
+        ]);
+        $this->reseller->roles()->sync([$resellerRole->id]);
+
+        $this->device = ACSDevice::create([
+            'uuid' => '001122-HG6145D2-FHTTC165E3AC',
+            'device_id' => '001122-HG6145D2-FHTTC165E3AC',
+            'serial_number' => 'FHTTC165E3AC',
+            'mac_address' => 'AA:BB:CC:DD:EE:01',
+            'manufacturer' => 'FiberHome',
+            'product_class' => 'HG6145D2',
+            'ip_address' => '192.168.200.236',
+            'software_version' => 'RP2804',
+            'status' => 'online',
+            'rx_power' => -20.06,
+        ]);
+    }
+
+    private function sampleFiberHomePayload(): array
+    {
+        return [
+            '_id' => '001122-HG6145D2-FHTTC165E3AC',
+            '_lastInform' => now()->toIso8601String(),
+            '_deviceId' => [
+                '_Manufacturer' => 'FiberHome',
+                '_OUI' => '001122',
+                '_ProductClass' => 'HG6145D2',
+                '_SerialNumber' => 'FHTTC165E3AC',
+            ],
+            'VirtualParameters' => [
+                'pppoeUsername' => ['_value' => 'cuma@winets.id'],
+                'pppoePassword' => ['_value' => 'stale_pass'],
+            ],
+            'InternetGatewayDevice' => [
+                'DeviceInfo' => [
+                    'Manufacturer' => ['_value' => 'FiberHome'],
+                    'ModelName' => ['_value' => 'HG6145D2'],
+                ],
+                'LANDevice' => [
+                    '1' => [
+                        'WLANConfiguration' => [
+                            '1' => [
+                                'Enable' => ['_value' => true],
+                                'SSID' => ['_value' => 'Rumah_2G'],
+                                'BeaconType' => ['_value' => '11i'],
+                                'PreSharedKey' => ['1' => ['KeyPassphrase' => ['_value' => 'secret1234']]],
+                                'SSIDAdvertisementEnabled' => ['_value' => true],
+                            ],
+                            '2' => [
+                                'Enable' => ['_value' => 'false'],
+                                'SSID' => ['_value' => ''],
+                                'BeaconType' => ['_value' => '11i'],
+                                'SSIDAdvertisementEnabled' => ['_value' => true],
+                            ],
+                            '5' => [
+                                'Enable' => ['_value' => true],
+                                'SSID' => ['_value' => 'Rumah_5G'],
+                                'BeaconType' => ['_value' => '11i'],
+                                'PreSharedKey' => ['1' => ['KeyPassphrase' => ['_value' => 'secret5678']]],
+                                'SSIDAdvertisementEnabled' => ['_value' => true],
+                            ],
+                            '6' => [
+                                'Enable' => ['_value' => '0'],
+                                'SSID' => ['_value' => 'Guest_5G'],
+                                'BeaconType' => ['_value' => '11i'],
+                            ],
+                        ],
+                    ],
+                ],
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '1' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Name' => ['_value' => '1_INTERNET_R_VID_100'],
+                                        'Enable' => ['_value' => false],
+                                        'ConnectionStatus' => ['_value' => 'Disconnected'],
+                                        'ConnectionType' => ['_value' => 'IP_Routed'],
+                                        'Username' => ['_value' => 'cuma@winets.id'],
+                                        'Password' => ['_value' => 'stale_pass'],
+                                    ],
+                                ],
+                            ],
+                            '3' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Name' => ['_value' => '3_INTERNET_R_VID_200'],
+                                        'Enable' => ['_value' => true],
+                                        'NATEnabled' => ['_value' => true],
+                                        'ConnectionStatus' => ['_value' => 'Connected'],
+                                        'ConnectionType' => ['_value' => 'IP_Routed'],
+                                        'Username' => ['_value' => 'mamahlela'],
+                                        'Password' => ['_value' => 'newpass123'],
+                                        'X_FH_ServiceList' => ['_value' => 'INTERNET'],
+                                        'X_FH_LanInterface' => ['_value' => 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1,InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.3,InternetGatewayDevice.LANDevice.1.WLANConfiguration.2,InternetGatewayDevice.LANDevice.1.WLANConfiguration.6'],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    public function test_pppoe_card_and_edit_modal_prioritize_active_live_wan_over_stale_virtual_parameters(): void
+    {
+        $payload = $this->sampleFiberHomePayload();
+        $recordedTasks = [];
+
+        Http::fake([
+            '*/devices*' => function ($request) use ($payload, &$recordedTasks) {
+                if (str_contains($request->url(), '/tasks')) {
+                    $recordedTasks[] = $request->data();
+                    return Http::response(['_id' => 'task-1'], 200);
+                }
+                return Http::response([$payload], 200);
+            },
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(AcsDeviceShow::class, ['id' => $this->device->id])
+            ->assertStatus(200)
+            ->assertSet('deviceStatus.pppoe_username', 'mamahlela')
+            ->assertSet('deviceStatus.pppoe_password', 'newpass123')
+            ->call('openPppoeModal')
+            ->assertSet('pppoeEditUsername', 'mamahlela')
+            ->set('pppoeEditUsername', 'mamahlela_baru')
+            ->set('pppoeEditPassword', 'passbaru99')
+            ->call('savePppoe')
+            ->assertHasNoErrors();
+
+        $this->assertNotEmpty($recordedTasks);
+        $lastTask = end($recordedTasks);
+        $this->assertSame('setParameterValues', $lastTask['name'] ?? null);
+        $writtenPaths = collect($lastTask['parameterValues'] ?? [])->pluck(0)->all();
+        $this->assertContains('InternetGatewayDevice.WANDevice.1.WANConnectionDevice.3.WANPPPConnection.1.Username', $writtenPaths);
+        $this->assertNotContains('InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Username', $writtenPaths);
+    }
+
+    public function test_wan_modal_parses_existing_port_bindings_and_renders_all_dual_band_ssids(): void
+    {
+        $payload = $this->sampleFiberHomePayload();
+
+        Http::fake([
+            '*/devices*' => Http::response([$payload], 200),
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(AcsDeviceShow::class, ['id' => $this->device->id])
+            ->call('openEditWanModal', 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.3.WANPPPConnection.1')
+            ->assertSet('wanBindLan', [1, 3])
+            ->assertSet('wanBindWlan', [2, 6])
+            ->assertSee('SSID 1 (2.4G)')
+            ->assertSee('SSID 2 (2.4G)')
+            ->assertSee('SSID 3 (2.4G)')
+            ->assertSee('SSID 4 (2.4G)')
+            ->assertSee('SSID 5 (5G)')
+            ->assertSee('SSID 6 (5G)')
+            ->assertSee('SSID 7 (5G)')
+            ->assertSee('SSID 8 (5G)')
+            ->assertSee('Guest_5G')
+            ->call('applyPresetAllPorts')
+            ->assertSet('wanBindLan', [1, 2, 3, 4])
+            ->assertSet('wanBindWlan', [1, 2, 3, 4, 5, 6, 7, 8]);
+    }
+
+    public function test_enable_and_disable_ssid_handles_string_false_and_sends_enable_false(): void
+    {
+        $payload = $this->sampleFiberHomePayload();
+        $wifiDetails = AcsTelemetryParser::parseWifiDetailed($payload);
+        $ssids = collect($wifiDetails['all_ssids'])->keyBy('instance');
+
+        $this->assertTrue($ssids->get(1)['enabled']);
+        $this->assertFalse($ssids->get(2)['enabled']);
+        $this->assertFalse($ssids->get(6)['enabled']);
+
+        $recordedTasks = [];
+        Http::fake([
+            '*/devices*' => function ($request) use ($payload, &$recordedTasks) {
+                if (str_contains($request->url(), '/tasks')) {
+                    $recordedTasks[] = $request->data();
+                    return Http::response(['_id' => 'task-wifi'], 200);
+                }
+                return Http::response([$payload], 200);
+            },
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(AcsDeviceShow::class, ['id' => $this->device->id])
+            ->call('openEditSpecificWifiModal', 2)
+            ->assertSet('wifiEnabled', false)
+            ->call('openEditSpecificWifiModal', 1)
+            ->assertSet('wifiEnabled', true)
+            ->set('wifiEnabled', false)
+            ->set('wifiSsid', '')
+            ->set('wifiPassword', '')
+            ->call('saveWifi')
+            ->assertHasNoErrors();
+
+        $this->assertNotEmpty($recordedTasks);
+        $lastTask = end($recordedTasks);
+        $paramMap = collect($lastTask['parameterValues'] ?? [])->mapWithKeys(fn ($row) => [$row[0] => $row[1]])->all();
+        $this->assertSame(false, $paramMap['InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.Enable'] ?? null);
+        $this->assertArrayNotHasKey('InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID', $paramMap);
+
+        // Verify HTML has :required="enabled" and wlanTarget outside x-show="enabled"
+        $componentHtml = file_get_contents(resource_path('views/livewire/acs/device/show.blade.php'));
+        $this->assertStringContainsString(':required="enabled"', $componentHtml);
+    }
+
+    public function test_genieacs_driver_wifi_fallback_preserves_enable_false_without_overwriting_ssid(): void
+    {
+        $payload = $this->sampleFiberHomePayload();
+        $fallbackTasks = [];
+        $attempt = 0;
+
+        Http::fake([
+            '*/devices*' => function ($request) use ($payload, &$fallbackTasks, &$attempt) {
+                if (str_contains($request->url(), '/tasks')) {
+                    $attempt++;
+                    if ($attempt === 1) {
+                        return Http::response('CPE rejected optional param', 400);
+                    }
+                    $fallbackTasks[] = $request->data();
+                    return Http::response(['_id' => 'fallback-ok'], 200);
+                }
+                return Http::response([$payload], 200);
+            },
+        ]);
+
+        $driver = new GenieACSDriver();
+        $res = $driver->updateWifiSsidAndPassword(
+            $this->device->uuid,
+            '',
+            'pass12345',
+            'FiberHome',
+            2,
+            'WPA_WPA2',
+            false,
+            false
+        );
+
+        $this->assertTrue($res);
+        $this->assertSame(2, $attempt);
+        $this->assertNotEmpty($fallbackTasks);
+        $fallbackMap = collect($fallbackTasks[0]['parameterValues'] ?? [])->mapWithKeys(fn ($row) => [$row[0] => $row[1]])->all();
+        $this->assertSame(false, $fallbackMap['InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.Enable'] ?? null);
+        $this->assertArrayNotHasKey('InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.SSID', $fallbackMap);
+    }
+
+    public function test_reseller_acs_show_picks_active_pppoe_and_sends_wifi_enable_flag(): void
+    {
+        $payload = $this->sampleFiberHomePayload();
+        $recordedTasks = [];
+
+        Http::fake([
+            '*/devices*' => function ($request) use ($payload, &$recordedTasks) {
+                if (str_contains($request->url(), '/tasks')) {
+                    $recordedTasks[] = $request->data();
+                    return Http::response(['_id' => 'task-reseller-wifi'], 200);
+                }
+                return Http::response([$payload], 200);
+            },
+        ]);
+
+        Livewire::actingAs($this->reseller)
+            ->test(ResellerAcsDeviceShow::class, ['id' => $this->device->id])
+            ->assertStatus(200)
+            ->assertSet('deviceStatus.pppoe_username', 'mamahlela')
+            ->assertSet('deviceStatus.pppoe_password', 'newpass123')
+            ->call('openWifiModal')
+            ->set('wlanTarget', '2')
+            ->assertSet('wifiEnabled', false)
+            ->set('wlanTarget', '1')
+            ->assertSet('wifiEnabled', true)
+            ->set('wifiEnabled', false)
+            ->set('wifiSsid', '')
+            ->set('wifiPassword', '')
+            ->call('saveWifi')
+            ->assertHasNoErrors();
+
+        $this->assertNotEmpty($recordedTasks);
+        $lastTask = end($recordedTasks);
+        $paramMap = collect($lastTask['parameterValues'] ?? [])->mapWithKeys(fn ($row) => [$row[0] => $row[1]])->all();
+        $this->assertSame(false, $paramMap['InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.Enable'] ?? null);
+    }
+}

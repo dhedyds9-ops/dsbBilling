@@ -2019,19 +2019,20 @@ JS;
         $params = [];
 
         // 1. Radio status (Enable)
-        if ($isEnabled !== null) {
-            $params[$prefix . 'Enable'] = (bool) $isEnabled;
-        } else {
-            $params[$prefix . 'Enable'] = true;
-        }
+        $targetEnabled = $isEnabled !== null ? (bool) $isEnabled : true;
+        $params[$prefix . 'Enable'] = $targetEnabled;
+
+        $trimmedSsid = trim($ssid);
 
         // 2. SSID Broadcast (Hidden / Visible)
-        if ($isHidden !== null) {
+        if ($isHidden !== null && ($targetEnabled || $trimmedSsid !== '')) {
             $params[$prefix . 'SSIDAdvertisementEnabled'] = !$isHidden;
         }
 
-        // 3. SSID Name (Standard TR-098)
-        $params[$prefix . 'SSID'] = trim($ssid);
+        // 3. SSID Name (Standard TR-098) — jangan timpa SSID dengan string kosong saat disable
+        if ($trimmedSsid !== '') {
+            $params[$prefix . 'SSID'] = $trimmedSsid;
+        }
 
         // 4. Security Mode & Password
         if ($password !== null && $password !== '') {
@@ -2075,9 +2076,11 @@ JS;
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning("updateWifiSsidAndPassword primary batch failed for device {$deviceId}: {$e->getMessage()}, attempting fallback to core parameters.");
             $coreParams = [
-                $prefix . 'SSID' => trim($ssid),
-                $prefix . 'Enable' => true,
+                $prefix . 'Enable' => $targetEnabled,
             ];
+            if ($trimmedSsid !== '') {
+                $coreParams[$prefix . 'SSID'] = $trimmedSsid;
+            }
             if ($password !== null && $password !== '' && !in_array($securityMode, ['OPEN', 'None', 'none'], true)) {
                 $coreParams[$prefix . 'KeyPassphrase'] = (string)$password;
             }

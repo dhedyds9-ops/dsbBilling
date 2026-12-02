@@ -133,6 +133,7 @@ class Show extends AdminComponent
 
             // Find WAN IP, MAC, PPPoE, and PON stats dynamically
             $wanDevices = $params['InternetGatewayDevice']['WANDevice'] ?? $params['Device']['WANDevice'] ?? [];
+            $bestPppScore = -1;
             if (is_array($wanDevices)) {
                 foreach ($wanDevices as $wdIndex => $wdNode) {
                     if (!is_numeric($wdIndex) || !is_array($wdNode)) continue;
@@ -142,7 +143,7 @@ class Show extends AdminComponent
                     foreach ($connDevices as $cdIndex => $cdNode) {
                         if (!is_numeric($cdIndex) || !is_array($cdNode)) continue;
                         
-                        // Check PPPoE
+                        // Check PPPoE (prioritaskan WAN PPP yang aktif & connected agar username lama tidak menimpa yang baru)
                         $ppp = $cdNode['WANPPPConnection'] ?? [];
                         if (is_array($ppp)) {
                             foreach ($ppp as $pIndex => $pNode) {
@@ -153,11 +154,21 @@ class Show extends AdminComponent
                                 if (isset($pNode['MACAddress']['_value']) && $pNode['MACAddress']['_value']) {
                                     $wanMac = $pNode['MACAddress']['_value'];
                                 }
-                                if (isset($pNode['Username']['_value']) && $pNode['Username']['_value']) {
-                                    $pppoeUser = $pNode['Username']['_value'];
-                                }
-                                if (isset($pNode['Password']['_value']) && $pNode['Password']['_value']) {
-                                    $pppoePass = $pNode['Password']['_value'];
+                                $u = $pNode['Username']['_value'] ?? null;
+                                if ($u) {
+                                    $rawEn = $pNode['Enable']['_value'] ?? true;
+                                    $isEn = filter_var($rawEn, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? (bool) $rawEn;
+                                    $statusStr = strtolower((string) ($pNode['ConnectionStatus']['_value'] ?? ''));
+                                    $score = ($isEn ? 100 : 0)
+                                        + (str_contains($statusStr, 'connected') && !str_contains($statusStr, 'disconnected') ? 50 : 0)
+                                        + 10;
+                                    if ($score > $bestPppScore) {
+                                        $bestPppScore = $score;
+                                        $pppoeUser = $u;
+                                        if (isset($pNode['Password']['_value']) && $pNode['Password']['_value']) {
+                                            $pppoePass = $pNode['Password']['_value'];
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -386,7 +397,11 @@ class Show extends AdminComponent
             $params = $this->cachedDeviceParams;
             $wlanIndex = $this->wlanTarget;
             
-            $this->wifiEnabled = (bool) ($this->extractParam($params, "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.Enable") ?? true);
+            $rawEnable = $this->extractParam($params, "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.Enable")
+                ?? $this->extractParam($params, "Device.WiFi.SSID.{$wlanIndex}.Enable")
+                ?? true;
+            $parsedEnable = filter_var($rawEnable, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            $this->wifiEnabled = $parsedEnable !== null ? $parsedEnable : (bool) $rawEnable;
             
             $this->wifiSsid = 
                 $this->extractParam($params, "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.SSID")
@@ -422,11 +437,19 @@ class Show extends AdminComponent
 
     public function saveWifi(): void
     {
-        $this->validate([
-            'wifiSsid' => 'required|string|min:3',
-            'wifiPassword' => 'nullable|string|min:8',
-            'wifiSecurity' => 'required|string',
-        ]);
+        if ($this->wifiEnabled) {
+            $this->validate([
+                'wifiSsid' => 'required|string|min:2|max:32',
+                'wifiPassword' => 'nullable|string|min:8|max:63',
+                'wifiSecurity' => 'required|string',
+            ]);
+        } else {
+            $this->validate([
+                'wifiSsid' => 'nullable|string|max:32',
+                'wifiPassword' => 'nullable|string|max:63',
+                'wifiSecurity' => 'required|string',
+            ]);
+        }
 
         try {
             $driver = app(GenieACSDriver::class);
@@ -439,75 +462,92 @@ class Show extends AdminComponent
             $params = $this->cachedDeviceParams;
             
             $paramsToSet = [];
-            
-            $ssidCandidates = [
-                "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.SSID",
-                "Device.WiFi.SSID.{$wlanIndex}.SSID",
+            $enableCandidates = [
+                "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.Enable",
+                "Device.WiFi.SSID.{$wlanIndex}.Enable",
             ];
-            foreach ($ssidCandidates as $path) {
+            $enableSet = false;
+            foreach ($enableCandidates as $path) {
                 if ($this->pathExists($params, $path)) {
-                    $paramsToSet[$path] = $this->wifiSsid;
+                    $paramsToSet[$path] = (bool) $this->wifiEnabled;
+                    $enableSet = true;
                     break;
                 }
             }
-            if (!isset($paramsToSet[$ssidCandidates[0]]) && !isset($paramsToSet[$ssidCandidates[1]])) {
-                $paramsToSet[$ssidCandidates[0]] = $this->wifiSsid;
+            if (!$enableSet) {
+                $paramsToSet[$enableCandidates[0]] = (bool) $this->wifiEnabled;
             }
-            
-            if (!empty($this->wifiPassword) && !in_array($this->wifiSecurity, ['None', 'Basic', 'Open'])) {
-                $passCandidates = [
-                    "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.PreSharedKey.1.KeyPassphrase",
-                    "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.KeyPassphrase",
-                    "Device.WiFi.AccessPoint.{$wlanIndex}.Security.KeyPassphrase",
+
+            if ($this->wifiEnabled) {
+                $ssidCandidates = [
+                    "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.SSID",
+                    "Device.WiFi.SSID.{$wlanIndex}.SSID",
                 ];
-                $passSet = false;
-                foreach ($passCandidates as $path) {
+                foreach ($ssidCandidates as $path) {
                     if ($this->pathExists($params, $path)) {
-                        $paramsToSet[$path] = $this->wifiPassword;
-                        $passSet = true;
+                        $paramsToSet[$path] = $this->wifiSsid;
                         break;
                     }
                 }
-                if (!$passSet && count($passCandidates) > 0) {
-                    $paramsToSet[$passCandidates[0]] = $this->wifiPassword;
+                if (!isset($paramsToSet[$ssidCandidates[0]]) && !isset($paramsToSet[$ssidCandidates[1]])) {
+                    $paramsToSet[$ssidCandidates[0]] = $this->wifiSsid;
                 }
-            }
-            
-            $secMode = $this->wifiSecurity;
-            $openBeacon = $driver->resolveOpenBeaconValue(
-                (string) ($this->device->vendor?->name ?? 'default'),
-                (string) ($params['_id'] ?? $targetId)
-            );
-            $tr098Modes = [
-                'WPA2PSK' => '11i',
-                'WPAPSKWPA2PSK' => 'WPAand11i',
-                'Basic' => 'Basic',
-                'None' => $openBeacon,
-            ];
-            $tr181Modes = [
-                'WPA2PSK' => 'WPA2-Personal',
-                'WPAPSKWPA2PSK' => 'WPA-WPA2-Personal',
-                'Basic' => 'WEP-128',
-                'None' => 'None',
-            ];
-
-            $secCandidates = [
-                "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.BeaconType" => $tr098Modes,
-                "Device.WiFi.AccessPoint.{$wlanIndex}.Security.ModeEnabled" => $tr181Modes,
-            ];
-
-            foreach ($secCandidates as $path => $mapping) {
-                if ($this->pathExists($params, $path)) {
-                    $paramsToSet[$path] = $mapping[$secMode] ?? $secMode;
-                    break;
+                
+                if (!empty($this->wifiPassword) && !in_array($this->wifiSecurity, ['None', 'Basic', 'Open'])) {
+                    $passCandidates = [
+                        "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.PreSharedKey.1.KeyPassphrase",
+                        "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.KeyPassphrase",
+                        "Device.WiFi.AccessPoint.{$wlanIndex}.Security.KeyPassphrase",
+                    ];
+                    $passSet = false;
+                    foreach ($passCandidates as $path) {
+                        if ($this->pathExists($params, $path)) {
+                            $paramsToSet[$path] = $this->wifiPassword;
+                            $passSet = true;
+                            break;
+                        }
+                    }
+                    if (!$passSet && count($passCandidates) > 0) {
+                        $paramsToSet[$passCandidates[0]] = $this->wifiPassword;
+                    }
                 }
-            }
-            if (!isset($paramsToSet[array_keys($secCandidates)[0]]) && !isset($paramsToSet[array_keys($secCandidates)[1]])) {
-                $paramsToSet[array_keys($secCandidates)[0]] = $tr098Modes[$secMode] ?? $secMode;
-            }
-            if ($secMode === 'None' && $openBeacon === 'Basic' && isset($paramsToSet[array_keys($secCandidates)[0]])) {
-                // Huawei/FiberHome: Open = Basic tanpa enkripsi WEP.
-                $paramsToSet["InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.BasicEncryptionModes"] = 'None';
+                
+                $secMode = $this->wifiSecurity;
+                $openBeacon = $driver->resolveOpenBeaconValue(
+                    (string) ($this->device->vendor?->name ?? 'default'),
+                    (string) ($params['_id'] ?? $targetId)
+                );
+                $tr098Modes = [
+                    'WPA2PSK' => '11i',
+                    'WPAPSKWPA2PSK' => 'WPAand11i',
+                    'Basic' => 'Basic',
+                    'None' => $openBeacon,
+                ];
+                $tr181Modes = [
+                    'WPA2PSK' => 'WPA2-Personal',
+                    'WPAPSKWPA2PSK' => 'WPA-WPA2-Personal',
+                    'Basic' => 'WEP-128',
+                    'None' => 'None',
+                ];
+
+                $secCandidates = [
+                    "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.BeaconType" => $tr098Modes,
+                    "Device.WiFi.AccessPoint.{$wlanIndex}.Security.ModeEnabled" => $tr181Modes,
+                ];
+
+                foreach ($secCandidates as $path => $mapping) {
+                    if ($this->pathExists($params, $path)) {
+                        $paramsToSet[$path] = $mapping[$secMode] ?? $secMode;
+                        break;
+                    }
+                }
+                if (!isset($paramsToSet[array_keys($secCandidates)[0]]) && !isset($paramsToSet[array_keys($secCandidates)[1]])) {
+                    $paramsToSet[array_keys($secCandidates)[0]] = $tr098Modes[$secMode] ?? $secMode;
+                }
+                if ($secMode === 'None' && $openBeacon === 'Basic' && isset($paramsToSet[array_keys($secCandidates)[0]])) {
+                    // Huawei/FiberHome: Open = Basic tanpa enkripsi WEP.
+                    $paramsToSet["InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.BasicEncryptionModes"] = 'None';
+                }
             }
             
             $trueDeviceId = $params['_id'] ?? $targetId;
@@ -522,7 +562,10 @@ class Show extends AdminComponent
             ]);
 
             if ($success) {
-                session()->flash('success', 'SSID dan Password WiFi berhasil dikirim dan diterapkan ke perangkat!');
+                $msg = $this->wifiEnabled
+                    ? 'SSID dan Password WiFi berhasil dikirim dan diterapkan ke perangkat!'
+                    : "WiFi SSID {$wlanIndex} berhasil dinonaktifkan pada perangkat!";
+                session()->flash('success', $msg);
             } else {
                 session()->flash('error', 'Task terkirim ke GenieACS tapi belum dikonfirmasi. Periksa status task.');
             }

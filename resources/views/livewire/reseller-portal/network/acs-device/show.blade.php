@@ -212,7 +212,21 @@
             </div>
             
             <form wire:submit="saveWifi" class="flex flex-col flex-1 overflow-hidden">
-                <div class="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+                <div x-data="{ enabled: @entangle('wifiEnabled') }" class="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Target WLAN</label>
+                        <select wire:model.live="wlanTarget" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100">
+                            @if(!empty($availableWlans))
+                                @foreach($availableWlans as $key => $label)
+                                    <option value="{{ $key }}">{{ $label }}</option>
+                                @endforeach
+                            @else
+                                <option value="1">WLAN 1 (Utama - 2.4GHz)</option>
+                                <option value="5">WLAN 5 (Utama - 5GHz)</option>
+                            @endif
+                        </select>
+                    </div>
+
                     <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-700">
                         <div>
                             <label class="block text-sm font-medium text-slate-700 dark:text-slate-300">Status WiFi (SSID)</label>
@@ -224,23 +238,10 @@
                         </label>
                     </div>
                     
-                    <div x-data="{ enabled: @entangle('wifiEnabled') }" x-show="enabled" x-collapse class="space-y-4">
-                        <div>
-                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Target WLAN</label>
-                            <select wire:model.live="wlanTarget" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100">
-                                @if(!empty($availableWlans))
-                                    @foreach($availableWlans as $key => $label)
-                                        <option value="{{ $key }}">{{ $label }}</option>
-                                    @endforeach
-                                @else
-                                    <option value="1">WLAN 1 (Utama - 2.4GHz)</option>
-                                    <option value="5">WLAN 5 (Utama - 5GHz)</option>
-                                @endif
-                            </select>
-                        </div>
+                    <div x-show="enabled" x-collapse class="space-y-4">
                         <div>
                             <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Nama WiFi (SSID)</label>
-                            <input type="text" wire:model="wifiSsid" required class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100">
+                            <input type="text" wire:model="wifiSsid" :required="enabled" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100">
                             @error('wifiSsid') <span class="text-xs text-red-500">{{ $message }}</span> @enderror
                         </div>
                         <div>

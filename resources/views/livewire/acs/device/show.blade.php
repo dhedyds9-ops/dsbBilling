@@ -1236,17 +1236,37 @@
                                 </div>
                             </div>
 
+                            @php
+                                $detectedWlans = collect($wifiDetails['all_ssids'] ?? [])->keyBy('instance');
+                                $standardWlanSlots = [1, 2, 3, 4, 5, 6, 7, 8];
+                                $extraWlanSlots = $detectedWlans->keys()
+                                    ->filter(fn ($k) => is_numeric($k) && !in_array((int) $k, $standardWlanSlots, true))
+                                    ->map(fn ($k) => (int) $k)
+                                    ->sort()
+                                    ->values()
+                                    ->all();
+                                $allWlanSlots = array_merge($standardWlanSlots, $extraWlanSlots);
+                            @endphp
                             <div>
-                                <span class="text-[11px] font-bold text-slate-500 uppercase">Wi-Fi SSIDs:</span>
+                                <span class="text-[11px] font-bold text-slate-500 uppercase">Wi-Fi SSIDs (2.4 GHz &amp; 5 GHz):</span>
                                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-1">
-                                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-50 cursor-pointer">
-                                        <input type="checkbox" wire:model.live="wanBindWlan" value="1" class="w-4 h-4 text-purple-600 rounded">
-                                        <span class="text-xs font-semibold text-slate-800 dark:text-slate-200">SSID 1 (2.4G)</span>
-                                    </label>
-                                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-50 cursor-pointer">
-                                        <input type="checkbox" wire:model.live="wanBindWlan" value="5" class="w-4 h-4 text-purple-600 rounded">
-                                        <span class="text-xs font-semibold text-slate-800 dark:text-slate-200">SSID 5 (5G)</span>
-                                    </label>
+                                    @foreach($allWlanSlots as $wIdx)
+                                        @php
+                                            $wInfo = $detectedWlans->get($wIdx);
+                                            $bandLabel = $wInfo['band'] ?? ($wIdx <= 4 ? '2.4G' : '5G');
+                                            $bandShort = str_contains((string) $bandLabel, '5') ? '5G' : '2.4G';
+                                            $ssidName = !empty($wInfo['ssid']) ? $wInfo['ssid'] : null;
+                                        @endphp
+                                        <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer min-w-0">
+                                            <input type="checkbox" wire:model.live="wanBindWlan" value="{{ $wIdx }}" class="w-4 h-4 text-purple-600 rounded shrink-0">
+                                            <div class="min-w-0 leading-tight">
+                                                <span class="block text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">SSID {{ $wIdx }} ({{ $bandShort }})</span>
+                                                @if($ssidName)
+                                                <span class="block text-[10px] text-slate-500 dark:text-slate-400 truncate">{{ $ssidName }}</span>
+                                                @endif
+                                            </div>
+                                        </label>
+                                    @endforeach
                                 </div>
                             </div>
                         </div>
@@ -1301,7 +1321,21 @@
             @endif
 
             <form wire:submit.prevent="saveWifi">
-                <div class="p-6 space-y-4">
+                <div x-data="{ enabled: @entangle('wifiEnabled') }" class="p-6 space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Pilih Pita Frekuensi (SSID)</label>
+                        <select wire:model.live="wlanTarget" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100">
+                            @if(!empty($availableWlans))
+                                @foreach($availableWlans as $key => $label)
+                                    <option value="{{ $key }}">{{ $label }}</option>
+                                @endforeach
+                            @else
+                                <option value="1">SSID 1 (2.4 GHz - Jangkauan Luas)</option>
+                                <option value="5">SSID 5 (5.8 GHz - Kecepatan Tinggi)</option>
+                            @endif
+                        </select>
+                    </div>
+
                     <div class="flex items-center justify-between p-3.5 {{ $isNocLayout ? 'noc-panel-bg noc-text' : 'bg-slate-50 dark:bg-slate-900/50' }} rounded-xl border border-slate-200 dark:border-slate-700">
                         <div>
                             <label class="block text-xs font-bold text-slate-800 dark:text-slate-200">Pancaran Radio WiFi (Enable)</label>
@@ -1313,24 +1347,10 @@
                         </label>
                     </div>
                     
-                    <div x-data="{ enabled: @entangle('wifiEnabled') }" x-show="enabled" x-collapse class="space-y-4">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Pilih Pita Frekuensi (SSID)</label>
-                            <select wire:model.live="wlanTarget" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100">
-                                @if(!empty($availableWlans))
-                                    @foreach($availableWlans as $key => $label)
-                                        <option value="{{ $key }}">{{ $label }}</option>
-                                    @endforeach
-                                @else
-                                    <option value="1">SSID 1 (2.4 GHz - Jangkauan Luas)</option>
-                                    <option value="5">SSID 5 (5.8 GHz - Kecepatan Tinggi)</option>
-                                @endif
-                            </select>
-                        </div>
-
+                    <div x-show="enabled" x-collapse class="space-y-4">
                         <div>
                             <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Nama Jaringan (SSID) *</label>
-                            <input type="text" wire:model="wifiSsid" placeholder="Contoh: MyWifi_Home" required
+                            <input type="text" wire:model="wifiSsid" placeholder="Contoh: MyWifi_Home" :required="enabled"
                                 class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100">
                             @error('wifiSsid') <span class="text-[11px] text-red-500 mt-1 block">{{ $message }}</span> @enderror
                         </div>

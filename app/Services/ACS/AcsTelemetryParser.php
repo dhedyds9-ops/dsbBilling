@@ -1397,7 +1397,8 @@ class AcsTelemetryParser
 
                     $rawEnable = $wNode['Enable']['_value'] 
                         ?? (is_scalar($wNode['Enable'] ?? null) ? $wNode['Enable'] : ($flat["{$prefix}.Enable"] ?? true));
-                    $enable = (bool) $rawEnable;
+                    $parsedEnable = filter_var($rawEnable, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                    $enable = $parsedEnable !== null ? $parsedEnable : (bool) $rawEnable;
 
                     // Retain all physical/virtual WLAN instances reported by hardware
                     $ssidAdv = $wNode['SSIDAdvertisementEnabled']['_value'] 
@@ -1533,7 +1534,8 @@ class AcsTelemetryParser
                     $rawBssid = $sNode['BSSID']['_value'] ?? (is_scalar($sNode['BSSID'] ?? null) ? $sNode['BSSID'] : ($flat["{$prefix}.BSSID"] ?? null));
                     $bssid = self::normalizeMac($rawBssid);
                     $rawEnable = $sNode['Enable']['_value'] ?? (is_scalar($sNode['Enable'] ?? null) ? $sNode['Enable'] : true);
-                    $enable = (bool) $rawEnable;
+                    $parsedEnable = filter_var($rawEnable, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                    $enable = $parsedEnable !== null ? $parsedEnable : (bool) $rawEnable;
                     $lowerLayers = (string) ($sNode['LowerLayers']['_value'] ?? '');
 
                     $band = 'Unknown';
@@ -2025,7 +2027,9 @@ class AcsTelemetryParser
     private static function normalizeWanInstance(array $node, string $defaultType, string $pathIndex, string $fullPath, $parentVlan = null, array $zteBindings = [], $desiredState = null): array
     {
         $name = $node['Name']['_value'] ?? "WAN {$pathIndex}";
-        $enable = (bool) ($node['Enable']['_value'] ?? true);
+        $rawEnable = $node['Enable']['_value'] ?? true;
+        $parsedEnable = filter_var($rawEnable, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        $enable = $parsedEnable !== null ? $parsedEnable : (bool) $rawEnable;
         $nat = (bool) ($node['NATEnabled']['_value'] ?? false);
         $connType = $node['ConnectionType']['_value'] ?? null;
         $addressingType = $node['AddressingType']['_value'] ?? ($defaultType === 'PPPoE' ? 'PPPoE' : 'DHCP');

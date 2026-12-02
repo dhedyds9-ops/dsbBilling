@@ -248,6 +248,23 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 return null;
             };
 
+            // Parse Hardware Metrics & Live WAN Tree terlebih dahulu agar card PPPoE membaca WAN PPP aktif secara akurat
+            $this->hardwareMetrics = AcsTelemetryParser::parseHardwareMetrics($flat, $this->device);
+            $this->opticalDiagnostics = $optical;
+            $this->detectedVendor = $this->hardwareMetrics['vendor'] ?? 'generic';
+
+            $csForDesired = $this->device->customerService ?? $this->device->onu?->customerService;
+            $desiredState = null;
+            if ($csForDesired) {
+                $desiredState = [
+                    'username' => $csForDesired->username ?? $csForDesired->pppoeUser?->username,
+                    'vlan_id' => $csForDesired->serviceProfile?->vlan_id,
+                ];
+            }
+            $this->wanConnections = AcsTelemetryParser::parseWanTree($params, $this->detectedVendor, $desiredState);
+            $activePppWan = $this->resolvePrimaryPppoeWan($this->wanConnections);
+            $activePppPath = $activePppWan['fullPath'] ?? null;
+
             // Heuristic scan untuk WANPPPConnection.*.Username
             $scanPppoeUser = collect($flat)->first(function ($v, $k) {
                 return (str_contains($k, 'WANPPPConnection') || str_contains($k, 'PPP.Interface')) 
@@ -278,14 +295,10 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 $dbUsername = $pppoeByMac?->username;
             }
 
-            // 2. PPPoE Credentials Extraction
+            // 2. PPPoE Credentials Extraction (Live WANPPPConnection diprioritaskan di atas VirtualParameters yang sering stale)
             $pppoeUser = $firstNonEmpty(
-                $flat['VirtualParameters.pppoeUsername'] ?? null,
-                $flat['VirtualParameters.pppoeUsername2'] ?? null,
-                $flat['VirtualParameters.pppUsername'] ?? null,
-                $flat['VirtualParameters.pppoe_username'] ?? null,
-                $flat['VirtualParameters.Username'] ?? null,
-                $flat['VirtualParameters.getpppoeuser'] ?? null,
+                $activePppWan['username'] ?? null,
+                $activePppPath ? ($flat[$activePppPath . '.Username'] ?? null) : null,
                 $flat['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Username'] ?? null,
                 $flat['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANPPPConnection.1.Username'] ?? null,
                 $flat['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.3.WANPPPConnection.1.Username'] ?? null,
@@ -293,6 +306,12 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 $flat['Device.PPP.Interface.1.Username'] ?? null,
                 $flat['Device.PPP.Interface.2.Username'] ?? null,
                 $scanPppoeUser,
+                $flat['VirtualParameters.pppoeUsername'] ?? null,
+                $flat['VirtualParameters.pppoeUsername2'] ?? null,
+                $flat['VirtualParameters.pppUsername'] ?? null,
+                $flat['VirtualParameters.pppoe_username'] ?? null,
+                $flat['VirtualParameters.Username'] ?? null,
+                $flat['VirtualParameters.getpppoeuser'] ?? null,
                 $dbUsername,
                 '-'
             );
@@ -329,10 +348,7 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
             }
 
             $pppoePass = $firstNonEmpty(
-                $flat['VirtualParameters.pppoePassword'] ?? null,
-                $flat['VirtualParameters.pppoePassword2'] ?? null,
-                $flat['VirtualParameters.pppPassword'] ?? null,
-                $flat['VirtualParameters.pppoe_password'] ?? null,
+                $activePppPath ? ($flat[$activePppPath . '.Password'] ?? null) : null,
                 $flat['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Password'] ?? null,
                 $flat['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANPPPConnection.1.Password'] ?? null,
                 $flat['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.3.WANPPPConnection.1.Password'] ?? null,
@@ -340,6 +356,10 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 $flat['Device.PPP.Interface.1.Password'] ?? null,
                 $flat['Device.PPP.Interface.2.Password'] ?? null,
                 $scanPppoePass,
+                $flat['VirtualParameters.pppoePassword'] ?? null,
+                $flat['VirtualParameters.pppoePassword2'] ?? null,
+                $flat['VirtualParameters.pppPassword'] ?? null,
+                $flat['VirtualParameters.pppoe_password'] ?? null,
                 $dbPassword,
                 '-'
             );
@@ -448,24 +468,8 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 'wan_mac' => (string) ($wanMac ?? '-'),
             ];
 
-            // 7. Hardware Metrics & Diagnostics
-            $this->hardwareMetrics = AcsTelemetryParser::parseHardwareMetrics($flat, $this->device);
-            $this->opticalDiagnostics = $optical;
-            $this->detectedVendor = $this->hardwareMetrics['vendor'] ?? 'generic';
-
-            // 8. Dynamic WAN Connections (TR-098 & TR-181) with Desired vs Actual State
-            $cs = $this->device->customerService ?? $this->device->onu?->customerService;
-            $desiredState = null;
-            if ($cs) {
-                $desiredState = [
-                    'username' => $cs->username ?? $cs->pppoeUser?->username,
-                    'vlan_id' => $cs->serviceProfile?->vlan_id,
-                ];
-            }
-            $this->wanConnections = AcsTelemetryParser::parseWanTree($params, $this->detectedVendor, $desiredState);
+            // 7. Dynamic Port Bindings & Wi-Fi Multi-SSID Discovery
             $this->portBindings = \App\Services\ACS\AcsPortBindingEngine::discover($params, $this->wanConnections, $this->detectedVendor);
-
-            // 8b. Dynamic Wi-Fi Multi-SSID Discovery (Phase 2.2)
             $this->wifiDetails = AcsTelemetryParser::parseWifiDetailed($params, $flat);
             $this->cachedDeviceParams = $params;
 
@@ -734,7 +738,11 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
             $wlanIndex = $this->wlanTarget;
             $prefix = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.";
             
-            $this->wifiEnabled = (bool) ($this->extractParam($params, $prefix . "Enable") ?? true);
+            $rawEnable = $this->extractParam($params, $prefix . "Enable")
+                ?? $this->extractParam($params, "Device.WiFi.SSID.{$wlanIndex}.Enable")
+                ?? true;
+            $parsedEnable = filter_var($rawEnable, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            $this->wifiEnabled = $parsedEnable !== null ? $parsedEnable : (bool) $rawEnable;
             
             $hiddenVal = $this->extractParam($params, $prefix . "SSIDAdvertisementEnabled");
             $this->wifiHidden = ($hiddenVal === false || $hiddenVal === '0' || $hiddenVal === 0 || $hiddenVal === 'false');
@@ -777,11 +785,19 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
     public function saveWifi()
     {
-        $this->validate([
-            'wifiSsid' => 'required|string|min:2|max:32',
-            'wifiPassword' => $this->wifiSecurity === 'OPEN' ? 'nullable' : 'required|string|min:8|max:63',
-            'wifiSecurity' => 'required|in:WPA_WPA2,WPA2,WPA,OPEN',
-        ]);
+        if ($this->wifiEnabled) {
+            $this->validate([
+                'wifiSsid' => 'required|string|min:2|max:32',
+                'wifiPassword' => $this->wifiSecurity === 'OPEN' ? 'nullable' : 'required|string|min:8|max:63',
+                'wifiSecurity' => 'required|in:WPA_WPA2,WPA2,WPA,OPEN',
+            ]);
+        } else {
+            $this->validate([
+                'wifiSsid' => 'nullable|string|max:32',
+                'wifiPassword' => 'nullable|string|max:63',
+                'wifiSecurity' => 'required|in:WPA_WPA2,WPA2,WPA,OPEN',
+            ]);
+        }
 
         try {
             $driver = new \App\Services\Adapters\Monitoring\GenieACSDriver();
@@ -790,13 +806,13 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
             $success = $driver->updateWifiSsidAndPassword(
                 $this->device->uuid,
-                $this->wifiSsid,
-                $this->wifiSecurity === 'OPEN' ? '' : $this->wifiPassword,
+                (string) $this->wifiSsid,
+                ($this->wifiEnabled && $this->wifiSecurity !== 'OPEN') ? $this->wifiPassword : null,
                 $vendor,
                 $wlanIndex,
                 $this->wifiSecurity,
                 $this->wifiHidden,
-                $this->wifiEnabled
+                (bool) $this->wifiEnabled
             );
 
             // Record task
@@ -809,7 +825,10 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
             ]);
 
             if ($success) {
-                session()->flash('success', "✅ Konfigurasi WiFi SSID {$wlanIndex} ({$this->wifiSsid}) berhasil dikirim ke perangkat modem!");
+                $msg = $this->wifiEnabled
+                    ? "✅ Konfigurasi WiFi SSID {$wlanIndex} ({$this->wifiSsid}) berhasil dikirim ke perangkat modem!"
+                    : "✅ WiFi SSID {$wlanIndex} berhasil dinonaktifkan pada perangkat modem!";
+                session()->flash('success', $msg);
             } else {
                 session()->flash('warning', 'Task terkirim ke antrean GenieACS. Modem akan memperbarui konfigurasi saat check-in.');
             }
@@ -836,8 +855,49 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
         $this->showPppoeModal = true;
     }
 
+    /**
+     * Pilih WAN PPPoE utama yang aktif & terhubung agar card PPPoE dan edit modal membaca/menulis ke WAN yang tepat.
+     */
+    private function resolvePrimaryPppoeWan(array $wanConnections): ?array
+    {
+        $bestWan = null;
+        $bestScore = -1;
+
+        foreach ($wanConnections as $wan) {
+            if (($wan['type'] ?? '') !== 'PPPoE' || empty($wan['fullPath'])) {
+                continue;
+            }
+
+            $statusStr = strtolower((string) ($wan['status'] ?? ''));
+            $isConnected = str_contains($statusStr, 'connected') && !str_contains($statusStr, 'disconnected');
+            $hasUsername = !empty($wan['username']) && $wan['username'] !== '-';
+            $isBridged = str_contains(strtoupper((string) ($wan['connection_type'] ?? '')), 'BRIDGED');
+
+            $score = (!empty($wan['enable']) ? 100 : 0)
+                + ($isConnected ? 50 : 0)
+                + ($hasUsername ? 20 : 0)
+                + (!$isBridged ? 10 : 0);
+
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $bestWan = $wan;
+            }
+        }
+
+        return $bestWan;
+    }
+
     private function findPppoePaths(array $params): array
     {
+        $parsedWans = AcsTelemetryParser::parseWanTree($params, $this->detectedVendor ?? 'generic');
+        $primaryPpp = $this->resolvePrimaryPppoeWan($parsedWans);
+        if (!empty($primaryPpp['fullPath'])) {
+            return [
+                'username' => $primaryPpp['fullPath'] . '.Username',
+                'password' => $primaryPpp['fullPath'] . '.Password',
+            ];
+        }
+
         $candidates = [
             'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1',
             'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANPPPConnection.1',
@@ -1047,9 +1107,12 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
     public function applyPresetAllPorts()
     {
         $this->wanBindLan = [1, 2, 3, 4];
-        $this->wanBindWlan = [1, 5, 6];
+        $this->wanBindWlan = [1, 2, 3, 4, 5, 6, 7, 8];
         $this->wanUseManualBinding = false;
-        $this->wanCustomBindString = "InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1,InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.2,InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.3,InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.4,InternetGatewayDevice.LANDevice.1.WLANConfiguration.1,InternetGatewayDevice.LANDevice.1.WLANConfiguration.5";
+        $this->wanCustomBindString = implode(',', array_merge(
+            array_map(fn ($i) => "InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.{$i}", [1, 2, 3, 4]),
+            array_map(fn ($i) => "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$i}", [1, 2, 3, 4, 5, 6, 7, 8])
+        ));
     }
 
     public function openCreateWanModal()
@@ -1120,6 +1183,34 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
         $this->wanCustomBindString = $wan['port_bind'] ?? '';
         $this->wanUseManualBinding = false;
+        $this->wanBindLan = [];
+        $this->wanBindWlan = [];
+
+        if (!empty($wan['port_bind']) && $wan['port_bind'] !== '-') {
+            $parsedLans = [];
+            $parsedWlans = [];
+            foreach (explode(',', (string) $wan['port_bind']) as $token) {
+                $token = trim($token);
+                if ($token === '') {
+                    continue;
+                }
+                if (preg_match('/LANEthernetInterfaceConfig\.(\d+)/i', $token, $m)) {
+                    $parsedLans[] = (int) $m[1];
+                } elseif (preg_match('/Ethernet\.Interface\.(\d+)/i', $token, $m)) {
+                    $parsedLans[] = (int) $m[1];
+                } elseif (preg_match('/WLANConfiguration\.(\d+)/i', $token, $m)) {
+                    $parsedWlans[] = (int) $m[1];
+                } elseif (preg_match('/WiFi\.SSID\.(\d+)/i', $token, $m)) {
+                    $parsedWlans[] = (int) $m[1];
+                } elseif (preg_match('/^LAN(\d+)/i', $token, $m)) {
+                    $parsedLans[] = (int) $m[1];
+                } elseif (preg_match('/^SSID(\d+)/i', $token, $m)) {
+                    $parsedWlans[] = (int) $m[1];
+                }
+            }
+            $this->wanBindLan = array_values(array_unique($parsedLans));
+            $this->wanBindWlan = array_values(array_unique($parsedWlans));
+        }
     }
 
     public function closeWanModal()
@@ -1164,6 +1255,7 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
             if ($res['success']) {
                 session()->flash('success', $res['message']);
+                $this->cachedDeviceParams = null;
                 $this->closeWanModal();
                 $this->loadDeviceStatus();
             } else {
