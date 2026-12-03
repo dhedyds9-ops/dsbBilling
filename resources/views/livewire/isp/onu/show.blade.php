@@ -61,10 +61,13 @@
         </div>
 
         <div class="flex items-center gap-2.5 flex-wrap">
-            <button wire:click="refreshLiveOpticalPower" wire:loading.attr="disabled" class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50">
-                <span wire:loading.remove wire:target="refreshLiveOpticalPower" class="material-symbols-outlined notranslate text-base">sync</span>
-                <span wire:loading wire:target="refreshLiveOpticalPower" class="animate-spin text-base">progress_activity</span>
-                <span>Tarik Redaman Live</span>
+            <button wire:click="refreshLiveOpticalPower" wire:loading.attr="disabled" wire:target="refreshLiveOpticalPower" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0">
+                <span wire:loading.remove wire:target="refreshLiveOpticalPower" class="material-symbols-outlined notranslate text-[18px] leading-none" translate="no">sync</span>
+                <svg wire:loading.inline-flex wire:target="refreshLiveOpticalPower" class="animate-spin h-4 w-4 text-white shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                </svg>
+                <span>Refresh</span>
             </button>
             <a href="{{ route('isp.onus.edit', $onu->id) }}" class="inline-flex items-center gap-1.5 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-xl text-sm font-semibold border border-slate-200/80 dark:border-slate-600 transition-colors">
                 <span class="material-symbols-outlined notranslate text-base">edit</span>
@@ -251,11 +254,14 @@
                     <div class="bg-slate-50/75 dark:bg-slate-900/40 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800/80">
                         <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">SSID Wi-Fi 2.4 GHz</label>
                         <div class="flex items-center justify-between gap-1">
-                            <p class="font-bold text-slate-900 dark:text-slate-100 text-sm truncate">{{ $onu->wifi_ssid ?: ($onu->acsDevice?->wifi_ssid ?: 'Default Wi-Fi') }}</p>
+                            <p class="font-bold text-slate-900 dark:text-slate-100 text-sm truncate">{{ $liveWifiSsid ?: ($onu->wifi_ssid ?: 'Default Wi-Fi') }}</p>
                             <button wire:click="openWifiModal" class="text-xs font-bold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 hover:underline shrink-0">
                                 Ubah
                             </button>
                         </div>
+                        @if($liveWifiSsid5g)
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">5 GHz: <span class="font-semibold text-slate-700 dark:text-slate-200">{{ $liveWifiSsid5g }}</span></p>
+                        @endif
                     </div>
                 </div>
             </div>
