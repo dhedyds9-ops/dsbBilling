@@ -182,9 +182,16 @@ class AcsMonitorAlarms extends Command
             // Check Offline Alarm (with Mass Outage Suppression)
             $notifyAcsAlarms = (bool) \App\Models\Setting::getValue('telegram.notify_acs_alarms', true);
             $notifyAcsOnline = (bool) \App\Models\Setting::getValue('telegram.notify_acs_online', false);
+            $hotspotMonitor = app(\App\Services\Monitoring\HotspotTr069MonitorService::class);
+            $isHotspotDev = $hotspotMonitor->isHotspotDevice($device);
 
             if (in_array($device->status, ['online', 'stale']) && $newStatus === 'offline') {
-                if ($notifyAcsAlarms) {
+                if ($isHotspotDev) {
+                    $this->triggerAlarm($device, 'critical', 'Perangkat Offline', "Modem tidak menghubungi server ACS melampaui batas toleransi (Inform Interval).", $telegram, suppressIfIncident: true, sendTelegram: false);
+                    try {
+                        $hotspotMonitor->notifyStateTransition($device, 'DOWN', 'acs_alarm', 'Modem TR-069 pelanggan Hotspot tidak menghubungi server GenieACS.');
+                    } catch (\Throwable) {}
+                } elseif ($notifyAcsAlarms) {
                     $this->triggerAlarm($device, 'critical', 'Perangkat Offline', "Modem tidak menghubungi server ACS melampaui batas toleransi (Inform Interval).", $telegram, suppressIfIncident: true);
                 } else {
                     $this->triggerLog($device, 'critical', 'Perangkat Offline', "Modem tidak menghubungi server ACS.");
@@ -193,8 +200,16 @@ class AcsMonitorAlarms extends Command
             } elseif ($device->status === 'offline' && in_array($newStatus, ['online', 'stale'])) {
                 $this->triggerLog($device, 'info', 'Perangkat Online Kembali', 'Modem kembali terhubung ke server ACS.');
                 
-                // Hanya kirim notifikasi Telegram ONLINE jika diaktifkan eksplisit di pengaturan
-                if ($notifyAcsAlarms && $notifyAcsOnline) {
+                if ($isHotspotDev) {
+                    try {
+                        $hotspotMonitor->notifyStateTransition($device, 'UP', 'acs_alarm', 'Modem TR-069 pelanggan Hotspot kembali terhubung ke server GenieACS.');
+                    } catch (\Throwable) {}
+                } elseif ($device->onu) {
+                    // SSOT notifikasi ONU online kembali (jalur ACS/TR-069).
+                    // Pengaturan telegram.notify_onu & dedup lintas-jalur ditangani di service.
+                    $telegram->sendOnuStatusAlert($device->onu, 'ONLINE', $device->onu->rx_power_dbm, 'ACS / TR-069');
+                } elseif ($notifyAcsAlarms && $notifyAcsOnline) {
+                    // Hanya kirim notifikasi Telegram ONLINE jika diaktifkan eksplisit di pengaturan
                     $telegram->sendAlarmNotification($device->serial_number, 'ONLINE', 'Perangkat kembali terhubung.');
                 }
                 
@@ -205,6 +220,8 @@ class AcsMonitorAlarms extends Command
                     ->update(['status' => 'resolved', 'acknowledged_at' => now(), 'updated_at' => now()]);
                 
                 $deviceChanged = true;
+            } elseif ($isHotspotDev && $device->status === 'online' && $newStatus === 'online') {
+                $hotspotMonitor->seedBaselineIfUnset($device, 'UP');
             }
 
             // Check RX Power Alarm (Only if online to avoid false alarms)
@@ -247,7 +264,7 @@ class AcsMonitorAlarms extends Command
         return 0;
     }
 
-    protected function triggerAlarm(ACSDevice $device, string $severity, string $message, string $details, TelegramService $telegram, bool $suppressIfIncident = false)
+    protected function triggerAlarm(ACSDevice $device, string $severity, string $message, string $details, TelegramService $telegram, bool $suppressIfIncident = false, bool $sendTelegram = true)
     {
         ACSAlarm::create([
             'uuid' => (string) Str::uuid(),
@@ -267,8 +284,16 @@ class AcsMonitorAlarms extends Command
             }
         }
         
-        $statusText = $severity === 'critical' ? 'OFFLINE' : 'WARNING';
-        $telegram->sendAlarmNotification($device->serial_number, $statusText, $message . ' - ' . $details);
+        if ($sendTelegram) {
+            $statusText = $severity === 'critical' ? 'OFFLINE' : 'WARNING';
+            $onu = $device->onu;
+            if ($onu && $statusText === 'OFFLINE') {
+                // SSOT notifikasi ONU offline (jalur ACS/TR-069). Dedup lintas-jalur ada di service.
+                $telegram->sendOnuStatusAlert($onu, 'OFFLINE', $onu->rx_power_dbm, 'ACS / TR-069');
+            } else {
+                $telegram->sendAlarmNotification($device->serial_number, $statusText, $message . ' - ' . $details);
+            }
+        }
 
         try {
             app(\App\Services\Notifications\FieldServiceNotificationService::class)

@@ -197,6 +197,13 @@ class ProcessGenieAcsInformEventJob implements ShouldQueue
             // 11. Dispatch Tr069StatusChanged event
             event(new Tr069StatusChanged($deviceId, $oldAcsStatus, 'online', $lastInformAt));
 
+            if ($oldAcsStatus === 'offline') {
+                try {
+                    app(\App\Services\Monitoring\HotspotTr069MonitorService::class)
+                        ->notifyStateTransition($acsDevice, 'UP', 'genieacs_webhook', 'Modem TR-069 kembali mengirim Inform ke GenieACS.');
+                } catch (\Throwable) {}
+            }
+
             // 12. Mark event processed
             $event->update([
                 'processing_status' => GenieAcsWebhookEvent::STATUS_PROCESSED,

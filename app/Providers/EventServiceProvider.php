@@ -152,6 +152,17 @@ class EventServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\Event::listen(\App\Events\FieldService\WorkOrderOperationalEvent::class, \App\Listeners\FieldService\FieldServiceNotificationListener::class);
         \Illuminate\Support\Facades\Event::listen(\App\Events\FieldService\InstallationOperationalEvent::class, \App\Listeners\FieldService\FieldServiceNotificationListener::class);
         \Illuminate\Support\Facades\Event::listen(\App\Events\FieldService\MaintenanceOperationalEvent::class, \App\Listeners\FieldService\FieldServiceNotificationListener::class);
+
+        // Audit log pengaturan (multi-event, type-hint object → tidak bisa di-autodiscover)
+        foreach ([
+            \Src\Domain\Settings\Events\CompanySettingsUpdatedEvent::class,
+            \Src\Domain\Settings\Events\ConnectionUpdatedEvent::class,
+            \Src\Domain\Settings\Events\ConnectionTestedEvent::class,
+            \Src\Domain\Settings\Events\PaymentGatewayUpdatedEvent::class,
+            \Src\Domain\Settings\Events\PaymentGatewayTestedEvent::class,
+        ] as $settingsEvent) {
+            \Illuminate\Support\Facades\Event::listen($settingsEvent, \App\Listeners\Settings\SettingsAuditListener::class);
+        }
     }
 }
 

@@ -266,4 +266,110 @@ class OltPollingSyncTest extends TestCase
         // Redaman terakhir dipertahankan (tidak ditimpa null).
         $this->assertEquals(-20.5, $onu->rx_power_dbm);
     }
+
+    public function test_olt_snmp_access_error_keeps_olt_active_and_sends_warning_instead_of_offline(): void
+    {
+        $this->actingAs($this->managerBranch1);
+
+        $mockTelegram = Mockery::mock(\App\Services\Telegram\TelegramService::class);
+        $mockTelegram->shouldReceive('sendNetworkDeviceAlert')
+            ->once()
+            ->withArgs(function ($name, $ip, $status, $details, $type) {
+                return $status === 'WARNING'
+                    && str_contains($details, 'ONLINE/terjangkau')
+                    && str_contains($details, '0 Port PON terdeteksi');
+            });
+        $this->app->instance(\App\Services\Telegram\TelegramService::class, $mockTelegram);
+
+        $mockDriver = Mockery::mock(OltDriverInterface::class);
+        $mockDriver->shouldReceive('getSystemInfo')->andReturn(['status' => 'online']);
+        $mockDriver->shouldReceive('getPonPortsStatus')->andReturn([]);
+
+        $mockRegistry = Mockery::mock(OltRegistry::class);
+        $mockRegistry->shouldReceive('forOlt')->andReturn($mockDriver);
+
+        $service = new OltPollingService($mockRegistry);
+        $result = $service->pollOlt($this->olt);
+
+        $this->assertFalse($result['success']);
+        $this->assertEquals('snmp_access_error', $result['error_type']);
+        $this->assertTrue($result['olt_reachable']);
+
+        $this->olt->refresh();
+        $this->assertEquals('active', $this->olt->status, 'OLT yang masih online tidak boleh ditandai inactive saat gagal SNMP');
+        $this->assertStringContainsString('0 Port PON terdeteksi', (string) $this->olt->last_error);
+    }
+
+    public function test_olt_db_deadlock_preserves_active_status_without_offline_alert(): void
+    {
+        $this->actingAs($this->managerBranch1);
+
+        $mockTelegram = Mockery::mock(\App\Services\Telegram\TelegramService::class);
+        $mockTelegram->shouldNotReceive('sendNetworkDeviceAlert');
+        $this->app->instance(\App\Services\Telegram\TelegramService::class, $mockTelegram);
+
+        $mockDriver = Mockery::mock(OltDriverInterface::class);
+        $mockDriver->shouldReceive('getSystemInfo')->andReturn(['status' => 'online']);
+        $mockDriver->shouldReceive('getPonPortsStatus')->andReturn([
+            [
+                'port_name' => 'EPON0/1',
+                'port_number' => 1,
+                'port_index' => 1,
+                'status' => 'up',
+            ],
+        ]);
+        $mockDriver->shouldReceive('getOnuRxPower')->with(1)->andThrow(
+            new \PDOException('SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock')
+        );
+
+        $mockRegistry = Mockery::mock(OltRegistry::class);
+        $mockRegistry->shouldReceive('forOlt')->andReturn($mockDriver);
+
+        $service = new OltPollingService($mockRegistry);
+        $result = $service->pollOlt($this->olt);
+
+        $this->assertFalse($result['success']);
+        $this->assertEquals('db_error', $result['error_type']);
+
+        $this->olt->refresh();
+        $this->assertEquals('active', $this->olt->status, 'Deadlock DB tidak boleh menandai OLT inactive');
+        $this->assertStringContainsString('1213 Deadlock', (string) $this->olt->last_error);
+    }
+
+    public function test_true_olt_offline_marks_inactive_and_sends_offline_alert(): void
+    {
+        $this->actingAs($this->managerBranch1);
+
+        $mockTelegram = Mockery::mock(\App\Services\Telegram\TelegramService::class);
+        $mockTelegram->shouldReceive('sendNetworkDeviceAlert')
+            ->once()
+            ->withArgs(function ($name, $ip, $status, $details, $type) {
+                return $status === 'OFFLINE'
+                    && str_contains($details, 'SNMP & koneksi perangkat timeout');
+            });
+        $this->app->instance(\App\Services\Telegram\TelegramService::class, $mockTelegram);
+
+        $mockDriver = Mockery::mock(OltDriverInterface::class);
+        $mockDriver->shouldReceive('getSystemInfo')->andReturn(['status' => 'offline']);
+
+        $mockRegistry = Mockery::mock(OltRegistry::class);
+        $mockRegistry->shouldReceive('forOlt')->andReturn($mockDriver);
+
+        $service = new class($mockRegistry) extends OltPollingService {
+            protected function isHostPortReachable(Olt $olt): bool
+            {
+                return false;
+            }
+        };
+
+        $result = $service->pollOlt($this->olt);
+
+        $this->assertFalse($result['success']);
+        $this->assertEquals('olt_offline', $result['error_type']);
+        $this->assertFalse($result['olt_reachable']);
+
+        $this->olt->refresh();
+        $this->assertEquals('inactive', $this->olt->status);
+        $this->assertStringContainsString('SNMP Timeout', (string) $this->olt->last_error);
+    }
 }

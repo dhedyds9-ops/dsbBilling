@@ -69,22 +69,48 @@
     </div>
 
     {{-- Error Banner jika ada kendala sinkronisasi terakhir --}}
-    @if(!empty($olt->last_error) && $olt->status !== 'active')
-    <div class="p-4 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-xl text-red-900 dark:text-red-200 shadow-sm">
+    @if(!empty($olt->last_error))
+    @php
+        $isOltOnlineWithWarning = in_array($olt->status, ['active', 'online'], true);
+        $bannerBoxClass = $isOltOnlineWithWarning
+            ? 'bg-amber-50 dark:bg-amber-900/30 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+            : 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-800 text-red-900 dark:text-red-200';
+        $bannerAccentClass = $isOltOnlineWithWarning
+            ? 'text-amber-600 dark:text-amber-400'
+            : 'text-red-600 dark:text-red-400';
+        $bannerTitleClass = $isOltOnlineWithWarning
+            ? 'text-amber-800 dark:text-amber-300'
+            : 'text-red-800 dark:text-red-300';
+        $bannerCodeClass = $isOltOnlineWithWarning
+            ? 'border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300'
+            : 'border-red-200 dark:border-red-900 text-red-700 dark:text-red-300';
+        $bannerTextClass = $isOltOnlineWithWarning
+            ? 'text-amber-700 dark:text-amber-400'
+            : 'text-red-700 dark:text-red-400';
+    @endphp
+    <div class="p-4 border rounded-xl shadow-sm {{ $bannerBoxClass }}">
         <div class="flex items-start gap-3">
-            <span class="material-symbols-outlined text-red-600 dark:text-red-400 mt-0.5" style="font-size:24px">warning</span>
+            <span class="material-symbols-outlined mt-0.5 {{ $bannerAccentClass }}" style="font-size:24px">{{ $isOltOnlineWithWarning ? 'error' : 'warning' }}</span>
             <div class="space-y-1.5 flex-1">
                 <div class="flex items-center justify-between flex-wrap gap-2">
-                    <h4 class="font-bold text-sm text-red-800 dark:text-red-300">Kendala Terdeteksi Saat Sinkronisasi OLT</h4>
+                    <h4 class="font-bold text-sm {{ $bannerTitleClass }}">
+                        {{ $isOltOnlineWithWarning ? 'OLT Online, Namun Kendala Akses SNMP / Sinkronisasi Terdeteksi' : 'OLT Offline / Tidak Merespon Saat Sinkronisasi' }}
+                    </h4>
                     @if($olt->last_polled_at)
-                        <span class="text-xs text-red-600 dark:text-red-400">{{ $olt->last_polled_at->diffForHumans() }} ({{ $olt->last_polled_at->format('d M Y H:i:s') }})</span>
+                        <span class="text-xs {{ $bannerAccentClass }}">{{ $olt->last_polled_at->diffForHumans() }} ({{ $olt->last_polled_at->format('d M Y H:i:s') }})</span>
                     @endif
                 </div>
-                <div class="text-xs font-mono bg-white/80 dark:bg-slate-900/80 p-3 rounded-lg border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 leading-relaxed">
+                <div class="text-xs font-mono bg-white/80 dark:bg-slate-900/80 p-3 rounded-lg border leading-relaxed {{ $bannerCodeClass }}">
                     {{ $olt->last_error }}
                 </div>
-                <p class="text-xs text-red-700 dark:text-red-400">
-                    <strong>Saran Perbaikan:</strong> Periksa hak akses SNMP (View OID Enterprise) di OLT Anda (misal jalankan: <code>snmp-server community {{ $olt->snmp_community_read ?: 'public' }} ro</code>), atau pastikan pemilihan Vendor OLT (CDATA, HSGQ, ZTE, VSOL) di menu Edit sudah sesuai dengan merek perangkat sebenarnya.
+                <p class="text-xs {{ $bannerTextClass }}">
+                    @if(str_contains((string) $olt->last_error, '1213') || str_contains((string) $olt->last_error, 'Deadlock') || str_contains((string) $olt->last_error, '40001'))
+                        <strong>Saran Perbaikan:</strong> Terjadi bentrok transaksi database sementara (MySQL Deadlock) saat update status ONU bersamaan dengan proses sinkronisasi lain. Klik tombol <strong>Sinkronkan</strong> ulang untuk memulihkan status OLT.
+                    @elseif($isOltOnlineWithWarning)
+                        <strong>Saran Perbaikan:</strong> Perangkat OLT dalam kondisi <strong>ONLINE</strong>, namun akses SNMP gagal. Periksa hak akses SNMP (View OID Enterprise) di OLT Anda (misal jalankan: <code>snmp-server community {{ $olt->snmp_community_read ?: 'public' }} ro</code>), atau pastikan pemilihan Vendor OLT (CDATA, HSGQ, ZTE, VSOL) di menu Edit sudah sesuai dengan merek perangkat sebenarnya.
+                    @else
+                        <strong>Saran Perbaikan:</strong> Perangkat OLT tidak merespon SNMP maupun koneksi manajemen. Periksa catu daya, router/uplink jaringan, firewall/ACL port SNMP (UDP 161), atau jalur optik ke OLT.
+                    @endif
                 </p>
             </div>
         </div>

@@ -125,7 +125,7 @@ class MonitoringService
 
         try {
             $acsService = app(GenieACSDriver::class);
-            $projection = '_id,_lastInform,_ip,_deviceId._SerialNumber,InternetGatewayDevice.ManagementServer.PeriodicInformInterval,Device.ManagementServer.PeriodicInformInterval';
+            $projection = '_id,_lastInform,_ip,_deviceId._SerialNumber,InternetGatewayDevice.ManagementServer.PeriodicInformInterval,Device.ManagementServer.PeriodicInformInterval,InternetGatewayDevice.ManagementServer.ConnectionRequestURL,Device.ManagementServer.ConnectionRequestURL';
             $devices = $acsService->listDevices(['projection' => $projection], 5000);
 
             if (is_array($devices)) {
@@ -146,6 +146,20 @@ class MonitoringService
                     $snClean = strtoupper(self::extractSerialFromGeniePayload($d));
                     if ($snClean !== '') {
                         $seenSerials[] = $snClean;
+                    }
+
+                    $connReqUrl = $d['InternetGatewayDevice']['ManagementServer']['ConnectionRequestURL']['_value']
+                        ?? $d['Device']['ManagementServer']['ConnectionRequestURL']['_value']
+                        ?? null;
+                    $tr069Ip = null;
+                    if (is_string($connReqUrl) && trim($connReqUrl) !== '') {
+                        $host = parse_url(trim($connReqUrl), PHP_URL_HOST);
+                        if ($host && $host !== '0.0.0.0' && filter_var($host, FILTER_VALIDATE_IP)) {
+                            $tr069Ip = $host;
+                        }
+                    }
+                    if (!$tr069Ip && !empty($d['_ip']) && $d['_ip'] !== '0.0.0.0' && filter_var((string) $d['_ip'], FILTER_VALIDATE_IP)) {
+                        $tr069Ip = trim((string) $d['_ip']);
                     }
 
                     $lastInform = !empty($d['_lastInform']) ? Carbon::parse($d['_lastInform']) : null;
@@ -170,12 +184,18 @@ class MonitoringService
                                     $q->orWhereRaw('UPPER(serial_number) = ?', [$snClean]);
                                 }
                             })
-                            ->get(['id', 'uuid', 'serial_number', 'onu_id', 'status', 'last_inform', 'last_contact']);
+                            ->get(['id', 'uuid', 'serial_number', 'onu_id', 'status', 'last_inform', 'last_contact', 'ip_address', 'connection_request_url']);
 
                         foreach ($records as $rec) {
                             $updateData = [];
                             if ($lastInform !== null) {
                                 $updateData['last_inform'] = $lastInform;
+                            }
+                            if (is_string($connReqUrl) && trim($connReqUrl) !== '' && !str_contains($connReqUrl, '0.0.0.0')) {
+                                $updateData['connection_request_url'] = trim($connReqUrl);
+                            }
+                            if ($tr069Ip !== null && (empty($rec->ip_address) || $rec->ip_address === '0.0.0.0')) {
+                                $updateData['ip_address'] = $tr069Ip;
                             }
 
                             if ($isOnline) {

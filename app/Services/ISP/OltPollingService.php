@@ -68,6 +68,7 @@ class OltPollingService
         $wasActive = in_array($olt->status, ['active', 'online'], true);
         $wasInactive = in_array($olt->status, ['inactive', 'offline'], true);
         $becameOnline = false;
+        $oltReachable = false;
 
         try {
             $driver = $this->registry->forOlt($olt);
@@ -75,6 +76,7 @@ class OltPollingService
             if (($systemInfo['status'] ?? 'offline') === 'offline') {
                 throw new \Exception("SNMP Timeout atau koneksi ditolak (Uptime: N/A).");
             }
+            $oltReachable = true;
             $ponPorts = $driver->getPonPortsStatus();
             if (empty($ponPorts) && method_exists($driver, 'getStandardIfMibPonPorts')) {
                 $ponPorts = $driver->getStandardIfMibPonPorts();
@@ -368,7 +370,17 @@ class OltPollingService
                     \Illuminate\Support\Facades\Log::info("OLT Polling {$olt->name} Port {$port['port_name']} (idx {$idx}): found " . count($onus) . " ONUs");
                 } catch (\Throwable $e) { \Illuminate\Support\Facades\Log::error("ONU RxPower Failed for Port $idx", ["error" => $e->getMessage()]); $portErrors[] = $e->getMessage(); continue; }
 
-                DB::transaction(function () use ($olt, $idx, $port, $portNumber, $dbPort, $onus, &$onuOnline, &$onuOffline, &$updatedOnu, $thresholds, &$alerts) {
+                $baseOnuOnline = $onuOnline;
+                $baseOnuOffline = $onuOffline;
+                $baseUpdatedOnu = $updatedOnu;
+                $baseAlerts = $alerts;
+
+                DB::transaction(function () use ($olt, $idx, $port, $portNumber, $dbPort, $onus, &$onuOnline, &$onuOffline, &$updatedOnu, $thresholds, &$alerts, $baseOnuOnline, $baseOnuOffline, $baseUpdatedOnu, $baseAlerts) {
+                    $onuOnline = $baseOnuOnline;
+                    $onuOffline = $baseOnuOffline;
+                    $updatedOnu = $baseUpdatedOnu;
+                    $alerts = $baseAlerts;
+
                     $rxWarn = $thresholds['onu_rx_power_warning_low'] ?? -25.0;
                     $rxCrit = $thresholds['onu_rx_power_critical_low'] ?? -28.0;
                     $polledSns = [];
@@ -756,7 +768,7 @@ class OltPollingService
                         \Illuminate\Support\Facades\Log::warning("OLT Polling {$olt->name} Port {$port['port_name']} (idx {$idx}): status ONU tidak lengkap (unknown). Skipping offline sweep untuk melindungi ONU aktif.");
                     }
                     
-                });
+                }, 5);
             }
 
             if (count($portErrors) > 0) {
@@ -777,15 +789,7 @@ class OltPollingService
             ]);
 
             if ($becameOnline) {
-                try {
-                    app(\App\Services\Telegram\TelegramService::class)->sendNetworkDeviceAlert(
-                        $olt->name ?? 'OLT ' . $olt->code,
-                        $olt->ip_address ?? '-',
-                        'ONLINE',
-                        "Koneksi SNMP ke OLT telah kembali normal dan port PON aktif.",
-                        'OLT Fiber Optic'
-                    );
-                } catch (\Throwable) {}
+                $this->notifyOltStatus($olt, 'ONLINE', 'Koneksi SNMP ke OLT telah kembali normal dan port PON aktif.');
             }
 
             return [
@@ -797,37 +801,124 @@ class OltPollingService
             ];
         } catch (Throwable $e) {
             $errorMsg = $e->getMessage();
-            Log::warning('OLT Poll failed', ['olt_id' => $olt->id, 'msg' => $errorMsg]);
+            $isDbError = $e instanceof \Illuminate\Database\QueryException
+                || $e instanceof \PDOException
+                || str_contains($errorMsg, 'SQLSTATE')
+                || str_contains($errorMsg, '1213')
+                || str_contains($errorMsg, 'Deadlock')
+                || str_contains($errorMsg, '40001');
+
+            // Jika getSystemInfo gagal/timeout, cek apakah port manajemen OLT masih bisa dijangkau.
+            // Jika masih bisa dijangkau, OLT sebenarnya ONLINE dan kendalanya hanya di akses SNMP.
+            if (!$isDbError && !$oltReachable) {
+                $oltReachable = $this->isHostPortReachable($olt);
+            }
+
+            $isSnmpAccessIssue = !$isDbError && $oltReachable;
+            $previousError = \Illuminate\Support\Facades\Schema::hasColumn('olts', 'last_error')
+                ? (string) ($olt->last_error ?? '')
+                : '';
+
+            Log::warning('OLT Poll failed', [
+                'olt_id' => $olt->id,
+                'category' => $isDbError ? 'db_error' : ($isSnmpAccessIssue ? 'snmp_access_error' : 'olt_offline'),
+                'olt_reachable' => $oltReachable,
+                'msg' => $errorMsg,
+            ]);
+
             try {
                 $payload = [
-                    'status' => 'inactive',
                     'last_polled_at' => now(),
                 ];
+
+                if ($isDbError) {
+                    if ($oltReachable) {
+                        $payload['status'] = 'active';
+                    }
+                } elseif ($isSnmpAccessIssue) {
+                    $payload['status'] = 'active';
+                } else {
+                    $payload['status'] = 'inactive';
+                }
+
                 if (\Illuminate\Support\Facades\Schema::hasColumn('olts', 'last_error')) {
                     $payload['last_error'] = $errorMsg;
                 }
                 $olt->update($payload);
 
-                if ($wasActive) {
-                    try {
-                        app(\App\Services\Telegram\TelegramService::class)->sendNetworkDeviceAlert(
-                            $olt->name ?? 'OLT ' . $olt->code,
-                            $olt->ip_address ?? '-',
-                            'OFFLINE',
-                            "Gagal polling SNMP ke OLT: {$errorMsg}. Mohon periksa catu daya atau uplink link optik.",
-                            'OLT Fiber Optic'
-                        );
-                    } catch (\Throwable) {}
+                if ($isSnmpAccessIssue) {
+                    if ($previousError !== $errorMsg) {
+                        $this->notifyOltStatus($olt, 'WARNING', "Perangkat OLT ONLINE/terjangkau, namun akses SNMP gagal: {$errorMsg}. Periksa SNMP Community / View OID atau tipe vendor OLT.");
+                    }
+                } elseif (!$isDbError && $wasActive) {
+                    $this->notifyOltStatus($olt, 'OFFLINE', "Perangkat OLT tidak dapat dihubungi (SNMP & koneksi perangkat timeout): {$errorMsg}. Mohon periksa catu daya, router/uplink, atau jalur optik ke OLT.");
                 }
             } catch (Throwable $dbErr) {
                 Log::error("Failed updating OLT status on poll failure: " . $dbErr->getMessage());
             }
+
             return [
                 'success' => false,
                 'olt_id' => $olt->id,
+                'error_type' => $isDbError ? 'db_error' : ($isSnmpAccessIssue ? 'snmp_access_error' : 'olt_offline'),
+                'olt_reachable' => $oltReachable,
                 'error' => $errorMsg,
                 'message' => $errorMsg,
             ];
+        }
+    }
+
+    /**
+     * Cek cepat apakah host OLT masih merespon pada port manajemen TCP (Telnet/SSH/HTTP)
+     * agar gangguan SNMP tidak salah diklasifikasikan sebagai OLT mati total (OFFLINE).
+     */
+    protected function isHostPortReachable(Olt $olt): bool
+    {
+        $host = trim((string) ($olt->ip_address ?: $olt->host ?: ''));
+        if ($host === '') {
+            return false;
+        }
+
+        $ports = array_values(array_unique(array_filter([
+            (int) ($olt->port ?: 0),
+            23,
+            80,
+            22,
+        ], fn (int $p) => $p > 0)));
+
+        foreach ($ports as $port) {
+            $errno = 0;
+            $errstr = '';
+            $fp = @fsockopen($host, $port, $errno, $errstr, 0.8);
+            if (is_resource($fp)) {
+                fclose($fp);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Kirim notifikasi status OLT (Online/Offline/Warning) ke Telegram.
+     * SSOT pemanggilan alert OLT — di-gate oleh setting `telegram.notify_olt`.
+     */
+    protected function notifyOltStatus(Olt $olt, string $status, string $details): void
+    {
+        if (!(bool) \App\Models\Setting::getValue('telegram.notify_olt', true)) {
+            return;
+        }
+
+        try {
+            app(\App\Services\Telegram\TelegramService::class)->sendNetworkDeviceAlert(
+                $olt->name ?? 'OLT ' . $olt->code,
+                $olt->ip_address ?? '-',
+                $status,
+                $details,
+                'OLT Fiber Optic'
+            );
+        } catch (Throwable $e) {
+            Log::warning('OLT Telegram alert failed: ' . $e->getMessage());
         }
     }
 

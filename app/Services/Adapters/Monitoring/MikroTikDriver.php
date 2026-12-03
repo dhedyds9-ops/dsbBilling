@@ -648,4 +648,56 @@ class MikroTikDriver implements DeviceMonitorInterface
         }
         return [];
     }
+
+    /**
+     * Cek konektivitas IP target (mis. IP TR-069 pelanggan Hotspot) langsung dari MikroTik.
+     *
+     * @return bool|null true jika ada balasan ping, false jika seluruh paket timeout, null jika router/API gagal.
+     */
+    public function pingHost($device, string $targetIp, int $count = 2): ?bool
+    {
+        $cleanIp = trim($targetIp);
+        if ($cleanIp === '' || $cleanIp === '0.0.0.0' || !filter_var($cleanIp, FILTER_VALIDATE_IP)) {
+            return null;
+        }
+
+        try {
+            $client = $this->getClient($device);
+            if (!$client) {
+                return null;
+            }
+
+            $q = new Query('/tool/ping');
+            $q->equal('address', $cleanIp);
+            $q->equal('count', (string) max(1, min($count, 5)));
+            $q->equal('interval', '00:00:00.250');
+
+            $rows = $client->query($q)->read();
+            if (!is_array($rows) || empty($rows)) {
+                return false;
+            }
+
+            foreach ($rows as $row) {
+                $received = (int) ($row['received'] ?? 0);
+                if ($received > 0) {
+                    return true;
+                }
+                if (isset($row['status']) && $row['status'] === '' && !isset($row['received'])) {
+                    return true;
+                }
+                if (isset($row['time']) && $row['time'] !== '' && ($row['status'] ?? '') !== 'timeout') {
+                    return true;
+                }
+            }
+
+            return false;
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::debug('[MikroTikDriver] pingHost failed', [
+                'router' => is_object($device) ? ($device->name ?? 'unknown') : 'unknown',
+                'target_ip' => $cleanIp,
+                'error' => $e->getMessage(),
+            ]);
+            return null;
+        }
+    }
 }

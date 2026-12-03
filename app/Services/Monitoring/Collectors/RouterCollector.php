@@ -22,8 +22,10 @@ class RouterCollector extends BaseCollector
         private AlertEngine $alertEngine,
         private OnlineSessionStore $onlineSessionStore,
         private ?\App\Services\Telegram\TelegramService $telegram = null,
+        private ?\App\Services\Monitoring\HotspotTr069MonitorService $hotspotTr069Monitor = null,
     ) {
         $this->telegram = $telegram ?? app(\App\Services\Telegram\TelegramService::class);
+        $this->hotspotTr069Monitor = $hotspotTr069Monitor ?? app(\App\Services\Monitoring\HotspotTr069MonitorService::class);
     }
     
     public function collect(): void
@@ -189,6 +191,13 @@ class RouterCollector extends BaseCollector
             $this->updatePppSessions($router, $pppSessions, $hasPppBaseline);
             Cache::put($baselineCacheKey, true, now()->addDays(7));
             $this->updateHotspotSessions($router, $hotspotSessions);
+
+            try {
+                $this->hotspotTr069Monitor?->probeRouterHotspotDevices($router, $this->driver);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('[RouterCollector] Hotspot TR-069 probe non-fatal: ' . $e->getMessage());
+            }
+
             $this->updateQueueStats($router, $queueStats);
             
             // Update cache with standardized key

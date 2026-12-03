@@ -32,10 +32,10 @@ class AcsEvaluateStaleDevices extends Command
     {
         $deviceIntervals = [];
 
-        // 1. Auto-refresh last_inform directly from GenieACS NBI (lightweight projection)
+        // 1. Auto-refresh last_inform & ConnectionRequestURL directly from GenieACS NBI (lightweight projection)
         try {
             $acsDriver = app(\App\Services\Adapters\Monitoring\GenieACSDriver::class);
-            $projection = '_id,_lastInform,_deviceId._SerialNumber,InternetGatewayDevice.ManagementServer.PeriodicInformInterval,Device.ManagementServer.PeriodicInformInterval';
+            $projection = '_id,_lastInform,_ip,_deviceId._SerialNumber,InternetGatewayDevice.ManagementServer.PeriodicInformInterval,Device.ManagementServer.PeriodicInformInterval,InternetGatewayDevice.ManagementServer.ConnectionRequestURL,Device.ManagementServer.ConnectionRequestURL';
             $gDevices = $acsDriver->listDevices(['projection' => $projection], 5000);
             if (!empty($gDevices)) {
                 foreach ($gDevices as $gd) {
@@ -47,32 +47,58 @@ class AcsEvaluateStaleDevices extends Command
                     $snClean = strtoupper(\App\Services\ACS\MonitoringService::extractSerialFromGeniePayload($gd));
                     $interval = \App\Services\ACS\MonitoringService::extractInformInterval($gd);
 
-                    if (!empty($gd['_lastInform'])) {
-                        try {
-                            $dt = Carbon::parse($gd['_lastInform']);
-                            $matchedIds = ACSDevice::withoutGlobalScopes()
-                                ->where(function ($q) use ($gId, $snClean) {
-                                    $q->where('uuid', $gId);
-                                    if ($snClean !== '') {
-                                        $q->orWhereRaw('UPPER(serial_number) = ?', [$snClean]);
-                                    }
-                                })
-                                ->pluck('id')
-                                ->all();
+                    $connReqUrl = $gd['InternetGatewayDevice']['ManagementServer']['ConnectionRequestURL']['_value']
+                        ?? $gd['Device']['ManagementServer']['ConnectionRequestURL']['_value']
+                        ?? null;
+                    $tr069Ip = null;
+                    if (is_string($connReqUrl) && trim($connReqUrl) !== '') {
+                        $host = parse_url(trim($connReqUrl), PHP_URL_HOST);
+                        if ($host && $host !== '0.0.0.0' && filter_var($host, FILTER_VALIDATE_IP)) {
+                            $tr069Ip = $host;
+                        }
+                    }
+                    if (!$tr069Ip && !empty($gd['_ip']) && $gd['_ip'] !== '0.0.0.0' && filter_var((string) $gd['_ip'], FILTER_VALIDATE_IP)) {
+                        $tr069Ip = trim((string) $gd['_ip']);
+                    }
 
-                            if (!empty($matchedIds)) {
-                                ACSDevice::withoutGlobalScopes()
-                                    ->whereIn('id', $matchedIds)
-                                    ->update([
-                                        'last_inform' => $dt,
-                                        'last_contact' => $dt,
-                                    ]);
-
-                                foreach ($matchedIds as $mId) {
-                                    $deviceIntervals[$mId] = $interval;
-                                }
+                    $matchedDevices = ACSDevice::withoutGlobalScopes()
+                        ->where(function ($q) use ($gId, $snClean) {
+                            $q->where('uuid', $gId);
+                            if ($snClean !== '') {
+                                $q->orWhereRaw('UPPER(serial_number) = ?', [$snClean]);
                             }
-                        } catch (\Throwable) {}
+                        })
+                        ->get(['id', 'ip_address', 'connection_request_url']);
+
+                    if ($matchedDevices->isNotEmpty()) {
+                        $lastInformDt = null;
+                        if (!empty($gd['_lastInform'])) {
+                            try {
+                                $lastInformDt = Carbon::parse($gd['_lastInform']);
+                            } catch (\Throwable) {}
+                        }
+
+                        foreach ($matchedDevices as $matchedDev) {
+                            $devUpdate = [];
+                            if ($lastInformDt !== null) {
+                                $devUpdate['last_inform'] = $lastInformDt;
+                                $devUpdate['last_contact'] = $lastInformDt;
+                            }
+                            if (is_string($connReqUrl) && trim($connReqUrl) !== '' && !str_contains($connReqUrl, '0.0.0.0')) {
+                                $devUpdate['connection_request_url'] = trim($connReqUrl);
+                            }
+                            if ($tr069Ip !== null && (empty($matchedDev->ip_address) || $matchedDev->ip_address === '0.0.0.0')) {
+                                $devUpdate['ip_address'] = $tr069Ip;
+                            }
+
+                            if (!empty($devUpdate)) {
+                                ACSDevice::withoutGlobalScopes()
+                                    ->where('id', $matchedDev->id)
+                                    ->update($devUpdate);
+                            }
+
+                            $deviceIntervals[$matchedDev->id] = $interval;
+                        }
                     }
                 }
             }
@@ -142,6 +168,7 @@ class AcsEvaluateStaleDevices extends Command
                                     ->where('id', $device->onu_id)
                                     ->update(['last_seen_at' => $informTime]);
                             }
+                            app(\App\Services\Monitoring\HotspotTr069MonitorService::class)->seedBaselineIfUnset($device, 'UP');
                         }
                     } elseif ($elapsedSeconds > $effectiveOfflineThreshold) {
                         // Passed offline threshold -> Mark offline
@@ -192,7 +219,19 @@ class AcsEvaluateStaleDevices extends Command
         // 1. Dispatch TR-069 Status Changed Event
         event(new Tr069StatusChanged($device->uuid, $oldStatus, $newStatus, $time));
 
-        // 2. Trigger UnifiedDeviceStateEngine if linked to CustomerService
+        // 2. Kirim notifikasi Telegram IP TR-069 jika perangkat milik pelanggan Hotspot
+        try {
+            $hotspotMonitor = app(\App\Services\Monitoring\HotspotTr069MonitorService::class);
+            if ($newStatus === 'offline' && in_array($oldStatus, ['online', 'stale'], true)) {
+                $hotspotMonitor->notifyStateTransition($device, 'DOWN', 'acs_inform', 'Modem TR-069 pelanggan Hotspot tidak menghubungi GenieACS melebihi batas toleransi.');
+            } elseif ($newStatus === 'online' && $oldStatus === 'offline') {
+                $hotspotMonitor->notifyStateTransition($device, 'UP', 'acs_inform', 'Modem TR-069 pelanggan Hotspot kembali terhubung (Inform) ke GenieACS.');
+            }
+        } catch (\Throwable $e) {
+            Log::warning("AcsEvaluateStaleDevices: Hotspot TR-069 alert failed for device {$device->id}: {$e->getMessage()}");
+        }
+
+        // 3. Trigger UnifiedDeviceStateEngine if linked to CustomerService
         $cs = $device->customerService
             ?? ($device->onu_id ? CustomerService::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])->where('onu_id', $device->onu_id)->first() : null);
 

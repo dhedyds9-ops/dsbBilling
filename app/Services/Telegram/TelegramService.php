@@ -136,7 +136,7 @@ class TelegramService
                 || str_contains($events, 'all') 
                 || str_contains($events, $eventLower) 
                 || ($eventLower === 'installation' && str_contains($events, 'ticket'))
-                || (in_array($eventLower, ['alarm', 'outage', 'pppoe'], true) && (str_contains($events, 'alarm') || str_contains($events, 'outage') || str_contains($events, 'noc') || str_contains($events, 'pppoe')))
+                || (in_array($eventLower, ['alarm', 'outage', 'pppoe', 'hotspot', 'tr069'], true) && (str_contains($events, 'alarm') || str_contains($events, 'outage') || str_contains($events, 'noc') || str_contains($events, 'pppoe') || str_contains($events, 'hotspot') || str_contains($events, 'tr069')))
                 || ($eventLower === 'attendance' && (str_contains($events, 'absen') || str_contains($events, 'workforce') || count($this->chatIds) === 1))
             ) {
                 $this->sendDirectOrQueue($message, (string)$chat['id'], $parseMode);
@@ -454,7 +454,7 @@ class TelegramService
             $msg .= "🏷️ <b>Pelanggan:</b> {$safeCustomer}\n";
         }
 
-        $msg .= "🌐 <b>IP Address:</b> <code>{$safeIp}</code>\n"
+        $msg .= "🌐 <b>IP PPPoE:</b> <code>{$safeIp}</code>\n"
             . "📡 <b>Router:</b> {$safeRouter}\n";
 
         if (!empty($callerId)) {
@@ -469,41 +469,131 @@ class TelegramService
         $this->broadcastEvent('pppoe', $msg, 'HTML');
     }
 
-    public function sendOnuRedamanAlert(array $data, string $chatId = null): void
-    {
-        $message = "dsbilling Resume: Redaman TINGGI\n";
-        $message .= "---------------------------\n";
-        $message .= "Nomor ID: " . ($data['customer_id'] ?? '-') . "\n";
-        $message .= "ONU Status: ONLINE\n";
-        $message .= "CLID: " . ($data['clid'] ?? '-') . "\n";
-        $message .= "Port: " . ($data['port'] ?? '-') . "\n";
-        $message .= "ONT S/N: " . ($data['serial_number'] ?? '-') . "\n";
-        $message .= "OLT Rx dBm: " . ($data['olt_rx'] ?? '-') . "\n";
-        $message .= "ONU Rx dBm: " . ($data['onu_rx'] ?? '-') . "\n";
-        $message .= "ONU Type: " . ($data['onu_type'] ?? '-') . "\n";
-        $message .= "IP Global: " . ($data['ip_address'] ?? '-') . "\n";
-        $message .= "Jarak: " . ($data['distance'] ?? '-') . "\n";
-        $message .= "----------------------\n";
-        $message .= "Paket: " . ($data['package'] ?? '-') . "\n";
-        $message .= "Profile: " . ($data['profile_up'] ?? '-') . "\n";
-        $message .= "Profile: " . ($data['profile_down'] ?? '-') . "\n";
-        $message .= "----------------------\n";
-        $message .= "Mulai: " . ($data['start_time'] ?? '-') . "\n";
-        $message .= "Selesai: " . ($data['end_time'] ?? '') . "\n";
-        $message .= "Upload: " . ($data['upload'] ?? '-') . "\n";
-        $message .= "Download: " . ($data['download'] ?? '-') . "\n";
-        $message .= "Status Koneksi: " . ($data['connection_status'] ?? 'Online') . "\n";
-
-        if ($chatId) {
-            $this->sendMessage($message, $chatId, 'HTML');
+    /**
+     * Notifikasi Pelanggan Hotspot berbasis IP TR-069 (UP / DOWN) ke Bot Telegram
+     */
+    public function sendHotspotTr069Alert(
+        string $username,
+        string $tr069Ip,
+        string $status, // 'UP' | 'DOWN'
+        string $deviceSerial = '-',
+        ?string $customerName = null,
+        ?string $routerName = null,
+        ?string $details = null
+    ): void {
+        if (!(bool) Setting::getValue('telegram.notify_hotspot_tr069', true)) {
             return;
         }
 
-        foreach ($this->chatIds as $chat) {
-            if (!empty($chat['enabled'])) {
-                $this->sendMessage($message, $chat['id'], 'HTML');
+        $statusUpper = strtoupper(trim($status));
+        $isUp = in_array($statusUpper, ['UP', 'ONLINE', 'RECOVERED', 'CONNECTED', 'ACTIVE'], true);
+        $icon = $isUp ? '🟢' : '🔴';
+        $statusBadge = $isUp ? 'UP (TERHUBUNG)' : 'DOWN (TERPUTUS)';
+        $now = now()->format('d M Y - H:i:s') . ' WIB';
+
+        $safeUsername = htmlspecialchars($username !== '' ? $username : '-', ENT_QUOTES, 'UTF-8');
+        $safeIp = htmlspecialchars($tr069Ip !== '' ? $tr069Ip : '-', ENT_QUOTES, 'UTF-8');
+        $safeSn = htmlspecialchars($deviceSerial !== '' ? $deviceSerial : '-', ENT_QUOTES, 'UTF-8');
+
+        $msg = "{$icon} <b>STATUS IP TR-069 PELANGGAN HOTSPOT</b>\n\n";
+
+        if (!empty($customerName)) {
+            $safeCustomer = htmlspecialchars($customerName, ENT_QUOTES, 'UTF-8');
+            $msg .= "🏷️ <b>Pelanggan:</b> {$safeCustomer}\n";
+        }
+
+        $msg .= "👤 <b>Akun Hotspot:</b> <code>{$safeUsername}</code>\n"
+            . "🌐 <b>IP TR-069:</b> <code>{$safeIp}</code>\n"
+            . "📠 <b>Modem / SN:</b> <code>{$safeSn}</code>\n";
+
+        if (!empty($routerName)) {
+            $safeRouter = htmlspecialchars($routerName, ENT_QUOTES, 'UTF-8');
+            $msg .= "📡 <b>Router:</b> {$safeRouter}\n";
+        }
+
+        $msg .= "📊 <b>Status:</b> <b>{$statusBadge}</b>\n"
+            . "⏰ <b>Waktu:</b> {$now}\n";
+
+        if (!empty($details)) {
+            $msg .= "📝 <b>Detail:</b> " . htmlspecialchars($details, ENT_QUOTES, 'UTF-8') . "\n";
+        }
+
+        $msg .= "\n🚀 <i>dsBilling NOC System</i>";
+
+        $this->broadcastEvent('hotspot', $msg, 'HTML');
+    }
+
+    /**
+     * Notifikasi status ONU pelanggan (Online / Offline / LOS) ke Grup Telegram.
+     *
+     * Ini adalah SSOT notifikasi status ONU — dipanggil baik oleh jalur SNMP/OLT
+     * (via UnifiedStateUpdater) maupun jalur ACS/TR-069 (via AcsMonitorAlarms),
+     * sehingga tidak ada format/pemicu ganda yang berbeda.
+     */
+    public function sendOnuStatusAlert(
+        \App\Models\ISP\Onu $onu,
+        string $status, // 'ONLINE' | 'OFFLINE' | 'LOS'
+        ?float $rxPower = null,
+        string $source = 'OLT'
+    ): void {
+        if (!(bool) Setting::getValue('telegram.notify_onu', true)) {
+            return;
+        }
+
+        $statusUpper = strtoupper(trim($status));
+        $isOnline = in_array($statusUpper, ['ONLINE', 'UP', 'ACTIVE', 'RECOVERED'], true);
+        $publishedStatus = $isOnline ? 'ONLINE' : 'OFFLINE';
+
+        // Anti-duplikasi lintas jalur (OLT & ACS): hanya kirim bila status berbeda
+        // dari notifikasi terakhir ONU ini dalam 24 jam terakhir.
+        $dedupKey = "telegram:onu:last-status:{$onu->id}";
+        if (\Illuminate\Support\Facades\Cache::get($dedupKey) === $publishedStatus) {
+            return;
+        }
+
+        // Proteksi mass-outage: jangan banjiri grup dengan notifikasi OFFLINE individual
+        // bila sedang ada insiden jaringan aktif (sudah ditangani alarm agregat RCA).
+        if (!$isOnline) {
+            $hasActiveIncident = \App\Models\ISP\NetworkIncident::where('status', 'active')->exists();
+            if ($hasActiveIncident) {
+                return;
             }
         }
+
+        $onu->loadMissing(['customerService.customer', 'odp', 'olt', 'ponPort']);
+
+        $customer = $onu->customerService?->customer;
+        $icon = $isOnline ? '🟢' : '🔴';
+        $statusBadge = $isOnline
+            ? 'ONLINE (AKTIF)'
+            : ($statusUpper === 'LOS' ? 'OFFLINE (LOS / FIBER PUTUS)' : 'OFFLINE (TERPUTUS)');
+        $now = now()->format('d M Y - H:i:s') . ' WIB';
+
+        $esc = fn ($value): string => htmlspecialchars(
+            ($value !== null && $value !== '') ? (string) $value : '-',
+            ENT_QUOTES,
+            'UTF-8'
+        );
+
+        $msg = "{$icon} <b>STATUS ONU PELANGGAN</b>\n\n"
+            . "👤 <b>Pelanggan:</b> {$esc($customer?->name)}\n"
+            . "🆔 <b>ID Pelanggan:</b> <code>{$esc($customer?->code)}</code>\n"
+            . "📦 <b>ODP:</b> {$esc($onu->odp?->name)}\n"
+            . "📡 <b>OLT / Port:</b> {$esc($onu->olt?->name)} / <code>{$esc($onu->formatted_pon_port)}</code>\n"
+            . "🔌 <b>Serial Number:</b> <code>{$esc($onu->serial_number)}</code>\n";
+
+        if ($rxPower !== null) {
+            $msg .= "📶 <b>RX Power:</b> " . htmlspecialchars((string) round($rxPower, 2), ENT_QUOTES, 'UTF-8') . " dBm\n";
+        }
+
+        $msg .= "📊 <b>Status:</b> <b>{$statusBadge}</b>\n"
+            . "🔎 <b>Sumber:</b> {$esc($source)}\n"
+            . "⏰ <b>Waktu:</b> {$now}\n\n"
+            . "🚀 <i>dsBilling NOC System</i>";
+
+        $this->broadcastEvent('alarm', $msg, 'HTML');
+
+        \Illuminate\Support\Facades\Cache::put($dedupKey, $publishedStatus, now()->addDay());
     }
 
     private function ticketUrl(mixed $id): string

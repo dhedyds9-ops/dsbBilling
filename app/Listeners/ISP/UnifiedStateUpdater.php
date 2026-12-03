@@ -35,6 +35,19 @@ class UnifiedStateUpdater implements ShouldQueue
         $onu = Onu::find($event->onuId);
         if (!$onu) return;
 
+        // SSOT notifikasi status ONU (jalur optik/OLT) ke grup Telegram.
+        // Dedup lintas-jalur & proteksi mass-outage ditangani di dalam TelegramService.
+        try {
+            app(\App\Services\Telegram\TelegramService::class)->sendOnuStatusAlert(
+                $onu,
+                $event->newStatus,
+                $event->rxPower,
+                'SNMP / OLT'
+            );
+        } catch (\Throwable $e) {
+            Log::warning('UnifiedStateUpdater: ONU Telegram alert failed: ' . $e->getMessage());
+        }
+
         // Find customer service
         $cs = CustomerService::where('onu_id', $onu->id)->first();
         if (!$cs) return;
