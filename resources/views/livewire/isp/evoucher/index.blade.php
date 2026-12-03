@@ -18,7 +18,7 @@
                 <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
                     <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 20px">search</span>
                 </span>
-                <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari Order ID, No WA, atau Profil..." class="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all dark:bg-slate-900 dark:text-slate-100">
+                <input type="search" name="evoucher_table_search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore wire:model.live.debounce.300ms="search" placeholder="Cari Order ID, No WA, atau Profil..." class="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all dark:bg-slate-900 dark:text-slate-100">
             </div>
 
             <div class="w-full sm:w-auto">

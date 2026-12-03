@@ -27,13 +27,20 @@ class Setting extends Model
 
     public static function getCacheKey(): string
     {
-        $tenant = 'central';
-        if (request()) {
+        $defaultConn = (string) config('database.default', 'sqlite');
+        $dbTarget = (string) config("database.connections.{$defaultConn}.database", '');
+
+        if (!empty($_SERVER['TENANT_NAME'])) {
+            $tenant = strtolower((string) $_SERVER['TENANT_NAME']);
+        } elseif (!app()->runningInConsole() && app()->bound('request') && request()) {
             $host = request()->getHost();
             $parts = explode('.', $host);
             $tenant = !empty($parts[0]) ? strtolower($parts[0]) : 'central';
+        } else {
+            $tenant = 'central';
         }
-        return 'settings.all.' . $tenant;
+
+        return 'settings.all.' . $tenant . '.' . md5($defaultConn . ':' . $dbTarget);
     }
 
     public static function getValue(string $key, mixed $default = null): mixed

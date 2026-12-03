@@ -117,7 +117,7 @@
         </div>
         <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/40 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
           <span class="material-symbols-outlined text-sm text-indigo-500">info</span>
-          <span><b>Format Events:</b> <code>all</code> (semua), <code>attendance</code> (absen masuk/keluar), <code>ticket</code>, <code>installation</code>, <code>alarm</code>, <code>billing</code>. Kosongkan untuk menerima seluruh notifikasi.</span>
+          <span><b>Format Events:</b> <code>all</code> (semua), <code>outage</code> (router/OLT up-down), <code>pppoe</code> (IP PPPoE up-down), <code>attendance</code>, <code>ticket</code>, <code>installation</code>, <code>alarm</code>, <code>billing</code>. Kosongkan untuk menerima seluruh notifikasi.</span>
         </div>
       </div>
 

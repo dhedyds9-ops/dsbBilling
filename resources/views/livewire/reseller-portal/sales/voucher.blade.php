@@ -104,7 +104,7 @@
                     <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
                         <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 18px">search</span>
                     </span>
-                    <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari kode voucher..." class="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all">
+                    <input type="search" name="reseller_sales_voucher_search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore wire:model.live.debounce.300ms="search" placeholder="Cari kode voucher..." class="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all">
                 </div>
                 <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
                     <select wire:model.live="filters.voucher_pool_id" class="w-full sm:w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">

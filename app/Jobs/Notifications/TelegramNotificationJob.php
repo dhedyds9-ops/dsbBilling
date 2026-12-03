@@ -22,7 +22,8 @@ class TelegramNotificationJob implements ShouldQueue
     public function __construct(
         public readonly string $message,
         public readonly string $chatId,
-        public readonly string $parseMode = 'Markdown'
+        public readonly string $parseMode = 'Markdown',
+        public readonly ?string $botTokenOverride = null
     ) {
         $this->onQueue('notifications-telegram');
     }
@@ -30,7 +31,7 @@ class TelegramNotificationJob implements ShouldQueue
     public function handle(TelegramService $telegram): void
     {
         try {
-            $success = $telegram->sendDirectMessage($this->message, $this->chatId, $this->parseMode);
+            $success = $telegram->sendDirectMessage($this->message, $this->chatId, $this->parseMode, $this->botTokenOverride);
             
             if (!$success) {
                 // The service already logs the exact API response error. We just trigger a retry by throwing.

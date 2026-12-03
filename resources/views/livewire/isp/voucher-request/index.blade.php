@@ -125,7 +125,7 @@
                     <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
                         <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 18px">search</span>
                     </span>
-                    <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari No. Request / Reseller..." class="w-full pl-9 pr-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <input type="search" name="isp_voucher_request_table_search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore wire:model.live.debounce.300ms="search" placeholder="Cari No. Request / Reseller..." class="w-full pl-9 pr-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 </div>
                 <select wire:model.live="perPage" class="py-1.5 px-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300">
                     <option value="10">10 / hal</option>

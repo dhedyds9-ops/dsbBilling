@@ -58,7 +58,10 @@ class TelegramService
      */
     public function broadcastToChannels(string $eventType, string $text): int
     {
-        $chatIds = Setting::getValue('telegram.chat_ids', []);
+        $chatIds = Setting::getValue('telegram.chatIds', []);
+        if (empty($chatIds) || !is_array($chatIds)) {
+            $chatIds = Setting::getValue('telegram.chat_ids', []);
+        }
         if (empty($chatIds) || !is_array($chatIds)) {
             return 0;
         }

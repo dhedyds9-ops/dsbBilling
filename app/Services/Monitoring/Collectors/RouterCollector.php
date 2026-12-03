@@ -120,6 +120,11 @@ class RouterCollector extends BaseCollector
                 }
             }
             
+            $baselineCacheKey = "pppoe_baseline_ready_{$router->id}";
+            $hasPppBaseline = Cache::has($baselineCacheKey)
+                || PppActiveSession::query()->where('router_id', $router->id)->exists()
+                || RouterMonitoringLog::query()->where('router_id', $router->id)->where('is_online', true)->exists();
+
             $systemInfo = $this->driver->getSystemInfo($router);
             $pppSessions = $this->driver->getPPPActive($router);
             $hotspotSessions = $this->driver->getHotspotActive($router);
@@ -181,7 +186,8 @@ class RouterCollector extends BaseCollector
             }
             $router->update($updateData);
             
-            $this->updatePppSessions($router, $pppSessions);
+            $this->updatePppSessions($router, $pppSessions, $hasPppBaseline);
+            Cache::put($baselineCacheKey, true, now()->addDays(7));
             $this->updateHotspotSessions($router, $hotspotSessions);
             $this->updateQueueStats($router, $queueStats);
             
@@ -205,6 +211,12 @@ class RouterCollector extends BaseCollector
             ]);
             
             $this->updateCache($router, false, $e->getMessage());
+
+            $existingOpenAlarm = \App\Models\Alarm::where('source_type', Router::class)
+                ->where('source_id', $router->id)
+                ->whereIn('title', ['Router is offline', 'Router monitoring error'])
+                ->where('status', 'open')
+                ->first();
             
             $this->alertEngine->createAlert(
                 'warning',
@@ -213,6 +225,20 @@ class RouterCollector extends BaseCollector
                 "Monitoring for router {$router->name} failed: {$e->getMessage()}",
                 ['exception' => $e->getMessage()]
             );
+
+            if (!$existingOpenAlarm) {
+                try {
+                    $this->telegram?->sendNetworkDeviceAlert(
+                        $router->name ?? 'MikroTik ' . $router->code,
+                        $router->ip_address ?? '-',
+                        'OFFLINE',
+                        "Gagal mengambil data API Router MikroTik: {$e->getMessage()}",
+                        'Router MikroTik'
+                    );
+                } catch (\Throwable $te) {
+                    \Illuminate\Support\Facades\Log::warning('[RouterCollector] Telegram alert error failed: ' . $te->getMessage());
+                }
+            }
         }
     }
     
@@ -224,12 +250,17 @@ class RouterCollector extends BaseCollector
         ]);
     }
     
-    private function updatePppSessions(Router $router, array $sessions): void
+    private function updatePppSessions(Router $router, array $sessions, bool $emitAlerts = false): void
     {
         $compositeKeys = [];
         $now = now();
+        $previousSessions = collect();
 
-        DB::transaction(function () use ($router, $sessions, &$compositeKeys, $now) {
+        DB::transaction(function () use ($router, $sessions, &$compositeKeys, $now, &$previousSessions) {
+            $previousSessions = PppActiveSession::query()
+                ->where('router_id', $router->id)
+                ->get(['id', 'router_id', 'name', 'caller_id', 'address']);
+
             foreach ($sessions as $session) {
                 $name = (string)($session['name'] ?? '');
                 $callerId = (string)($session['caller_id'] ?? '');
@@ -285,6 +316,103 @@ class RouterCollector extends BaseCollector
         } catch (\Throwable $e) {
             Cache::driver('array');
             \Illuminate\Support\Facades\Log::warning('OnlineSession PPPoE sync non-fatal', ['router' => $router->name, 'err' => $e->getMessage()]);
+        }
+
+        if ($emitAlerts && (bool) \App\Models\Setting::getValue('telegram.notify_pppoe_sessions', true)) {
+            $this->notifyPppoeSessionTransitions($router, $previousSessions, $sessions);
+        }
+    }
+
+    private function notifyPppoeSessionTransitions(Router $router, $previousSessions, array $currentSessions): void
+    {
+        $prevByKey = [];
+        foreach ($previousSessions as $row) {
+            $name = trim((string) ($row->name ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $address = trim((string) ($row->address ?? ''));
+            $prevByKey["{$name}|{$address}"] = [
+                'name' => $name,
+                'address' => $address,
+                'caller_id' => trim((string) ($row->caller_id ?? '')),
+            ];
+        }
+
+        $currByKey = [];
+        foreach ($currentSessions as $session) {
+            $name = trim((string) ($session['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $address = trim((string) ($session['address'] ?? ''));
+            $currByKey["{$name}|{$address}"] = [
+                'name' => $name,
+                'address' => $address,
+                'caller_id' => trim((string) ($session['caller_id'] ?? '')),
+            ];
+        }
+
+        $downSessions = array_diff_key($prevByKey, $currByKey);
+        $upSessions = array_diff_key($currByKey, $prevByKey);
+
+        if (empty($downSessions) && empty($upSessions)) {
+            return;
+        }
+
+        $usernames = collect($downSessions)
+            ->merge($upSessions)
+            ->pluck('name')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $customerNames = [];
+        if (!empty($usernames)) {
+            try {
+                $customerNames = \App\Models\ISP\PPPoEUser::query()
+                    ->withoutGlobalScopes()
+                    ->with('customerService.customer')
+                    ->whereIn('username', $usernames)
+                    ->get()
+                    ->mapWithKeys(fn ($u) => [$u->username => $u->customerService?->customer?->name])
+                    ->all();
+            } catch (\Throwable) {
+                $customerNames = [];
+            }
+        }
+
+        $routerLabel = $router->name ?? 'MikroTik ' . $router->code;
+
+        foreach ($downSessions as $item) {
+            try {
+                $this->telegram?->sendPppoeSessionAlert(
+                    $item['name'],
+                    $item['address'] !== '' ? $item['address'] : '-',
+                    'DOWN',
+                    $routerLabel,
+                    $customerNames[$item['name']] ?? null,
+                    $item['caller_id'] !== '' ? $item['caller_id'] : null
+                );
+            } catch (\Throwable $te) {
+                \Illuminate\Support\Facades\Log::warning('[RouterCollector] Telegram PPPoE DOWN alert failed: ' . $te->getMessage());
+            }
+        }
+
+        foreach ($upSessions as $item) {
+            try {
+                $this->telegram?->sendPppoeSessionAlert(
+                    $item['name'],
+                    $item['address'] !== '' ? $item['address'] : '-',
+                    'UP',
+                    $routerLabel,
+                    $customerNames[$item['name']] ?? null,
+                    $item['caller_id'] !== '' ? $item['caller_id'] : null
+                );
+            } catch (\Throwable $te) {
+                \Illuminate\Support\Facades\Log::warning('[RouterCollector] Telegram PPPoE UP alert failed: ' . $te->getMessage());
+            }
         }
     }
     

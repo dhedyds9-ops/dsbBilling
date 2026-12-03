@@ -64,8 +64,10 @@ Schedule::command('dsbilling:monitor-sla')
     ->name('Field Service SLA Monitoring & Auto-Escalation');
 
 // =================== ISP FIBER POLLING ===================
-Schedule::call(function (OltPollingService $polling) {
-    $polling->pollAll();
+Schedule::call(function () {
+    \App\Services\ACS\MonitoringService::runAcrossTenants(function () {
+        app(OltPollingService::class)->pollAll();
+    });
 })
     ->everyTenMinutes()
     ->timezone('Asia/Jakarta')
@@ -73,8 +75,10 @@ Schedule::call(function (OltPollingService $polling) {
     ->withoutOverlapping(10);
 
 // =================== ROUTER (MIKROTIK) POLLING ===================
-Schedule::call(function (RouterCollector $collector) {
-    $collector->collect();
+Schedule::call(function () {
+    \App\Services\ACS\MonitoringService::runAcrossTenants(function () {
+        app(RouterCollector::class)->collect();
+    });
 })
     ->everyMinute()
     ->timezone('Asia/Jakarta')

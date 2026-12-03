@@ -19,7 +19,7 @@
                 <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
                     <span class="material-symbols-outlined notranslate text-lg" translate="no">search</span>
                 </span>
-                <input type="text"
+                <input type="search" name="cookie_table_search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore
                        wire:model.live.debounce.300ms="search"
                        placeholder="Cari user, MAC address, domain..."
                        class="w-full pl-9 pr-9 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all">

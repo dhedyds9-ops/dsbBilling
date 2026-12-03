@@ -61,8 +61,14 @@ class OltPollingService
 
     public function pollOlt(Olt $olt): array
     {
-        @set_time_limit(55);
-        @ini_set('max_execution_time', '55');
+        if (!app()->runningInConsole()) {
+            @set_time_limit(55);
+            @ini_set('max_execution_time', '55');
+        }
+        $wasActive = in_array($olt->status, ['active', 'online'], true);
+        $wasInactive = in_array($olt->status, ['inactive', 'offline'], true);
+        $becameOnline = false;
+
         try {
             $driver = $this->registry->forOlt($olt);
             $systemInfo = $driver->getSystemInfo();
@@ -83,7 +89,7 @@ class OltPollingService
                 $ponPorts = array_slice($ponPorts, 0, $configuredCount);
             }
 
-            DB::transaction(function () use ($olt, $systemInfo, $ponPorts, $driver, $configuredCount) {
+            DB::transaction(function () use ($olt, $systemInfo, $ponPorts, $driver, $configuredCount, $wasInactive, &$becameOnline) {
                 $updateData = [
                     'status' => 'active',
                     'last_polled_at' => now(),
@@ -119,20 +125,10 @@ class OltPollingService
                     }
                 }
                 
-                $wasInactive = ($olt->status === 'inactive' || $olt->status === 'offline');
-
                 $olt->update($updateData);
 
                 if ($wasInactive && ($updateData['status'] ?? '') === 'active') {
-                    try {
-                        app(\App\Services\Telegram\TelegramService::class)->sendNetworkDeviceAlert(
-                            $olt->name ?? 'OLT ' . $olt->code,
-                            $olt->ip_address ?? '-',
-                            'ONLINE',
-                            "Koneksi SNMP ke OLT telah kembali normal dan port PON aktif.",
-                            'OLT Fiber Optic'
-                        );
-                    } catch (\Throwable) {}
+                    $becameOnline = true;
                 }
 
                 $this->recordMetric($olt, 'temperature', (float)($systemInfo['temperature'] ?? 0), 'C');
@@ -780,6 +776,18 @@ class OltPollingService
                 'onu_active_count' => $actualOnline,
             ]);
 
+            if ($becameOnline) {
+                try {
+                    app(\App\Services\Telegram\TelegramService::class)->sendNetworkDeviceAlert(
+                        $olt->name ?? 'OLT ' . $olt->code,
+                        $olt->ip_address ?? '-',
+                        'ONLINE',
+                        "Koneksi SNMP ke OLT telah kembali normal dan port PON aktif.",
+                        'OLT Fiber Optic'
+                    );
+                } catch (\Throwable) {}
+            }
+
             return [
                 'success' => true,
                 'olt_id' => $olt->id,
@@ -791,7 +799,6 @@ class OltPollingService
             $errorMsg = $e->getMessage();
             Log::warning('OLT Poll failed', ['olt_id' => $olt->id, 'msg' => $errorMsg]);
             try {
-                $wasActive = ($olt->status === 'active' || $olt->status === 'online');
                 $payload = [
                     'status' => 'inactive',
                     'last_polled_at' => now(),

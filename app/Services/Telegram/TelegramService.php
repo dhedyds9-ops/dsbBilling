@@ -13,10 +13,18 @@ class TelegramService
 
     public function __construct()
     {
+        $this->reloadConfig();
+    }
+
+    public function reloadConfig(): void
+    {
         $botConfig = Setting::getValue('telegram.bot', []);
         $this->botToken = !empty($botConfig['bot_token']) ? $botConfig['bot_token'] : Setting::getValue('telegram.bot_token', null);
-        
+
         $savedChats = Setting::getValue('telegram.chatIds', []);
+        if (empty($savedChats)) {
+            $savedChats = Setting::getValue('telegram.chat_ids', []);
+        }
         if (!empty($savedChats)) {
             $this->chatIds = $savedChats;
         } else {
@@ -25,6 +33,8 @@ class TelegramService
                 $this->chatIds = [
                     ['id' => $defaultChat, 'name' => 'Default Group', 'enabled' => true, 'events' => 'alarm,ticket,installation']
                 ];
+            } else {
+                $this->chatIds = [];
             }
         }
     }
@@ -62,7 +72,7 @@ class TelegramService
         }
 
         try {
-            \App\Jobs\Notifications\TelegramNotificationJob::dispatch($message, $chatId, $parseMode);
+            \App\Jobs\Notifications\TelegramNotificationJob::dispatch($message, $chatId, $parseMode, $this->botToken);
             return true;
         } catch (\Throwable $qe) {
             Log::error('[TelegramService] Queue dispatch failed: ' . $qe->getMessage());
@@ -73,12 +83,13 @@ class TelegramService
     /**
      * Executes the actual HTTP POST to Telegram API directly.
      */
-    public function sendDirectMessage(string $message, string $chatId, string $parseMode = 'HTML'): bool
+    public function sendDirectMessage(string $message, string $chatId, string $parseMode = 'HTML', ?string $botTokenOverride = null): bool
     {
-        if (!$this->isEnabled()) return false;
+        $token = $botTokenOverride ?: $this->botToken;
+        if (empty($token)) return false;
 
         try {
-            $url = "https://api.telegram.org/bot{$this->botToken}/sendMessage";
+            $url = "https://api.telegram.org/bot{$token}/sendMessage";
             $response = Http::timeout(10)->withOptions(['force_ip_resolve' => 'v4'])->post($url, [
                 'chat_id' => $chatId,
                 'text' => $message,
@@ -110,20 +121,23 @@ class TelegramService
      */
     public function broadcastEvent(string $eventType, string $message, string $parseMode = 'HTML'): void
     {
+        $this->reloadConfig();
         if (!$this->isEnabled()) return;
 
+        $eventLower = strtolower(trim($eventType));
+
         foreach ($this->chatIds as $chat) {
-            if (empty($chat['enabled'])) continue;
+            if (empty($chat['enabled']) || empty($chat['id'])) continue;
 
             $events = strtolower((string)($chat['events'] ?? ''));
             // Cocokkan eventType atau jika chat mengaktifkan semua event
             if (
                 $events === '' 
                 || str_contains($events, 'all') 
-                || str_contains($events, strtolower($eventType)) 
-                || ($eventType === 'installation' && str_contains($events, 'ticket'))
-                || (in_array(strtolower($eventType), ['alarm', 'outage']) && (str_contains($events, 'alarm') || str_contains($events, 'outage') || str_contains($events, 'noc')))
-                || ($eventType === 'attendance' && (str_contains($events, 'absen') || str_contains($events, 'workforce') || count($this->chatIds) === 1))
+                || str_contains($events, $eventLower) 
+                || ($eventLower === 'installation' && str_contains($events, 'ticket'))
+                || (in_array($eventLower, ['alarm', 'outage', 'pppoe'], true) && (str_contains($events, 'alarm') || str_contains($events, 'outage') || str_contains($events, 'noc') || str_contains($events, 'pppoe')))
+                || ($eventLower === 'attendance' && (str_contains($events, 'absen') || str_contains($events, 'workforce') || count($this->chatIds) === 1))
             ) {
                 $this->sendDirectOrQueue($message, (string)$chat['id'], $parseMode);
             }
@@ -387,20 +401,72 @@ class TelegramService
 
         $now = now()->format('d M Y - H:i:s') . ' WIB';
 
+        $safeDeviceName = htmlspecialchars($deviceName, ENT_QUOTES, 'UTF-8');
+        $safeDeviceType = htmlspecialchars($deviceType, ENT_QUOTES, 'UTF-8');
+        $safeIpAddress = htmlspecialchars($ipAddress, ENT_QUOTES, 'UTF-8');
+
         $msg = "{$icon} <b>STATUS PERANGKAT JARINGAN</b>\n\n"
-            . "📡 <b>Perangkat:</b> {$deviceName}\n"
-            . "🏷️ <b>Tipe:</b> {$deviceType}\n"
-            . "🌐 <b>IP Address:</b> <code>{$ipAddress}</code>\n"
+            . "📡 <b>Perangkat:</b> {$safeDeviceName}\n"
+            . "🏷️ <b>Tipe:</b> {$safeDeviceType}\n"
+            . "🌐 <b>IP Address:</b> <code>{$safeIpAddress}</code>\n"
             . "📊 <b>Status:</b> <b>{$statusBadge}</b>\n"
             . "⏰ <b>Waktu:</b> {$now}\n";
 
         if (!empty($details)) {
-            $msg .= "📝 <b>Detail:</b> " . htmlspecialchars($details) . "\n";
+            $msg .= "📝 <b>Detail:</b> " . htmlspecialchars($details, ENT_QUOTES, 'UTF-8') . "\n";
         }
 
         $msg .= "\n🚀 <i>dsBilling NOC System</i>";
 
         $this->broadcastEvent('outage', $msg, 'HTML');
+    }
+
+    /**
+     * Notifikasi PPPoE Session / IP Client (UP / DOWN / IP CHANGE) ke Bot Telegram
+     */
+    public function sendPppoeSessionAlert(
+        string $username,
+        string $ipAddress,
+        string $status, // 'UP' | 'DOWN'
+        string $routerName = '-',
+        ?string $customerName = null,
+        ?string $callerId = null
+    ): void {
+        if (!(bool) Setting::getValue('telegram.notify_pppoe_sessions', true)) {
+            return;
+        }
+
+        $statusUpper = strtoupper(trim($status));
+        $isUp = in_array($statusUpper, ['UP', 'ONLINE', 'RECOVERED', 'CONNECTED'], true);
+        $icon = $isUp ? '🟢' : '🔴';
+        $statusBadge = $isUp ? 'UP (TERHUBUNG)' : 'DOWN (TERPUTUS)';
+        $now = now()->format('d M Y - H:i:s') . ' WIB';
+
+        $safeUsername = htmlspecialchars($username !== '' ? $username : '-', ENT_QUOTES, 'UTF-8');
+        $safeIp = htmlspecialchars($ipAddress !== '' ? $ipAddress : '-', ENT_QUOTES, 'UTF-8');
+        $safeRouter = htmlspecialchars($routerName !== '' ? $routerName : '-', ENT_QUOTES, 'UTF-8');
+
+        $msg = "{$icon} <b>STATUS IP PPPoE CLIENT</b>\n\n"
+            . "👤 <b>Username PPPoE:</b> <code>{$safeUsername}</code>\n";
+
+        if (!empty($customerName)) {
+            $safeCustomer = htmlspecialchars($customerName, ENT_QUOTES, 'UTF-8');
+            $msg .= "🏷️ <b>Pelanggan:</b> {$safeCustomer}\n";
+        }
+
+        $msg .= "🌐 <b>IP Address:</b> <code>{$safeIp}</code>\n"
+            . "📡 <b>Router:</b> {$safeRouter}\n";
+
+        if (!empty($callerId)) {
+            $safeCaller = htmlspecialchars($callerId, ENT_QUOTES, 'UTF-8');
+            $msg .= "🔌 <b>MAC / Caller ID:</b> <code>{$safeCaller}</code>\n";
+        }
+
+        $msg .= "📊 <b>Status:</b> <b>{$statusBadge}</b>\n"
+            . "⏰ <b>Waktu:</b> {$now}\n\n"
+            . "🚀 <i>dsBilling NOC System</i>";
+
+        $this->broadcastEvent('pppoe', $msg, 'HTML');
     }
 
     public function sendOnuRedamanAlert(array $data, string $chatId = null): void

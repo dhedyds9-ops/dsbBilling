@@ -107,7 +107,8 @@
                     <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
                         <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 18px">search</span>
                     </span>
-                    <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari kode / pelanggan..." class="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all dark:bg-slate-900 dark:text-slate-100">
+                    <input type="search" name="voucher_table_search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore
+                           wire:model.live.debounce.300ms="search" placeholder="Cari kode / pelanggan..." class="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all dark:bg-slate-900 dark:text-slate-100">
                 </div>
                 <select wire:model.live="filters.voucher_pool_id" class="w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer dark:bg-slate-900 dark:text-slate-100 shrink-0">
                     <option value="">Semua Tanggal Buat</option>
