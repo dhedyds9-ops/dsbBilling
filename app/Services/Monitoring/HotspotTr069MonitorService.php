@@ -255,14 +255,13 @@ class HotspotTr069MonitorService
                 $hasPrevState = Cache::has($stateKey);
                 $wasOnline = in_array($device->status, ['online', 'active'], true);
 
-                $updateFields = ['last_contact' => now()];
-                if (!$wasOnline) {
-                    $updateFields['status'] = 'online';
-                }
+                // Observer murni: JANGAN menulis status/last_contact ACSDevice di jalur ping.
+                // SSOT status & kesegaran perangkat tetap Inform GenieACS (AcsMonitorAlarms/MonitoringService);
+                // menulisnya di sini menyebabkan konflik dua-penulis (flapping) dan memasking deteksi stale.
+                // Hanya lengkapi ip_address bila masih kosong (enrichment tanpa menimpa data Inform).
                 if (empty($device->ip_address) || $device->ip_address === '0.0.0.0') {
-                    $updateFields['ip_address'] = $tr069Ip;
+                    $device->update(['ip_address' => $tr069Ip]);
                 }
-                $device->update($updateFields);
 
                 if (!$hasPrevState && $wasOnline) {
                     $this->seedBaselineIfUnset($device, 'UP');
@@ -287,8 +286,10 @@ class HotspotTr069MonitorService
                     continue;
                 }
 
-                if ($device->status !== 'offline') {
-                    $device->update(['status' => 'offline']);
+                // Jangan timpa status via ping bila perangkat masih aktif melapor via Inform
+                // (kemungkinan besar hanya ICMP yang diblokir, bukan perangkat benar-benar down).
+                if (!$this->isInformStale($device)) {
+                    continue;
                 }
 
                 $this->notifyStateTransition(
@@ -372,6 +373,44 @@ class HotspotTr069MonitorService
     {
         $upper = strtoupper(trim($status));
         return in_array($upper, ['UP', 'ONLINE', 'ACTIVE', 'RECOVERED', 'CONNECTED'], true) ? 'UP' : 'DOWN';
+    }
+
+    /**
+     * Ambang batas online TR-069 (SSOT sama dengan MonitoringService) untuk menilai
+     * apakah perangkat masih aktif melapor via Inform. Jika belum stale, jalur ping
+     * tidak boleh menurunkan status (hanya ICMP yang kemungkinan diblokir).
+     */
+    private function isInformStale(ACSDevice $device): bool
+    {
+        $lastInform = $device->last_inform;
+        if (!$lastInform) {
+            return true;
+        }
+
+        $threshold = \App\Services\ACS\MonitoringService::computeOnlineThresholdSeconds();
+
+        return $lastInform->lt(now()->subSeconds($threshold));
+    }
+
+    /**
+     * Cache key untuk state UP/DOWN terakhir pelanggan Hotspot (deduplikasi transisi).
+     */
+    private function stateCacheKey(int $deviceId, string $uuid): string
+    {
+        $ref = trim($uuid) !== '' ? trim($uuid) : (string) $deviceId;
+
+        return "hotspot_tr069_state_{$ref}";
+    }
+
+    /**
+     * Cache key penanda bahwa IP TR-069 perangkat terbukti pernah merespons ICMP ping.
+     * Hanya perangkat yang lulus penanda ini yang boleh ditandai DOWN via jalur ping.
+     */
+    private function pingCacheKey(int $deviceId, string $uuid): string
+    {
+        $ref = trim($uuid) !== '' ? trim($uuid) : (string) $deviceId;
+
+        return "hotspot_tr069_ping_supported_{$ref}";
     }
 
     private function isValidMonitorIp(string $ip): bool

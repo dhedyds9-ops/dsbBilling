@@ -79,6 +79,15 @@ class Index extends AdminComponent
         ],
     ];
 
+    public array $notifications = [
+        'notify_olt' => true,
+        'notify_onu' => true,
+        'notify_hotspot_tr069' => true,
+        'notify_acs_alarms' => true,
+        'notify_acs_online' => false,
+        'notify_pppoe_sessions' => true,
+    ];
+
     public string $testChatId = '';
     public string $testMessage = 'Ini adalah test message dari dsBilling Enterprise via Telegram Bot API.';
     public ?string $testResult = null;
@@ -110,6 +119,13 @@ class Index extends AdminComponent
         if (!empty($savedTemplates)) {
             $this->templates = $savedTemplates;
         }
+
+        foreach (array_keys($this->notifications) as $notifyKey) {
+            $this->notifications[$notifyKey] = (bool) \App\Models\Setting::getValue(
+                'telegram.' . $notifyKey,
+                $this->notifications[$notifyKey]
+            );
+        }
     }
 
     public function authorizeAccess(): void
@@ -140,6 +156,10 @@ class Index extends AdminComponent
             \App\Models\Setting::setValue('telegram.bot', $this->bot);
             \App\Models\Setting::setValue('telegram.chatIds', $this->chatIds);
             \App\Models\Setting::setValue('telegram.templates', $this->templates);
+
+            foreach ($this->notifications as $notifyKey => $enabled) {
+                \App\Models\Setting::setValue('telegram.' . $notifyKey, (bool) $enabled);
+            }
 
             $this->savedStatus = 'success';
             session()->flash('success', 'Konfigurasi Telegram Bot disimpan.');

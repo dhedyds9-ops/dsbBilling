@@ -137,9 +137,11 @@ class HotspotTr069AndPppoeMonitoringTest extends TestCase
         $makeCollector(true)->collect();
         Http::assertNothingSent();
 
-        // 2. Poll kedua: IP TR-069 tidak merespons ping -> status turun offline & kirim Telegram DOWN
+        // 2. Poll kedua: Inform sudah stale + IP TR-069 tidak merespons ping -> kirim Telegram DOWN.
+        // Probe ping bersifat observer murni: TIDAK mengubah status ACSDevice (SSOT status = Inform GenieACS).
+        $acsDevice->update(['last_inform' => now()->subMinutes(40), 'last_contact' => now()->subMinutes(40)]);
         $makeCollector(false)->collect();
-        $this->assertSame('offline', $acsDevice->fresh()->status);
+        $this->assertSame('online', $acsDevice->fresh()->status, 'Probe ping tidak boleh menulis status ACSDevice.');
 
         Http::assertSent(function ($request) {
             $body = $request->data();
@@ -151,9 +153,8 @@ class HotspotTr069AndPppoeMonitoringTest extends TestCase
                 && str_contains($body['text'], 'ZTEGHS000001');
         });
 
-        // 3. Poll ketiga: IP TR-069 merespons ping kembali -> status pulih online & kirim Telegram UP
+        // 3. Poll ketiga: IP TR-069 merespons ping kembali -> kirim Telegram UP
         $makeCollector(true)->collect();
-        $this->assertSame('online', $acsDevice->fresh()->status);
 
         Http::assertSent(function ($request) {
             $body = $request->data();

@@ -122,6 +122,35 @@
       </div>
 
       <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/30 font-semibold text-slate-900 dark:text-slate-100">Kategori Notifikasi</div>
+        <div class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+          @php
+            $notifyOptions = [
+              'notify_olt' => ['Server OLT', 'Status Online/Offline & gangguan host OLT.'],
+              'notify_onu' => ['Status ONU Pelanggan', 'ONU/LOS berubah status (jalur OLT & ACS/TR-069).'],
+              'notify_hotspot_tr069' => ['IP TR-069 Hotspot', 'Reachability IP TR-069 pelanggan Hotspot via ping.'],
+              'notify_acs_alarms' => ['Alarm Perangkat ACS', 'Perangkat ACS masuk kondisi offline/alarm.'],
+              'notify_acs_online' => ['Recovery ACS', 'Notifikasi saat perangkat ACS kembali online.'],
+              'notify_pppoe_sessions' => ['Sesi PPPoE', 'Sesi PPPoE pelanggan terhubung/terputus.'],
+            ];
+          @endphp
+          @foreach($notifyOptions as $key => [$label, $desc])
+            <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-700/30 cursor-pointer">
+              <input type="checkbox" wire:model="notifications.{{ $key }}" class="mt-0.5 rounded border-slate-300 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+              <span class="min-w-0">
+                <span class="block text-xs font-semibold text-slate-800 dark:text-slate-100">{{ $label }}</span>
+                <span class="block text-[11px] text-slate-500 dark:text-slate-400">{{ $desc }}</span>
+              </span>
+            </label>
+          @endforeach
+        </div>
+        <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/40 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
+          <span class="material-symbols-outlined text-sm text-indigo-500">info</span>
+          <span>Kategori ini adalah saklar global per jenis notifikasi. Pengaturan <b>Events</b> per Chat ID di atas menentukan ke grup mana notifikasi dikirim.</span>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
         <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/30 font-semibold text-slate-900 dark:text-slate-100">Template Pesan</div>
         <div class="divide-y divide-slate-100 dark:divide-slate-700/60">
           @foreach($templates as $i => $t)
