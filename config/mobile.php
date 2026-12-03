@@ -2,12 +2,12 @@
 
 return [
     'staff' => [
-        'latest_version_code' => 10139,
-        'latest_version_name' => '1.1.39',
+        'latest_version_code' => 10140,
+        'latest_version_name' => '1.1.40',
         'minimum_supported_code' => 1,
         'apk_filename' => 'dsbilling-staff.apk',
         'download_url' => env('APP_URL', 'https://winets.mstore.id') . '/download-app/staff.apk',
-        'release_notes' => "dsBilling Staff & Reseller v1.1.39:\n- Tampilan Tab Perangkat (GenieACS & ONU OLT): Penghapusan baris filter duplikat di bawah kolom pencarian; kartu ringkasan atas (Total Modem, Online, Offline, Redaman) kini berfungsi langsung sebagai filter.\n- Perbaikan Summon Live & Detail Work Order: Penghapusan query kolom company_id yang menyebabkan gagal summon serta pembukaan detail SPK lintas cabang tanpa error.\n- Deduplikasi 1 Tiket = 1 SPK: Pembuatan tiket PSB menghasilkan tepat 1 Work Order instalasi beserta alamat lengkap pelanggan.",
+        'release_notes' => "dsBilling Staff & Reseller v1.1.40:\n- Multi-SSID Huawei & FiberHome: Perbaikan aktivasi dan konfigurasi SSID 2, 3, 4 serta 5G tanpa CWMP Fault 9005 atau bentrok indeks band.\n- Konsistensi Dark & Light Mode: Penyeragaman seluruh token warna ds_*, login_*, drawable, layout layar, dialog, adapter daftar, dan kontrol toggle tema.\n- Sinkronisasi Pengaturan Wi-Fi: Pengiriman SSID, keamanan, dan status aktif terpadu saat toggle maupun simpan dari Detail Perangkat dan Diagnostik.",
     ],
     'customer' => [
         'latest_version_code' => 10114,
