@@ -384,6 +384,25 @@ class GenieAcsService
             ->first();
 
         if (!$cs) {
+            // Fallback bila perangkat tertaut lewat tabel acs_devices.customer_service_id
+            $customerServiceIds = CustomerService::withoutGlobalScopes()
+                ->where('customer_id', $customerId)
+                ->pluck('id');
+            if ($customerServiceIds->isNotEmpty()) {
+                $ad = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
+                    ->whereIn('customer_service_id', $customerServiceIds)
+                    ->where('onu_id', $onuId)
+                    ->first();
+                if ($ad?->customer_service_id) {
+                    $cs = CustomerService::withoutGlobalScopes()->find($ad->customer_service_id);
+                    if ($cs && empty($cs->onu_id)) {
+                        try { $cs->update(['onu_id' => $onuId]); } catch (\Throwable) {}
+                    }
+                }
+            }
+        }
+
+        if (!$cs) {
             throw new Exception('Perangkat ONU tidak ditemukan atau bukan milik customer');
         }
 

@@ -23,17 +23,30 @@ class GenieAcsProvisioningService
 const now = Date.now();
 declare("InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.RXPower", {value: now});
 declare("InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.RXPower", {value: now});
+declare("InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.RXPower", {value: now});
+declare("InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TXPower", {value: now});
+declare("InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.RXPower", {value: now});
+declare("InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.TXPower", {value: now});
+declare("InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.TransceiverTemperature", {value: now});
+declare("InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.RXPower", {value: now});
+declare("InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.TXPower", {value: now});
 declare("InternetGatewayDevice.WANDevice.1.X_HW_PONInterfaceConfig.RXPower", {value: now});
 declare("InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig.1.X_ZTE-COM_RxPower", {value: now});
 declare("InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig.1.X_HW_RxPower", {value: now});
 declare("InternetGatewayDevice.WANDevice.1.WANEponInterfaceConfig.1.RxPower", {value: now});
 declare("Device.Optical.1.Transceiver.RxPower", {value: now});
 
-// Refresh LAN Hosts periodically
+// Refresh PPPoE WAN credentials & external IP
+declare("InternetGatewayDevice.WANDevice.1.WANConnectionDevice.*.WANPPPConnection.*.Username", {value: now});
+declare("InternetGatewayDevice.WANDevice.1.WANConnectionDevice.*.WANPPPConnection.*.ExternalIPAddress", {value: now});
+
+// Refresh LAN Hosts count & details periodically
+declare("InternetGatewayDevice.LANDevice.1.Hosts.HostNumberOfEntries", {value: now});
 declare("InternetGatewayDevice.LANDevice.*.Hosts.Host.*.MACAddress", {value: now});
 declare("InternetGatewayDevice.LANDevice.*.Hosts.Host.*.IPAddress", {value: now});
 declare("InternetGatewayDevice.LANDevice.*.Hosts.Host.*.HostName", {value: now});
 declare("InternetGatewayDevice.LANDevice.*.Hosts.Host.*.Active", {value: now});
+declare("InternetGatewayDevice.LANDevice.*.Hosts.Host.*.InterfaceType", {value: now});
 JS,
         ],
         'dsBilling_DefaultWifi' => [
@@ -41,19 +54,15 @@ JS,
             'script' => <<<'JS'
 // dsBilling default Wi-Fi provision (runs on every inform)
 const now = Date.now();
-const params = [
-  "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID",
-  "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.Security.ModeEnabled",
-  "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.Security.KeyPassphrase",
-  "Device.WiFi.SSID.1.SSID",
-  "Device.WiFi.AccessPoint.1.Security.ModeEnabled",
-  "Device.WiFi.AccessPoint.1.Security.KeyPassphrase"
-];
 let wifiSsid = declare("InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID", {value: now});
 if (!wifiSsid.size) {
   wifiSsid = declare("Device.WiFi.SSID.1.SSID", {value: now});
 }
-let passphrase = declare("InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.Security.KeyPassphrase", {value: now});
+declare("InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.SSID", {value: now});
+let passphrase = declare("InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.PreSharedKey.1.KeyPassphrase", {value: now});
+if (!passphrase.size) {
+  passphrase = declare("InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.KeyPassphrase", {value: now});
+}
 if (!passphrase.size) {
   passphrase = declare("Device.WiFi.AccessPoint.1.Security.KeyPassphrase", {value: now});
 }
@@ -64,8 +73,15 @@ JS,
         'dsBilling_RxPowerMonitoring' => [
             'weight' => 20,
             'script' => <<<'JS'
-// Force refresh GPON optical readings on every inform
+// Force refresh GPON/EPON optical readings on every inform
 const now = Date.now();
+declare("InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.RXPower", {value: now});
+declare("InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TXPower", {value: now});
+declare("InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.RXPower", {value: now});
+declare("InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.TXPower", {value: now});
+declare("InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.TransceiverTemperature", {value: now});
+declare("InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.RXPower", {value: now});
+declare("InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.TXPower", {value: now});
 declare("InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig.1.X_ZTE-COM_RxPower", {value: now});
 declare("InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig.1.X_ZTE-COM_TxPower", {value: now});
 declare("Device.Optical.1.Transceiver.RxPower", {value: now});

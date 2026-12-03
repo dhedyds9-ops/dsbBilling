@@ -238,6 +238,9 @@ class AcsTelemetryParser
         $vendorLower = strtolower($vendor);
         if ($vendorLower === 'zte' || str_starts_with(strtoupper($sn), 'ZTEG') || str_starts_with(strtoupper($sn), '5A544547')) {
             $rxCandidates = array_merge($rxCandidates, [
+                'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.RXPower',
+                'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.RxPower',
+                'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.1.RXPower',
                 'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.RXPower',
                 'InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig.1.X_ZTE-COM_RxPower',
                 'InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig.1.OpticalRxPower',
@@ -247,6 +250,9 @@ class AcsTelemetryParser
                 'InternetGatewayDevice.DeviceInfo.X_CT-COM_GponInterfaceConfig.RXPower',
             ]);
             $txCandidates = array_merge($txCandidates, [
+                'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TXPower',
+                'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TxPower',
+                'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.1.TXPower',
                 'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TXPower',
                 'InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig.1.X_ZTE-COM_TxPower',
                 'InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig.1.OpticalTxPower',
@@ -263,14 +269,17 @@ class AcsTelemetryParser
                 'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.RXPower',
                 'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.RxPower',
                 'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.1.RXPower',
+                'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.RXPower',
+                'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.RxPower',
+                'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.RXPower',
+                'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.RxPower',
+                'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.1.RXPower',
                 'InternetGatewayDevice.WANDevice.1.X_HW_PONInterfaceConfig.RXPower',
                 'InternetGatewayDevice.WANDevice.1.X_HW_PONInterfaceConfig.RxPower',
                 'InternetGatewayDevice.WANDevice.1.X_HW_PonInterfaceConfig.1.RXPower',
                 'InternetGatewayDevice.WANDevice.1.X_HW_PonInterfaceConfig.1.RxPower',
                 'InternetGatewayDevice.WANDevice.1.X_HW_PonInterfaceConfig.RXPower',
                 'InternetGatewayDevice.WANDevice.1.X_HW_PonInterfaceConfig.RxPower',
-                'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.RXPower',
-                'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.RxPower',
                 'InternetGatewayDevice.WANDevice.1.X_HW_DEBUG.AMP.OpticalInfo.RxPower',
                 'InternetGatewayDevice.X_HW_DEBUG.AMP.OpticalInfo.RxPower',
                 'InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig.1.X_HW_RxPower',
@@ -287,14 +296,17 @@ class AcsTelemetryParser
                 'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TXPower',
                 'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TxPower',
                 'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.1.TXPower',
+                'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.TXPower',
+                'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.TxPower',
+                'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.TXPower',
+                'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.TxPower',
+                'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.1.TXPower',
                 'InternetGatewayDevice.WANDevice.1.X_HW_PONInterfaceConfig.TXPower',
                 'InternetGatewayDevice.WANDevice.1.X_HW_PONInterfaceConfig.TxPower',
                 'InternetGatewayDevice.WANDevice.1.X_HW_PonInterfaceConfig.1.TXPower',
                 'InternetGatewayDevice.WANDevice.1.X_HW_PonInterfaceConfig.1.TxPower',
                 'InternetGatewayDevice.WANDevice.1.X_HW_PonInterfaceConfig.TXPower',
                 'InternetGatewayDevice.WANDevice.1.X_HW_PonInterfaceConfig.TxPower',
-                'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.TXPower',
-                'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.TxPower',
                 'InternetGatewayDevice.WANDevice.1.X_HW_DEBUG.AMP.OpticalInfo.TxPower',
                 'InternetGatewayDevice.X_HW_DEBUG.AMP.OpticalInfo.TxPower',
                 'InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig.1.X_HW_TxPower',
@@ -354,6 +366,9 @@ class AcsTelemetryParser
             'InternetGatewayDevice.WANDevice.1.X_HW_PonInterfaceConfig.RxPower',
             'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.RXPower',
             'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.RxPower',
+            'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.RXPower',
+            'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.RxPower',
+            'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.1.RXPower',
             'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.RXPower',
             'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.RxPower',
             'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.1.RXPower',
@@ -414,6 +429,9 @@ class AcsTelemetryParser
             'InternetGatewayDevice.WANDevice.1.X_HW_PonInterfaceConfig.TxPower',
             'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.TXPower',
             'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.TxPower',
+            'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.TXPower',
+            'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.TxPower',
+            'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.1.TXPower',
             'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TXPower',
             'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TxPower',
             'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.1.TXPower',
@@ -451,12 +469,15 @@ class AcsTelemetryParser
         ])));
 
         $tempCandidates = [
+            'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.TransceiverTemperature',
+            'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.TransceiverTemperature',
             'InternetGatewayDevice.DeviceInfo.X_HW_Temperature',
             'InternetGatewayDevice.WANDevice.1.X_HW_PONInterfaceConfig.Temperature',
             'InternetGatewayDevice.WANDevice.1.X_HW_DEBUG.AMP.OpticalInfo.Temperature',
             'InternetGatewayDevice.X_HW_DEBUG.AMP.OpticalInfo.Temperature',
             'InternetGatewayDevice.WANDevice.1.X_HW_PonInterfaceConfig.1.Temperature',
             'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.Temperature',
+            'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.Temperature',
             'InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig.1.X_HW_TransceiverTemperature',
             'InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig.1.Temperature',
             'InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig.1.X_ZTE-COM_TransceiverTemperature',
@@ -1302,29 +1323,53 @@ class AcsTelemetryParser
             }
         }
 
-        // PPPoE Client IP
+        // PPPoE Client IP (scan ordered candidates then all WANPPPConnection.*.ExternalIPAddress instances)
         $ipCandidates = [
             'VirtualParameters.pppoeIP',
             'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.ExternalIPAddress',
             'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANPPPConnection.1.ExternalIPAddress',
+            'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.3.WANPPPConnection.1.ExternalIPAddress',
+            'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.4.WANPPPConnection.1.ExternalIPAddress',
         ];
         if (!empty($pppoeMap['ip_address']['path'])) {
             array_unshift($ipCandidates, $pppoeMap['ip_address']['path']);
         }
-        $rawPppIp = self::extractValue($flat, $ipCandidates);
+        $rawPppIp = null;
+        foreach ($ipCandidates as $candPath) {
+            $candVal = self::extractValue($flat, [$candPath]);
+            if ($candVal && $candVal !== '0.0.0.0' && filter_var($candVal, FILTER_VALIDATE_IP)) {
+                $rawPppIp = (string) $candVal;
+                break;
+            }
+        }
+        if (!$rawPppIp) {
+            // Prioritaskan WANPPPConnection.*.ExternalIPAddress sebelum WANIPConnection.*.ExternalIPAddress
+            foreach ($flat as $k => $v) {
+                if (str_contains($k, 'WANPPPConnection') && str_ends_with($k, 'ExternalIPAddress') && is_scalar($v)) {
+                    $trimmedIp = trim((string) $v);
+                    if ($trimmedIp !== '' && $trimmedIp !== '0.0.0.0' && filter_var($trimmedIp, FILTER_VALIDATE_IP)) {
+                        $rawPppIp = $trimmedIp;
+                        break;
+                    }
+                }
+            }
+        }
         if (!$rawPppIp) {
             foreach ($flat as $k => $v) {
-                if (str_contains($k, 'ExternalIPAddress') && is_scalar($v) && $v !== '0.0.0.0' && filter_var($v, FILTER_VALIDATE_IP)) {
-                    $rawPppIp = (string)$v;
-                    break;
+                if (str_ends_with($k, 'ExternalIPAddress') && is_scalar($v)) {
+                    $trimmedIp = trim((string) $v);
+                    if ($trimmedIp !== '' && $trimmedIp !== '0.0.0.0' && filter_var($trimmedIp, FILTER_VALIDATE_IP)) {
+                        $rawPppIp = $trimmedIp;
+                        break;
+                    }
                 }
             }
         }
 
-        $pppoeIp = ($rawPppIp && $rawPppIp !== '0.0.0.0' && $rawPppIp !== $tr069Ip) ? $rawPppIp : null;
-        if (!$pppoeIp && $rawPppIp && !$tr069Ip) {
-            $pppoeIp = $rawPppIp;
-        }
+        // Pada banyak ISP, ConnectionRequestURL memakai IP WAN PPPoE yang sama; jangan buang PPPoE IP jika ExternalIPAddress valid
+        $pppoeIp = ($rawPppIp && $rawPppIp !== '0.0.0.0' && filter_var($rawPppIp, FILTER_VALIDATE_IP))
+            ? $rawPppIp
+            : null;
 
         return [
             'pppoe_username' => $pppoeUser,
@@ -1787,6 +1832,8 @@ class AcsTelemetryParser
             'VirtualParameters.GetTemp',
             'VirtualParameters.temperature',
             'VirtualParameters.suhu',
+            'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig.TransceiverTemperature',
+            'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.TransceiverTemperature',
             'InternetGatewayDevice.DeviceInfo.X_ZTE-COM_Temperature',
             'InternetGatewayDevice.DeviceInfo.X_HW_Temperature',
             'InternetGatewayDevice.DeviceInfo.X_FH_Temperature',

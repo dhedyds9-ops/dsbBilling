@@ -454,16 +454,26 @@ class GenieACSDriver
             }
         }
 
-        // Extract All SSIDs (1-4) for Chip Tabs
+        // Extract All SSIDs (1-5, including Huawei/ZTE 5GHz slot 5) for Chip Tabs
         $allSsids = [];
-        for ($i = 1; $i <= 4; $i++) {
+        $candidateIndices = [1, 2, 3, 4];
+        $ssid5Raw = $extract('InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.SSID')
+            ?? $extract('Device.WiFi.SSID.5.SSID');
+        if (!empty($ssid5Raw) || $wlanIndex === 5) {
+            $candidateIndices[] = 5;
+        }
+        foreach ($candidateIndices as $i) {
             if (!$bypassCustomerBinding) {
                 // Exclude if bound to Bridge WAN (e.g. ISP voucher hotspot SSID) for customer self-service
                 if (in_array($i, $bridgeWlanIndices, true)) {
                     continue;
                 }
-                // If explicit PPPoE WAN binding exists, only show SSIDs assigned to customer PPPoE
-                if (!empty($allowedWlanIndices) && !in_array($i, $allowedWlanIndices, true)) {
+                // If explicit PPPoE WAN binding exists, allow slot 5 when dual-band mapped or explicit
+                $effectiveAllowed = $allowedWlanIndices;
+                if (!empty($effectiveAllowed) && $i === 5 && in_array(2, $effectiveAllowed, true)) {
+                    $effectiveAllowed[] = 5;
+                }
+                if (!empty($effectiveAllowed) && !in_array($i, $effectiveAllowed, true)) {
                     continue;
                 }
             }
@@ -472,9 +482,10 @@ class GenieACSDriver
                 ?? $extract("Device.WiFi.SSID.{$i}.SSID")
                 ?? ($i === $wlanIndex ? $ssid : null);
 
+            $suffixLabel = $i === 1 ? ' (Utama 2.4G)' : ($i === 5 ? ' (5GHz)' : '');
             $allSsids[] = [
                 'index' => $i,
-                'name' => "SSID {$i}" . ($i === 1 ? ' (Utama)' : ''),
+                'name' => "SSID {$i}{$suffixLabel}",
                 'ssid' => $sVal ?: "SSID {$i}",
                 'is_pppoe_bound' => in_array($i, $allowedWlanIndices, true),
             ];
@@ -700,16 +711,36 @@ class GenieACSDriver
         $bridgeWlanIndices = array_values(array_unique($bridgeWlanIndices));
         $pppoeWlanIndices = array_values(array_unique($pppoeWlanIndices));
 
+        $hasWlan5 = !empty($params['InternetGatewayDevice']['LANDevice']['1']['WLANConfiguration']['5'])
+            || !empty($params['Device']['WiFi']['SSID']['5'])
+            || isset($params['InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.SSID']);
+        $wlan5Bridged = false;
+        foreach ($wans as $wItem) {
+            $nLower = strtolower($wItem['name']);
+            $isBr = in_array($wItem['connection_type'], ['PPPoE_Bridged', 'IP_Bridged'], true)
+                || str_contains($nLower, 'bridge')
+                || str_contains($nLower, 'hotspot')
+                || str_contains($nLower, 'voucher');
+            if ($isBr && preg_match('/(?:WLANConfiguration|WiFi\.(?:SSID|AccessPoint))\.5\b/i', (string) ($wItem['port_bind'] ?? ''))) {
+                $wlan5Bridged = true;
+                break;
+            }
+        }
+
         // 4. Resolve Allowed WLAN Indices
         if (!empty($pppoeWlanIndices)) {
             // Explicit PPPoE binding found: only allow SSIDs explicitly bound to PPPoE and not in bridge
+            if ($hasWlan5 && !$wlan5Bridged && in_array(2, $pppoeWlanIndices, true) && !in_array(5, $pppoeWlanIndices, true)) {
+                $pppoeWlanIndices[] = 5;
+            }
             $allowedWlanIndices = array_values(array_diff($pppoeWlanIndices, $bridgeWlanIndices));
         } elseif (!empty($bridgeWlanIndices)) {
-            // Bridge WAN found with specific SSIDs: allow any SSID (1..4) except those bound to bridge
-            $allowedWlanIndices = array_values(array_diff([1, 2, 3, 4], $bridgeWlanIndices));
+            // Bridge WAN found with specific SSIDs: allow any SSID except those bound to bridge
+            $defaults = ($hasWlan5 && !$wlan5Bridged) ? [1, 2, 3, 4, 5] : [1, 2, 3, 4];
+            $allowedWlanIndices = array_values(array_diff($defaults, $bridgeWlanIndices));
         } else {
             // Normal setup without port-binding differentiation
-            $allowedWlanIndices = [1, 2, 3, 4];
+            $allowedWlanIndices = ($hasWlan5 && !$wlan5Bridged) ? [1, 2, 3, 4, 5] : [1, 2, 3, 4];
         }
 
         return [
@@ -929,6 +960,8 @@ class GenieACSDriver
             $opticalObjects = [];
             if (str_contains($vendor, 'huawei') || str_starts_with($sn, 'HWTC') || str_starts_with($sn, '48575443') || str_starts_with($pc, 'HG8') || str_starts_with($pc, 'EG8') || str_starts_with($pc, 'HS8')) {
                 $opticalObjects = [
+                    'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig',
+                    'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig',
                     'InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig',
                     'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig',
                     'InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig',
@@ -937,6 +970,7 @@ class GenieACSDriver
                 ];
             } elseif (str_contains($vendor, 'zte') || str_starts_with($sn, 'ZTEG') || str_starts_with($sn, '5A544547') || str_starts_with($pc, 'F6') || str_starts_with($pc, 'ZXHN')) {
                 $opticalObjects = [
+                    'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig',
                     'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig',
                     'InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig',
                 ];
@@ -948,7 +982,10 @@ class GenieACSDriver
                 ];
             } else {
                 $opticalObjects = [
+                    'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig',
                     'InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig',
+                    'InternetGatewayDevice.WANDevice.1.X_HW_GponInterfaceConfig',
+                    'InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig',
                     'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig',
                     'InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig',
                     'InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig',
@@ -1836,6 +1873,45 @@ JS;
                     'SignalStrength' => $rssi !== null ? "{$rssi} dBm" : null,
                 ];
             }
+        }
+
+        // 3b. Scan flat keys untuk Hosts.Host apabila payload GenieACS berbentuk flat dot-notation
+        $flatHostGroups = [];
+        foreach ($flat as $k => $v) {
+            if (preg_match('/^(InternetGatewayDevice\.LANDevice\.\d+\.Hosts\.Host\.\d+|Device\.Hosts\.Host\.\d+)\.(MACAddress|PhysAddress|IPAddress|HostName|Active|InterfaceType|Layer1Interface)$/i', $k, $m)) {
+                $flatHostGroups[$m[1]][$m[2]] = $v;
+            }
+        }
+        foreach ($flatHostGroups as $idxPath => $hFlat) {
+            $normMac = $cleanMac($hFlat['MACAddress'] ?? $hFlat['PhysAddress'] ?? null);
+            $rawIp = trim((string) ($hFlat['IPAddress'] ?? ''));
+            $normIp = (filter_var($rawIp, FILTER_VALIDATE_IP) && $rawIp !== '0.0.0.0') ? $rawIp : '-';
+            if (!$normMac && $normIp === '-') continue;
+            if ($normMac && in_array($normMac, $seenMacs, true)) continue;
+            if ($normMac) $seenMacs[] = $normMac;
+
+            $rawName = trim((string) ($hFlat['HostName'] ?? ''));
+            $hostName = ($rawName !== '' && $rawName !== '-' && strtolower($rawName) !== 'unknown')
+                ? $rawName
+                : ($normMac ? 'Perangkat ' . substr($normMac, -5) : 'Perangkat');
+            $rssi = $normMac ? ($assocRssiByMac[$normMac] ?? null) : null;
+            $rawIfType = trim((string) ($hFlat['InterfaceType'] ?? 'Unknown'));
+            $band = ($normMac && isset($assocBandByMac[$normMac]))
+                ? $assocBandByMac[$normMac]
+                : ($rawIfType === 'Ethernet' ? 'LAN (Kabel)' : ($rssi !== null ? 'WiFi' : $rawIfType));
+            $activeVal = trim((string) ($hFlat['Active'] ?? '1'));
+            $isActive = ($activeVal === '1' || $activeVal === 'true');
+
+            $hosts[] = [
+                'MACAddress' => $normMac ?: 'UNKNOWN',
+                'IPAddress' => $normIp,
+                'HostName' => $hostName,
+                'Active' => $isActive,
+                'InterfaceType' => $band,
+                'Layer1Interface' => trim((string) ($hFlat['Layer1Interface'] ?? 'WLAN')),
+                'RSSI' => $rssi,
+                'SignalStrength' => $rssi !== null ? "{$rssi} dBm" : null,
+            ];
         }
 
         // 4. Tambahkan juga AssociatedDevice WiFi yang belum ada di Hosts.Host

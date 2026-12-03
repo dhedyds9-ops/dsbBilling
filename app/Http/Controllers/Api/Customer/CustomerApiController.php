@@ -426,7 +426,252 @@ class CustomerApiController extends Controller
     }
 
     /**
-     * Customer Dashboard Data API.
+     * Resolve customer ONU, linked ACSDevice, and live/cached GenieACS telemetry consistently
+     * for dashboard, Wi-Fi settings, and connected devices endpoints.
+     */
+    protected function resolveCustomerOnuTelemetry(
+        Customer $customer,
+        ?CustomerService $primaryService = null,
+        ?\App\Models\ISP\PPPoEUser $pppoeUser = null,
+        bool $isHotspotService = false,
+        bool $freshLive = false
+    ): array {
+        $service = ($primaryService && !empty($primaryService->onu_id))
+            ? $primaryService
+            : (CustomerService::withoutGlobalScopes()
+                ->where('customer_id', $customer->id)
+                ->whereNotNull('onu_id')
+                ->with(['onu', 'acsDevice', 'pppoeUser'])
+                ->first() ?? $primaryService);
+
+        if (!$service) {
+            $service = CustomerService::withoutGlobalScopes()
+                ->where('customer_id', $customer->id)
+                ->with(['onu', 'acsDevice', 'pppoeUser'])
+                ->first();
+        }
+
+        $onu = $service?->onu;
+        if (!$onu && !empty($service?->onu_id)) {
+            $onu = \App\Models\ISP\Onu::withoutGlobalScopes()->find($service->onu_id);
+        }
+
+        $acsDevice = null;
+        if ($service) {
+            $acsDevice = $service->relationLoaded('acsDevice')
+                ? $service->acsDevice
+                : \App\Models\ACS\ACSDevice::withoutGlobalScopes()->where('customer_service_id', $service->id)->first();
+        }
+
+        if (!$acsDevice && $onu) {
+            $snUpper = strtoupper(trim((string) $onu->serial_number));
+            $acsDevice = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
+                ->where(function ($q) use ($onu, $snUpper) {
+                    $q->where('onu_id', $onu->id);
+                    if (!empty($onu->genieacs_device_id)) {
+                        $q->orWhere('uuid', $onu->genieacs_device_id);
+                    }
+                    if ($snUpper !== '') {
+                        $q->orWhereRaw('UPPER(serial_number) = ?', [$snUpper]);
+                    }
+                })
+                ->first();
+        }
+
+        // Fallback lookup via PPPoE username inside acs_devices.notes/attrs or customer_services
+        if (!$acsDevice) {
+            $serviceIds = CustomerService::withoutGlobalScopes()
+                ->where('customer_id', $customer->id)
+                ->pluck('id');
+            if ($serviceIds->isNotEmpty()) {
+                $acsDevice = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
+                    ->whereIn('customer_service_id', $serviceIds)
+                    ->first();
+            }
+        }
+
+        // Auto-heal ONU <-> ACSDevice <-> CustomerService relation if discovered
+        if (!$onu && $acsDevice?->onu_id) {
+            $onu = \App\Models\ISP\Onu::withoutGlobalScopes()->find($acsDevice->onu_id);
+        }
+        if (!$onu && !empty($acsDevice?->serial_number)) {
+            $snUpper = strtoupper(trim((string) $acsDevice->serial_number));
+            $onu = \App\Models\ISP\Onu::withoutGlobalScopes()
+                ->whereRaw('UPPER(serial_number) = ?', [$snUpper])
+                ->first();
+        }
+        if ($onu && $service && empty($service->onu_id)) {
+            try { $service->update(['onu_id' => $onu->id]); } catch (\Throwable) {}
+        }
+        if ($onu && $acsDevice && empty($acsDevice->onu_id)) {
+            try { $acsDevice->update(['onu_id' => $onu->id]); } catch (\Throwable) {}
+        }
+
+        $parsed = [
+            'model' => null,
+            'serial_number' => null,
+            'rx_power' => null,
+            'tx_power' => null,
+            'pppoe_ip' => null,
+            'tr069_ip' => null,
+            'wifi_ssid' => null,
+            'wifi_password' => null,
+            'connected_devices_count' => null,
+            'raw_params' => [],
+        ];
+
+        $targetDeviceId = $acsDevice?->uuid ?: ($onu?->genieacs_device_id ?: ($onu?->serial_number ?: null));
+        if (empty($targetDeviceId) && $onu) {
+            try {
+                $targetDeviceId = app(\App\Services\ISP\GenieAcsService::class)->resolveGenieAcsDeviceId($onu, $customer->id);
+                if (!$acsDevice && !empty($targetDeviceId)) {
+                    $acsDevice = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
+                        ->where('uuid', $targetDeviceId)
+                        ->first();
+                }
+            } catch (\Throwable) {}
+        }
+        if (!$isHotspotService && !empty($targetDeviceId)) {
+            $fetchFn = function () use ($targetDeviceId, $onu, $acsDevice) {
+                try {
+                    $params = app(\App\Services\Adapters\Monitoring\GenieACSDriver::class)
+                        ->getDeviceParameters((string) $targetDeviceId);
+                    if (empty($params) || !is_array($params)) {
+                        return null;
+                    }
+                    $flat = \App\Services\ACS\AcsTelemetryParser::flatten($params);
+                    $identity = \App\Services\ACS\AcsTelemetryParser::parseDeviceIdentity($flat, $params, (string) ($onu?->serial_number ?? $acsDevice?->serial_number ?? ''));
+                    $optical = \App\Services\ACS\AcsTelemetryParser::parseOptical($flat, $onu, $acsDevice);
+                    $wan = \App\Services\ACS\AcsTelemetryParser::parsePppoeAndIp(
+                        $flat,
+                        $acsDevice?->connection_request_url,
+                        $identity['vendor'] ?? null,
+                        $identity['model'] ?? null,
+                        $acsDevice?->product_class
+                    );
+                    $wifi = \App\Services\ACS\AcsTelemetryParser::parseWifi(
+                        $flat,
+                        $identity['vendor'] ?? null,
+                        $identity['model'] ?? null,
+                        $acsDevice?->product_class
+                    );
+                    $hostCountRaw = \App\Services\ACS\AcsTelemetryParser::extractValue($flat, [
+                        'InternetGatewayDevice.LANDevice.1.Hosts.HostNumberOfEntries',
+                        'Device.Hosts.HostNumberOfEntries',
+                    ]);
+                    $hostsList = app(\App\Services\Adapters\Monitoring\GenieACSDriver::class)
+                        ->extractConnectedDevicesFromParams($params);
+
+                    return [
+                        'model' => ($identity['model'] ?? '-') !== '-' ? $identity['model'] : null,
+                        'serial_number' => \App\Services\ACS\AcsTelemetryParser::parseSerialNumber($flat, $acsDevice?->serial_number ?? $onu?->serial_number ?? ''),
+                        'rx_power' => $optical['rx_power'],
+                        'tx_power' => $optical['tx_power'],
+                        'pppoe_ip' => $wan['pppoe_ip'] ?? null,
+                        'tr069_ip' => $wan['tr069_ip'] ?? null,
+                        'wifi_ssid' => $wifi['ssid_1'] ?? null,
+                        'wifi_password' => $wifi['wifi_password_1'] ?? null,
+                        'connected_devices_count' => !empty($hostsList)
+                            ? count($hostsList)
+                            : (is_numeric($hostCountRaw) ? (int) $hostCountRaw : null),
+                        'raw_params' => $params,
+                    ];
+                } catch (\Throwable) {
+                    return null;
+                }
+            };
+
+            $cacheKey = 'customer_acs_telemetry_' . md5((string) $targetDeviceId);
+            $live = $freshLive
+                ? $fetchFn()
+                : \Illuminate\Support\Facades\Cache::remember($cacheKey, now()->addSeconds(45), $fetchFn);
+
+            if (is_array($live)) {
+                $parsed = array_merge($parsed, $live);
+                // Simpan metadata yang baru ditemukan ke Onu & ACSDevice agar tetap sinkron
+                if ($onu) {
+                    $onuUpdates = [];
+                    if ((empty($onu->model) || $onu->model === 'ONT Terminal') && !empty($parsed['model'])) {
+                        $onuUpdates['model'] = $parsed['model'];
+                    }
+                    if (!empty($parsed['wifi_ssid']) && $parsed['wifi_ssid'] !== $onu->wifi_ssid) {
+                        $onuUpdates['wifi_ssid'] = $parsed['wifi_ssid'];
+                    }
+                    if ($parsed['rx_power'] !== null && (float) $parsed['rx_power'] < 0) {
+                        $onuUpdates['rx_power_dbm'] = (float) $parsed['rx_power'];
+                    }
+                    if ($parsed['tx_power'] !== null && (float) $parsed['tx_power'] > 0) {
+                        $onuUpdates['tx_power_dbm'] = (float) $parsed['tx_power'];
+                    }
+                    if (!empty($onuUpdates)) {
+                        try { $onu->update($onuUpdates); } catch (\Throwable) {}
+                    }
+                }
+                if ($acsDevice) {
+                    $acsUpdates = [];
+                    if (empty($acsDevice->model) && !empty($parsed['model'])) {
+                        $acsUpdates['model'] = $parsed['model'];
+                    }
+                    if (!empty($parsed['pppoe_ip']) && $parsed['pppoe_ip'] !== $acsDevice->ip_address) {
+                        $acsUpdates['ip_address'] = $parsed['pppoe_ip'];
+                    }
+                    if (!empty($acsUpdates)) {
+                        try { $acsDevice->update($acsUpdates); } catch (\Throwable) {}
+                    }
+                }
+            }
+        }
+
+        // Pilih model ONT non-placeholder terbaik
+        $resolvedModel = null;
+        foreach ([$parsed['model'], $onu?->model, $acsDevice?->model, $acsDevice?->product_class] as $candModel) {
+            $m = trim((string) ($candModel ?? ''));
+            if ($m !== '' && $m !== '-' && strcasecmp($m, 'ONT Terminal') !== 0) {
+                $resolvedModel = $m;
+                break;
+            }
+        }
+
+        // Pilih IP Address paling akurat (Static -> Active PPPoE Session -> GenieACS PPPoE WAN IP -> ACS IP -> Service)
+        $resolvedIp = null;
+        $ipCandidates = [
+            $pppoeUser?->static_ip,
+            $pppoeUser?->ip_address,
+            $parsed['pppoe_ip'],
+            $acsDevice?->ip_address,
+            $parsed['tr069_ip'],
+            $service?->ip_address,
+        ];
+        foreach ($ipCandidates as $candIp) {
+            $ipStr = trim((string) ($candIp ?? ''));
+            if ($ipStr !== '' && $ipStr !== '-' && $ipStr !== '0.0.0.0') {
+                $resolvedIp = $ipStr;
+                break;
+            }
+        }
+
+        $rxPowerVal = $parsed['rx_power'] ?? $onu?->rx_power_dbm ?? $acsDevice?->signal;
+        $resolvedRx = ($rxPowerVal !== null && is_numeric($rxPowerVal) && (float) $rxPowerVal != 0.0)
+            ? number_format((float) $rxPowerVal, 2) . ' dBm'
+            : null;
+
+        return [
+            'service' => $service,
+            'onu' => $onu,
+            'acs_device' => $acsDevice,
+            'model' => $resolvedModel ?: 'ONT Terminal',
+            'serial_number' => $onu?->serial_number ?: ($acsDevice?->serial_number ?: ($parsed['serial_number'] ?: null)),
+            'ip_address' => $resolvedIp,
+            'optical_power' => $resolvedRx,
+            'wifi_ssid' => $parsed['wifi_ssid'] ?: $onu?->wifi_ssid,
+            'wifi_password' => $parsed['wifi_password'] ?: $onu?->wifi_password,
+            'connected_devices_count' => $parsed['connected_devices_count'],
+            'raw_params' => $parsed['raw_params'],
+        ];
+    }
+
+    /**
+     * Customer Dashboard Summary API.
      */
     public function dashboard(Request $request): JsonResponse
     {
@@ -443,7 +688,6 @@ class CustomerApiController extends Controller
         $data = $this->dashboardService->getDashboardData($customer->id);
         $primaryService = $data['primary_service'];
         $profile = $data['service_profile'];
-        $onu = $primaryService?->onu;
         $pppoeUser = $data['pppoe_user'] ?? null;
         $hotspotUser = $data['hotspot_user'] ?? null;
 
@@ -479,6 +723,8 @@ class CustomerApiController extends Controller
         $isHotspotService = in_array($rawProfileType, ['hotspot', 'member_hotspot', 'voucher']) || ($hotspotUser && !$pppoeUser);
         $serviceBadgeLabel = $isHotspotService ? 'Hotspot' : 'PPPoE';
         $activeUsername = $pppoeUser?->username ?? $hotspotUser?->username ?? $primaryService?->username;
+
+        $telemetry = $this->resolveCustomerOnuTelemetry($customer, $primaryService, $pppoeUser, $isHotspotService);
 
         $packageName = $profile?->name ?? 'Home Internet (Aktif)';
         $packagePrice = (int) ($profile?->price ?? $profile?->base_price ?? $profile?->reseller_price ?? 0);
@@ -552,10 +798,12 @@ class CustomerApiController extends Controller
                     'status' => $statusStr,
                     'is_online' => $isOnline,
                     'message' => $statusMsg,
-                    'ip_address' => $primaryService?->pppoeUser?->static_ip ?? $primaryService?->ip_address,
-                    'onu_model' => $onu?->model ?? 'ONT Terminal',
-                    'onu_sn' => $onu?->serial_number ?? null,
-                    'optical_power' => $onu?->rx_power_dbm ? number_format($onu->rx_power_dbm, 2) . ' dBm' : null,
+                    'ip_address' => $telemetry['ip_address'],
+                    'onu_model' => $telemetry['model'],
+                    'onu_sn' => $telemetry['serial_number'],
+                    'optical_power' => $telemetry['optical_power'],
+                    'wifi_ssid' => $telemetry['wifi_ssid'],
+                    'connected_devices_count' => $telemetry['connected_devices_count'],
                 ],
                 'current_package' => $currentPackagePayload,
                 'billing' => [
@@ -864,22 +1112,21 @@ class CustomerApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Profil pelanggan tidak ditemukan.'], 404);
         }
 
-        $service = CustomerService::withoutGlobalScopes()
-            ->where('customer_id', $customer->id)
-            ->whereNotNull('onu_id')
-            ->with(['onu'])
-            ->first();
+        $telemetry = $this->resolveCustomerOnuTelemetry($customer, freshLive: true);
+        $service = $telemetry['service'];
+        $onu = $telemetry['onu'];
+        $acsDevice = $telemetry['acs_device'];
 
-        if (!$service || !$service->onu_id) {
+        if (!$service || (!$service->onu_id && !$onu && !$acsDevice)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Tidak ada perangkat modem ONT aktif yang terhubung pada akun Anda.',
             ], 404);
         }
 
-        $wlanIndex = max(1, min(4, (int) $request->input('wlan_index', 1)));
-        $pppoeUsername = $service->username 
-            ?? $service->pppoeUser?->username 
+        $wlanIndex = max(1, min(5, (int) $request->input('wlan_index', 1)));
+        $pppoeUsername = $service->username
+            ?? $service->pppoeUser?->username
             ?? null;
 
         $availableModes = [
@@ -895,9 +1142,20 @@ class CustomerApiController extends Controller
             ['index' => 4, 'name' => 'SSID 4'],
         ];
 
+        $resolvedModel = $telemetry['model'];
+        $resolvedSn = $telemetry['serial_number'];
+        $onuId = $service->onu_id ?: $onu?->id;
+
         try {
-            $wifi = $this->selfService->getOnuWifiCredentials($customer->id, $service->onu_id, $wlanIndex, $pppoeUsername);
-            $devices = $this->selfService->getOnuConnectedDevices($customer->id, $service->onu_id);
+            if ($onuId) {
+                $wifi = $this->selfService->getOnuWifiCredentials($customer->id, $onuId, $wlanIndex, $pppoeUsername);
+                $devices = $this->selfService->getOnuConnectedDevices($customer->id, $onuId);
+            } else {
+                $driver = app(\App\Services\Adapters\Monitoring\GenieACSDriver::class);
+                $vendor = strtolower((string) ($acsDevice?->manufacturer ?? 'default'));
+                $wifi = $driver->getWifiCredentials((string) $acsDevice->uuid, $vendor, $wlanIndex, $pppoeUsername);
+                $devices = $driver->getConnectedDevices((string) $acsDevice->uuid);
+            }
             $isOnline = $wifi['is_online'] ?? true;
             $resolvedWlanIndex = (int)($wifi['wlan_index'] ?? $wlanIndex);
 
@@ -913,46 +1171,53 @@ class CustomerApiController extends Controller
                 }
             }
 
+            $resolvedSsid = !empty($wifi['ssid']) ? $wifi['ssid'] : ($telemetry['wifi_ssid'] ?? "dsBilling_WiFi_{$resolvedWlanIndex}");
+            $resolvedPass = !empty($wifi['password']) ? $wifi['password'] : ($telemetry['wifi_password'] ?? '••••••••');
+            $devicesCount = !empty($devices)
+                ? count($devices)
+                : (int) ($telemetry['connected_devices_count'] ?? 0);
+
             return response()->json([
                 'success' => true,
                 'data' => [
-                    'onu_id' => $service->onu_id,
-                    'model' => $service->onu?->model ?? 'ONT Terminal',
-                    'serial_number' => $service->onu?->serial_number,
+                    'onu_id' => $onuId,
+                    'model' => $resolvedModel,
+                    'serial_number' => $resolvedSn,
                     'wlan_index' => $resolvedWlanIndex,
-                    'ssid' => $wifi['ssid'] ?? ($service->onu?->wifi_ssid ?? "dsBilling_WiFi_{$resolvedWlanIndex}"),
-                    'password' => $wifi['password'] ?? ($service->onu?->wifi_password ?? '••••••••'),
+                    'ssid' => $resolvedSsid,
+                    'password' => $resolvedPass,
                     'security_mode' => $wifi['security_mode'] ?? 'WPA_WPA2',
                     'is_enabled' => $wifi['is_enabled'] ?? true,
                     'is_active' => $isOnline,
                     'is_online' => $isOnline,
                     'status' => $isOnline ? 'online' : 'offline',
-                    'connected_devices_count' => count($devices),
+                    'connected_devices_count' => $devicesCount,
                     'available_ssids' => $availableSsids,
                     'available_security_modes' => $availableModes,
                 ],
             ]);
         } catch (\Throwable $e) {
-            $isOnline = ($service->onu?->operational_status === 'online') 
-                || ($service->onu?->status === 'active')
-                || ($service->onu?->last_seen_at && abs(now()->diffInMinutes($service->onu?->last_seen_at)) < 30);
+            $isOnline = ($onu?->operational_status === 'online')
+                || ($onu?->status === 'active')
+                || ($acsDevice?->status === 'online')
+                || ($onu?->last_seen_at && abs(now()->diffInMinutes($onu?->last_seen_at)) < 30);
 
-            // Fallback to local DB record
+            // Fallback to resolved telemetry / local DB record
             return response()->json([
                 'success' => true,
                 'data' => [
-                    'onu_id' => $service->onu_id,
-                    'model' => $service->onu?->model ?? 'ONT Terminal',
-                    'serial_number' => $service->onu?->serial_number,
+                    'onu_id' => $onuId,
+                    'model' => $resolvedModel,
+                    'serial_number' => $resolvedSn,
                     'wlan_index' => $wlanIndex,
-                    'ssid' => $service->onu?->wifi_ssid ?? 'dsBilling_WiFi',
-                    'password' => $service->onu?->wifi_password ?? '••••••••',
+                    'ssid' => $telemetry['wifi_ssid'] ?: ($onu?->wifi_ssid ?? 'dsBilling_WiFi'),
+                    'password' => $telemetry['wifi_password'] ?: ($onu?->wifi_password ?? '••••••••'),
                     'security_mode' => 'WPA_WPA2',
                     'is_enabled' => true,
                     'is_active' => $isOnline,
                     'is_online' => $isOnline,
                     'status' => $isOnline ? 'online' : 'offline',
-                    'connected_devices_count' => 0,
+                    'connected_devices_count' => (int) ($telemetry['connected_devices_count'] ?? 0),
                     'available_ssids' => $availableSsids,
                     'available_security_modes' => $availableModes,
                 ],
@@ -970,19 +1235,19 @@ class CustomerApiController extends Controller
             $securityMode = 'OPEN';
             $request->validate([
                 'ssid' => 'required|string|min:3|max:32',
-                'wlan_index' => 'nullable|integer|between:1,4',
+                'wlan_index' => 'nullable|integer|between:1,5',
             ]);
             $newPassword = null;
         } else {
             $request->validate([
                 'ssid' => 'required|string|min:3|max:32',
                 'password' => 'nullable|string|min:8|max:64',
-                'wlan_index' => 'nullable|integer|between:1,4',
+                'wlan_index' => 'nullable|integer|between:1,5',
             ]);
             $newPassword = $request->input('password') ? trim($request->input('password')) : null;
         }
 
-        $wlanIndex = max(1, min(4, (int) $request->input('wlan_index', 1)));
+        $wlanIndex = max(1, min(5, (int) $request->input('wlan_index', 1)));
         $user = $request->user();
         $customer = $this->getAuthenticatedCustomer($user);
 
@@ -990,22 +1255,22 @@ class CustomerApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Profil pelanggan tidak ditemukan.'], 404);
         }
 
-        $service = CustomerService::withoutGlobalScopes()
-            ->where('customer_id', $customer->id)
-            ->whereNotNull('onu_id')
-            ->first();
+        $telemetry = $this->resolveCustomerOnuTelemetry($customer);
+        $service = $telemetry['service'];
+        $onu = $telemetry['onu'];
 
-        if (!$service || !$service->onu_id) {
+        if (!$service || (!$service->onu_id && !$onu)) {
             return response()->json(['success' => false, 'message' => 'Tidak ada perangkat modem aktif.'], 404);
         }
 
+        $onuId = $service->onu_id ?: $onu->id;
         $newSsid = trim($request->input('ssid'));
         $pppoeUsername = $service->username ?? $service->pppoeUser?->username ?? null;
 
         try {
             $result = $this->selfService->changeOnuWifiCredentials(
                 customerId: $customer->id,
-                onuId: $service->onu_id,
+                onuId: $onuId,
                 newSsid: $newSsid,
                 newPassword: $newPassword,
                 wlanIndex: $wlanIndex,
@@ -1021,9 +1286,9 @@ class CustomerApiController extends Controller
             }
 
             if ($wlanIndex === 1) {
-                $service->onu?->update([
+                ($onu ?? $service->onu)?->update([
                     'wifi_ssid' => $newSsid,
-                    'wifi_password' => $newPassword ?: $service->onu?->wifi_password,
+                    'wifi_password' => $newPassword ?: ($onu?->wifi_password ?? $service->onu?->wifi_password),
                 ]);
             }
 
@@ -1060,7 +1325,7 @@ class CustomerApiController extends Controller
 
         $customerServices = CustomerService::withoutGlobalScopes()
             ->where('customer_id', $customer->id)
-            ->with(['onu.vendor', 'pppoeUser', 'hotspotUser', 'serviceProfile'])
+            ->with(['onu.vendor', 'acsDevice', 'pppoeUser', 'hotspotUser', 'serviceProfile'])
             ->get();
 
         $hotspotUsers = $customerServices->pluck('hotspotUser')->filter();
@@ -1171,22 +1436,37 @@ class CustomerApiController extends Controller
                 'message' => 'Layanan internet ditangguhkan (Isolir). Tidak ada perangkat aktif.',
             ]);
         }
-        $service = $customerServices->first(fn($s) => !empty($s->onu_id)) ?? $customerServices->first();
-        $onu = $service?->onu;
+
+        $telemetry = $this->resolveCustomerOnuTelemetry($customer, $primaryService, $primaryService?->pppoeUser, false, freshLive: true);
+        $service = $telemetry['service'];
+        $onu = $telemetry['onu'];
+        $acsDevice = $telemetry['acs_device'];
         $devices = [];
 
-        if ($service && $service->onu_id) {
+        if (!empty($telemetry['raw_params'])) {
+            $devices = app(\App\Services\Adapters\Monitoring\GenieACSDriver::class)
+                ->extractConnectedDevicesFromParams($telemetry['raw_params']);
+        }
+        if (empty($devices) && ($service?->onu_id || $onu?->id)) {
             try {
-                $devices = $this->selfService->getOnuConnectedDevices($customer->id, $service->onu_id);
+                $devices = $this->selfService->getOnuConnectedDevices($customer->id, $service->onu_id ?: $onu->id);
             } catch (\Throwable $e) {
                 Log::warning("GenieACS getOnuConnectedDevices error: " . $e->getMessage());
             }
         }
+        if (empty($devices) && $acsDevice?->uuid) {
+            try {
+                $devices = app(\App\Services\Adapters\Monitoring\GenieACSDriver::class)
+                    ->getConnectedDevices((string) $acsDevice->uuid);
+            } catch (\Throwable $e) {
+                Log::warning("GenieACS fallback getConnectedDevices error: " . $e->getMessage());
+            }
+        }
 
-        $formatted = collect($devices)->map(function ($d) use ($onu) {
+        $mainSsid = $telemetry['wifi_ssid'] ?: ($onu?->wifi_ssid ?? 'WiFi');
+
+        $formatted = collect($devices)->map(function ($d) use ($mainSsid) {
             $iface = $d['interface'] ?? $d['InterfaceType'] ?? 'WiFi';
-            $mainSsid = $onu?->wifi_ssid ?? 'WiFi';
-            
             $connectedSsid = $mainSsid;
             if (preg_match('/SSID\s*(\d+)/i', $iface, $matches)) {
                 $idx = (int)$matches[1];
@@ -1200,6 +1480,7 @@ class CustomerApiController extends Controller
                 'mac' => $d['mac'] ?? $d['MACAddress'] ?? '-',
                 'interface' => $iface,
                 'ssid' => $connectedSsid,
+                'signal' => $d['SignalStrength'] ?? null,
                 'active' => !empty($d['active']) || !empty($d['Active']),
                 'uptime' => '-',
                 'bytes_in' => 0,
@@ -1216,11 +1497,13 @@ class CustomerApiController extends Controller
             'service_type' => 'pppoe',
             'is_hotspot' => false,
             'onu_info' => [
-                'model' => $onu?->model ?? 'ONT Terminal',
-                'serial_number' => $onu?->serial_number ?? '-',
-                'rx_power' => $onu?->rx_power_dbm ? number_format($onu->rx_power_dbm, 2) . ' dBm' : null,
+                'model' => $telemetry['model'],
+                'serial_number' => $telemetry['serial_number'] ?? '-',
+                'ip_address' => $telemetry['ip_address'],
+                'rx_power' => $telemetry['optical_power'],
                 'tx_power' => $onu?->tx_power_dbm ? number_format($onu->tx_power_dbm, 2) . ' dBm' : null,
-                'wifi_ssid' => $onu?->wifi_ssid ?? 'dsBilling_WiFi',
+                'wifi_ssid' => $telemetry['wifi_ssid'] ?: ($onu?->wifi_ssid ?? 'dsBilling_WiFi'),
+                'host_number_of_entries' => $telemetry['connected_devices_count'],
             ],
             'total_devices' => $formatted->count(),
             'data' => $formatted,
