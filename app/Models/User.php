@@ -43,6 +43,7 @@ class User extends Authenticatable
         'is_topup_enabled',
         'notes',
         'password_changed_at',
+        'portal_password_encrypted',
     ];
 
     protected static function boot()
@@ -71,6 +72,7 @@ class User extends Authenticatable
      */
     protected $hidden = [
         'password',
+        'portal_password_encrypted',
         'remember_token',
     ];
 

@@ -22,6 +22,11 @@ class Edit extends AdminComponent
     // Network
     public $router_id, $mac_address, $static_ip, $odp_id, $port_number, $onu_id, $genieacs_device_id, $network_profile_id;
 
+    // Customer Portal & WhatsApp
+    public $portal_username = '';
+    public $portal_password = '';
+    public bool $send_whatsapp_on_save = false;
+
     public function mount($id = null)
     {
         parent::mount();
@@ -41,6 +46,19 @@ class Edit extends AdminComponent
         $this->longitude = $cust?->longitude;
         $this->reseller_id = $cust?->reseller_id ?? $this->hotspotUser->reseller_id;
         $this->notes = is_array($cs?->attributes) ? ($cs->attributes['notes'] ?? '') : '';
+
+        $portalUser = null;
+        if (!empty($cust?->user_id)) {
+            $portalUser = \App\Models\User::find($cust->user_id);
+        }
+        if (!$portalUser && !empty($cust?->code)) {
+            $lowerCode = mb_strtolower(trim((string) $cust->code));
+            $portalUser = \App\Models\User::whereRaw('LOWER(username) = ?', [$lowerCode])
+                ->orWhereRaw('LOWER(customer_code) = ?', [$lowerCode])
+                ->first();
+        }
+        $this->portal_username = $portalUser?->username ?: ($cust?->code ?: $this->hotspotUser->username);
+        $this->portal_password = \App\Services\CustomerPortal\CustomerCredentialService::getPlainPortalPassword($portalUser, $cust, $cs) ?? '';
 
         $this->username = $this->hotspotUser->username;
         // Don't prefill password for security, let them type to change
@@ -127,7 +145,7 @@ class Edit extends AdminComponent
             'setup_fee' => 'nullable|numeric',
             'due_date' => 'nullable|date',
             'due_date_reason' => 'nullable|string|max:255',
-            'status' => 'required|in:active,inactive,suspended,terminated',
+            'status' => 'required|in:active,inactive,suspended,terminated,pending_provisioning,failed_provisioning',
             'activation_date' => 'nullable|date',
         ]);
 
@@ -216,6 +234,126 @@ class Edit extends AdminComponent
         $this->dispatch('toast', type: 'success', message: 'Topologi Jaringan berhasil diperbarui!');
     }
 
+    public function generatePortalPassword()
+    {
+        $this->portal_password = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
+    }
+
+    protected function syncPortalAccount(?string $plainPassword = null): array
+    {
+        $cs = $this->hotspotUser->customerService;
+        $cust = $this->hotspotUser->real_customer ?? $cs?->customer;
+        if (!$cust) {
+            return [null, null, null];
+        }
+
+        if (!empty($this->phone) || !empty($this->name)) {
+            $cust->update([
+                'name' => $this->name ?: $cust->name,
+                'phone' => $this->phone ?: $cust->phone,
+                'email' => $this->email ?: $cust->email,
+            ]);
+        }
+
+        $synced = app(\App\Services\CustomerPortal\CustomerCredentialService::class)->syncPortalAccountForCustomer(
+            $cust,
+            [
+                'name' => $this->name ?: $cust->name,
+                'whatsapp' => $this->phone ?: $cust->phone,
+                'hotspot_username' => $this->username ?: $this->hotspotUser->username,
+            ],
+            $plainPassword,
+            $cs
+        );
+
+        $this->portal_username = $synced['portal_username'];
+        if (!empty($synced['plain_password'])) {
+            $this->portal_password = $synced['plain_password'];
+        }
+
+        return [$synced['customer'], $synced['user'], $synced['plain_password']];
+    }
+
+    public function sendPortalWhatsApp()
+    {
+        $this->validate([
+            'phone' => 'required|string',
+            'portal_password' => 'nullable|string|min:4',
+        ]);
+
+        if (trim((string) $this->portal_password) === '') {
+            $this->portal_password = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
+        }
+
+        [$cust, $user, $plainPass] = $this->syncPortalAccount($this->portal_password);
+        if (!$cust || !$user) {
+            $this->dispatch('toast', type: 'error', message: 'Data pelanggan belum tertaut pada akun Hotspot ini.');
+            session()->flash('error', 'Data pelanggan belum tertaut pada akun Hotspot ini.');
+            return;
+        }
+
+        $profile = \App\Models\ISP\ServiceProfile::find($this->service_profile_id);
+        $dueStr = !empty($this->due_date) ? \Carbon\Carbon::parse($this->due_date)->format('d M Y') : '-';
+
+        $sent = app(\App\Services\CustomerPortal\CustomerCredentialService::class)->sendCredentialsViaWhatsApp(
+            $cust,
+            $user,
+            (string) $plainPass,
+            [
+                'service_type' => 'hotspot',
+                'package_name' => $profile?->name ?? 'Internet Hotspot',
+                'due_date' => $dueStr,
+            ],
+            sync: true
+        );
+
+        if ($sent) {
+            $msg = "Password portal disimpan & kredensial dikirim ke WhatsApp ({$cust->phone})! Login: {$this->portal_username} / Pass: {$plainPass}";
+            $this->dispatch('toast', type: 'success', message: $msg);
+            session()->flash('success', $msg);
+        } else {
+            $msg = "Password portal disimpan ({$plainPass}), namun pengiriman WA Gateway gagal. Gunakan tombol Kirim Manual WA.";
+            $this->dispatch('toast', type: 'warning', message: $msg);
+            session()->flash('info', $msg);
+        }
+    }
+
+    public function openManualWhatsapp()
+    {
+        $this->validate([
+            'phone' => 'required|string',
+            'portal_password' => 'nullable|string|min:4',
+        ]);
+
+        if (trim((string) $this->portal_password) === '') {
+            $this->portal_password = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
+        }
+
+        [$cust, $user, $plainPass] = $this->syncPortalAccount($this->portal_password);
+        if (!$cust || !$user) {
+            $this->dispatch('toast', type: 'error', message: 'Data pelanggan belum tertaut pada akun Hotspot ini.');
+            return;
+        }
+
+        $profile = \App\Models\ISP\ServiceProfile::find($this->service_profile_id);
+        $dueStr = !empty($this->due_date) ? \Carbon\Carbon::parse($this->due_date)->format('d M Y') : '-';
+
+        $waUrl = app(\App\Services\CustomerPortal\CustomerCredentialService::class)->buildWhatsAppUrl(
+            (string) $this->phone,
+            $cust,
+            $user,
+            $plainPass,
+            [
+                'service_type' => 'hotspot',
+                'package_name' => $profile?->name ?? 'Internet Hotspot',
+                'due_date' => $dueStr,
+            ]
+        );
+
+        $this->dispatch('toast', type: 'success', message: "Password portal disimpan ({$plainPass}). Membuka WhatsApp...");
+        $this->dispatch('open-wa-url', url: $waUrl);
+    }
+
     public function save()
     {
         $this->updateCustomer();
@@ -226,6 +364,29 @@ class Edit extends AdminComponent
         $this->updateService();
         if ($this->getErrorBag()->isNotEmpty()) {
             return;
+        }
+
+        $trimmedPortalPass = trim((string) $this->portal_password);
+        if ($trimmedPortalPass !== '' || $this->send_whatsapp_on_save) {
+            if ($trimmedPortalPass === '' && $this->send_whatsapp_on_save) {
+                $trimmedPortalPass = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
+            }
+            [$cust, $user, $plainPass] = $this->syncPortalAccount($trimmedPortalPass);
+            if ($this->send_whatsapp_on_save && $cust && $user && !empty($plainPass)) {
+                $profile = \App\Models\ISP\ServiceProfile::find($this->service_profile_id);
+                $dueStr = !empty($this->due_date) ? \Carbon\Carbon::parse($this->due_date)->format('d M Y') : '-';
+                app(\App\Services\CustomerPortal\CustomerCredentialService::class)->sendCredentialsViaWhatsApp(
+                    $cust,
+                    $user,
+                    (string) $plainPass,
+                    [
+                        'service_type' => 'hotspot',
+                        'package_name' => $profile?->name ?? 'Internet Hotspot',
+                        'due_date' => $dueStr,
+                    ],
+                    sync: true
+                );
+            }
         }
 
         $this->updateNetwork();

@@ -14,7 +14,9 @@
          closeQuickModal() {
              this.quickModalOpen = false;
          }
-     }">
+     }"
+     @open-wa-url.window="if ($event.detail?.url) window.open($event.detail.url, '_blank')"
+     @portal-password-updated.window="if (activeItem && Number(activeItem.id) === Number($event.detail?.id)) { activeItem.portal_password = $event.detail.portal_password ?? activeItem.portal_password; activeItem.portal_username = $event.detail.portal_username ?? activeItem.portal_username; }">
     {{-- SESSION FLASH --}}
     @if(session('success'))
         <div class="flex items-center gap-3 px-4 py-3 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 rounded-xl text-emerald-700 dark:text-emerald-400 text-sm font-medium">
@@ -207,6 +209,10 @@
                     @forelse($hotspotUsers as $user)
                         @php
                             $cust = $user->real_customer;
+                            $cs = $user->customerService;
+                            $custUser = $cust?->user;
+                            $portalUsername = $custUser?->username ?: ($cust?->code ?: $user->username);
+                            $portalPassword = \App\Services\CustomerPortal\CustomerCredentialService::getPlainPortalPassword($custUser, $cust, $cs) ?? '';
                             $isOnline = $user->is_online ?? false;
                             $isSuspend = in_array($user->status, ['suspended', 'suspend']) || $user->suspended_at !== null;
                             $dynamicId = $cust ? $cust->display_id : '-';
@@ -241,6 +247,9 @@
                                             code: '{{ addslashes($user->username) }}',
                                             title: '{{ addslashes($cust->name ?? $user->username) }}',
                                             customer_id: '{{ $cust->id ?? '' }}',
+                                            phone: '{{ addslashes((string) ($cust?->phone ?? '')) }}',
+                                            portal_username: '{{ addslashes((string) $portalUsername) }}',
+                                            portal_password: '{{ addslashes((string) $portalPassword) }}',
                                             customer_url: '{{ isset($cust->id) ? route('crm.customers.show', $cust->id) : '' }}',
                                             edit_url: '{{ route('isp.hotspot-users.edit', $user->id) }}',
                                             onu_url: '{{ ($onuDevice && !empty($onuDevice['sn'])) ? route('acs.devices.show', $onuDevice['acs_device_id'] ?? $onuDevice['sn']) : '' }}',
@@ -494,6 +503,8 @@
                     <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.owner_name"></span>
                 </div>
             </div>
+
+            @include('livewire.isp.partials.quick-modal-portal-actions')
 
             <div class="space-y-2">
                 <button type="button" 

@@ -202,6 +202,8 @@ class ProvisioningService
                 ]);
             }
 
+            $this->persistPortalPasswordToService($customer, $customerService);
+
             // Step 5: Create or Retrieve Subscription
             $isFreePackage = $serviceProfile && ($serviceProfile->is_free || (float) $serviceProfile->base_price === 0.0);
             $recurringPrice = $isFreePackage ? 0.0 : (float) ($serviceProfile?->base_price ?? 0);
@@ -637,6 +639,8 @@ class ProvisioningService
                 ]);
             }
 
+            $this->persistPortalPasswordToService($customer, $customerService);
+
             // Step 5: Create or Retrieve Subscription if base_price exists or profile is free
             $isFreePackage = $serviceProfile && ($serviceProfile->is_free || (float) $serviceProfile->base_price === 0.0);
             $recurringPrice = $isFreePackage ? 0.0 : (float) ($serviceProfile?->base_price ?? 0);
@@ -842,27 +846,30 @@ class ProvisioningService
             // WA Notification
             $portalPasswordPlain = $this->generatedPortalPasswords[$customer->id] ?? null;
             unset($this->generatedPortalPasswords[$customer->id]);
-            try {
-                $user = \App\Models\User::find($customer->user_id);
-                $dueDate = isset($invoice) && $invoice?->due_date 
-                    ? (is_object($invoice->due_date) ? $invoice->due_date->format('d M Y') : (string)$invoice->due_date)
-                    : now()->addMonth()->format('d M Y');
+            $sendWhatsapp = (bool) ($data['send_whatsapp'] ?? true);
+            if ($sendWhatsapp) {
+                try {
+                    $user = \App\Models\User::find($customer->user_id);
+                    $dueDate = isset($invoice) && $invoice?->due_date 
+                        ? (is_object($invoice->due_date) ? $invoice->due_date->format('d M Y') : (string)$invoice->due_date)
+                        : now()->addMonth()->format('d M Y');
 
-                app(\App\Services\Notifications\WhatsApp\WhatsAppNotificationService::class)->notifyCustomerCreated(
-                    $customer,
-                    [
-                        'service_type' => 'hotspot',
-                        'package_name' => $serviceProfile?->name ?? 'Internet Hotspot',
-                        'due_date' => $dueDate,
-                        'hotspot_username' => $data['username'],
-                        'hotspot_password' => $data['password'],
-                        'portal_username' => $user?->username ?? $customer->code ?? $customer->phone,
-                        'portal_password' => $portalPasswordPlain,
-                    ],
-                    sync: false
-                );
-            } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning('[ProvisioningService] Gagal kirim WA notif pelanggan Hotspot baru: ' . $e->getMessage());
+                    app(\App\Services\Notifications\WhatsApp\WhatsAppNotificationService::class)->notifyCustomerCreated(
+                        $customer,
+                        [
+                            'service_type' => 'hotspot',
+                            'package_name' => $serviceProfile?->name ?? 'Internet Hotspot',
+                            'due_date' => $dueDate,
+                            'hotspot_username' => $data['username'],
+                            'hotspot_password' => $data['password'],
+                            'portal_username' => $user?->username ?? $customer->code ?? $customer->phone,
+                            'portal_password' => $portalPasswordPlain,
+                        ],
+                        sync: true
+                    );
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('[ProvisioningService] Gagal kirim WA notif pelanggan Hotspot baru: ' . $e->getMessage());
+                }
             }
         } else {
             $customerService->update([
@@ -881,7 +888,8 @@ class ProvisioningService
 
             $portalPasswordPlain = $this->generatedPortalPasswords[$customer->id] ?? null;
             unset($this->generatedPortalPasswords[$customer->id]);
-            if ($portalPasswordPlain && $customer->user_id) {
+            $sendWhatsapp = (bool) ($data['send_whatsapp'] ?? true);
+            if ($sendWhatsapp && $portalPasswordPlain && $customer->user_id) {
                 if ($user = \App\Models\User::find($customer->user_id)) {
                     app(\App\Services\CustomerPortal\CustomerCredentialService::class)->sendCredentialsViaWhatsApp(
                         $customer,
@@ -896,7 +904,7 @@ class ProvisioningService
                                 'hotspot_password' => $data['password'],
                             ],
                         ],
-                        sync: false
+                        sync: true
                     );
                 }
             }
@@ -912,9 +920,27 @@ class ProvisioningService
             'subscription' => $subscription,
             'invoice' => $invoice ?? null,
             'hotspot_user' => $hotspotUser,
+            'portal_password' => $portalPasswordPlain ?? null,
         ];
     }
 
+    protected function persistPortalPasswordToService(Customer $customer, CustomerService $customerService): void
+    {
+        $plain = $this->generatedPortalPasswords[$customer->id] ?? null;
+        if (empty($plain) || $plain === '123456') {
+            return;
+        }
+        $user = !empty($customer->user_id) ? \App\Models\User::find($customer->user_id) : null;
+        if ($user) {
+            \App\Services\CustomerPortal\CustomerCredentialService::storePortalPassword(
+                $user,
+                $customer,
+                (string) $plain,
+                $customerService,
+                markChanged: false
+            );
+        }
+    }
 
     protected function findOrCreateCustomer(array $data, int $userId): Customer
     {
@@ -941,8 +967,11 @@ class ProvisioningService
                                 $custEmail = null;
                             }
 
-                            $plainPortalPassword = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
-                            $user = \App\Models\User::create([
+                            $preferredPortalPass = isset($data['portal_password']) ? trim((string) $data['portal_password']) : '';
+                            $plainPortalPassword = ($preferredPortalPass !== '' && $preferredPortalPass !== '123456')
+                                ? $preferredPortalPass
+                                : \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
+                            $userCreateData = [
                                 'name' => $customer->name,
                                 'email' => $custEmail,
                                 'whatsapp' => $customer->phone,
@@ -950,7 +979,11 @@ class ProvisioningService
                                 'username' => $code,
                                 'password' => \Illuminate\Support\Facades\Hash::make($plainPortalPassword),
                                 'is_active' => true,
-                            ]);
+                            ];
+                            if (\App\Services\CustomerPortal\CustomerCredentialService::hasEncryptedColumn()) {
+                                $userCreateData['portal_password_encrypted'] = \App\Services\CustomerPortal\CustomerCredentialService::encryptPortalPassword($plainPortalPassword);
+                            }
+                            $user = \App\Models\User::create($userCreateData);
 
                             if ($role = \App\Models\Role::where('name', 'customer')->first()) {
                                 $user->roles()->attach($role->id);
@@ -1039,7 +1072,7 @@ class ProvisioningService
                     $plainPortalPassword = ($preferredPortalPass !== '' && $preferredPortalPass !== '123456')
                         ? $preferredPortalPass
                         : \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
-                    $user = \App\Models\User::create([
+                    $userCreateData = [
                         'name' => $data['name'],
                         'email' => $portalEmail,
                         'whatsapp' => $data['phone'],
@@ -1048,7 +1081,11 @@ class ProvisioningService
                         'pppoe_username' => $data['username'] ?? null,
                         'password' => \Illuminate\Support\Facades\Hash::make($plainPortalPassword),
                         'is_active' => true,
-                    ]);
+                    ];
+                    if (\App\Services\CustomerPortal\CustomerCredentialService::hasEncryptedColumn()) {
+                        $userCreateData['portal_password_encrypted'] = \App\Services\CustomerPortal\CustomerCredentialService::encryptPortalPassword($plainPortalPassword);
+                    }
+                    $user = \App\Models\User::create($userCreateData);
 
                     if ($role = \App\Models\Role::where('name', 'customer')->first()) {
                         $user->roles()->attach($role->id);

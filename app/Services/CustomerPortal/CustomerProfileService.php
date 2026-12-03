@@ -43,10 +43,8 @@ class CustomerProfileService
             return ['success' => false, 'message' => 'Password saat ini salah'];
         }
 
-        $user->update([
-            'password' => Hash::make($newPassword),
-            'password_changed_at' => now(),
-        ]);
+        $customer = \App\Models\CRM\Customer::where('user_id', $user->id)->first();
+        CustomerCredentialService::storePortalPassword($user, $customer, $newPassword, markChanged: true);
 
         return ['success' => true, 'message' => 'Password berhasil diubah'];
     }

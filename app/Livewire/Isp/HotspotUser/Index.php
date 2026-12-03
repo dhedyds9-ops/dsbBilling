@@ -10,6 +10,7 @@ use App\Imports\HotspotUserImport;
 use App\Services\ISP\HotspotService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use App\Traits\ManagesCustomerPortalInList;
 use Maatwebsite\Excel\Facades\Excel;
 use Livewire\WithFileUploads;
 use Throwable;
@@ -17,6 +18,9 @@ use Throwable;
 class Index extends BaseNetworkComponent
 {
     use WithFileUploads;
+    use ManagesCustomerPortalInList;
+
+    protected string $portalServiceType = 'hotspot';
 
     public bool $showTrashed = false;
     public array $selectedIds = [];
@@ -347,9 +351,11 @@ class Index extends BaseNetworkComponent
     {
         $query = HotspotUser::with([
             'customer.reseller',
+            'customer.user',
             'customer.customerServices.onu.acsDevice',
             'customer.customerServices.acsDevice',
             'customerService.customer.reseller',
+            'customerService.customer.user',
             'customerService.onu.acsDevice',
             'customerService.acsDevice',
             'customerService.serviceProfile',

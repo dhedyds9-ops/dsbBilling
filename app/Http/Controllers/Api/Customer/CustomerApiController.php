@@ -157,8 +157,16 @@ class CustomerApiController extends Controller
             }
         }
 
-        // Validate password (with PPPoE/Hotspot service password fallback if unhashed)
+        // Validate password (with encrypted portal password & PPPoE/Hotspot service password fallback)
         $passwordValid = Hash::check($password, $user->password);
+
+        if (!$passwordValid) {
+            $storedPlain = \App\Services\CustomerPortal\CustomerCredentialService::getPlainPortalPassword($user, $linkedCustomer);
+            if ($storedPlain !== null && $storedPlain !== '123456' && hash_equals($storedPlain, $password)) {
+                $user->update(['password' => Hash::make($password)]);
+                $passwordValid = true;
+            }
+        }
 
         if (!$passwordValid) {
             $customer = $linkedCustomer ?: $this->getAuthenticatedCustomer($user);
@@ -167,9 +175,34 @@ class CustomerApiController extends Controller
                     ->whereNull('deleted_at')
                     ->where('customer_id', $customer->id)
                     ->first();
-                if ($service && !empty($service->password) && $service->password === $password) {
-                    $user->update(['password' => Hash::make($password)]);
-                    $passwordValid = true;
+
+                $candidatePasswords = [];
+                if ($service && !empty($service->password) && $service->password !== '123456') {
+                    $candidatePasswords[] = (string) $service->password;
+                }
+                if ($service) {
+                    $pppoePass = \App\Models\ISP\PPPoEUser::withoutGlobalScopes()
+                        ->whereNull('deleted_at')
+                        ->where('customer_service_id', $service->id)
+                        ->value('password');
+                    if (!empty($pppoePass) && $pppoePass !== '123456') {
+                        $candidatePasswords[] = (string) $pppoePass;
+                    }
+                    $hotspotPass = \App\Models\ISP\HotspotUser::withoutGlobalScopes()
+                        ->whereNull('deleted_at')
+                        ->where('customer_service_id', $service->id)
+                        ->value('password');
+                    if (!empty($hotspotPass) && $hotspotPass !== '123456') {
+                        $candidatePasswords[] = (string) $hotspotPass;
+                    }
+                }
+
+                foreach ($candidatePasswords as $cand) {
+                    if ($cand === $password) {
+                        \App\Services\CustomerPortal\CustomerCredentialService::storePortalPassword($user, $customer, $password, $service);
+                        $passwordValid = true;
+                        break;
+                    }
                 }
             }
         }
@@ -252,7 +285,7 @@ class CustomerApiController extends Controller
     {
         $lower = mb_strtolower(trim($identity));
 
-        // 1. By Customer Code in customers table (non-trashed prioritized)
+        // 1. By Customer Code or display_id in customers table (non-trashed prioritized)
         $customer = Customer::withoutGlobalScopes()
             ->whereNull('deleted_at')
             ->whereRaw('LOWER(code) = ?', [$lower])
@@ -269,10 +302,43 @@ class CustomerApiController extends Controller
             }
         }
 
+        // 2. If not matched by Customer code, try CustomerService / PPPoEUser / HotspotUser username
+        if (!$customer) {
+            $cs = CustomerService::withoutGlobalScopes()
+                ->whereNull('deleted_at')
+                ->whereRaw('LOWER(username) = ?', [$lower])
+                ->first();
+            if (!$cs) {
+                $pppoe = \App\Models\ISP\PPPoEUser::withoutGlobalScopes()
+                    ->whereNull('deleted_at')
+                    ->whereRaw('LOWER(username) = ?', [$lower])
+                    ->first();
+                $cs = $pppoe?->customerService;
+            }
+            if (!$cs) {
+                $hotspot = \App\Models\ISP\HotspotUser::withoutGlobalScopes()
+                    ->whereNull('deleted_at')
+                    ->whereRaw('LOWER(username) = ?', [$lower])
+                    ->first();
+                $cs = $hotspot?->customerService;
+            }
+            if ($cs && $cs->customer_id) {
+                $customer = Customer::withoutGlobalScopes()->whereNull('deleted_at')->find($cs->customer_id);
+            }
+        }
+
         if ($customer) {
+            // Prioritas 1 (SSOT): Gunakan User yang ditautkan langsung pada $customer->user_id
+            if ($customer->user_id) {
+                $u = User::find($customer->user_id);
+                if ($u) {
+                    return $u;
+                }
+            }
+
             $targetCode = trim((string) ($customer->code ?: $identity));
 
-            // Prioritas 1: Cari User yang memiliki username atau customer_code yang cocok persis dengan customer code ini
+            // Prioritas 2: Cari User yang memiliki username atau customer_code yang cocok persis dengan customer code ini
             $u = User::where(function ($q) use ($targetCode) {
                 $q->whereRaw('LOWER(username) = ?', [mb_strtolower($targetCode)])
                   ->orWhereRaw('LOWER(customer_code) = ?', [mb_strtolower($targetCode)]);
@@ -285,15 +351,7 @@ class CustomerApiController extends Controller
                 return $u;
             }
 
-            // Prioritas 2: Jika customer sudah memiliki user_id, pastikan user tersebut bukan milik customer code lain
-            if ($customer->user_id) {
-                $u = User::find($customer->user_id);
-                if ($u && (empty($u->customer_code) || strcasecmp($u->customer_code, $customer->code) === 0 || strcasecmp($u->username, $customer->code) === 0)) {
-                    return $u;
-                }
-            }
-
-            // Prioritas 3: Buat User baru khusus untuk customer ini jika belum ada (hindari menautkan ke user lain)
+            // Prioritas 3: Buat User baru khusus untuk customer ini jika belum ada
             $service = CustomerService::withoutGlobalScopes()
                 ->whereNull('deleted_at')
                 ->where('customer_id', $customer->id)
@@ -302,42 +360,24 @@ class CustomerApiController extends Controller
             $defaultPass = ($rawServicePass !== '' && $rawServicePass !== '123456' && !str_starts_with($rawServicePass, '$2'))
                 ? $rawServicePass
                 : \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
-            $u = User::create([
-                'name' => $customer->name,
-                'email' => $customer->email,
-                'whatsapp' => $customer->phone,
-                'customer_code' => $customer->code ?: $identity,
-                'username' => $customer->code ?: $identity,
-                'pppoe_username' => $service?->username,
-                'password' => Hash::make($defaultPass),
-                'is_active' => true,
-            ]);
+            $res = app(\App\Services\CustomerPortal\CustomerCredentialService::class)
+                ->syncPortalAccountForCustomer($customer, [
+                    'pppoe_username' => $service?->username,
+                ], $defaultPass, $service);
 
-            if ($role = \App\Models\Role::where('name', 'customer')->first()) {
-                $u->roles()->syncWithoutDetaching([$role->id]);
-            }
-
-            $customer->update(['user_id' => $u->id]);
-            return $u;
+            return $res['user'];
         }
 
-        // 2. By CustomerService (PPPoE / Hotspot Username)
-        $cs = CustomerService::withoutGlobalScopes()
-            ->whereNull('deleted_at')
-            ->whereRaw('LOWER(username) = ?', [$lower])
-            ->first();
-        if ($cs && $cs->customer_id) {
-            $customer = Customer::withoutGlobalScopes()->whereNull('deleted_at')->find($cs->customer_id);
-            if ($customer && $customer->user_id) {
-                return User::find($customer->user_id);
-            }
-        }
+        // 3. Direct Users table lookup (phone / email / username / customer_code)
+        $cleanPhone = preg_replace('/[^0-9]/', '', $identity);
+        $phone0 = str_starts_with($cleanPhone, '62') ? '0' . substr($cleanPhone, 2) : $cleanPhone;
+        $phone62 = str_starts_with($cleanPhone, '0') ? '62' . substr($cleanPhone, 1) : $cleanPhone;
 
-        // 3. Direct Users table lookup
         return User::whereRaw('LOWER(email) = ?', [$lower])
             ->orWhereRaw('LOWER(username) = ?', [$lower])
             ->orWhereRaw('LOWER(customer_code) = ?', [$lower])
             ->orWhere('whatsapp', $identity)
+            ->when($cleanPhone !== '', fn($q) => $q->orWhere('whatsapp', $phone0)->orWhere('whatsapp', $phone62))
             ->first();
     }
 

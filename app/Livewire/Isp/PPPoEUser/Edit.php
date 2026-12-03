@@ -58,6 +58,7 @@ class Edit extends AdminComponent
                 ->first();
         }
         $this->portal_username = $portalUser?->username ?: ($cust?->code ?: $this->pppoeUser->username);
+        $this->portal_password = \App\Services\CustomerPortal\CustomerCredentialService::getPlainPortalPassword($portalUser, $cust, $cs) ?? '';
 
         $this->username = $this->pppoeUser->username;
         $this->password = $this->pppoeUser->password;
@@ -144,7 +145,7 @@ class Edit extends AdminComponent
             'setup_fee' => 'nullable|numeric',
             'due_date' => 'nullable|date',
             'due_date_reason' => 'nullable|string|max:255',
-            'status' => 'required|in:active,inactive,suspended,terminated',
+            'status' => 'required|in:active,inactive,suspended,terminated,pending_provisioning,failed_provisioning',
             'activation_date' => 'nullable|date',
         ]);
 
@@ -267,30 +268,23 @@ class Edit extends AdminComponent
             ]);
         }
 
-        $credService = app(\App\Services\CustomerPortal\CustomerCredentialService::class);
-        $attached = $credService->createOrAttachPortalUser($cust, $plainPassword);
-        /** @var \App\Models\User $user */
-        $user = $attached['user'];
-        $finalPlain = $attached['plain_password'];
+        $synced = app(\App\Services\CustomerPortal\CustomerCredentialService::class)->syncPortalAccountForCustomer(
+            $cust,
+            [
+                'name' => $this->name ?: $cust->name,
+                'whatsapp' => $this->phone ?: $cust->phone,
+                'pppoe_username' => $this->username ?: $this->pppoeUser->username,
+            ],
+            $plainPassword,
+            $cs
+        );
 
-        $updates = [
-            'name' => $this->name ?: $cust->name,
-            'whatsapp' => $this->phone ?: $cust->phone,
-            'pppoe_username' => $this->username ?: $this->pppoeUser->username,
-            'is_active' => true,
-        ];
-
-        $trimmedNew = $plainPassword !== null ? trim($plainPassword) : '';
-        if ($trimmedNew !== '') {
-            $updates['password'] = \Illuminate\Support\Facades\Hash::make($trimmedNew);
-            $updates['password_changed_at'] = null;
-            $finalPlain = $trimmedNew;
+        $this->portal_username = $synced['portal_username'];
+        if (!empty($synced['plain_password'])) {
+            $this->portal_password = $synced['plain_password'];
         }
 
-        $user->update($updates);
-        $this->portal_username = $user->username ?: ($cust->code ?: $this->username);
-
-        return [$cust, $user, $finalPlain];
+        return [$synced['customer'], $synced['user'], $synced['plain_password']];
     }
 
     public function sendPortalWhatsApp()
@@ -357,20 +351,17 @@ class Edit extends AdminComponent
         $profile = \App\Models\ISP\ServiceProfile::find($this->service_profile_id);
         $dueStr = !empty($this->due_date) ? \Carbon\Carbon::parse($this->due_date)->format('d M Y') : '-';
 
-        $text = app(\App\Services\Notifications\WhatsApp\WaTemplateEngine::class)->customerCreated([
-            'customer_name' => $cust->name,
-            'service_type' => 'pppoe',
-            'package_name' => $profile?->name ?? 'Internet PPPoE',
-            'due_date' => $dueStr,
-            'portal_username' => $this->portal_username,
-            'portal_password' => $plainPass,
-        ]);
-
-        $cleanPhone = preg_replace('/[^0-9]/', '', (string) $this->phone);
-        if (str_starts_with($cleanPhone, '0')) {
-            $cleanPhone = '62' . substr($cleanPhone, 1);
-        }
-        $waUrl = 'https://api.whatsapp.com/send?phone=' . $cleanPhone . '&text=' . rawurlencode($text);
+        $waUrl = app(\App\Services\CustomerPortal\CustomerCredentialService::class)->buildWhatsAppUrl(
+            (string) $this->phone,
+            $cust,
+            $user,
+            $plainPass,
+            [
+                'service_type' => 'pppoe',
+                'package_name' => $profile?->name ?? 'Internet PPPoE',
+                'due_date' => $dueStr,
+            ]
+        );
 
         $this->dispatch('toast', type: 'success', message: "Password portal disimpan ({$plainPass}). Membuka WhatsApp...");
         $this->dispatch('open-wa-url', url: $waUrl);
@@ -389,12 +380,7 @@ class Edit extends AdminComponent
             return;
         }
 
-        $this->updateNetwork();
-        if ($this->getErrorBag()->isNotEmpty()) {
-            return;
-        }
-
-        // Update Portal Account if portal_password filled or send_whatsapp_on_save checked
+        // Update Portal Account before network validation so topology errors never drop password updates
         $trimmedPortalPass = trim((string) $this->portal_password);
         if ($trimmedPortalPass !== '' || $this->send_whatsapp_on_save) {
             if ($trimmedPortalPass === '' && $this->send_whatsapp_on_save) {
@@ -416,6 +402,11 @@ class Edit extends AdminComponent
                     sync: true
                 );
             }
+        }
+
+        $this->updateNetwork();
+        if ($this->getErrorBag()->isNotEmpty()) {
+            return;
         }
         
         session()->flash('success', 'Perubahan pada PPPoE User berhasil disimpan!');

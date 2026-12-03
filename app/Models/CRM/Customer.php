@@ -167,6 +167,11 @@ class Customer extends Model
         return $this->belongsTo(User::class, 'reseller_id');
     }
 
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
     public function branch(): BelongsTo
     {
         return $this->belongsTo(\App\Models\Master\Branch::class, 'branch_id');

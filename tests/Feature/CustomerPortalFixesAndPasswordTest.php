@@ -231,4 +231,196 @@ class CustomerPortalFixesAndPasswordTest extends TestCase
             ->assertOk()
             ->assertJsonPath('success', true);
     }
+
+    public function test_portal_password_persists_across_pppoe_edit_and_login_prefers_linked_customer_user(): void
+    {
+        Bus::fake([SendWaMessageJob::class]);
+
+        // Simulate stale/duplicate user holding customer_code while linked user holds updated password via customer.user_id
+        $customerRole = Role::where('name', 'customer')->first();
+        $staleUser = User::factory()->create([
+            'username' => 'stale-account',
+            'customer_code' => '2026110401',
+            'password' => Hash::make('OldStalePass'),
+            'is_active' => true,
+        ]);
+        $staleUser->roles()->attach($customerRole->id);
+
+        $linkedUser = User::factory()->create([
+            'username' => '2026110401',
+            'customer_code' => 'CUST-LINKED',
+            'password' => Hash::make('InitialPass1'),
+            'is_active' => true,
+        ]);
+        $linkedUser->roles()->attach($customerRole->id);
+
+        $customer = Customer::create([
+            'user_id' => $linkedUser->id,
+            'code' => '2026110401',
+            'name' => 'Budi Santoso',
+            'phone' => '081233344455',
+            'status' => 'active',
+        ]);
+
+        $type = ServiceProfileType::firstOrCreate(['code' => 'PPPOE'], ['name' => 'PPPoE', 'status' => 'active']);
+        $profile = ServiceProfile::create([
+            'service_profile_type_id' => $type->id,
+            'code' => 'PKG-30M',
+            'name' => 'Paket 30 Mbps',
+            'service_type' => 'pppoe',
+            'price' => 200000,
+            'base_price' => 200000,
+            'billing_cycle' => 'monthly',
+            'is_active' => true,
+        ]);
+
+        $cs = \App\Models\Customer\CustomerService::create([
+            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'customer_id' => $customer->id,
+            'service_profile_id' => $profile->id,
+            'username' => 'budi-pppoe',
+            'password' => 'secretpppoe',
+            'status' => 'active',
+        ]);
+
+        $pppoeUser = PPPoEUser::create([
+            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'customer_service_id' => $cs->id,
+            'service_profile_id' => $profile->id,
+            'username' => 'budi-pppoe',
+            'password' => 'secretpppoe',
+            'status' => 'active',
+        ]);
+
+        $admin = User::factory()->create(['is_active' => true]);
+        $this->actingAs($admin);
+
+        // Save new portal password in PPPoE Edit -> must persist & survive re-opening Edit
+        \Livewire\Livewire::test(\App\Livewire\Isp\PPPoEUser\Edit::class, ['id' => $pppoeUser->id])
+            ->set('portal_password', 'yc8M3y7T')
+            ->call('save')
+            ->assertRedirect(route('isp.pppoe-users.index'));
+
+        \Livewire\Livewire::test(\App\Livewire\Isp\PPPoEUser\Edit::class, ['id' => $pppoeUser->id])
+            ->assertSet('portal_username', '2026110401')
+            ->assertSet('portal_password', 'yc8M3y7T');
+
+        // API login with customer ID must authenticate linkedUser (not staleUser)
+        $this->postJson('/api/customer/auth/login', [
+            'login' => '2026110401',
+            'password' => 'yc8M3y7T',
+        ])->assertOk()->assertJsonPath('success', true);
+
+        // Quick action modal actions on PPPoE Index must update, persist, and dispatch events
+        \Livewire\Livewire::test(\App\Livewire\Isp\PPPoEUser\Index::class)
+            ->call('saveQuickPortalPassword', $pppoeUser->id, 'QuickPpp99')
+            ->assertDispatched('portal-password-updated', id: $pppoeUser->id, portal_username: '2026110401', portal_password: 'QuickPpp99')
+            ->call('openQuickManualWhatsapp', $pppoeUser->id, 'QuickPpp99')
+            ->assertDispatched('open-wa-url');
+
+        $this->postJson('/api/customer/auth/login', [
+            'login' => 'budi-pppoe',
+            'password' => 'QuickPpp99',
+        ])->assertOk()->assertJsonPath('success', true);
+    }
+
+    public function test_hotspot_provisioning_edit_and_quick_modal_portal_password_parity(): void
+    {
+        Bus::fake([SendWaMessageJob::class]);
+
+        $router = Router::create([
+            'code' => 'RTR-HS',
+            'name' => 'Core Hotspot',
+            'ip_address' => '10.10.0.1',
+            'username' => 'admin',
+            'password' => 'secret',
+            'status' => 'active',
+        ]);
+
+        $type = ServiceProfileType::firstOrCreate(['code' => 'HOTSPOT'], ['name' => 'Hotspot', 'status' => 'active']);
+
+        $profile = ServiceProfile::create([
+            'service_profile_type_id' => $type->id,
+            'code' => 'HS-10M',
+            'name' => 'Hotspot Rumah 10 Mbps',
+            'service_type' => 'hotspot',
+            'price' => 100000,
+            'base_price' => 100000,
+            'billing_cycle' => 'monthly',
+            'is_active' => true,
+        ]);
+
+        $hotspotMock = Mockery::mock(\App\Services\ISP\HotspotService::class);
+        $hotspotMock->shouldReceive('createHotspotUser')->andReturnUsing(function ($cs, $profileId, $routerId, $userId, $username, $password) use ($router) {
+            return \App\Models\ISP\HotspotUser::create([
+                'uuid' => (string) \Illuminate\Support\Str::uuid(),
+                'customer_service_id' => $cs->id,
+                'service_profile_id' => $profileId,
+                'router_id' => $router->id,
+                'username' => $username,
+                'password' => $password,
+                'status' => 'active',
+            ]);
+        });
+        $hotspotMock->shouldReceive('activateHotspotUser')->andReturn(true);
+        $this->app->instance(\App\Services\ISP\HotspotService::class, $hotspotMock);
+
+        $admin = User::factory()->create(['is_active' => true]);
+
+        $res = app(ProvisioningService::class)->activateHotspotService([
+            'name' => 'Siti Hotspot',
+            'phone' => '081399900011',
+            'username' => 'siti-hs',
+            'password' => 'hs12345',
+            'portal_password' => 'HotPortal77',
+            'send_whatsapp' => true,
+            'service_profile_id' => $profile->id,
+            'router_id' => $router->id,
+        ], $admin->id);
+
+        $this->assertSame('HotPortal77', $res['portal_password']);
+        $hotspotUser = $res['hotspot_user'];
+        $customer = $res['customer'];
+        $portalUser = User::find($customer->user_id);
+
+        $this->assertNotNull($portalUser);
+        $this->assertSame('HotPortal77', CustomerCredentialService::getPlainPortalPassword($portalUser, $customer, $res['customer_service']));
+
+        // Fallback works even if user column is null (simulated un-migrated state) using CustomerService attributes
+        $portalUser->forceFill(['portal_password_encrypted' => null])->save();
+        $this->assertSame(
+            'HotPortal77',
+            CustomerCredentialService::getPlainPortalPassword($portalUser->fresh(), $customer, $res['customer_service']->fresh())
+        );
+
+        // API Login works via hotspot username, customer code, and phone
+        $this->postJson('/api/customer/auth/login', [
+            'login' => 'siti-hs',
+            'password' => 'HotPortal77',
+        ])->assertOk()->assertJsonPath('success', true);
+
+        // Livewire Hotspot Edit pre-fills persisted password & allows updating
+        $this->actingAs($admin);
+        \Livewire\Livewire::test(\App\Livewire\Isp\HotspotUser\Edit::class, ['id' => $hotspotUser->id])
+            ->assertSet('portal_password', 'HotPortal77')
+            ->set('portal_password', 'HotUpdated88')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertRedirect(route('isp.hotspot-users.index'));
+
+        \Livewire\Livewire::test(\App\Livewire\Isp\HotspotUser\Edit::class, ['id' => $hotspotUser->id])
+            ->assertSet('portal_password', 'HotUpdated88');
+
+        // Quick action modal on Hotspot Index works identically
+        \Livewire\Livewire::test(\App\Livewire\Isp\HotspotUser\Index::class)
+            ->call('generateAndSaveQuickPortalPassword', $hotspotUser->id)
+            ->assertDispatched('portal-password-updated')
+            ->call('saveQuickPortalPassword', $hotspotUser->id, 'HotQuick55')
+            ->assertDispatched('portal-password-updated', id: $hotspotUser->id, portal_password: 'HotQuick55');
+
+        $this->postJson('/api/customer/auth/login', [
+            'login' => $customer->code,
+            'password' => 'HotQuick55',
+        ])->assertOk()->assertJsonPath('success', true);
+    }
 }

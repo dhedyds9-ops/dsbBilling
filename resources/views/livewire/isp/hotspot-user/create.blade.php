@@ -84,6 +84,47 @@
 
                 <hr class="border-slate-100 dark:border-slate-700/50">
 
+                <!-- Section 1B: Akun Portal Pelanggan & Notifikasi WhatsApp -->
+                <div>
+                    <div class="flex items-center gap-2 mb-4 text-blue-600 dark:text-blue-400">
+                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:20px">smartphone</span>
+                        <h3 class="text-base font-bold uppercase tracking-wider">Akun Portal Pelanggan & WhatsApp</h3>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300">Password Portal Pelanggan (App / Web)</label>
+                                <button type="button" wire:click="generatePortalPassword" class="inline-flex items-center gap-1 px-2 py-1 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-xs font-medium rounded-md hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer">
+                                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:14px">autorenew</span>
+                                    Generate Acak
+                                </button>
+                            </div>
+                            <div class="relative">
+                                <input type="text" wire:model="portal_password" id="create-hotspot-portal-password" placeholder="Kosongkan untuk otomatis, atau isi password portal"
+                                       class="w-full pl-4 pr-10 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all font-mono">
+                                <button type="button" onclick="window.copyToClipboard(document.getElementById('create-hotspot-portal-password').value, 'Password portal disalin!')" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-blue-500 cursor-pointer">
+                                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">content_copy</span>
+                                </button>
+                            </div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Digunakan pelanggan untuk login ke aplikasi <strong>dsBilling Client</strong> & Web Portal (ID Pelanggan dibuat otomatis saat disimpan).</p>
+                            @error('portal_password') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                        </div>
+
+                        <div class="flex items-center">
+                            <label class="flex items-start gap-3 p-3.5 w-full rounded-xl bg-emerald-50/70 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/60 cursor-pointer select-none">
+                                <input type="checkbox" wire:model="send_whatsapp" class="mt-0.5 h-4 w-4 rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500">
+                                <div>
+                                    <span class="block text-sm font-semibold text-emerald-900 dark:text-emerald-300">Kirim Kredensial ke WhatsApp Pelanggan</span>
+                                    <span class="block text-xs text-emerald-700 dark:text-emerald-400/90 mt-0.5">Otomatis mengirim pesan selamat datang beserta ID Pelanggan & Password Portal ke Nomor HP di atas saat disimpan.</span>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <hr class="border-slate-100 dark:border-slate-700/50">
+
                 <!-- Section 2: Login Hotspot -->
                 <div>
                     <div class="flex items-center gap-2 mb-4 text-emerald-600 dark:text-emerald-400">

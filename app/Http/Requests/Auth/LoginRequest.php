@@ -72,15 +72,22 @@ class LoginRequest extends FormRequest
         // ALL users must be checked for password!
         $passwordValid = \Illuminate\Support\Facades\Hash::check($password, $user->password);
 
-        // Fallback pintar untuk akun customer (Portal Pelanggan via password layanan PPPoE/Hotspot)
+        // Fallback pintar untuk akun customer (Salinan terenkripsi / password layanan PPPoE & Hotspot)
         if (!$passwordValid && $user->hasRole('customer')) {
-            $customer = $user->customer ?: \App\Models\CRM\Customer::where('user_id', $user->id)->first();
-            
-            // Cek apakah cocok dengan password layanan (PPPoE / Hotspot)
-            if ($customer) {
-                $service = \App\Models\Customer\CustomerService::where('customer_id', $customer->id)->first();
-                if ($service && !empty($service->password) && $service->password === $password) {
-                    $user->update(['password' => \Illuminate\Support\Facades\Hash::make($password)]);
+            $customer = $user->customer ?: \App\Models\CRM\Customer::withoutGlobalScopes()->whereNull('deleted_at')->where('user_id', $user->id)->first();
+            $storedPlain = \App\Services\CustomerPortal\CustomerCredentialService::getPlainPortalPassword($user, $customer);
+            if ($storedPlain !== null && $storedPlain !== '123456' && hash_equals($storedPlain, $password)) {
+                $user->update(['password' => \Illuminate\Support\Facades\Hash::make($password)]);
+                $passwordValid = true;
+            }
+
+            if (!$passwordValid && $customer) {
+                $service = \App\Models\Customer\CustomerService::withoutGlobalScopes()
+                    ->whereNull('deleted_at')
+                    ->where('customer_id', $customer->id)
+                    ->first();
+                if ($service && !empty($service->password) && $service->password !== '123456' && $service->password === $password) {
+                    \App\Services\CustomerPortal\CustomerCredentialService::storePortalPassword($user, $customer, $password, $service);
                     $passwordValid = true;
                 }
             }
