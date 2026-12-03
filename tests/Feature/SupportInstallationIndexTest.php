@@ -165,4 +165,92 @@ class SupportInstallationIndexTest extends TestCase
             ->test(\App\Livewire\Isp\Technician\Installation\Wizard::class)
             ->assertSet('service_profile_id', (string) $profile->id);
     }
+
+    public function test_installation_modal_assign_closes_modal_and_hides_tugaskan_when_assigned_or_completed(): void
+    {
+        $unassigned = Installation::create([
+            'customer_id' => $this->customer->id,
+            'customer_name' => $this->customer->name,
+            'status' => 'pending',
+            'priority' => 'medium',
+            'scheduled_date' => now()->toDateString(),
+        ]);
+
+        $completed = Installation::create([
+            'customer_id' => $this->customer->id,
+            'customer_name' => 'Pelanggan Selesai',
+            'technician_id' => $this->technician->id,
+            'status' => 'completed',
+            'priority' => 'medium',
+            'scheduled_date' => now()->toDateString(),
+        ]);
+
+        $component = Livewire::actingAs($this->admin)->test(Index::class);
+        $component
+            ->assertSeeHtml('!activeItem.has_technician')
+            ->assertSeeHtml('\u0022has_technician\u0022:false')
+            ->assertSeeHtml('\u0022has_technician\u0022:true')
+            ->assertSee('Batalkan')
+            ->assertDontSee('&acirc;', false);
+
+        // rowAssign rejected on completed WO
+        $component->call('rowAssign', $completed->id)
+            ->assertSet('showAssignModal', false)
+            ->assertNotSet('errorMessage', null);
+
+        // rowAssign allowed on pending WO, modal renders submitBulkAssign & submit closes modal
+        $component->call('rowAssign', $unassigned->id)
+            ->assertSet('showAssignModal', true)
+            ->assertSeeHtml('wire:click="submitBulkAssign"')
+            ->set('assignTechId', $this->technician->id)
+            ->call('submitBulkAssign')
+            ->assertSet('showAssignModal', false)
+            ->assertSet('selected', []);
+
+        $unassigned->refresh();
+        $this->assertEquals($this->technician->id, $unassigned->technician_id);
+        $this->assertEquals($this->technician->id, $unassigned->assigned_to);
+        $this->assertEquals('scheduled', $unassigned->status);
+    }
+
+    public function test_bulk_and_single_installation_completion_syncs_work_order_and_linked_psb_ticket(): void
+    {
+        $inst = Installation::create([
+            'customer_id' => $this->customer->id,
+            'customer_name' => $this->customer->name,
+            'technician_id' => $this->technician->id,
+            'status' => 'scheduled',
+            'priority' => 'high',
+            'scheduled_date' => now()->toDateString(),
+        ]);
+
+        $ticket = \App\Models\Support\Ticket::create([
+            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'customer_id' => $this->customer->id,
+            'installation_id' => $inst->id,
+            'title' => 'PSB Pelanggan Uji Coba',
+            'description' => 'Pasang baru',
+            'category' => 'psb',
+            'priority' => 'high',
+            'status' => 'in_progress',
+            'assigned_to' => $this->technician->id,
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(Index::class)
+            ->call('handleBulkAction', 'complete', [(string) $inst->id]);
+
+        $inst->refresh();
+        $ticket->refresh();
+
+        $this->assertEquals('completed', $inst->status);
+        $this->assertNotNull($inst->completed_at);
+        $this->assertEquals('resolved', $ticket->status);
+
+        $wo = \App\Models\Workforce\WorkOrder::withoutGlobalScopes()
+            ->where('installation_id', $inst->id)
+            ->first();
+        $this->assertNotNull($wo);
+        $this->assertEquals('completed', $wo->status);
+    }
 }

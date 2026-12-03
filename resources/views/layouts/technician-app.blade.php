@@ -36,7 +36,7 @@
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
         <style>
             body { overscroll-behavior: none; }
-            .material-symbols-outlined {
+            :where(.material-symbols-outlined) {
                 font-family: 'Material Symbols Outlined' !important;
                 font-weight: normal;
                 font-style: normal;
@@ -52,6 +52,7 @@
                 direction: ltr;
                 -webkit-font-feature-settings: 'liga';
                 font-feature-settings: 'liga';
+                font-variant-ligatures: contextual common-ligatures;
                 -webkit-font-smoothing: antialiased;
                 user-select: none;
                 vertical-align: middle;

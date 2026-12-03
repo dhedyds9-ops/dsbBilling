@@ -321,10 +321,36 @@ class TicketService
     {
         return DB::transaction(function () use ($ticketId, $assigneeId, $userId) {
             $ticket = Ticket::findOrFail($ticketId);
-            $ticket->update([
+            if (in_array(strtolower((string) $ticket->status), ['resolved', 'closed', 'canceled', 'cancelled'], true)) {
+                throw new \InvalidArgumentException("Tiket #{$ticketId} sudah selesai/ditutup sehingga tidak dapat ditugaskan kembali.");
+            }
+
+            $updatePayload = [
                 'assigned_to' => $assigneeId,
                 'status' => $ticket->status === 'open' ? 'in_progress' : $ticket->status,
-            ]);
+            ];
+            if (Schema::hasColumn('tickets', 'technician_ids')) {
+                $updatePayload['technician_ids'] = [$assigneeId];
+            }
+
+            $ticket->update($updatePayload);
+
+            // Jika tiket PSB bertautan ke Instalasi, sinkronkan teknisi pada SPK Instalasi terkait
+            if (!empty($ticket->installation_id)) {
+                $inst = \App\Models\CRM\Installation::withoutGlobalScopes()->find($ticket->installation_id);
+                if ($inst && !in_array(strtolower((string) $inst->status), ['completed', 'verified', 'active', 'canceled', 'cancelled'], true)) {
+                    $inst->technician_id = $assigneeId;
+                    $inst->assigned_to = $assigneeId;
+                    if (Schema::hasColumn('installations', 'technician_ids')) {
+                        $inst->technician_ids = [$assigneeId];
+                    }
+                    if ($inst->status === 'pending') {
+                        $inst->status = 'scheduled';
+                    }
+                    $inst->save();
+                }
+            }
+
             Event::dispatch(TicketAssignedEvent::create(
                 (string) $ticketId,
                 (string) $assigneeId,
@@ -357,14 +383,33 @@ class TicketService
         return $count;
     }
 
+    public function syncLinkedInstallationCompleted(Ticket $ticket, int $userId): void
+    {
+        if (empty($ticket->installation_id)) {
+            return;
+        }
+
+        try {
+            $inst = \App\Models\CRM\Installation::withoutGlobalScopes()->find($ticket->installation_id);
+            if ($inst && !in_array(strtolower((string) $inst->status), ['completed', 'verified', 'active', 'canceled', 'cancelled'], true)) {
+                $inst->status = 'completed';
+                $inst->completed_at = $inst->completed_at ?: now();
+                $inst->completed_by = $inst->completed_by ?: $userId;
+                $inst->save();
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Sync linked installation on ticket resolution failed: ' . $e->getMessage());
+        }
+    }
+
     public function resolve(int $ticketId, ?string $note, int $userId): Ticket
     {
         return DB::transaction(function () use ($ticketId, $note, $userId) {
             $ticket = Ticket::findOrFail($ticketId);
             $payload = [
                 'status' => 'resolved',
-                'resolved_at' => now(),
-                'resolved_by' => $userId,
+                'resolved_at' => $ticket->resolved_at ?: now(),
+                'resolved_by' => $ticket->resolved_by ?: $userId,
             ];
             if ($note !== null && trim($note) !== '' && \Illuminate\Support\Facades\Schema::hasColumn('tickets', 'resolution_notes')) {
                 $payload['resolution_notes'] = trim($note);
@@ -390,6 +435,8 @@ class TicketService
             } catch (\Throwable $maintEx) {
                 Log::warning('Sync maintenance status on ticket resolve failed: ' . $maintEx->getMessage());
             }
+
+            $this->syncLinkedInstallationCompleted($ticket, $userId);
 
             Event::dispatch(TicketResolvedEvent::create(
                 (string) $ticketId,
@@ -420,6 +467,7 @@ class TicketService
         return DB::transaction(function () use ($ticketId, $userId) {
             $ticket = Ticket::findOrFail($ticketId);
             $ticket->update(['status' => 'closed']);
+            $this->syncLinkedInstallationCompleted($ticket, $userId);
             Event::dispatch(TicketClosedEvent::create(
                 (string) $ticketId,
                 (string) $userId,

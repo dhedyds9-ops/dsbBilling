@@ -283,13 +283,18 @@ class Index extends BaseEnterpriseList
 
     public function submitBulkAssign(): void
     {
+        $this->errorMessage = null;
         $userId = Auth::id() ?? 0;
         if (!$this->bulkAssigneeId) {
             $this->errorMessage = 'Pilih petugas.';
             return;
         }
         $count = $this->ticketService->bulkAssign($this->selected, (int) $this->bulkAssigneeId, $userId);
-        session()->flash('success', "Berhasil assign {$count} tiket.");
+        if ($count > 0) {
+            session()->flash('success', "Berhasil assign {$count} tiket.");
+        } else {
+            $this->errorMessage = 'Tidak ada tiket aktif yang dapat ditugaskan (tiket yang sudah selesai atau ditutup tidak dapat ditugaskan kembali).';
+        }
         $this->showBulkAssign = false;
         $this->bulkAssigneeId = null;
         $this->selected = [];
@@ -853,6 +858,10 @@ class Index extends BaseEnterpriseList
                 } catch (\Throwable) {}
             }
 
+            if (in_array(strtolower((string) $newStatus), ['resolved', 'closed'], true)) {
+                $this->ticketService->syncLinkedInstallationCompleted($ticket, $userId);
+            }
+
             $isAssigneeChanged = ($newAssignee && $newAssignee != $oldAssignee);
             $isResolvedChanged = ($newStatus === 'resolved' && $oldStatus !== 'resolved');
 
@@ -923,7 +932,18 @@ class Index extends BaseEnterpriseList
 
     public function rowAssign(int $id): void
     {
+        $this->errorMessage = null;
+        $ticket = \App\Models\Support\Ticket::find($id);
+        if (!$ticket) {
+            $this->errorMessage = 'Tiket tidak ditemukan.';
+            return;
+        }
+        if (in_array(strtolower((string) $ticket->status), ['resolved', 'closed', 'canceled', 'cancelled'], true)) {
+            $this->errorMessage = 'Tiket yang sudah selesai atau ditutup tidak dapat ditugaskan kembali.';
+            return;
+        }
         $this->selected = [(string) $id];
+        $this->bulkAssigneeId = $ticket->assigned_to ?: null;
         $this->showBulkAssign = true;
     }
 

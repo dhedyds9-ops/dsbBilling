@@ -313,32 +313,64 @@ class Index extends BaseEnterpriseList
         $userId = Auth::id() ?? 0;
         try {
             return match ($action) {
-                'assign' => (function () use ($ids, $userId) {
+                'assign' => (function () use ($ids) {
                     if (!$this->assignTechId) return 0;
+                    $techId = (int) $this->assignTechId;
                     $n = 0;
                     foreach ($ids as $id) {
-                        $wo = CrmInstallation::find((int)$id);
-                        if ($wo) {
-                            $wo->technician_id = $this->assignTechId;
-                            if ($wo->status === 'pending') $wo->status = 'scheduled';
-                            $wo->save();
-
-                            // Notifikasi Portal Teknisi & Android
-                            try {
-                                app(\App\Services\CRM\InstallationTechnicianNotifier::class)->notifyAssigned($wo, 'reassigned');
-                            } catch (\Throwable $ne) {
-                                Log::warning('[Installation Bulk] Gagal notif teknisi: ' . $ne->getMessage());
-                            }
-
-                            $this->sendInstallationWhatsAppNotification($wo);
-                            $n++;
+                        $wo = CrmInstallation::find((int) $id);
+                        if (!$wo || in_array(strtolower((string) $wo->status), ['completed', 'verified', 'active', 'canceled', 'cancelled'], true)) {
+                            continue;
                         }
+                        $wo->technician_id = $techId;
+                        $wo->assigned_to = $techId;
+                        if (\Illuminate\Support\Facades\Schema::hasColumn('installations', 'technician_ids')) {
+                            $wo->technician_ids = [$techId];
+                        }
+                        if ($wo->status === 'pending') {
+                            $wo->status = 'scheduled';
+                        }
+                        $wo->save();
+
+                        // Sinkronkan teknisi ke Tiket PSB tertaut jika masih aktif
+                        if (\Illuminate\Support\Facades\Schema::hasColumn('tickets', 'installation_id')) {
+                            $linkedTickets = \App\Models\Support\Ticket::withoutGlobalScopes()
+                                ->where('installation_id', $wo->id)
+                                ->whereNotIn('status', ['resolved', 'closed', 'canceled', 'cancelled'])
+                                ->get();
+                            foreach ($linkedTickets as $lt) {
+                                $tUpdate = [
+                                    'assigned_to' => $techId,
+                                    'status' => $lt->status === 'open' ? 'in_progress' : $lt->status,
+                                ];
+                                if (\Illuminate\Support\Facades\Schema::hasColumn('tickets', 'technician_ids')) {
+                                    $tUpdate['technician_ids'] = [$techId];
+                                }
+                                $lt->update($tUpdate);
+                            }
+                        }
+
+                        // Notifikasi Portal Teknisi & Android
+                        try {
+                            app(\App\Services\CRM\InstallationTechnicianNotifier::class)->notifyAssigned($wo, 'reassigned');
+                        } catch (\Throwable $ne) {
+                            Log::warning('[Installation Bulk] Gagal notif teknisi: ' . $ne->getMessage());
+                        }
+
+                        $this->sendInstallationWhatsAppNotification($wo);
+                        $n++;
                     }
                     $this->loadAll();
                     return $n;
                 })(),
-                'complete' => (function () use ($ids) {
-                    $n = CrmInstallation::whereIn('id', $ids)->update(['status' => 'completed']);
+                'complete' => (function () use ($ids, $userId) {
+                    $n = 0;
+                    foreach ($ids as $id) {
+                        $wo = CrmInstallation::find((int) $id);
+                        if ($wo && $this->markInstallationCompleted($wo, $userId)) {
+                            $n++;
+                        }
+                    }
                     $this->loadAll();
                     return $n;
                 })(),
@@ -439,6 +471,7 @@ class Index extends BaseEnterpriseList
 
     public function submitBulkAssign(): void
     {
+        $this->errorMessage = null;
         if (!$this->assignTechId) {
             $this->errorMessage = 'Pilih teknisi.';
             return;
@@ -446,12 +479,14 @@ class Index extends BaseEnterpriseList
         $this->executeBulk('assign');
         $this->showAssignModal = false;
         $this->assignTechId = null;
+        $this->assignWoId = null;
     }
 
     public function cancelBulkAssign(): void
     {
         $this->showAssignModal = false;
         $this->assignTechId = null;
+        $this->assignWoId = null;
     }
 
     public function getOdpOptions(): array
@@ -897,17 +932,56 @@ class Index extends BaseEnterpriseList
 
     public function rowAssign(int $id): void
     {
-        $this->selected = [(string)$id];
+        $this->errorMessage = null;
+        $wo = CrmInstallation::find($id);
+        if (!$wo) {
+            $this->errorMessage = 'Work Order tidak ditemukan.';
+            return;
+        }
+        if (in_array(strtolower((string) $wo->status), ['completed', 'verified', 'active', 'canceled', 'cancelled'], true)) {
+            $this->errorMessage = 'Work Order yang sudah selesai atau dibatalkan tidak dapat ditugaskan kembali.';
+            return;
+        }
+        $this->selected = [(string) $id];
         $this->assignWoId = $id;
-        $this->assignTechId = null;
+        $this->assignTechId = $wo->technician_id ?: ($wo->assigned_to ?: null);
         $this->showAssignModal = true;
+    }
+
+    protected function markInstallationCompleted(CrmInstallation $wo, int $userId): bool
+    {
+        if (in_array(strtolower((string) $wo->status), ['completed', 'verified', 'active', 'canceled', 'cancelled'], true)) {
+            return false;
+        }
+
+        $wo->status = 'completed';
+        $wo->completed_at = $wo->completed_at ?: now();
+        $wo->completed_by = $wo->completed_by ?: $userId;
+        $wo->save();
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn('tickets', 'installation_id')) {
+            $linkedTickets = \App\Models\Support\Ticket::withoutGlobalScopes()
+                ->where('installation_id', $wo->id)
+                ->whereNotIn('status', ['resolved', 'closed', 'canceled', 'cancelled'])
+                ->get();
+
+            foreach ($linkedTickets as $linkedTicket) {
+                $linkedTicket->update([
+                    'status' => 'resolved',
+                    'resolved_at' => $linkedTicket->resolved_at ?: now(),
+                    'resolved_by' => $linkedTicket->resolved_by ?: $userId,
+                ]);
+            }
+        }
+
+        return true;
     }
 
     public function rowStart(int $id): void
     {
         try {
             $wo = CrmInstallation::find($id);
-            if ($wo) {
+            if ($wo && !in_array(strtolower((string) $wo->status), ['completed', 'verified', 'active', 'canceled', 'cancelled'], true)) {
                 $wo->status = 'in_progress';
                 $wo->save();
                 session()->flash('success', 'WO #' . $id . ' dimulai.');
@@ -958,11 +1032,7 @@ class Index extends BaseEnterpriseList
             try {
                 $id = (int)($this->confirmParams['id'] ?? 0);
                 $wo = CrmInstallation::find($id);
-                if ($wo) {
-                    $wo->status = 'completed';
-                    $wo->completed_at = now();
-                    $wo->completed_by = $userId;
-                    $wo->save();
+                if ($wo && $this->markInstallationCompleted($wo, $userId)) {
                     session()->flash('success', 'WO #' . $id . ' selesai.');
                     $this->loadAll();
                 }

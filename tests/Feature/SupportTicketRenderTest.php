@@ -129,4 +129,100 @@ class SupportTicketRenderTest extends TestCase
             ->set('selectAll', false)
             ->assertSet('selected', []);
     }
+
+    public function test_ticket_quick_modal_shows_real_assignee_hides_tugaskan_when_closed_and_guards_terminal_assign(): void
+    {
+        \App\Models\Role::firstOrCreate(['name' => UserRole::Manager->value], ['display_name' => 'Manager']);
+        \App\Models\Role::firstOrCreate(['name' => 'technician'], ['display_name' => 'Teknisi']);
+
+        $manager = User::factory()->create([
+            'email' => 'mgr_modal@example.com',
+            'is_active' => true,
+        ]);
+        $manager->attachRole(UserRole::Manager->value);
+
+        $tech = User::factory()->create([
+            'name' => 'Ahmad Gofur',
+            'email' => 'gofur@example.com',
+            'job_function' => 'TECHNICIAN',
+            'is_active' => true,
+        ]);
+        $tech->attachRole('technician');
+
+        $closedTicket = \App\Models\Support\Ticket::create([
+            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'title' => 'Perbaikan Kabel Jalur',
+            'description' => 'Selesai',
+            'category' => 'internet',
+            'priority' => 'medium',
+            'status' => 'closed',
+            'assigned_to' => $tech->id,
+        ]);
+
+        $component = \Livewire\Livewire::actingAs($manager)
+            ->test(\App\Livewire\Support\Ticket\Index::class)
+            ->set('activeTab', 'table');
+
+        $component
+            ->assertSee('Ahmad Gofur')
+            ->assertSeeHtml('!activeItem.has_assignee')
+            ->assertSeeHtml('\u0022assignee\u0022:\u0022Ahmad Gofur\u0022')
+            ->assertSeeHtml('\u0022has_assignee\u0022:true');
+
+        // Backend rowAssign must refuse assigning closed/resolved tickets
+        $component->call('rowAssign', $closedTicket->id)
+            ->assertSet('showBulkAssign', false)
+            ->assertNotSet('errorMessage', null);
+    }
+
+    public function test_resolving_psb_ticket_syncs_linked_installation_and_work_order(): void
+    {
+        \App\Models\Role::firstOrCreate(['name' => UserRole::Manager->value], ['display_name' => 'Manager']);
+        $manager = User::factory()->create([
+            'email' => 'mgr_sync_psb@example.com',
+            'is_active' => true,
+        ]);
+        $manager->attachRole(UserRole::Manager->value);
+
+        $tech = User::factory()->create([
+            'name' => 'Teknisi Sync',
+            'email' => 'tech_sync@example.com',
+            'job_function' => 'TECHNICIAN',
+            'is_active' => true,
+        ]);
+
+        $inst = \App\Models\CRM\Installation::create([
+            'customer_name' => 'Calon Sync PSB',
+            'technician_id' => $tech->id,
+            'status' => 'scheduled',
+            'priority' => 'medium',
+            'scheduled_date' => now()->toDateString(),
+        ]);
+
+        $ticket = \App\Models\Support\Ticket::create([
+            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'installation_id' => $inst->id,
+            'title' => 'PSB: Calon Sync PSB',
+            'description' => 'Tiket PSB',
+            'category' => 'psb',
+            'priority' => 'medium',
+            'status' => 'in_progress',
+            'assigned_to' => $tech->id,
+        ]);
+
+        \Livewire\Livewire::actingAs($manager)
+            ->test(\App\Livewire\Support\Ticket\Index::class)
+            ->call('rowResolve', $ticket->id);
+
+        $ticket->refresh();
+        $inst->refresh();
+        $this->assertEquals('resolved', $ticket->status);
+        $this->assertEquals('completed', $inst->status);
+
+        $wo = \App\Models\Workforce\WorkOrder::withoutGlobalScopes()
+            ->where('installation_id', $inst->id)
+            ->first();
+        $this->assertNotNull($wo);
+        $this->assertEquals('completed', $wo->status);
+    }
 }

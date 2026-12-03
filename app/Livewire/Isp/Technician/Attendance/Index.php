@@ -57,6 +57,7 @@ class Index extends Component
             $this->longitude = (float) $homeBranch->longitude;
             $this->errorMessage = '';
             $this->dispatch('gps-located', ['lat' => $this->latitude, 'lng' => $this->longitude]);
+            $this->dispatch('office-location-set', lat: $this->latitude, lng: $this->longitude, branchName: $homeBranch->name);
             session()->flash('success', "Lokasi GPS berhasil diset ke kantor: {$homeBranch->name}");
         } else {
             $firstBranch = \App\Models\Master\Branch::where('is_active', true)
@@ -68,6 +69,7 @@ class Index extends Component
                 $this->longitude = (float) $firstBranch->longitude;
                 $this->errorMessage = '';
                 $this->dispatch('gps-located', ['lat' => $this->latitude, 'lng' => $this->longitude]);
+                $this->dispatch('office-location-set', lat: $this->latitude, lng: $this->longitude, branchName: $firstBranch->name);
                 session()->flash('success', "Lokasi GPS berhasil diset ke kantor: {$firstBranch->name}");
             } else {
                 $this->errorMessage = "Tidak ditemukan data koordinat kantor cabang aktif di sistem.";
@@ -75,11 +77,18 @@ class Index extends Component
         }
     }
 
-    public function checkIn()
+    public function checkIn($lat = null, $lng = null)
     {
+        $this->errorMessage = '';
+
+        if ($lat !== null && $lng !== null && is_numeric($lat) && is_numeric($lng)) {
+            $this->latitude = (float) $lat;
+            $this->longitude = (float) $lng;
+        }
+
         $attendance = $this->todayAttendance;
 
-        if ($attendance) {
+        if ($attendance && $attendance->checked_in_at) {
             $this->errorMessage = "Anda sudah melakukan absen masuk hari ini.";
             return;
         }
@@ -183,16 +192,26 @@ class Index extends Component
         }
         $notes = ($notes ? $notes . ' | ' : '') . "IP: {$ip}";
 
-        Attendance::create([
-            'id' => Str::uuid()->toString(),
-            'technician_id' => Auth::id(),
-            'date' => Carbon::today(),
-            'status' => $status,
-            'check_in_latitude' => $this->latitude,
-            'check_in_longitude' => $this->longitude,
-            'checked_in_at' => $now,
-            'notes' => $notes,
-        ]);
+        if ($attendance) {
+            $attendance->update([
+                'status' => $status,
+                'check_in_latitude' => $this->latitude,
+                'check_in_longitude' => $this->longitude,
+                'checked_in_at' => $now,
+                'notes' => $notes,
+            ]);
+        } else {
+            Attendance::create([
+                'id' => Str::uuid()->toString(),
+                'technician_id' => Auth::id(),
+                'date' => Carbon::today(),
+                'status' => $status,
+                'check_in_latitude' => $this->latitude,
+                'check_in_longitude' => $this->longitude,
+                'checked_in_at' => $now,
+                'notes' => $notes,
+            ]);
+        }
 
         $this->notes = '';
         $this->errorMessage = '';
@@ -205,7 +224,7 @@ class Index extends Component
         $this->errorMessage = '';
         $attendance = $this->todayAttendance;
 
-        if (!$attendance) {
+        if (!$attendance || !$attendance->checked_in_at) {
             $this->errorMessage = "Anda belum Check-In hari ini.";
             return;
         }
@@ -216,7 +235,7 @@ class Index extends Component
         }
 
         // TIME-LOCK SAFEGUARD: Minimal 15 menit berdinas untuk mencegah salah pencet setelah check-in
-        $minutesWorked = $attendance->checked_in_at ? Carbon::parse($attendance->checked_in_at)->diffInMinutes(Carbon::now()) : 0;
+        $minutesWorked = Carbon::parse($attendance->checked_in_at)->diffInMinutes(Carbon::now());
         $user = Auth::user();
         $isAdmin = $user && ($user->isSuperAdmin() || $user->hasRole(['administrator', 'superadmin', 'admin']));
 
@@ -234,11 +253,18 @@ class Index extends Component
         $this->confirmingCheckOut = false;
     }
 
-    public function checkOut()
+    public function checkOut($lat = null, $lng = null)
     {
+        $this->errorMessage = '';
+
+        if ($lat !== null && $lng !== null && is_numeric($lat) && is_numeric($lng)) {
+            $this->latitude = (float) $lat;
+            $this->longitude = (float) $lng;
+        }
+
         $attendance = $this->todayAttendance;
 
-        if (!$attendance) {
+        if (!$attendance || !$attendance->checked_in_at) {
             $this->errorMessage = "Anda belum Check-In hari ini.";
             $this->confirmingCheckOut = false;
             return;
@@ -251,7 +277,7 @@ class Index extends Component
         }
 
         // Time lock check (minimal 15 menit berdinas, kecuali admin)
-        $minutesWorked = $attendance->checked_in_at ? Carbon::parse($attendance->checked_in_at)->diffInMinutes(Carbon::now()) : 0;
+        $minutesWorked = Carbon::parse($attendance->checked_in_at)->diffInMinutes(Carbon::now());
         $user = Auth::user();
         $isAdmin = $user && ($user->isSuperAdmin() || $user->hasRole(['administrator', 'superadmin', 'admin']));
 
@@ -297,6 +323,18 @@ class Index extends Component
 
     public function render()
     {
+        $attendance = $this->todayAttendance;
+        $user = Auth::user();
+        $isAdmin = $user && ($user->isSuperAdmin() || $user->hasRole(['administrator', 'superadmin', 'admin']));
+
+        $cooldownRemaining = 0;
+        if ($attendance && $attendance->checked_in_at && !$attendance->checked_out_at && !$isAdmin) {
+            $minutesWorked = Carbon::parse($attendance->checked_in_at)->diffInMinutes(Carbon::now());
+            if ($minutesWorked < 15) {
+                $cooldownRemaining = (int) max(1, 15 - $minutesWorked);
+            }
+        }
+
         $history = Attendance::where('technician_id', Auth::id())
             ->orderBy('date', 'desc')
             ->limit(5)
@@ -307,13 +345,15 @@ class Index extends Component
             ->whereNotNull('longitude')
             ->get(['id', 'name', 'latitude', 'longitude']);
 
-        $homeBranch = Auth::user()?->branch;
+        $homeBranch = $user?->branch;
 
         return view('livewire.isp.technician.attendance.index', [
-            'attendance' => $this->todayAttendance,
+            'attendance' => $attendance,
             'history' => $history,
             'branches' => $branches,
             'homeBranch' => $homeBranch,
+            'isAdmin' => $isAdmin,
+            'cooldownRemaining' => $cooldownRemaining,
         ]);
     }
 }

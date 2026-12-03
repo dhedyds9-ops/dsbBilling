@@ -25,6 +25,34 @@ $statusLabels = [
     'resolved' => 'Resolved',
     'closed' => 'Closed',
 ];
+$buildQuickTicket = function ($t) use ($statusLabels): array {
+    $status = strtolower((string) ($t->status ?? 'open'));
+    $techs = method_exists($t, 'assignedTechnicians') ? $t->assignedTechnicians() : collect();
+    $assigneeLabel = $techs->isNotEmpty()
+        ? $techs->pluck('name')->join(', ')
+        : ($t->assignedTo?->name ?? '');
+    $hasAssignee = $assigneeLabel !== '';
+
+    $customerLabel = $t->customer?->name
+        ?: ($t->installation ? 'PSB: ' . ($t->installation->customer_name ?: 'Calon Pelanggan') : ($t->reseller?->name ?? 'Non-Pelanggan / Jalur'));
+
+    return [
+        'id' => $t->id,
+        'code' => '#' . $t->id . ' · ' . $t->ticket_code,
+        'title' => (string) $t->title,
+        'status' => $status,
+        'status_label' => $statusLabels[$status] ?? ucfirst($status),
+        'status_class' => in_array($status, ['resolved', 'closed'], true)
+            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300'
+            : ($status === 'in_progress'
+                ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300'
+                : 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300'),
+        'customer' => (string) $customerLabel,
+        'priority' => ucfirst((string) ($t->priority ?? 'medium')),
+        'assignee' => $hasAssignee ? $assigneeLabel : 'Belum Ditugaskan',
+        'has_assignee' => $hasAssignee,
+    ];
+};
 ?>
 <div class="flex flex-col h-full min-h-0 bg-slate-50 dark:bg-slate-900" x-data="{
     quickModalOpen: false,
@@ -285,17 +313,7 @@ $statusLabels = [
 
                             <div class="flex items-center gap-1.5 shrink-0">
                                 <button type="button" 
-                                        @click="openQuickModal({
-                                            id: {{ $t->id }},
-                                            code: '#{{ $t->id }} · {{ $t->ticket_code }}',
-                                            title: '{{ addslashes($t->title) }}',
-                                            status: '{{ $t->status }}',
-                                            status_label: '{{ ucfirst($t->status) }}',
-                                            status_class: '{{ in_array($t->status, ['resolved','closed']) ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300' : ($t->status === 'in_progress' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300' : 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300') }}',
-                                            customer: '{{ addslashes($t->customer->name ?? $t->reseller->name ?? 'Non-Pelanggan') }}',
-                                            priority: '{{ ucfirst($t->priority) }}',
-                                            assignee: '{{ addslashes($t->technician->name ?? $t->assignedUser->name ?? '-') }}'
-                                        })"
+                                        @click="openQuickModal({{ \Illuminate\Support\Js::from($buildQuickTicket($t)) }})"
                                         class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
                                     ⚡ Kelola
                                 </button>
@@ -334,17 +352,7 @@ $statusLabels = [
                                 <td class="px-3 py-2"><input type="checkbox" wire:model.live="selected" value="{{ (string) $t->id }}" class="rounded border-slate-300 dark:border-slate-600"></td>
                                 <td class="w-[95px] px-2 py-2 text-center whitespace-nowrap">
                                     <button type="button" 
-                                            @click="openQuickModal({
-                                                id: {{ $t->id }},
-                                                code: '#{{ $t->id }} · {{ $t->ticket_code }}',
-                                                title: '{{ addslashes($t->title) }}',
-                                                status: '{{ $t->status }}',
-                                                status_label: '{{ ucfirst($t->status) }}',
-                                                status_class: '{{ in_array($t->status, ['resolved','closed']) ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300' : ($t->status === 'in_progress' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300' : 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300') }}',
-                                                customer: '{{ addslashes($t->customer->name ?? $t->reseller->name ?? 'Non-Pelanggan') }}',
-                                                priority: '{{ ucfirst($t->priority) }}',
-                                                assignee: '{{ addslashes($t->technician->name ?? $t->assignedUser->name ?? '-') }}'
-                                            })"
+                                            @click="openQuickModal({{ \Illuminate\Support\Js::from($buildQuickTicket($t)) }})"
                                             class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
                                         ⚡ Kelola
                                     </button>
@@ -1105,23 +1113,31 @@ $statusLabels = [
             </div>
 
             <div class="space-y-2">
+                <div x-show="['resolved','closed','canceled','cancelled'].includes(activeItem.status)"
+                     x-cloak
+                     class="py-2 px-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold text-center">
+                    <span x-text="activeItem.status === 'closed' ? '🔒 Tiket Sudah Ditutup (Closed)' : (activeItem.status === 'resolved' ? '✅ Tiket Sudah Diselesaikan (Resolved)' : '🚫 Tiket Dibatalkan')"></span>
+                </div>
+
                 <button type="button" 
-                        x-show="!['resolved','closed'].includes(activeItem.status)"
+                        x-show="!['resolved','closed','canceled','cancelled'].includes(activeItem.status)"
                         @click="$wire.rowResolve(activeItem.id); closeQuickModal()" 
                         class="w-full py-2.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs">
                     ✅ Selesaikan Tiket (Resolve)
                 </button>
 
-                <div class="grid grid-cols-2 gap-2">
+                <div class="flex flex-wrap gap-2"
+                     x-show="!['closed','canceled','cancelled'].includes(activeItem.status)">
                     <button type="button" 
+                            x-show="!activeItem.has_assignee && !['resolved','closed','canceled','cancelled'].includes(activeItem.status)"
                             @click="$wire.rowAssign(activeItem.id); closeQuickModal()" 
-                            class="py-2.5 px-3 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">
+                            class="flex-1 min-w-[120px] py-2.5 px-3 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">
                         👤 Tugaskan
                     </button>
                     <button type="button" 
-                            x-show="activeItem.status !== 'closed'"
+                            x-show="!['closed','canceled','cancelled'].includes(activeItem.status)"
                             @click="$wire.rowClose(activeItem.id); closeQuickModal()" 
-                            class="py-2.5 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">
+                            class="flex-1 min-w-[120px] py-2.5 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">
                         🔒 Tutup (Close)
                     </button>
                 </div>
@@ -1139,7 +1155,7 @@ $statusLabels = [
 
         <x-slot:destructive>
             <button type="button" 
-                    @click="if(confirm('Yakin ingin menghapus tiket ini?')) { $wire.rowDelete(activeItem.id); closeQuickModal(); }" 
+                    @click="$wire.rowDelete(activeItem.id); closeQuickModal()" 
                     class="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:underline font-medium cursor-pointer">
                 🗑️ Hapus
             </button>
