@@ -95,11 +95,34 @@ class LoginRequest extends FormRequest
         }
 
         if (!$user->is_active) {
-            RateLimiter::hit($this->throttleKey());
+            $canAutoActivate = false;
+            if ($user->hasRole('customer')) {
+                $linkedCust = \App\Models\CRM\Customer::withoutGlobalScopes()
+                    ->whereNull('deleted_at')
+                    ->where(function ($q) use ($user) {
+                        $q->where('user_id', $user->id);
+                        $code = trim((string) ($user->customer_code ?: $user->username));
+                        if ($code !== '') {
+                            $q->orWhereRaw('LOWER(code) = ?', [mb_strtolower($code)]);
+                        }
+                    })
+                    ->first();
 
-            throw ValidationException::withMessages([
-                'login' => 'Akun Anda belum aktif atau telah dinonaktifkan.',
-            ]);
+                if ($linkedCust && !in_array(strtolower((string) $linkedCust->status), ['terminated', 'inactive'], true)) {
+                    $canAutoActivate = true;
+                }
+            }
+
+            if ($canAutoActivate) {
+                $user->update(['is_active' => true]);
+                $user->refresh();
+            } else {
+                RateLimiter::hit($this->throttleKey());
+
+                throw ValidationException::withMessages([
+                    'login' => 'Akun Anda belum aktif atau telah dinonaktifkan.',
+                ]);
+            }
         }
 
         Auth::login($user, $remember);
@@ -113,18 +136,21 @@ class LoginRequest extends FormRequest
         
         $customerByCode = null;
         if (\Illuminate\Support\Facades\Schema::hasTable('customers')) {
-            // 1. Coba cari di tabel customers dulu berdasarkan code (ID Pelanggan)
-            $customerByCode = \App\Models\CRM\Customer::withoutGlobalScopes()->whereRaw('LOWER(code) = ?', [$lower])->first();
+            // 1. Coba cari di tabel customers dulu berdasarkan code (ID Pelanggan, non-trashed)
+            $customerByCode = \App\Models\CRM\Customer::withoutGlobalScopes()
+                ->whereNull('deleted_at')
+                ->whereRaw('LOWER(code) = ?', [$lower])
+                ->first();
             
             // 1b. Jika belum ketemu dan formatnya angka (misal 2026101607 atau 7), coba cari via ID atau sequence
             if (!$customerByCode && is_numeric($identity)) {
                 if (strlen($identity) >= 9) {
                     $idSuffix = (int) substr($identity, 8);
                     if ($idSuffix > 0) {
-                        $customerByCode = \App\Models\CRM\Customer::withoutGlobalScopes()->find($idSuffix);
+                        $customerByCode = \App\Models\CRM\Customer::withoutGlobalScopes()->whereNull('deleted_at')->find($idSuffix);
                     }
                 } else {
-                    $customerByCode = \App\Models\CRM\Customer::withoutGlobalScopes()->find((int)$identity);
+                    $customerByCode = \App\Models\CRM\Customer::withoutGlobalScopes()->whereNull('deleted_at')->find((int)$identity);
                 }
             }
         }

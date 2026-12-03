@@ -45,11 +45,13 @@ class CustomerApiController extends Controller
      */
     protected function getAuthenticatedCustomer(User $user): ?Customer
     {
-        // 1. Prioritaskan pencocokan persis berdasarkan kode pelanggan akun (customer_code / username)
+        // 1. Prioritaskan pencocokan persis berdasarkan kode pelanggan akun yang TIDAK terhapus (soft-deleted)
         $code = trim((string) ($user->customer_code ?: $user->username));
         if ($code !== '') {
             $customer = Customer::withoutGlobalScopes()
+                ->whereNull('deleted_at')
                 ->whereRaw('LOWER(code) = ?', [mb_strtolower($code)])
+                ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
                 ->first();
             if ($customer) {
                 if ($customer->user_id !== $user->id) {
@@ -59,14 +61,19 @@ class CustomerApiController extends Controller
             }
         }
 
-        // 2. Lookup berdasarkan relasi user_id langsung
-        $customer = Customer::withoutGlobalScopes()->where('user_id', $user->id)->first();
+        // 2. Lookup berdasarkan relasi user_id langsung (non-trashed)
+        $customer = Customer::withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where('user_id', $user->id)
+            ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
+            ->first();
         if ($customer) {
             return $customer;
         }
 
-        // 3. Fallback lookup via telepon atau email
+        // 3. Fallback lookup via telepon atau email (non-trashed)
         return Customer::withoutGlobalScopes()
+            ->whereNull('deleted_at')
             ->where(function ($q) use ($user) {
                 if (!empty($user->whatsapp)) {
                     $q->where('phone', $user->whatsapp);
@@ -75,6 +82,7 @@ class CustomerApiController extends Controller
                     $q->orWhere('email', $user->email);
                 }
             })
+            ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
             ->first();
     }
 
@@ -107,7 +115,7 @@ class CustomerApiController extends Controller
             $seconds = RateLimiter::availableIn($throttleKey);
             return response()->json([
                 'success' => false,
-                'message' => "Terlalu banyak percobaan login. Silakan coba lagi dalam {$seconds} detik.",
+                'message' => "Terlalu banyak percobaan login. Silakan hubungi admin atau coba lagi dalam {$seconds} detik.",
             ], 429);
         }
 
@@ -121,21 +129,44 @@ class CustomerApiController extends Controller
             ], 401);
         }
 
-        // Account active check
+        $linkedCustomer = $this->getAuthenticatedCustomer($user);
+
+        // Auto-heal users.is_active apabila Customer CRM masih ada (belum dihapus) dan bukan terminated/inactive murni
         if (isset($user->is_active) && !$user->is_active) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Akun pelanggan nonaktif. Silakan hubungi admin ISP.',
-            ], 403);
+            $canAutoActivate = false;
+            if ($linkedCustomer) {
+                $custStatus = strtolower((string) ($linkedCustomer->status ?? 'active'));
+                $hasActiveNetworkService = CustomerService::withoutGlobalScopes()
+                    ->whereNull('deleted_at')
+                    ->where('customer_id', $linkedCustomer->id)
+                    ->whereIn('status', ['active', 'suspended', 'suspend', 'isolated'])
+                    ->exists();
+                if (!in_array($custStatus, ['terminated', 'inactive'], true) || $hasActiveNetworkService) {
+                    $canAutoActivate = true;
+                }
+            }
+
+            if ($canAutoActivate) {
+                $user->update(['is_active' => true]);
+                $user->refresh();
+            } else {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Akun pelanggan nonaktif. Silakan hubungi admin ISP.',
+                ], 403);
+            }
         }
 
         // Validate password (with PPPoE/Hotspot service password fallback if unhashed)
         $passwordValid = Hash::check($password, $user->password);
 
         if (!$passwordValid) {
-            $customer = $this->getAuthenticatedCustomer($user);
+            $customer = $linkedCustomer ?: $this->getAuthenticatedCustomer($user);
             if ($customer) {
-                $service = CustomerService::withoutGlobalScopes()->where('customer_id', $customer->id)->first();
+                $service = CustomerService::withoutGlobalScopes()
+                    ->whereNull('deleted_at')
+                    ->where('customer_id', $customer->id)
+                    ->first();
                 if ($service && !empty($service->password) && $service->password === $password) {
                     $user->update(['password' => Hash::make($password)]);
                     $passwordValid = true;
@@ -221,10 +252,21 @@ class CustomerApiController extends Controller
     {
         $lower = mb_strtolower(trim($identity));
 
-        // 1. By Customer Code in customers table
-        $customer = Customer::withoutGlobalScopes()->whereRaw('LOWER(code) = ?', [$lower])->first();
+        // 1. By Customer Code in customers table (non-trashed prioritized)
+        $customer = Customer::withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->whereRaw('LOWER(code) = ?', [$lower])
+            ->first();
+
         if (!$customer && is_numeric($identity)) {
-            $customer = Customer::withoutGlobalScopes()->find((int)$identity);
+            if (strlen($identity) >= 9) {
+                $idSuffix = (int) substr($identity, 8);
+                if ($idSuffix > 0) {
+                    $customer = Customer::withoutGlobalScopes()->whereNull('deleted_at')->find($idSuffix);
+                }
+            } else {
+                $customer = Customer::withoutGlobalScopes()->whereNull('deleted_at')->find((int) $identity);
+            }
         }
 
         if ($customer) {
@@ -252,7 +294,10 @@ class CustomerApiController extends Controller
             }
 
             // Prioritas 3: Buat User baru khusus untuk customer ini jika belum ada (hindari menautkan ke user lain)
-            $service = CustomerService::withoutGlobalScopes()->where('customer_id', $customer->id)->first();
+            $service = CustomerService::withoutGlobalScopes()
+                ->whereNull('deleted_at')
+                ->where('customer_id', $customer->id)
+                ->first();
             $rawServicePass = !empty($service?->password) ? (string) $service->password : '';
             $defaultPass = ($rawServicePass !== '' && $rawServicePass !== '123456' && !str_starts_with($rawServicePass, '$2'))
                 ? $rawServicePass
@@ -277,9 +322,12 @@ class CustomerApiController extends Controller
         }
 
         // 2. By CustomerService (PPPoE / Hotspot Username)
-        $cs = CustomerService::withoutGlobalScopes()->whereRaw('LOWER(username) = ?', [$lower])->first();
+        $cs = CustomerService::withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->whereRaw('LOWER(username) = ?', [$lower])
+            ->first();
         if ($cs && $cs->customer_id) {
-            $customer = Customer::withoutGlobalScopes()->find($cs->customer_id);
+            $customer = Customer::withoutGlobalScopes()->whereNull('deleted_at')->find($cs->customer_id);
             if ($customer && $customer->user_id) {
                 return User::find($customer->user_id);
             }

@@ -45,9 +45,16 @@ class Customer extends Model
         });
 
         static::deleted(function ($customer) {
-            // Deactivate associated login user
+            // Deactivate associated login user ONLY if no other active (non-deleted) customer shares this user_id
             if ($customer->user_id) {
-                \App\Models\User::where('id', $customer->user_id)->update(['is_active' => false]);
+                $stillUsedByActiveCustomer = self::withoutGlobalScopes()
+                    ->whereNull('deleted_at')
+                    ->where('user_id', $customer->user_id)
+                    ->where('id', '!=', $customer->id)
+                    ->exists();
+                if (!$stillUsedByActiveCustomer) {
+                    \App\Models\User::where('id', $customer->user_id)->update(['is_active' => false]);
+                }
             }
 
             // Cascade soft delete to customer services
@@ -71,6 +78,12 @@ class Customer extends Model
         });
 
         static::saved(function ($customer) {
+            if (!$customer->trashed() && $customer->user_id && !in_array(strtolower((string) $customer->status), ['terminated', 'inactive'], true)) {
+                \App\Models\User::where('id', $customer->user_id)
+                    ->where('is_active', false)
+                    ->update(['is_active' => true]);
+            }
+
             \App\Models\Customer\CustomerService::withoutGlobalScopes()
                 ->where('customer_id', $customer->id)
                 ->where(function($q) use ($customer) {

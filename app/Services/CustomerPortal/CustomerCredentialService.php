@@ -62,6 +62,9 @@ class CustomerCredentialService
             $existing = User::find($customer->user_id);
             if ($existing) {
                 $this->attachCustomerRole($existing);
+                if (isset($existing->is_active) && !$existing->is_active) {
+                    $existing->update(['is_active' => true]);
+                }
                 return [
                     'user' => $existing,
                     'plain_password' => null,
@@ -80,6 +83,9 @@ class CustomerCredentialService
 
             if ($matchedUser) {
                 $this->attachCustomerRole($matchedUser);
+                if (isset($matchedUser->is_active) && !$matchedUser->is_active) {
+                    $matchedUser->update(['is_active' => true]);
+                }
                 if ($customer->user_id !== $matchedUser->id) {
                     $customer->update(['user_id' => $matchedUser->id]);
                 }
