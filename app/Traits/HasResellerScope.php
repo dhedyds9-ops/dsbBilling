@@ -60,13 +60,19 @@ trait HasResellerScope
             // Skop ditegakkan murni berdasarkan peran pengguna di bawah.
             $user = auth()->user();
 
-            // Administrator, Manager, and Operational Staff: NO reseller isolation scope
+            // Administrator, Manager, and ALL Backoffice Operational Staff: NO reseller isolation scope.
+            // Branch scoping (jika ada) diterapkan secara terpisah via BranchScope / logika controller.
+            // SSOT: daftar ini harus sinkron dengan UserRole::backofficeRoles() (minus Reseller).
             if ($user->hasRole(UserRole::Administrator->value)
                 || $user->hasRole(UserRole::Manager->value)
                 || (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin())
                 || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole([
+                    // Legacy / alias
                     'administrator', 'admin', 'super_admin', 'superadmin', 'manager', 'owner', 'root',
-                    'technician', 'teknisi', 'field_technician', 'noc', 'helpdesk', 'operator'
+                    // Operational backoffice (UserRole enum)
+                    'admin_gudang', 'kasir', 'customer_service', 'noc', 'teknisi', 'marketing',
+                    // Legacy technician / field aliases
+                    'technician', 'field_technician', 'helpdesk', 'operator',
                 ]))) {
                 return;
             }

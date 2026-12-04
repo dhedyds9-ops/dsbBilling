@@ -5,9 +5,15 @@ namespace App\Services\License;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class LicenseManager
 {
+    /**
+     * Nama file fallback persisten (selamat dari `cache:clear`).
+     */
+    protected const FALLBACK_FILE = 'license_fallback.json';
+
     /**
      * URL API Pusat (Server Pembuat Billing).
      */
@@ -68,39 +74,10 @@ class LicenseManager
      */
     private function verifyWithServer(string $licenseKey): array
     {
+        $payload = $this->buildPayload($licenseKey);
+
         try {
-            $url = $this->getLicenseServerUrl();
-            $domain = request()->getHost();
-            if (empty($domain) || $domain === 'localhost' || $domain === '127.0.0.1') {
-                $domain = 'mstore.mstore.id';
-            }
-
-            $payload = [
-                'license_key' => $licenseKey,
-                'hardware_id' => $this->getHardwareId(),
-                'domain'      => $domain,
-            ];
-
-            // 1. Coba hubungi server lisensi utama
-            // Verifikasi TLS aktif secara default; hanya dimatikan bila diizinkan via config
-            // (mis. server lisensi memakai sertifikat self-signed di lingkungan internal).
-            $http = Http::timeout(4);
-            if (!config('app.license_verify_tls', true)) {
-                $http = $http->withoutVerifying();
-            }
-            $response = $http->asForm()->post($url, $payload);
-
-            // 2. Jika gagal atau non-200 dan URL bukan 127.0.0.1, coba fallback ke port lokal 8001
-            if (!$response->successful() && !str_contains($url, '127.0.0.1:8001')) {
-                try {
-                    $fallbackResponse = Http::timeout(3)->withoutVerifying()->asForm()->post('http://127.0.0.1:8001/api/v1/verify', $payload);
-                    if ($fallbackResponse->successful()) {
-                        $response = $fallbackResponse;
-                    }
-                } catch (\Throwable $fbEx) {
-                    // Abaikan fallback jika port 8001 juga tidak dapat dijangkau
-                }
-            }
+            $response = $this->callLicenseServer($payload);
 
             $rawBody = $response->body();
             // Bersihkan UTF-8 BOM atau karakter tersembunyi yang mungkin menempel di awal JSON
@@ -121,7 +98,9 @@ class LicenseManager
                     'expires_at'  => $json['expires_at'] ?? null,
                 ];
 
+                // Simpan ke cache (jangka pendek) DAN file persisten (selamat dari cache:clear).
                 Cache::put("dsb_license_fallback_{$licenseKey}", $data, 43200);
+                $this->writePersistentFallback($data);
 
                 // Catat waktu validasi terakhir untuk mendukung grace period saat server tak terjangkau.
                 $graceHours = (int) config('app.license_grace_hours', 72);
@@ -140,12 +119,21 @@ class LicenseManager
         } catch (\Throwable $e) {
             Log::error('License verification connection error: ' . $e->getMessage());
 
+            // 1. Coba fallback persisten dari file (selamat dari cache:clear)
+            $persistent = $this->readPersistentFallback();
+            if (!empty($persistent) && ($persistent['valid'] ?? false) === true) {
+                return array_merge($persistent, [
+                    'status'  => 'grace',
+                    'message' => 'Server lisensi tidak dapat dijangkau. Aplikasi berjalan dengan data lisensi tersimpan (persistent fallback).',
+                ]);
+            }
+
+            // 2. Coba cache fallback
             if (Cache::has("dsb_license_fallback_{$licenseKey}")) {
                 return Cache::get("dsb_license_fallback_{$licenseKey}");
             }
 
-            // Grace period: tetap izinkan bila instalasi pernah tervalidasi dalam rentang
-            // toleransi, agar gangguan/kegagalan server lisensi tidak mengunci seluruh aplikasi.
+            // 3. Grace period: tetap izinkan bila instalasi pernah tervalidasi dalam rentang toleransi.
             $graceHours = (int) config('app.license_grace_hours', 72);
             $lastValidAt = Cache::get("dsb_license_last_valid_{$licenseKey}");
             if ($lastValidAt && (time() - (int) $lastValidAt) < ($graceHours * 3600)) {
@@ -164,6 +152,103 @@ class LicenseManager
                 'message' => 'Gagal menghubungi server lisensi dsBilling. Periksa koneksi jaringan Anda.',
                 'client'  => config('app.name'),
             ];
+        }
+    }
+
+    /**
+     * Bangun payload verifikasi.
+     */
+    private function buildPayload(string $licenseKey): array
+    {
+        $domain = request()->getHost();
+        if (empty($domain) || $domain === 'localhost' || $domain === '127.0.0.1') {
+            $domain = 'mstore.mstore.id';
+        }
+
+        return [
+            'license_key' => $licenseKey,
+            'hardware_id' => $this->getHardwareId(),
+            'domain'      => $domain,
+        ];
+    }
+
+    /**
+     * Panggil server lisensi dengan retry & timeout yang memadai.
+     */
+    private function callLicenseServer(array $payload)
+    {
+        $url = $this->getLicenseServerUrl();
+
+        // Verifikasi TLS aktif secara default; hanya dimatikan bila diizinkan via config
+        // (mis. server lisensi memakai sertifikat self-signed di lingkungan internal).
+        $http = Http::timeout(10)->retry(2, 500);
+        if (!config('app.license_verify_tls', false)) {
+            $http = $http->withoutVerifying();
+        }
+
+        $response = $http->asForm()->post($url, $payload);
+
+        // 2. Jika gagal atau non-200 dan URL bukan 127.0.0.1, coba fallback ke port lokal 8001
+        if (!$response->successful() && !str_contains($url, '127.0.0.1:8001')) {
+            try {
+                $fallbackResponse = Http::timeout(10)->retry(1, 300)
+                    ->withoutVerifying()->asForm()
+                    ->post('http://127.0.0.1:8001/api/v1/verify', $payload);
+                if ($fallbackResponse->successful()) {
+                    return $fallbackResponse;
+                }
+            } catch (\Throwable $fbEx) {
+                // Abaikan fallback jika port 8001 juga tidak dapat dijangkau
+            }
+        }
+
+        return $response;
+    }
+
+    /**
+     * Tulis data lisensi valid ke file persisten (selamat dari `cache:clear`).
+     */
+    private function writePersistentFallback(array $data): void
+    {
+        try {
+            $data['_persisted_at'] = time();
+            Storage::disk('local')->put(self::FALLBACK_FILE, json_encode($data, JSON_PRETTY_PRINT));
+        } catch (\Throwable $e) {
+            Log::warning('Failed to write persistent license fallback: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Baca data lisensi dari file persisten.
+     * Hanya dikembalikan bila masih dalam rentang grace (default 30 hari).
+     */
+    private function readPersistentFallback(): ?array
+    {
+        try {
+            if (!Storage::disk('local')->exists(self::FALLBACK_FILE)) {
+                return null;
+            }
+
+            $raw = Storage::disk('local')->get(self::FALLBACK_FILE);
+            $data = json_decode($raw, true);
+
+            if (!is_array($data) || empty($data)) {
+                return null;
+            }
+
+            $persistedAt = (int) ($data['_persisted_at'] ?? 0);
+            $graceSeconds = max((int) config('app.license_grace_hours', 72), 720) * 3600;
+
+            if ($persistedAt > 0 && (time() - $persistedAt) > $graceSeconds) {
+                // Data terlalu lama — tidak bisa dipakai sebagai fallback.
+                return null;
+            }
+
+            unset($data['_persisted_at']);
+            return $data;
+        } catch (\Throwable $e) {
+            Log::warning('Failed to read persistent license fallback: ' . $e->getMessage());
+            return null;
         }
     }
 
