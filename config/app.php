@@ -7,7 +7,7 @@ return [
     'license_key' => env('DSBILLING_LICENSE_KEY'),
     'license_server' => env('DSBILLING_LICENSE_SERVER', 'http://127.0.0.1:8001/api/v1/verify'),
     'license_grace_hours' => (int) env('DSBILLING_LICENSE_GRACE_HOURS', 72),
-    'license_verify_tls' => (bool) env('DSBILLING_LICENSE_VERIFY_TLS', true),
+    'license_verify_tls' => (bool) env('DSBILLING_LICENSE_VERIFY_TLS', false),
     /*
     |--------------------------------------------------------------------------
     | Application Name
