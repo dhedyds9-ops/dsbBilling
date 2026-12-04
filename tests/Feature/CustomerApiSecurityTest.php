@@ -254,4 +254,25 @@ class CustomerApiSecurityTest extends TestCase
         $user->refresh();
         $this->assertFalse(Hash::check('newpassword999', $user->password));
     }
+
+    public function test_customer_login_preserves_https_server_url_behind_proxy()
+    {
+        [$user, $customer] = $this->createCustomerWithUser('CUSTPROXY01', 'custproxy01@example.com');
+
+        $response = $this->withHeaders([
+            'X-Forwarded-Proto' => 'https',
+        ])->postJson('http://winets.mstore.id/api/customer/auth/login', [
+            'login' => 'CUSTPROXY01',
+            'password' => 'password123',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'server_url' => 'https://winets.mstore.id',
+                'data' => [
+                    'server_url' => 'https://winets.mstore.id',
+                ],
+            ]);
+    }
 }

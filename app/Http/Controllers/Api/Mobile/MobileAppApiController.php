@@ -33,7 +33,7 @@ class MobileAppApiController extends Controller
 
         // Always point to canonical Laravel APK streaming endpoint on the active reachable host
         // so Nginx serves proper application/vnd.android.package-archive headers and bypasses stale caches.
-        $downloadUrl = $request->getSchemeAndHttpHost() . "/download-app/{$canonicalApp}.apk?v={$latestVersionCode}";
+        $downloadUrl = $this->resolvePublicBaseUrl($request) . "/download-app/{$canonicalApp}.apk?v={$latestVersionCode}";
 
         $releaseNotes = (string) (config('mobile.release_notes') ?? $appConfig['release_notes'] ?? "Versi {$latestVersionName} telah tersedia dengan berbagai peningkatan performa dan stabilitas.");
 
@@ -139,7 +139,7 @@ class MobileAppApiController extends Controller
             $partnerLogo = $companyLogo;
         }
 
-        $baseUrl = rtrim($request->getSchemeAndHttpHost(), '/');
+        $baseUrl = $this->resolvePublicBaseUrl($request);
         $logoUrl = null;
         if (!empty($partnerLogo)) {
             $logoUrl = str_starts_with($partnerLogo, 'http') ? $partnerLogo : ($baseUrl . '/' . ltrim($partnerLogo, '/'));

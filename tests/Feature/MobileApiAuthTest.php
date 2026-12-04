@@ -256,4 +256,27 @@ class MobileApiAuthTest extends TestCase
         $legacyResponse = $this->actingAs($user)->get('/isp/dashboard');
         $legacyResponse->assertRedirect(route('technician.dashboard'));
     }
+
+    public function test_staff_login_preserves_https_server_url_behind_proxy()
+    {
+        $user = User::factory()->create([
+            'email' => 'proxy_https_' . uniqid() . '@example.com',
+            'password' => Hash::make('Secret123!'),
+            'job_function' => 'TECHNICIAN',
+            'is_active' => true,
+        ]);
+
+        $response = $this->withHeaders([
+            'X-Forwarded-Proto' => 'https',
+        ])->postJson('http://mstore.mstore.id/api/mobile/login', [
+            'email' => $user->email,
+            'password' => 'Secret123!',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'server_url' => 'https://mstore.mstore.id',
+            ]);
+    }
 }

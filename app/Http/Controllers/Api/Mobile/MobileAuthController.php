@@ -104,7 +104,7 @@ class MobileAuthController extends Controller
             'message' => 'Login berhasil.',
             'token' => $plainToken,
             'token_type' => 'Bearer',
-            'server_url' => $request->getSchemeAndHttpHost(),
+            'server_url' => $this->resolvePublicBaseUrl($request),
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,
@@ -248,7 +248,7 @@ class MobileAuthController extends Controller
         ], 60);
 
         // Build absolute redirect URL based on request scheme and host
-        $baseUrl = rtrim($request->getSchemeAndHttpHost(), '/');
+        $baseUrl = $this->resolvePublicBaseUrl($request);
         $redirectUrl = $baseUrl . '/sso/login?token=' . $ssoToken;
 
         return response()->json([
@@ -457,6 +457,7 @@ class MobileAuthController extends Controller
             'message' => 'Login via QR Code berhasil.',
             'token' => $plainToken,
             'token_type' => 'Bearer',
+            'server_url' => $this->resolvePublicBaseUrl($request),
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,

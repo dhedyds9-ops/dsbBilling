@@ -194,18 +194,20 @@ class CustomerApiController extends Controller
             'needs_password_change' => empty($user->password_changed_at),
         ];
 
+        $publicBaseUrl = $this->resolvePublicBaseUrl($request);
+
         return response()->json([
             'success' => true,
             'message' => 'Login berhasil.',
             'token' => $tokenResult->plainTextToken,
             'token_type' => 'Bearer',
-            'server_url' => $request->getSchemeAndHttpHost(),
+            'server_url' => $publicBaseUrl,
             'user' => $userPayload,
             'customer' => $customerPayload,
             'data' => [
                 'token' => $tokenResult->plainTextToken,
                 'token_type' => 'Bearer',
-                'server_url' => $request->getSchemeAndHttpHost(),
+                'server_url' => $publicBaseUrl,
                 'customer' => $customerPayload,
                 'user' => $userPayload,
             ],
