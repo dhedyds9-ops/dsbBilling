@@ -67,31 +67,8 @@ class LoginRequest extends FormRequest
             }
         }
 
-        // Profil CRM Customer akan dicek & di-link otomatis (auto-heal) di Dashboard.php
-
-        // ALL users must be checked for password!
+        // ALL users must be checked for password (hash-only, tanpa fallback plaintext).
         $passwordValid = \Illuminate\Support\Facades\Hash::check($password, $user->password);
-
-        // Fallback pintar untuk akun customer (Salinan terenkripsi / password layanan PPPoE & Hotspot)
-        if (!$passwordValid && $user->hasRole('customer')) {
-            $customer = $user->customer ?: \App\Models\CRM\Customer::withoutGlobalScopes()->whereNull('deleted_at')->where('user_id', $user->id)->first();
-            $storedPlain = \App\Services\CustomerPortal\CustomerCredentialService::getPlainPortalPassword($user, $customer);
-            if ($storedPlain !== null && $storedPlain !== '123456' && hash_equals($storedPlain, $password)) {
-                $user->update(['password' => \Illuminate\Support\Facades\Hash::make($password)]);
-                $passwordValid = true;
-            }
-
-            if (!$passwordValid && $customer) {
-                $service = \App\Models\Customer\CustomerService::withoutGlobalScopes()
-                    ->whereNull('deleted_at')
-                    ->where('customer_id', $customer->id)
-                    ->first();
-                if ($service && !empty($service->password) && $service->password !== '123456' && $service->password === $password) {
-                    \App\Services\CustomerPortal\CustomerCredentialService::storePortalPassword($user, $customer, $password, $service);
-                    $passwordValid = true;
-                }
-            }
-        }
 
         if (!$passwordValid) {
             RateLimiter::hit($this->throttleKey());
@@ -101,35 +78,13 @@ class LoginRequest extends FormRequest
             ]);
         }
 
+        // Penonaktifan akun bersifat final: tidak ada auto-aktivasi saat login.
         if (!$user->is_active) {
-            $canAutoActivate = false;
-            if ($user->hasRole('customer')) {
-                $linkedCust = \App\Models\CRM\Customer::withoutGlobalScopes()
-                    ->whereNull('deleted_at')
-                    ->where(function ($q) use ($user) {
-                        $q->where('user_id', $user->id);
-                        $code = trim((string) ($user->customer_code ?: $user->username));
-                        if ($code !== '') {
-                            $q->orWhereRaw('LOWER(code) = ?', [mb_strtolower($code)]);
-                        }
-                    })
-                    ->first();
+            RateLimiter::hit($this->throttleKey());
 
-                if ($linkedCust && !in_array(strtolower((string) $linkedCust->status), ['terminated', 'inactive'], true)) {
-                    $canAutoActivate = true;
-                }
-            }
-
-            if ($canAutoActivate) {
-                $user->update(['is_active' => true]);
-                $user->refresh();
-            } else {
-                RateLimiter::hit($this->throttleKey());
-
-                throw ValidationException::withMessages([
-                    'login' => 'Akun Anda belum aktif atau telah dinonaktifkan.',
-                ]);
-            }
+            throw ValidationException::withMessages([
+                'login' => trans('auth.failed'),
+            ]);
         }
 
         Auth::login($user, $remember);
@@ -187,40 +142,7 @@ class LoginRequest extends FormRequest
                 })->first();
             }
 
-            // Jika user masih belum ada sama sekali, buatkan akun User untuk customer ini
-            if (!$u) {
-                $service = \Illuminate\Support\Facades\Schema::hasTable('customer_services')
-                    ? \App\Models\Customer\CustomerService::withoutGlobalScopes()->where('customer_id', $customerByCode->id)->first()
-                    : null;
-                $rawServicePass = !empty($service?->password) ? (string) $service->password : '';
-                $fallbackPass = ($rawServicePass !== '' && $rawServicePass !== '123456' && !str_starts_with($rawServicePass, '$2'))
-                    ? $rawServicePass
-                    : \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
-                
-                $u = \App\Models\User::create([
-                    'name' => $customerByCode->name,
-                    'email' => $customerByCode->email,
-                    'whatsapp' => $customerByCode->phone,
-                    'customer_code' => $customerByCode->code ?: $identity,
-                    'username' => $customerByCode->code ?: $identity,
-                    'pppoe_username' => $service?->username,
-                    'password' => \Illuminate\Support\Facades\Hash::make($fallbackPass),
-                    'is_active' => true,
-                ]);
-            }
-
-            // Pastikan role customer terpasang
-            if (!$u->hasRole('customer')) {
-                $role = \App\Models\Role::where('name', 'customer')->first();
-                if ($role) {
-                    $u->roles()->syncWithoutDetaching([$role->id]);
-                }
-            }
-
-            if ($customerByCode->user_id !== $u->id) {
-                $customerByCode->update(['user_id' => $u->id]);
-            }
-
+            // Read-only: resolusi identitas tidak membuat akun / mengubah relasi saat login.
             return $u;
         }
 
@@ -234,31 +156,13 @@ class LoginRequest extends FormRequest
             
         if ($customerService && $customerService->customer) {
             $customer = $customerService->customer;
-            $u = $customer->user_id ? \App\Models\User::find($customer->user_id) : null;
-            if (!$u) {
-                $rawCsPass = !empty($customerService->password) ? (string) $customerService->password : '';
-                $fallbackCsPass = ($rawCsPass !== '' && $rawCsPass !== '123456' && !str_starts_with($rawCsPass, '$2'))
-                    ? $rawCsPass
-                    : \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
-                $u = \App\Models\User::create([
-                    'name' => $customer->name,
-                    'email' => $customer->email,
-                    'whatsapp' => $customer->phone,
-                    'customer_code' => $customer->code,
-                    'username' => $customer->code ?: $customerService->username,
-                    'pppoe_username' => $customerService->username,
-                    'password' => \Illuminate\Support\Facades\Hash::make($fallbackCsPass),
-                    'is_active' => true,
-                ]);
+            if ($customer->user_id) {
+                $u = \App\Models\User::find($customer->user_id);
+                if ($u) {
+                    return $u;
+                }
             }
-            if (!$u->hasRole('customer')) {
-                $role = \App\Models\Role::where('name', 'customer')->first();
-                if ($role) $u->roles()->syncWithoutDetaching([$role->id]);
-            }
-            if ($customer->user_id !== $u->id) {
-                $customer->update(['user_id' => $u->id]);
-            }
-            return $u;
+            // Read-only: lanjut ke lookup tabel users (path 3) tanpa membuat/menautkan akun.
         }
 
         // 3. Fallback ke tabel users utama (untuk email, whatsapp, username bawaan)

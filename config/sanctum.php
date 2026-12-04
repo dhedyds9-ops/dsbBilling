@@ -50,7 +50,8 @@ return [
     |
     */
 
-    'expiration' => null,
+    // Token mobile wajib kedaluwarsa (default 30 hari). Set SANCTUM_EXPIRATION=null untuk menonaktifkan.
+    'expiration' => env('SANCTUM_EXPIRATION', 43200),
 
     /*
     |--------------------------------------------------------------------------

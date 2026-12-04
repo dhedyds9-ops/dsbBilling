@@ -125,93 +125,27 @@ class CustomerApiController extends Controller
             RateLimiter::hit($throttleKey, 60);
             return response()->json([
                 'success' => false,
-                'message' => 'Identitas pelanggan atau akun tidak ditemukan.',
+                'message' => 'Kredensial tidak valid.',
             ], 401);
         }
 
-        $linkedCustomer = $this->getAuthenticatedCustomer($user);
-
-        // Auto-heal users.is_active apabila Customer CRM masih ada (belum dihapus) dan bukan terminated/inactive murni
+        // Penonaktifan akun bersifat final: tidak ada auto-aktivasi saat login.
         if (isset($user->is_active) && !$user->is_active) {
-            $canAutoActivate = false;
-            if ($linkedCustomer) {
-                $custStatus = strtolower((string) ($linkedCustomer->status ?? 'active'));
-                $hasActiveNetworkService = CustomerService::withoutGlobalScopes()
-                    ->whereNull('deleted_at')
-                    ->where('customer_id', $linkedCustomer->id)
-                    ->whereIn('status', ['active', 'suspended', 'suspend', 'isolated'])
-                    ->exists();
-                if (!in_array($custStatus, ['terminated', 'inactive'], true) || $hasActiveNetworkService) {
-                    $canAutoActivate = true;
-                }
-            }
-
-            if ($canAutoActivate) {
-                $user->update(['is_active' => true]);
-                $user->refresh();
-            } else {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Akun pelanggan nonaktif. Silakan hubungi admin ISP.',
-                ], 403);
-            }
+            RateLimiter::hit($throttleKey, 60);
+            return response()->json([
+                'success' => false,
+                'message' => 'Kredensial tidak valid.',
+            ], 401);
         }
 
-        // Validate password (with encrypted portal password & PPPoE/Hotspot service password fallback)
+        // Validate password (hash-only, tanpa fallback plaintext/service password)
         $passwordValid = Hash::check($password, $user->password);
-
-        if (!$passwordValid) {
-            $storedPlain = \App\Services\CustomerPortal\CustomerCredentialService::getPlainPortalPassword($user, $linkedCustomer);
-            if ($storedPlain !== null && $storedPlain !== '123456' && hash_equals($storedPlain, $password)) {
-                $user->update(['password' => Hash::make($password)]);
-                $passwordValid = true;
-            }
-        }
-
-        if (!$passwordValid) {
-            $customer = $linkedCustomer ?: $this->getAuthenticatedCustomer($user);
-            if ($customer) {
-                $service = CustomerService::withoutGlobalScopes()
-                    ->whereNull('deleted_at')
-                    ->where('customer_id', $customer->id)
-                    ->first();
-
-                $candidatePasswords = [];
-                if ($service && !empty($service->password) && $service->password !== '123456') {
-                    $candidatePasswords[] = (string) $service->password;
-                }
-                if ($service) {
-                    $pppoePass = \App\Models\ISP\PPPoEUser::withoutGlobalScopes()
-                        ->whereNull('deleted_at')
-                        ->where('customer_service_id', $service->id)
-                        ->value('password');
-                    if (!empty($pppoePass) && $pppoePass !== '123456') {
-                        $candidatePasswords[] = (string) $pppoePass;
-                    }
-                    $hotspotPass = \App\Models\ISP\HotspotUser::withoutGlobalScopes()
-                        ->whereNull('deleted_at')
-                        ->where('customer_service_id', $service->id)
-                        ->value('password');
-                    if (!empty($hotspotPass) && $hotspotPass !== '123456') {
-                        $candidatePasswords[] = (string) $hotspotPass;
-                    }
-                }
-
-                foreach ($candidatePasswords as $cand) {
-                    if ($cand === $password) {
-                        \App\Services\CustomerPortal\CustomerCredentialService::storePortalPassword($user, $customer, $password, $service);
-                        $passwordValid = true;
-                        break;
-                    }
-                }
-            }
-        }
 
         if (!$passwordValid) {
             RateLimiter::hit($throttleKey, 60);
             return response()->json([
                 'success' => false,
-                'message' => 'Kata sandi tidak sesuai.',
+                'message' => 'Kredensial tidak valid.',
             ], 401);
         }
 
@@ -338,34 +272,16 @@ class CustomerApiController extends Controller
 
             $targetCode = trim((string) ($customer->code ?: $identity));
 
-            // Prioritas 2: Cari User yang memiliki username atau customer_code yang cocok persis dengan customer code ini
+            // Prioritas 2: Cari User yang memiliki username atau customer_code yang cocok persis.
+            // Read-only: tidak menautkan ulang maupun membuat akun baru saat login.
             $u = User::where(function ($q) use ($targetCode) {
                 $q->whereRaw('LOWER(username) = ?', [mb_strtolower($targetCode)])
                   ->orWhereRaw('LOWER(customer_code) = ?', [mb_strtolower($targetCode)]);
             })->first();
 
             if ($u) {
-                if ($customer->user_id !== $u->id) {
-                    $customer->update(['user_id' => $u->id]);
-                }
                 return $u;
             }
-
-            // Prioritas 3: Buat User baru khusus untuk customer ini jika belum ada
-            $service = CustomerService::withoutGlobalScopes()
-                ->whereNull('deleted_at')
-                ->where('customer_id', $customer->id)
-                ->first();
-            $rawServicePass = !empty($service?->password) ? (string) $service->password : '';
-            $defaultPass = ($rawServicePass !== '' && $rawServicePass !== '123456' && !str_starts_with($rawServicePass, '$2'))
-                ? $rawServicePass
-                : \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
-            $res = app(\App\Services\CustomerPortal\CustomerCredentialService::class)
-                ->syncPortalAccountForCustomer($customer, [
-                    'pppoe_username' => $service?->username,
-                ], $defaultPass, $service);
-
-            return $res['user'];
         }
 
         // 3. Direct Users table lookup (phone / email / username / customer_code)

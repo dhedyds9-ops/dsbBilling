@@ -129,8 +129,8 @@ class AuthenticatedSessionController extends Controller
             return redirect()->route('login')->withErrors(['error' => 'Akun pengguna tidak ditemukan atau dinonaktifkan.']);
         }
 
-        // Establish standard web authentication
-        Auth::guard('web')->login($user, remember: true);
+        // Establish standard web authentication (sesi saja, tanpa remember-me persisten)
+        Auth::guard('web')->login($user);
         $request->session()->regenerate();
 
         \Illuminate\Support\Facades\Log::info("SSO 1-Click Auto-Login: User #{$user->id} ({$user->name}) authenticated successfully.");

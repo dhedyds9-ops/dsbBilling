@@ -113,10 +113,12 @@ Route::post('/register-lead', function (\Illuminate\Http\Request $request) {
 // ==================== 1-CLICK SSO MOBILE AUTO-LOGIN ====================
 Route::get('/sso/login', [\App\Http\Controllers\Auth\AuthenticatedSessionController::class, 'ssoLogin'])->name('sso.login');
 
-// Dev Helper (hanya local)
-Route::get('/login-as-admin', function () {
-    if (! app()->isLocal()) abort(404);
-    
+// Dev Helper (hanya local DAN dari loopback — mencegah penyalahgunaan bila APP_ENV salah set)
+Route::get('/login-as-admin', function (\Illuminate\Http\Request $request) {
+    if (! app()->isLocal() || ! in_array($request->ip(), ['127.0.0.1', '::1'], true)) {
+        abort(404);
+    }
+
     $user = User::where('email', 'admin@example.com')->firstOrFail();
     Auth::login($user);
     return redirect()->route('dashboard');
