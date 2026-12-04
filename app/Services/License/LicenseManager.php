@@ -41,6 +41,12 @@ class LicenseManager
 
     /**
      * Mendapatkan informasi detail status lisensi.
+     *
+     * Urutan prioritas:
+     *   1. Cache pendek (30 detik) — hindari request berulang
+     *   2. Verifikasi real ke server lisensi
+     *   3. Fallback persisten (file) — SELAMAT dari cache:clear
+     *   4. Grace period
      */
     public function getLicenseInfo(): array
     {
@@ -56,16 +62,54 @@ class LicenseManager
         }
 
         $cacheKey = "dsb_license_data_{$licenseKey}";
+
+        // 1. Cache pendek — jika data valid, pakai langsung.
         if (Cache::has($cacheKey)) {
-            return Cache::get($cacheKey);
+            $cached = Cache::get($cacheKey);
+            if (($cached['valid'] ?? false) === true) {
+                return $cached;
+            }
+            // Cache berisi data invalid — jangan langsung percaya, coba verifikasi ulang
+            // agar tidak terjebak loop invalid. Hapus cache invalid lalu lanjut ke server.
+            Cache::forget($cacheKey);
         }
 
         $data = $this->verifyWithServer($licenseKey);
 
-        // Jika aktif simpan 30 detik. Jika suspended/gagal simpan hanya 3 detik agar responsif saat dibuka kembali!
-        $ttl = ($data['valid'] ?? false) ? 30 : 3;
-        Cache::put($cacheKey, $data, $ttl);
+        // 2. Jika server tidak memberikan hasil valid — simpan cache pendek.
+        if (($data['valid'] ?? false) === true) {
+            Cache::put($cacheKey, $data, 30);
+            return $data;
+        }
 
+        // 3. Server tidak memberikan hasil valid — coba fallback persisten/file.
+        //    PENTING: HANYA jika server TIDAK secara eksplisit mengatakan 'suspended'
+        //    (suspended adalah keputusan admin yang harus dihormati).
+        if (($data['status'] ?? '') !== 'suspended') {
+            $persistent = $this->readPersistentFallback();
+            if (!empty($persistent) && ($persistent['valid'] ?? false) === true) {
+                $fallbackData = array_merge($persistent, [
+                    'status'  => 'grace',
+                    'message' => 'Server lisensi merespons tidak valid. Aplikasi berjalan dengan data lisensi tersimpan (persistent fallback). Hubungi admin jika masalah berlanjut.',
+                ]);
+                Cache::put($cacheKey, $fallbackData, 30);
+                return $fallbackData;
+            }
+
+            // Cache fallback (lama)
+            if (Cache::has("dsb_license_fallback_{$licenseKey}")) {
+                $fallbackData = Cache::get("dsb_license_fallback_{$licenseKey}");
+                if (($fallbackData['valid'] ?? false) === true) {
+                    $fallbackData['status'] = 'grace';
+                    Cache::put($cacheKey, $fallbackData, 30);
+                    return $fallbackData;
+                }
+            }
+        }
+
+        // 4. Tidak ada fallback — kembalikan hasil dari server (invalid/suspended/dll).
+        //    Simpan singkat (3 detik) agar tidak spam request.
+        Cache::put($cacheKey, $data, 3);
         return $data;
     }
 
