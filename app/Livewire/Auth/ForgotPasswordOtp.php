@@ -8,10 +8,17 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Component;
 
 class ForgotPasswordOtp extends Component
 {
+    /**
+     * Pesan seragam untuk Langkah 1 guna mencegah enumerasi akun
+     * (tidak membedakan akun ada/tidak, punya WhatsApp/tidak, atau gateway gagal).
+     */
+    private const GENERIC_STEP1_MESSAGE = 'Jika data yang Anda masukkan terdaftar, kode verifikasi akan dikirim ke WhatsApp Anda.';
+
     /**
      * Langkah:
      * 1 = Masukkan No. WhatsApp / Username / Email
@@ -56,6 +63,15 @@ class ForgotPasswordOtp extends Component
             'identifier.min' => 'Identitas akun minimal 3 karakter.',
         ]);
 
+        // Anti-enumerasi & anti-abuse: batasi permintaan OTP per IP (5x / 5 menit).
+        $ipThrottleKey = 'otp:request:ip:' . request()->ip();
+        if (RateLimiter::tooManyAttempts($ipThrottleKey, 5)) {
+            $seconds = RateLimiter::availableIn($ipThrottleKey);
+            $this->addError('identifier', "Terlalu banyak permintaan. Silakan coba lagi dalam {$seconds} detik.");
+            return;
+        }
+        RateLimiter::hit($ipThrottleKey, 300);
+
         $input = trim($this->identifier);
 
         // Siapkan varian format nomor HP (08xx, 628xx, 8xx)
@@ -92,7 +108,9 @@ class ForgotPasswordOtp extends Component
             ->first();
 
         if (!$user) {
-            $this->addError('identifier', 'Akun dengan Email, Username, atau No. WhatsApp tersebut tidak ditemukan.');
+            // Pesan seragam: jangan membocorkan keberadaan akun.
+            $this->addError('identifier', self::GENERIC_STEP1_MESSAGE);
+
             return;
         }
 
@@ -100,7 +118,9 @@ class ForgotPasswordOtp extends Component
         $rawPhone = $user->whatsapp ?: ($user->employee?->phone ?: ($user->phone ?? null));
 
         if (empty($rawPhone)) {
-            $this->addError('identifier', 'Akun ditemukan, namun belum ada nomor WhatsApp yang terdaftar pada profil Anda. Silakan hubungi Administrator untuk mengatur password Anda.');
+            // Pesan seragam: jangan membocorkan keberadaan akun / status nomor WA.
+            $this->addError('identifier', self::GENERIC_STEP1_MESSAGE);
+
             return;
         }
 
@@ -113,7 +133,9 @@ class ForgotPasswordOtp extends Component
         }
 
         if (strlen($phone) < 10 || strlen($phone) > 16 || !str_starts_with($phone, '628')) {
-            $this->addError('identifier', "Format nomor WhatsApp user ('{$rawPhone}') tidak valid. Harap hubungi Administrator.");
+            // Pesan seragam: jangan membocorkan nomor WA user.
+            $this->addError('identifier', self::GENERIC_STEP1_MESSAGE);
+
             return;
         }
 
@@ -158,7 +180,10 @@ class ForgotPasswordOtp extends Component
         if (!$sent) {
             Cache::forget("otp:reset_password:{$user->id}");
             Cache::forget($cooldownKey);
-            $this->addError('identifier', 'Gagal mengirim pesan WhatsApp. Pastikan perangkat WhatsApp Gateway aktif atau hubungi Administrator.');
+            Log::error('OTP reset password gagal dikirim via WhatsApp', ['user_id' => $user->id]);
+            // Pesan seragam: jangan membocorkan keberadaan akun saat gateway gagal.
+            $this->addError('identifier', self::GENERIC_STEP1_MESSAGE);
+
             return;
         }
 
