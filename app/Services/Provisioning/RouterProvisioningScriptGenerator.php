@@ -8,6 +8,27 @@ use Illuminate\Support\Str;
 
 class RouterProvisioningScriptGenerator
 {
+    /**
+     * SSOT untuk secret RADIUS bersama (NAS secret).
+     * Di produksi WAJIB diisi via RADIUS_SECRET; tidak memakai default hierarkis
+     * yang dapat bocor ke seluruh router.
+     */
+    public static function resolveRadiusSecret(): string
+    {
+        $secret = (string) config('radius.secret');
+
+        if ($secret !== '') {
+            return $secret;
+        }
+
+        if (app()->environment('production')) {
+            throw new \RuntimeException('RADIUS_SECRET belum dikonfigurasi. Isi pada .env sebelum melakukan provisioning router.');
+        }
+
+        // Non-produksi (local/testing): nilai placeholder agar alur dev tetap berjalan.
+        return 'dsbilling-dev-only-secret';
+    }
+
     public function generateScript(Router $router, string $uplinkInterface = 'ether1', array $options = []): string
     {
         $appUrl = rtrim(config('app.url', 'http://127.0.0.1:8000'), '/');
@@ -91,7 +112,7 @@ class RouterProvisioningScriptGenerator
         $lines[] = "";
 
         // 2. RADIUS Client Configuration
-        $radiusSecret = env('RADIUS_SECRET', 'dsBillingSecret123');
+        $radiusSecret = self::resolveRadiusSecret();
         if ($router->exists && $router->radius_secret !== $radiusSecret) {
             $router->update(['radius_secret' => $radiusSecret]);
             try {

@@ -86,7 +86,7 @@ class Dashboard extends AdminComponent
                 
                 $logs[] = [
                     'time' => $timeAgo,
-                    'message' => "Pelanggan {$type}: <strong>{$id}</strong> ({$name}) pembayaran sebesar Rp {$amountFormatted} tercatat berhasil",
+                    'message' => 'Pelanggan ' . e($type) . ': <strong>' . e($id) . '</strong> (' . e($name) . ') pembayaran sebesar Rp ' . e($amountFormatted) . ' tercatat berhasil',
                 ];
             }
         }

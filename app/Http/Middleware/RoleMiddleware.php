@@ -41,7 +41,7 @@ class RoleMiddleware
             if (($role === 'admin_gudang' || $role === 'gudang') && ($user->hasRole(['admin_gudang', 'gudang']) || (method_exists($user, 'isWarehouseAdmin') && $user->isWarehouseAdmin()))) {
                 return $next($request);
             }
-            if ($role === 'administrator' && $user->hasRole('superadmin')) {
+            if ($role === 'administrator' && method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) {
                 return $next($request);
             }
         }
@@ -55,7 +55,7 @@ class RoleMiddleware
             return new \Illuminate\Http\RedirectResponse(route('noc.overview'));
         }
 
-        if ($user->hasRole(UserRole::Administrator->value) || $user->hasRole('superadmin')) {
+        if (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) {
             return new \Illuminate\Http\RedirectResponse(route('dashboard'));
         }
 

@@ -2,31 +2,31 @@
 
 namespace Tests\Feature\Auth;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class RegistrationTest extends TestCase
 {
-    use RefreshDatabase;
-
-    public function test_registration_screen_can_be_rendered(): void
+    /**
+     * Registrasi mandiri publik DINONAKTIFKAN secara sengaja (hardening produksi).
+     *
+     * SSOT: akun hanya boleh dibuat oleh Administrator melalui backoffice.
+     * Route /register sengaja dihapus agar tidak ada jalur pembuatan akun
+     * tanpa otorisasi. Test ini mengunci keputusan tersebut.
+     */
+    public function test_registration_screen_is_disabled(): void
     {
-        $response = $this->get('/register');
-
-        $response->assertStatus(200);
+        $this->get('/register')->assertNotFound();
     }
 
-    public function test_new_users_can_register(): void
+    public function test_new_users_cannot_self_register(): void
     {
-        $response = $this->post('/register', [
+        $this->post('/register', [
             'name' => 'Test User',
-            'username' => 'testuser',
             'email' => 'test@example.com',
             'password' => 'password',
             'password_confirmation' => 'password',
-        ]);
+        ])->assertNotFound();
 
-        $this->assertAuthenticated();
-        $response->assertRedirect(route('dashboard', absolute: false));
+        $this->assertGuest();
     }
 }

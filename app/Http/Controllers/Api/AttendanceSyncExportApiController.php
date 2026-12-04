@@ -58,12 +58,8 @@ class AttendanceSyncExportApiController extends Controller
             ], 403);
         }
 
-        // 1. Verifikasi Secret Token atau Jaringan Lokal Proxmox
-        $clientIp = $request->ip();
-        $isLocalPrivateIp = str_starts_with($clientIp, '192.168.')
-            || str_starts_with($clientIp, '10.')
-            || str_starts_with($clientIp, '172.')
-            || in_array($clientIp, ['127.0.0.1', '::1']);
+        // 1. Verifikasi Secret Token sinkronisasi (SSOT: config/services.mstore.sync_token)
+        $expectedToken = trim((string) config('services.mstore.sync_token'));
 
         $providedToken = trim((string) (
             $request->header('X-DSBILLING-TOKEN')
@@ -76,31 +72,9 @@ class AttendanceSyncExportApiController extends Controller
             ?: $request->input('token')
         ));
 
-        $candidateTokens = array_values(array_unique(array_filter([
-            trim((string) config('services.mstore.sync_token')),
-            trim((string) env('DSBILLING_SYNC_TOKEN')),
-            trim((string) env('MSTORE_SYNC_TOKEN')),
-            'mstore-sync-secret-2026',
-            'mstore sync secret 2026',
-            'mstore-sync-secret-20261',
-            'mstore sync secret 20261',
-            'mstore',
-        ])));
-
-        $isValid = $isLocalPrivateIp;
-        if (! $isValid && $providedToken !== '') {
-            foreach ($candidateTokens as $candidate) {
-                if ($candidate !== '' && hash_equals($candidate, $providedToken)) {
-                    $isValid = true;
-                    break;
-                }
-            }
-        }
-
-        if (! $isValid) {
+        if ($expectedToken === '' || $providedToken === '' || ! hash_equals($expectedToken, $providedToken)) {
             Log::warning('Unauthorized attendance pull attempt from MStore', [
                 'ip' => $request->ip(),
-                'provided_token' => $providedToken,
             ]);
 
             return response()->json([

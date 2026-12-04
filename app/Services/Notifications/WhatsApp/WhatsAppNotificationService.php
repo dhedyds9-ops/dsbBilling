@@ -427,7 +427,7 @@ final class WhatsAppNotificationService
     //  HELPERS
     // ================================================================
 
-    private function dispatchSend(string $phone, string $text, string $category = 'general', bool $priorityHigh = false, bool $sync = false): void
+    public function dispatchSend(string $phone, string $text, string $category = 'general', bool $priorityHigh = false, bool $sync = false): void
     {
         $msg = new WaOutgoingMessage(
             toPhone: $phone,

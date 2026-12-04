@@ -28,11 +28,6 @@ use Src\Domain\CRM\Events\InstallationScheduledEvent;
 use Src\Domain\CRM\Events\InstallationCompletedEvent;
 use Src\Domain\CRM\Events\QualityControlPassedEvent;
 use Src\Domain\CRM\Events\CustomerActivatedEvent;
-use App\Jobs\Onboarding\ProvisionServiceJob;
-use App\Jobs\Onboarding\ActivatePppoeJob;
-use App\Jobs\Onboarding\ActivateOnuJob;
-use App\Jobs\Onboarding\CreateCustomerServiceJob;
-use App\Jobs\Onboarding\GenerateFirstInvoiceJob;
 use App\Jobs\Onboarding\SendCustomerNotificationJob;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Event;
@@ -280,16 +275,34 @@ class CustomerOnboardingService
     // Auto-workflow after QC passed
     protected function handleQcPassed(QualityControl $qc): void
     {
-        // Dispatch jobs in chain
-        $installationId = $qc->installation_id;
+        // SSOT: aktivasi layanan didelegasikan ke ProvisioningService (jalur kanonik),
+        // konsisten dengan Crm\Activation\Index. Tidak ada lagi job stub paralel.
+        $installation = $this->installationRepo->find($qc->installation_id);
+        if (!$installation) {
+            return;
+        }
 
-        ProvisionServiceJob::dispatch($installationId)
-            ->chain([
-                new ActivatePppoeJob($installationId),
-                new ActivateOnuJob($installationId),
-                new CreateCustomerServiceJob($installationId),
-                new GenerateFirstInvoiceJob($installationId),
-            ]);
+        $customer = $installation->customer;
+        $customerName = $customer?->name
+            ?? $installation->customer_name
+            ?? $installation->survey?->prospect?->name
+            ?? 'Pelanggan';
+
+        app(\App\Services\Provisioning\ProvisioningService::class)->activatePPPoEService([
+            'customer_id'        => $installation->customer_id ?: null,
+            'name'               => $customerName,
+            'phone'              => $customer?->phone ?? $installation->customer_phone ?? $installation->survey?->prospect?->phone,
+            'email'              => $customer?->email,
+            'address'            => $customer?->address ?? $installation->installation_address ?? $installation->survey?->prospect?->address,
+            'service_profile_id' => $installation->package_id,
+            'odp_id'             => $installation->odp_id ?: $installation->onu?->odp_id,
+            'onu_id'             => $installation->onu_id ?: null,
+            'mac_address'        => $installation->onu_mac_address ?: $installation->onu?->mac_address,
+            'onu_serial_number'  => $installation->onu_serial_number ?: $installation->onu?->serial_number,
+            'status'             => 'active',
+            'reseller_id'        => $installation->reseller_id ?: $customer?->reseller_id,
+            'branch_id'          => $installation->branch_id ?: $customer?->branch_id,
+        ], $installation->created_by ?? 1);
     }
 
     // Customer Activation

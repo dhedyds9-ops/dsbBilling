@@ -2,7 +2,6 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\GenieAcsWebhookController;
 
 // ========================= PAYMENT WEBHOOKS (NO AUTH — signature-based security) ========================
 Route::prefix('payment')->name('payment.')->group(function () {
@@ -142,7 +141,6 @@ Route::middleware(['auth:sanctum'])->get('/user', function (Request $request) {
     return $request->user();
 });
 
-Route::post('/webhooks/genieacs', [GenieAcsWebhookController::class, 'handleEvent'])->name('api.webhooks.genieacs');
 Route::post('/webhooks/genieacs/inform', [\App\Http\Controllers\Api\GenieAcs\GenieAcsInformWebhookController::class, 'handle'])
     ->name('api.webhooks.genieacs.inform')
     ->middleware('throttle:600,1');
@@ -155,13 +153,17 @@ Route::post('/v1/customer-services/{id}/provision', [\App\Http\Controllers\Api\P
 
 // ========================= MSTORE EMPLOYEE SYNC API ========================
 Route::post('/v1/employees/sync', [\App\Http\Controllers\Api\EmployeeSyncApiController::class, 'sync'])
-    ->name('api.employees.sync');
-Route::post('/employees/sync', [\App\Http\Controllers\Api\EmployeeSyncApiController::class, 'sync']);
+    ->name('api.employees.sync')
+    ->middleware('throttle:30,1');
+Route::post('/employees/sync', [\App\Http\Controllers\Api\EmployeeSyncApiController::class, 'sync'])
+    ->middleware('throttle:30,1');
 
 // ========================= MSTORE ATTENDANCE PULL API ========================
 Route::match(['get', 'post'], '/v1/attendance/pull', [\App\Http\Controllers\Api\AttendanceSyncExportApiController::class, 'pull'])
-    ->name('api.attendance.pull');
-Route::match(['get', 'post'], '/attendance/pull', [\App\Http\Controllers\Api\AttendanceSyncExportApiController::class, 'pull']);
+    ->name('api.attendance.pull')
+    ->middleware('throttle:30,1');
+Route::match(['get', 'post'], '/attendance/pull', [\App\Http\Controllers\Api\AttendanceSyncExportApiController::class, 'pull'])
+    ->middleware('throttle:30,1');
 
 // ========================= DSBILLING STAFF MOBILE API ========================
 Route::prefix('mobile')->name('api.mobile.')->group(function () {
@@ -175,7 +177,8 @@ Route::prefix('mobile')->name('api.mobile.')->group(function () {
     Route::get('/public/partner-info', [\App\Http\Controllers\Api\Mobile\MobileAppApiController::class, 'partnerInfo'])->name('public.partner-info');
 
     Route::middleware('auth:sanctum')->group(function () {
-        Route::post('/auth/sso-token', [\App\Http\Controllers\Api\Mobile\MobileAuthController::class, 'createSsoToken'])->name('auth.sso-token');
+        // Dukung GET & POST untuk kompatibilitas dengan APK terpasang yang memanggil via GET.
+        Route::match(['get', 'post'], '/auth/sso-token', [\App\Http\Controllers\Api\Mobile\MobileAuthController::class, 'createSsoToken'])->name('auth.sso-token');
         Route::post('/auth/change-password', [\App\Http\Controllers\Api\Mobile\MobileAuthController::class, 'changePassword'])->name('auth.change-password');
         Route::post('/auth/update-profile', [\App\Http\Controllers\Api\Mobile\MobileAuthController::class, 'updateProfile'])->name('auth.update-profile');
         Route::post('/profile/change-password', [\App\Http\Controllers\Api\Mobile\MobileAuthController::class, 'changePassword']);
@@ -187,6 +190,34 @@ Route::prefix('mobile')->name('api.mobile.')->group(function () {
             Route::post('/refresh', [\App\Http\Controllers\Api\Mobile\MobileDeviceTokenApiController::class, 'refresh'])->name('refresh');
             Route::post('/unregister', [\App\Http\Controllers\Api\Mobile\MobileDeviceTokenApiController::class, 'unregister'])->name('unregister');
             Route::post('/ping', [\App\Http\Controllers\Api\Mobile\MobileDeviceTokenApiController::class, 'ping'])->name('ping');
+        });
+
+        // ACS TR-069 Proxy (monitoring & manajemen perangkat) — TIDAK memerlukan
+        // check-in absensi. Otorisasi per-aksi sudah ditangani oleh
+        // MobileAcsProxyController::authorizeAcsAccess() & validateDeviceAccess().
+        Route::prefix('acs')->name('acs.')->group(function () {
+            Route::get('/devices', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'listDevices'])->name('devices.index');
+            Route::get('/devices/{id}', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'deviceDetail'])->name('devices.show');
+            Route::post('/devices/{id}/summon', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'summon'])->name('devices.summon');
+            Route::post('/devices/{id}/ping', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'ping'])->name('devices.ping');
+            Route::post('/devices/{id}/reboot', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'reboot'])->name('devices.reboot');
+            Route::post('/devices/{id}/wifi', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'setWifi'])->name('devices.wifi');
+            Route::post('/devices/{id}/wan', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'setWan'])->name('devices.wan');
+            Route::get('/devices/{id}/wan', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'getWanList'])->name('devices.wan.index');
+            Route::post('/devices/{id}/wan/add', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'addWan'])->name('devices.wan.add');
+            Route::post('/devices/{id}/wan/update', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'updateWan'])->name('devices.wan.update');
+            Route::post('/devices/{id}/wan/delete', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'deleteWan'])->name('devices.wan.delete');
+            Route::post('/devices/{id}/wan/refresh', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'refreshWan'])->name('devices.wan.refresh');
+            Route::get('/devices/{id}/hardware', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'getHardware'])->name('devices.hardware');
+            Route::post('/devices/{id}/admin-account', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'setAdminAccount'])->name('devices.admin-account');
+            Route::post('/devices/purge-offline', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'purgeOffline'])->name('devices.purge-offline');
+            Route::delete('/devices/{id}', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'deleteDevice'])->name('devices.delete');
+            Route::get('/devices/{id}/tasks', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'getTasks'])->name('devices.tasks');
+            Route::delete('/devices/{id}/tasks', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'clearTasks'])->name('devices.tasks.clear');
+            Route::delete('/devices/{id}/tasks/{taskId}', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'deleteSingleTask'])->name('devices.tasks.delete');
+            Route::post('/devices/{id}/tasks/{taskId}/retry', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'retryTask'])->name('devices.tasks.retry');
+            Route::post('/devices/{id}/tags', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'addTag'])->name('devices.tags.add');
+            Route::delete('/devices/{id}/tags/{tag}', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'removeTag'])->name('devices.tags.remove');
         });
     });
 
@@ -358,32 +389,6 @@ Route::prefix('mobile')->name('api.mobile.')->group(function () {
             Route::get('/material-consumption', [\App\Http\Controllers\Api\Mobile\MobileReportsApiController::class, 'materialConsumption'])->name('material-consumption');
             Route::get('/activity-logs', [\App\Http\Controllers\Api\Mobile\MobileReportsApiController::class, 'activityLogs'])->name('activity-logs');
             Route::get('/revenue-summary', [\App\Http\Controllers\Api\Mobile\MobileReportsApiController::class, 'revenueSummary'])->name('revenue-summary');
-        });
-
-        // ACS TR-069 Proxy (Replaces direct NBI access)
-        Route::prefix('acs')->name('acs.')->group(function () {
-            Route::get('/devices', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'listDevices'])->name('devices.index');
-            Route::get('/devices/{id}', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'deviceDetail'])->name('devices.show');
-            Route::post('/devices/{id}/summon', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'summon'])->name('devices.summon');
-            Route::post('/devices/{id}/ping', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'ping'])->name('devices.ping');
-            Route::post('/devices/{id}/reboot', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'reboot'])->name('devices.reboot');
-            Route::post('/devices/{id}/wifi', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'setWifi'])->name('devices.wifi');
-            Route::post('/devices/{id}/wan', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'setWan'])->name('devices.wan');
-            Route::get('/devices/{id}/wan', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'getWanList'])->name('devices.wan.index');
-            Route::post('/devices/{id}/wan/add', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'addWan'])->name('devices.wan.add');
-            Route::post('/devices/{id}/wan/update', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'updateWan'])->name('devices.wan.update');
-            Route::post('/devices/{id}/wan/delete', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'deleteWan'])->name('devices.wan.delete');
-            Route::post('/devices/{id}/wan/refresh', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'refreshWan'])->name('devices.wan.refresh');
-            Route::get('/devices/{id}/hardware', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'getHardware'])->name('devices.hardware');
-            Route::post('/devices/{id}/admin-account', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'setAdminAccount'])->name('devices.admin-account');
-            Route::post('/devices/purge-offline', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'purgeOffline'])->name('devices.purge-offline');
-            Route::delete('/devices/{id}', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'deleteDevice'])->name('devices.delete');
-            Route::get('/devices/{id}/tasks', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'getTasks'])->name('devices.tasks');
-            Route::delete('/devices/{id}/tasks', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'clearTasks'])->name('devices.tasks.clear');
-            Route::delete('/devices/{id}/tasks/{taskId}', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'deleteSingleTask'])->name('devices.tasks.delete');
-            Route::post('/devices/{id}/tasks/{taskId}/retry', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'retryTask'])->name('devices.tasks.retry');
-            Route::post('/devices/{id}/tags', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'addTag'])->name('devices.tags.add');
-            Route::delete('/devices/{id}/tags/{tag}', [\App\Http\Controllers\Api\Mobile\MobileAcsProxyController::class, 'removeTag'])->name('devices.tags.remove');
         });
 
         // AI Voice Proxy

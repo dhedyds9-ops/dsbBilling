@@ -260,11 +260,13 @@
                                 </span>
                             @endif
 
+                            @if(auth()->user()?->isSuperAdmin())
                             <button wire:click="restartRadius" wire:loading.attr="disabled" type="button" class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-300 dark:border-slate-600 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition active:scale-95">
                                 <svg wire:loading.remove wire:target="restartRadius" class="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                                 <svg wire:loading wire:target="restartRadius" class="w-3 h-3 text-slate-500 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
                                 RESTART
                             </button>
+                            @endif
                         </div>
                     </div>
 

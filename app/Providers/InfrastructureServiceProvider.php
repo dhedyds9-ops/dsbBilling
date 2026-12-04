@@ -6,7 +6,6 @@ use App\Integration\Maps\Drivers\GoogleMapsDriver;
 use App\Integration\Maps\Drivers\OpenStreetMapDriver;
 use App\Integration\Maps\Services\MapsService;
 use App\Integration\MikroTik\Services\RouterOSService;
-use App\Integration\Notification\Services\NotificationService;
 use App\Models\ISP\Router;
 use App\Services\ConfigurationEngine;
 use App\Services\ISP\MonitoringService;
@@ -28,7 +27,6 @@ class InfrastructureServiceProvider extends ServiceProvider
         AlertEngine::class => AlertEngine::class,
         MapsService::class => MapsService::class,
         RouterOSService::class => RouterOSService::class,
-        NotificationService::class => NotificationService::class,
         MonitoringService::class => MonitoringService::class,
         OltRegistry::class => OltRegistry::class,
         MapsAdapterRegistry::class => MapsAdapterRegistry::class,

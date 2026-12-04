@@ -3,7 +3,6 @@
 namespace App\Jobs\ISP\Voucher;
 
 use App\Models\VoucherOrder;
-use App\Services\Notifications\Channels\WhatsAppChannel;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -25,7 +24,7 @@ class ProvisionVoucherOrderJob implements ShouldQueue
         public int $voucherOrderId
     ) {}
 
-    public function handle(GenerateVoucherAction $generateAction, ?WhatsAppChannel $waChannel = null): void
+    public function handle(GenerateVoucherAction $generateAction): void
     {
         $lockKey = "provision_voucher_order_{$this->voucherOrderId}";
 

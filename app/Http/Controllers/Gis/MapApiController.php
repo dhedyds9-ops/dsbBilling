@@ -509,11 +509,21 @@ class MapApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Node not found'], 404);
         }
 
+        $request->validate([
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:12288'],
+            'photo_base64' => ['nullable', 'string'],
+            'photo_data' => ['nullable', 'string'],
+        ]);
+
         $file = $request->file('photo');
         $base64 = $request->input('photo_base64') ?: $request->input('photo_data');
 
         if (!$file && !$base64) {
             return response()->json(['success' => false, 'message' => 'Foto wajib diunggah.'], 422);
+        }
+
+        if ($base64 && ! preg_match('#^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\s]+$#i', (string) $base64)) {
+            return response()->json(['success' => false, 'message' => 'Format foto base64 tidak valid.'], 422);
         }
 
         $target = $file ?: $base64;

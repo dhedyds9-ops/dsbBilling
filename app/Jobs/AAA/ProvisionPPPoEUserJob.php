@@ -3,6 +3,7 @@
 namespace App\Jobs\AAA;
 
 use App\Models\ISP\PPPoEUser;
+use App\Services\ISP\PPPoEService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -17,11 +18,9 @@ class ProvisionPPPoEUserJob implements ShouldQueue
         protected PPPoEUser $pppoeUser,
     ) {}
 
-    public function handle(): void
+    public function handle(PPPoEService $pppoeService): void
     {
-        // TODO: Integrasi dengan router/MikroTik untuk membuat user PPPoE
-        // Contoh:
-        // $router = $this->pppoeUser->customerService->deviceAssignment->device;
-        // $router->createPPPoEUser($this->pppoeUser->username, $this->pppoeUser->password);
+        // SSOT: provisioning akun PPPoE ke MikroTik didelegasikan ke PPPoEService.
+        $pppoeService->provisionToMikrotik($this->pppoeUser, isCreate: true);
     }
 }

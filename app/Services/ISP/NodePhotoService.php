@@ -121,10 +121,26 @@ class NodePhotoService
             return null;
         }
 
-        $ext = 'jpg';
-        if (is_object($file) && method_exists($file, 'getClientOriginalExtension')) {
-            $ext = $file->getClientOriginalExtension() ?: 'jpg';
+        // Tentukan ekstensi dari MIME asli berkas — JANGAN percaya ekstensi dari klien.
+        $mime = @mime_content_type($realPath);
+        if ($mime === false || $mime === '') {
+            $info = @getimagesize($realPath);
+            $mime = $info['mime'] ?? '';
         }
+
+        $ext = match ($mime) {
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            'image/gif' => 'gif',
+            'image/jpeg', 'image/jpg' => 'jpg',
+            default => null,
+        };
+
+        if ($ext === null) {
+            // Bukan gambar yang diizinkan — jangan tulis apa pun ke direktori publik.
+            return null;
+        }
+
         $filename = $preferredFilename ?: (Str::random(40) . '.' . $ext);
         $relPath = "network_photos/{$folder}/{$filename}";
 

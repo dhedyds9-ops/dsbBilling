@@ -27,8 +27,8 @@ class EmployeeSyncApiController extends Controller
         if (empty($host) && !empty($_SERVER['HTTP_HOST'])) {
             $host = $_SERVER['HTTP_HOST'];
         }
-        if (empty($host) && env('APP_URL')) {
-            $host = parse_url(env('APP_URL'), PHP_URL_HOST) ?: '';
+        if (empty($host) && config('app.url')) {
+            $host = parse_url(config('app.url'), PHP_URL_HOST) ?: '';
         }
 
         $tenantHeader = strtolower((string) ($request->header('X-Tenant') ?: $request->input('tenant') ?: ($_SERVER['TENANT_NAME'] ?? '')));
@@ -46,12 +46,8 @@ class EmployeeSyncApiController extends Controller
             ], 403);
         }
 
-        // 1. Verifikasi Secret Token atau Jaringan Lokal Proxmox
-        $clientIp = $request->ip();
-        $isLocalPrivateIp = str_starts_with($clientIp, '192.168.') 
-            || str_starts_with($clientIp, '10.') 
-            || str_starts_with($clientIp, '172.')
-            || in_array($clientIp, ['127.0.0.1', '::1']);
+        // 1. Verifikasi Secret Token sinkronisasi (SSOT: config/services.mstore.sync_token)
+        $expectedToken = trim((string) config('services.mstore.sync_token'));
 
         $providedToken = trim((string) (
             $request->header('X-DSBILLING-TOKEN') 
@@ -64,32 +60,9 @@ class EmployeeSyncApiController extends Controller
             ?: $request->input('token')
         ));
 
-        $candidateTokens = array_values(array_unique(array_filter([
-            trim((string) config('services.mstore.sync_token')),
-            trim((string) env('DSBILLING_SYNC_TOKEN')),
-            trim((string) env('MSTORE_SYNC_TOKEN')),
-            'mstore-sync-secret-2026',
-            'mstore sync secret 2026',
-            'mstore-sync-secret-20261',
-            'mstore sync secret 20261',
-            'mstore',
-        ])));
-
-        $isValid = $isLocalPrivateIp;
-        if (! $isValid && $providedToken !== '') {
-            foreach ($candidateTokens as $candidate) {
-                if ($candidate !== '' && hash_equals($candidate, $providedToken)) {
-                    $isValid = true;
-                    break;
-                }
-            }
-        }
-
-        if (! $isValid) {
+        if ($expectedToken === '' || $providedToken === '' || ! hash_equals($expectedToken, $providedToken)) {
             Log::warning('Unauthorized employee sync attempt from MStore', [
                 'ip' => $request->ip(),
-                'provided_token' => $providedToken,
-                'candidate_tokens' => $candidateTokens,
             ]);
 
             return response()->json([
@@ -293,18 +266,18 @@ class EmployeeSyncApiController extends Controller
             }
 
             $userEmail = $email ?: ($username . '@mstore.local');
-            $defaultPassword = 'Password123!';
 
             $newUser = \App\Models\User::create([
                 'name' => $employee->name,
                 'email' => $userEmail,
                 'username' => $username,
-                'password' => \Illuminate\Support\Facades\Hash::make($defaultPassword),
+                'password' => \Illuminate\Support\Facades\Hash::make(\Illuminate\Support\Str::password(24)),
                 'job_title' => $employee->position ?: 'Staff',
                 'job_function' => $jobFunction ? $jobFunction->value : ($employee->department ?: 'Technician'),
                 'whatsapp' => $employee->phone,
                 'identity_number' => $employee->nik ?: '-',
-                'is_active' => true,
+                // Akun hasil sinkronisasi nonaktif sampai diaktifkan eksplisit oleh admin.
+                'is_active' => false,
             ]);
 
             // Assign role manager (internal staff)

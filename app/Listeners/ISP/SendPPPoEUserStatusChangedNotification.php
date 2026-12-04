@@ -3,13 +3,13 @@
 namespace App\Listeners\ISP;
 
 use App\Events\ISP\PPPoEUserStatusChangedEvent;
-use App\Integration\Notification\Services\NotificationService;
+use App\Services\Notifications\WhatsApp\WhatsAppNotificationService;
 use Illuminate\Support\Facades\Log;
 
 class SendPPPoEUserStatusChangedNotification
 {
     public function __construct(
-        protected NotificationService $notificationService,
+        protected WhatsAppNotificationService $whatsApp,
     ) {}
 
     public function handle(PPPoEUserStatusChangedEvent $event): void
@@ -26,9 +26,8 @@ class SendPPPoEUserStatusChangedNotification
 
             $message = $this->getMessage($event);
 
-            // Send WhatsApp notification
-            // Note: We need to check how WhatsAppDriver is implemented, this is a placeholder
-            $this->sendWhatsAppNotification($customer->phone, $message);
+            // SSOT: kirim via WhatsAppNotificationService (kanal notifikasi kanonik).
+            $this->whatsApp->dispatchSend($customer->phone, $message, category: 'info', priorityHigh: true);
         } catch (\Exception $e) {
             Log::error('Failed to send PPPoE user status changed notification', ['exception' => $e]);
         }
@@ -49,15 +48,5 @@ class SendPPPoEUserStatusChangedNotification
         return "Halo, status layanan internet Anda (Username: {$pppoeUser->username}) telah {$statusText}.\n\n" .
             "Jika ada pertanyaan, silakan hubungi layanan pelanggan kami.\n\n" .
             "Terima kasih.";
-    }
-
-    protected function sendWhatsAppNotification(string $phone, string $message): void
-    {
-        // Note: Need to adapt based on actual WhatsAppDriver implementation
-        // For now, just log as info
-        Log::info('WhatsApp notification queued for: ' . $phone, ['message' => $message]);
-
-        // If NotificationService supports direct WhatsApp sending, we can use that
-        // $this->notificationService->sendWhatsApp($phone, $message);
     }
 }

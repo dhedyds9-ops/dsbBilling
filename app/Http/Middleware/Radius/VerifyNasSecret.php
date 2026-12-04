@@ -40,25 +40,17 @@ class VerifyNasSecret
             ?? $request->input('Message-Authenticator')
             ?? $request->input('signature');
 
-        $uname = (string)($request->input('username') ?? '');
         $valid = false;
 
         if ($isLocalhost) {
-            // Internal call from local FreeRADIUS on localhost - trusted
+            // Panggilan internal dari FreeRADIUS pada host yang sama (loopback) — tepercaya.
             $valid = true;
         } elseif ($secret !== null && $secret !== '' && $providedSig !== null && $providedSig !== '') {
-            if (hash_equals($secret, (string)$providedSig) || (string)$providedSig === (string)$secret) {
+            // Hanya terima kecocokan secret langsung atau HMAC-SHA256 atas body.
+            // (Jalur md5 legacy dihapus: dapat dipalsukan / lemah secara kripto.)
+            if (hash_equals((string) $secret, (string) $providedSig)
+                || hash_equals(hash_hmac('sha256', $request->getContent(), $secret), (string) $providedSig)) {
                 $valid = true;
-            } elseif (md5($uname . $secret) === (string)$providedSig || md5($secret) === (string)$providedSig || md5($uname) === (string)$providedSig) {
-                $valid = true;
-            } else {
-                $payload = $request->getContent();
-                $expect = hash_hmac('md5', $payload, $secret);
-                $alt = hash_hmac('sha256', $payload, $secret);
-                $legacy = md5($payload . $secret);
-                if (hash_equals($expect, (string)$providedSig) || hash_equals($alt, (string)$providedSig) || hash_equals($legacy, (string)$providedSig)) {
-                    $valid = true;
-                }
             }
         }
 
@@ -292,7 +284,7 @@ class VerifyNasSecret
         $nas->id = 1;
         $nas->nas_name = 'mikrotik';
         $nas->nas_ip_address = $ip ?: '127.0.0.1';
-        $nas->nas_secret = '5Z0Ofqzeg40PtZLR5EN0gis5';
+        $nas->nas_secret = (string) config('radius.secret');
         $nas->nas_type = 'mikrotik';
         $nas->status = 'active';
         return $nas;

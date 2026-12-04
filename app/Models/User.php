@@ -148,9 +148,16 @@ class User extends Authenticatable
             ->whereNull('revoked_at');
     }
 
+    /**
+     * SSOT tunggal untuk hak akses administratif tertinggi.
+     *
+     * Mengacu pada UserRole::Administrator (yang menggantikan legacy super_admin/admin).
+     * String 'superadmin' sengaja TIDAK diakui agar tidak menjadi jalur bypass
+     * tersembunyi di luar SSOT role.
+     */
     public function isSuperAdmin(): bool
     {
-        return $this->hasRole(\App\Enums\UserRole::Administrator->value) || $this->hasRole('superadmin');
+        return $this->hasRole(\App\Enums\UserRole::Administrator->value);
     }
 
     public function isTechnician(): bool
@@ -279,8 +286,8 @@ class User extends Authenticatable
 
     public function hasPermission(string $permission): bool
     {
-        // 1. Bypass untuk administrator (Akses penuh seluruh sistem)
-        if ($this->hasRole(\App\Enums\UserRole::Administrator->value) || $this->isSuperAdmin()) {
+        // 1. Bypass untuk administrator (Akses penuh seluruh sistem) — SSOT: isSuperAdmin()
+        if ($this->isSuperAdmin()) {
             return true;
         }
 

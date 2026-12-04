@@ -82,7 +82,13 @@ class LicenseManager
             ];
 
             // 1. Coba hubungi server lisensi utama
-            $response = Http::timeout(4)->withoutVerifying()->asForm()->post($url, $payload);
+            // Verifikasi TLS aktif secara default; hanya dimatikan bila diizinkan via config
+            // (mis. server lisensi memakai sertifikat self-signed di lingkungan internal).
+            $http = Http::timeout(4);
+            if (!config('app.license_verify_tls', true)) {
+                $http = $http->withoutVerifying();
+            }
+            $response = $http->asForm()->post($url, $payload);
 
             // 2. Jika gagal atau non-200 dan URL bukan 127.0.0.1, coba fallback ke port lokal 8001
             if (!$response->successful() && !str_contains($url, '127.0.0.1:8001')) {
@@ -117,6 +123,10 @@ class LicenseManager
 
                 Cache::put("dsb_license_fallback_{$licenseKey}", $data, 43200);
 
+                // Catat waktu validasi terakhir untuk mendukung grace period saat server tak terjangkau.
+                $graceHours = (int) config('app.license_grace_hours', 72);
+                Cache::put("dsb_license_last_valid_{$licenseKey}", time(), max($graceHours, 1) * 3600);
+
                 return $data;
             }
 
@@ -132,6 +142,20 @@ class LicenseManager
 
             if (Cache::has("dsb_license_fallback_{$licenseKey}")) {
                 return Cache::get("dsb_license_fallback_{$licenseKey}");
+            }
+
+            // Grace period: tetap izinkan bila instalasi pernah tervalidasi dalam rentang
+            // toleransi, agar gangguan/kegagalan server lisensi tidak mengunci seluruh aplikasi.
+            $graceHours = (int) config('app.license_grace_hours', 72);
+            $lastValidAt = Cache::get("dsb_license_last_valid_{$licenseKey}");
+            if ($lastValidAt && (time() - (int) $lastValidAt) < ($graceHours * 3600)) {
+                return [
+                    'valid'       => true,
+                    'status'      => 'grace',
+                    'message'     => 'Server lisensi tidak dapat dijangkau. Aplikasi berjalan dalam masa tenggang (grace period).',
+                    'client'      => config('app.name'),
+                    'grace_until' => date('c', (int) $lastValidAt + ($graceHours * 3600)),
+                ];
             }
 
             return [

@@ -26,32 +26,38 @@ trait HasResellerScope
     {
         // GLOBAL SCOPE: Selalu diterapkan pada query SELECT
         static::addGlobalScope('reseller_isolation', function (Builder $builder) {
-            // Bypass jika dijalankan di Console (Artisan, Queue, Cron) atau API internal RADIUS / Webhook / Portal Publik Pelanggan
-            if (app()->runningInConsole() 
-                || request()->is('/')
-                || request()->is('buy-voucher*')
-                || request()->is('api/radius*') 
-                || request()->is('api/v1/radius*') 
-                || request()->is('api/webhooks*') 
-                || request()->is('webhook*')
-                || request()->is('payment*')
-                || request()->is('bayar-tagihan*')
-                || request()->is('guest*')
-                || request()->is('api/v1/hotspot*')
-                || request()->is('api/hotspot*')
-                || request()->is('api/evoucher*')
-                || request()->is('api/checkusername*')
-                || request()->is('api/optimizeusername*')
-            ) {
+            // Bypass hanya untuk proses non-HTTP (Artisan, Queue, Cron).
+            if (app()->runningInConsole()) {
                 return;
             }
 
             if (! auth()->check()) {
-                // Belum login pada context web: tidak ada akses
+                // Konteks publik (tanpa sesi). Hanya lintasan publik yang memang
+                // membutuhkan pembacaan lintas-tenant yang diizinkan; selain itu DEFAULT-DENY.
+                if (request()->is('/')
+                    || request()->is('buy-voucher*')
+                    || request()->is('api/radius*')
+                    || request()->is('api/v1/radius*')
+                    || request()->is('api/webhooks*')
+                    || request()->is('webhook*')
+                    || request()->is('payment*')
+                    || request()->is('bayar-tagihan*')
+                    || request()->is('guest*')
+                    || request()->is('api/v1/hotspot*')
+                    || request()->is('api/hotspot*')
+                    || request()->is('api/evoucher*')
+                    || request()->is('api/checkusername*')
+                    || request()->is('api/optimizeusername*')
+                ) {
+                    return;
+                }
+
                 $builder->whereRaw('1=0');
                 return;
             }
 
+            // Sesi terautentikasi: TIDAK ADA bypass berbasis URL.
+            // Skop ditegakkan murni berdasarkan peran pengguna di bawah.
             $user = auth()->user();
 
             // Administrator, Manager, and Operational Staff: NO reseller isolation scope

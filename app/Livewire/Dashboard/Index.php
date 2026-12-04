@@ -715,6 +715,10 @@ class Index extends Component
 
     public function restartRadius(): void
     {
+        // Hanya Administrator (hak akses tertinggi) yang boleh me-restart layanan inti.
+        $user = auth()->user();
+        abort_unless($user && $user->isSuperAdmin(), 403, 'Anda tidak berhak me-restart layanan FreeRADIUS.');
+
         if (strtoupper(substr(PHP_OS, 0, 3)) !== 'WIN') {
             @shell_exec('sudo systemctl restart freeradius 2>/dev/null');
         }

@@ -6,6 +6,7 @@ use App\Livewire\AdminComponent;
 use App\Models\ISP\Pop;
 use App\Models\ISP\Vendor;
 use App\Services\ISP\RouterService;
+use App\Services\Provisioning\RouterProvisioningScriptGenerator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
@@ -78,7 +79,7 @@ class Create extends AdminComponent
         ];
 
         $this->customRadiusIp = request()->getHost() === 'localhost' ? '127.0.0.1' : request()->getHost();
-        $this->radius_secret = env('RADIUS_SECRET', 'dsBillingSecret123');
+        $this->radius_secret = RouterProvisioningScriptGenerator::resolveRadiusSecret();
     }
 
     public function testConnection()
@@ -210,7 +211,7 @@ class Create extends AdminComponent
         }
 
         if (empty($this->radius_secret)) {
-            $this->radius_secret = env('RADIUS_SECRET', 'dsBillingSecret123');
+            $this->radius_secret = RouterProvisioningScriptGenerator::resolveRadiusSecret();
         }
 
         if (empty($this->customRadiusIp)) {
@@ -246,7 +247,7 @@ class Create extends AdminComponent
         $cleanName = preg_replace('/[^a-zA-Z0-9]/', '', strtolower($this->name ?: 'router'));
         $this->username = 'api.dsb.' . $cleanName;
         $this->password = Str::random(16);
-        $this->radius_secret = env('RADIUS_SECRET', 'dsBillingSecret123');
+        $this->radius_secret = RouterProvisioningScriptGenerator::resolveRadiusSecret();
         $this->buildScript();
     }
 
@@ -256,7 +257,7 @@ class Create extends AdminComponent
             'name' => $this->name ?: 'Router',
             'username' => $this->username ?: 'api.dsb.router',
             'password' => $this->password ?: Str::random(16),
-            'radius_secret' => $this->radius_secret ?: env('RADIUS_SECRET', 'dsBillingSecret123'),
+            'radius_secret' => $this->radius_secret ?: RouterProvisioningScriptGenerator::resolveRadiusSecret(),
             'ip_address' => $this->ip_address ?: '127.0.0.1',
         ]);
         $generator = app(\App\Services\Provisioning\RouterProvisioningScriptGenerator::class);
@@ -293,7 +294,7 @@ class Create extends AdminComponent
             $this->password = Str::random(16);
         }
         if (empty($this->radius_secret)) {
-            $this->radius_secret = env('RADIUS_SECRET', 'dsBillingSecret123');
+            $this->radius_secret = RouterProvisioningScriptGenerator::resolveRadiusSecret();
         }
 
         $this->validate([
