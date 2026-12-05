@@ -418,4 +418,14 @@ class HotspotTr069MonitorService
         return !in_array($ip, ['0.0.0.0', '127.0.0.1', '::1'], true)
             && filter_var($ip, FILTER_VALIDATE_IP) !== false;
     }
+
+    private function stateCacheKey(int $deviceId, string $uuid = ''): string
+    {
+        return 'hotspot_tr069.state.' . Setting::getCacheKey() . '.' . $deviceId . '.' . md5($uuid);
+    }
+
+    private function pingCacheKey(int $deviceId, string $uuid = ''): string
+    {
+        return 'hotspot_tr069.ping.' . Setting::getCacheKey() . '.' . $deviceId . '.' . md5($uuid);
+    }
 }
