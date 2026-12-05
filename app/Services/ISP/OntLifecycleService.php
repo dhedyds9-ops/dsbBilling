@@ -452,13 +452,15 @@ class OntLifecycleService
                 $oldSn = (string) $oldOnu->serial_number;
             }
 
-            // Prioritas 3: Validasi ketat status ONT lama untuk Swap (hanya 'active' atau legacy 'online' yang sah).
-            // Menolak ONT yang sudah dismantled, replaced, spare, damaged, atau inactive, sekaligus melindungi APK lama tanpa transaction_id.
-            $validSwapSourceStatuses = [Onu::STATUS_ACTIVE, 'online'];
+            // Prioritas 3: Validasi status ONT lama untuk Swap.
+            // Status yang sah: 'active'/'online' (normal) dan 'inactive' (ONT masih terpasang namun offline/mati —
+            // di-set otomatis oleh SyncDeviceStatusJob & AcsEvaluateStaleDevices saat perangkat kehilangan koneksi/optik).
+            // Tetap menolak ONT yang sudah dilepas dari layanan: dismantled, replaced, spare, damaged, reserved.
+            $validSwapSourceStatuses = [Onu::STATUS_ACTIVE, 'online', 'inactive'];
             $oldOnuStatusNormalized = strtolower(trim((string) $oldOnu->status));
             if (!in_array($oldOnuStatusNormalized, $validSwapSourceStatuses, true)) {
                 throw new \InvalidArgumentException(
-                    "Perangkat ONT lama {$oldSn} berstatus '{$oldOnu->status}' dan tidak sah untuk Swap. Hanya ONT berstatus active yang dapat diganti."
+                    "Perangkat ONT lama {$oldSn} berstatus '{$oldOnu->status}' dan tidak sah untuk Swap. Hanya ONT yang masih terpasang (active/inactive) yang dapat diganti."
                 );
             }
 

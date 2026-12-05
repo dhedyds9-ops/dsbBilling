@@ -630,7 +630,7 @@ class EnterpriseOntLifecycleTest extends TestCase
 
         $this->giveTechnicianOntCustody('ZTEGSWAPNEW01');
 
-        foreach (['dismantled', 'spare', 'replaced', 'damaged', 'inactive'] as $invalidStatus) {
+        foreach (['dismantled', 'spare', 'replaced', 'damaged'] as $invalidStatus) {
             [$cust, $invalidOnu, $cs] = $this->createActiveCustomerWithOnu('ZTEGINV_' . strtoupper($invalidStatus));
             $invalidOnu->update(['status' => $invalidStatus]);
 
@@ -670,6 +670,40 @@ class EnterpriseOntLifecycleTest extends TestCase
             ->whereHas('itemSerial', fn ($q) => $q->where('serial_number', 'ZTEGSWAPNEW01'))
             ->first();
         $this->assertEquals(1.0, $custody->available_quantity);
+    }
+
+    /**
+     * 6b. ONT "mati" (status 'inactive', masih terpasang & terikat CustomerService aktif) HARUS dapat diganti.
+     * Regresi: SyncDeviceStatusJob / AcsEvaluateStaleDevices mengubah status ONT mati menjadi 'inactive',
+     * sehingga sebelumnya Swap selalu ditolak secara permanen.
+     */
+    public function test_swap_accepts_inactive_dead_ont_still_linked_to_active_customer(): void
+    {
+        Queue::fake();
+
+        [$customer, $deadOnu, $cs] = $this->createActiveCustomerWithOnu('ZTEGDEAD0001');
+        $deadOnu->update([
+            'status' => 'inactive',
+            'operational_status' => Onu::OP_OFFLINE,
+            'rx_power_dbm' => null,
+        ]);
+
+        $this->giveTechnicianOntCustody('ZTEGDEADNEW1');
+
+        $result = app(OntLifecycleService::class)->executeSwap([
+            'old_onu_id' => $deadOnu->id,
+            'old_serial_number' => $deadOnu->serial_number,
+            'new_serial_number' => 'ZTEGDEADNEW1',
+            'old_device_condition' => 'damaged',
+        ], $this->technician);
+
+        $this->assertTrue($result['success']);
+        $this->assertEquals(Onu::STATUS_REPLACED, $deadOnu->fresh()->status);
+
+        $newOnu = Onu::withoutGlobalScopes()->where('serial_number', 'ZTEGDEADNEW1')->first();
+        $this->assertNotNull($newOnu);
+        $this->assertEquals(Onu::STATUS_ACTIVE, $newOnu->status);
+        $this->assertEquals($newOnu->id, $cs->fresh()->onu_id);
     }
 
     /**
