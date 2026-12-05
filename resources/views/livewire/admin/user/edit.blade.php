@@ -266,9 +266,9 @@
                                         <div class="flex items-center gap-2.5 cursor-pointer select-none min-w-0" @click="open = !open">
                                             <span class="material-symbols-outlined notranslate text-indigo-500 text-[20px] shrink-0" translate="no">{{ $category['icon'] ?? 'folder' }}</span>
                                             <div class="min-w-0">
-                                                <h4 class="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                                                <h4 class="text-xs font-bold text-slate-800 dark:text-slate-200 flex flex-wrap items-center gap-2">
                                                     {{ $category['title'] }}
-                                                    <span class="text-[10px] font-mono px-2 py-0.5 rounded-full {{ $countSelected > 0 ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300 font-semibold' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' }}">
+                                                    <span class="text-[10px] font-mono px-2 py-0.5 rounded-full whitespace-nowrap {{ $countSelected > 0 ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300 font-semibold' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' }}">
                                                         {{ $countSelected }} / {{ $totalInCat }}
                                                     </span>
                                                 </h4>
