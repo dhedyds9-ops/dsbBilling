@@ -249,6 +249,14 @@ class VendorCapabilityCatalog
                     'port_bind_param' => 'X_ZTE-COM_PortBind',
                     'port_bind_alias_param' => 'X_ZTE-COM_LanInterface',
                 ],
+                'wifi' => [
+                    'base_path_24' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                    'instances_24' => [1, 2, 3, 4],
+                    'base_path_5' => null,
+                    'instances_5' => [],
+                    'rf_band_param' => 'X_ZTE-COM_RFBand',
+                    'channel_param' => 'Channel',
+                ],
                 'status' => self::STATUS_DISCOVERED,
                 'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
             ],
@@ -663,6 +671,14 @@ class VendorCapabilityCatalog
                     'port_bind_param' => 'X_HW_LANBinding',
                     'port_bind_alias_param' => 'X_HW_LANBIND',
                 ],
+                'wifi' => [
+                    'base_path_24' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                    'instances_24' => [1, 2, 3, 4],
+                    'base_path_5' => null,
+                    'instances_5' => [],
+                    'rf_band_param' => 'X_HW_RFBand',
+                    'channel_param' => 'Channel',
+                ],
                 'status' => self::STATUS_DISCOVERED,
                 'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
             ],
@@ -858,6 +874,14 @@ class VendorCapabilityCatalog
                     'vlan_write_param' => 'VLANID',
                     'vlan_enable_write_param' => 'VLANEnable',
                 ],
+                'wifi' => [
+                    'base_path_24' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                    'instances_24' => [1, 2, 3, 4],
+                    'base_path_5' => null,
+                    'instances_5' => [],
+                    'rf_band_param' => 'X_FH_Band',
+                    'channel_param' => 'Channel',
+                ],
                 'status' => self::STATUS_DISCOVERED,
                 'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
             ],
@@ -979,5 +1003,16 @@ class VendorCapabilityCatalog
     {
         $profile = self::resolveProfile($vendor, null, null);
         return $profile['wan'] ?? [];
+    }
+
+    /**
+     * Single Source of Truth for vendor WiFi structural parameters (WLAN base path,
+     * instance indices, RF band / channel leaf names). Resolved at vendor level
+     * (no model dependency) so WiFi engines read a consistent structure.
+     */
+    public static function wifiParams(?string $vendor): array
+    {
+        $profile = self::resolveProfile($vendor, null, null);
+        return $profile['wifi'] ?? [];
     }
 }

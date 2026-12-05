@@ -51,13 +51,18 @@ class AcsParameterMapResolver
         $v = strtolower(trim($vendor)) ?: 'default';
         $vendorCfg = config("acs_vendors.{$v}") ?? config('acs_vendors.default', []);
 
+        // SSOT: WiFi WLAN base path comes from VendorCapabilityCatalog (identical
+        // across ZTE/Huawei/FiberHome; fallback to the legacy default if absent).
+        $wifiBase = VendorCapabilityCatalog::wifiParams($v)['base_path_24']
+            ?? 'InternetGatewayDevice.LANDevice.1.WLANConfiguration';
+
         $paths = match (strtolower($type)) {
             'wifi' => [
-                'ssid' => str_replace('WLANConfiguration.1.', 'WLANConfiguration.{i}.', (string) ($vendorCfg['ssid'] ?? 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.{i}.SSID')),
-                'password' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.{i}.KeyPassphrase',
-                'enabled' => str_replace('WLANConfiguration.1.', 'WLANConfiguration.{i}.', (string) ($vendorCfg['wlan_enable'] ?? 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.{i}.Enable')),
-                'hidden' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.{i}.SSIDAdvertisementEnabled',
-                'security_mode' => str_replace('WLANConfiguration.1.', 'WLANConfiguration.{i}.', (string) ($vendorCfg['security_mode'] ?? 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.{i}.BeaconType')),
+                'ssid' => "{$wifiBase}.{i}.SSID",
+                'password' => "{$wifiBase}.{i}.KeyPassphrase",
+                'enabled' => "{$wifiBase}.{i}.Enable",
+                'hidden' => "{$wifiBase}.{i}.SSIDAdvertisementEnabled",
+                'security_mode' => "{$wifiBase}.{i}.BeaconType",
             ],
             'pppoe' => [
                 'username' => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Username',
