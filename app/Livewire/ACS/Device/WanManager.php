@@ -52,8 +52,33 @@ class WanManager extends Component
         $this->isNocLayout = request()->routeIs('noc.*') || request()->is('noc/*');
     }
 
+    /**
+     * Guard otorisasi terpusat (defense-in-depth) untuk seluruh aksi konfigurasi WAN.
+     * Meniru pola App\Livewire\ACS\Device\Show::authorizeDeviceAction.
+     */
+    private function authorizeDeviceAction(array $permissions, string $actionLabel): void
+    {
+        $user = auth()->user();
+        if (!$user) {
+            abort(403, 'Autentikasi diperlukan untuk melakukan aksi ini.');
+        }
+        if ($user->isSuperAdmin()) {
+            return;
+        }
+        foreach ($permissions as $perm) {
+            if ($user->hasPermission($perm)) {
+                return;
+            }
+        }
+        abort(403, "Anda tidak memiliki izin untuk {$actionLabel}.");
+    }
+
     public function openModal()
     {
+        $this->authorizeDeviceAction(
+            ['onu.view', 'onu.configure.wan', 'noc.onu.manage'],
+            'melihat konfigurasi WAN'
+        );
         $this->showWanModal = true;
         $this->isLoading = true;
     }
@@ -478,6 +503,11 @@ class WanManager extends Component
 
     public function saveNewWan()
     {
+        $this->authorizeDeviceAction(
+            ['onu.configure.wan', 'noc.onu.manage'],
+            'membuat koneksi WAN baru'
+        );
+
         $this->validate([
             'formMode' => 'required|in:pppoe_route,dhcp_route,bridge_ppp,bridge_ip',
         ]);
@@ -709,6 +739,11 @@ JS;
 
     public function saveWan()
     {
+        $this->authorizeDeviceAction(
+            ['onu.configure.wan', 'noc.onu.manage'],
+            'mengubah konfigurasi WAN'
+        );
+
         if (!$this->editFullPath) return;
 
         $pathParts = explode('.', $this->editFullPath);
@@ -1053,6 +1088,11 @@ JS;
 
     public function rebootDevice()
     {
+        $this->authorizeDeviceAction(
+            ['onu.reboot', 'noc.onu.manage'],
+            'reboot perangkat ONU'
+        );
+
         try {
             $driver = new GenieACSDriver();
             $success = $driver->rebootDevice($this->device->uuid);
@@ -1068,6 +1108,11 @@ JS;
 
     public function summonDevice()
     {
+        $this->authorizeDeviceAction(
+            ['onu.view', 'onu.diagnose', 'noc.onu.manage'],
+            'menyinkronkan perangkat ONU'
+        );
+
         try {
             $driver = new GenieACSDriver();
             $res = $driver->summonDeviceResult($this->device->uuid);
@@ -1105,6 +1150,11 @@ JS;
 
     public function deleteWan($fullPath)
     {
+        $this->authorizeDeviceAction(
+            ['onu.configure.wan', 'noc.onu.manage'],
+            'menghapus koneksi WAN'
+        );
+
         $wan = collect($this->wanConnections)->firstWhere('fullPath', $fullPath);
         if (!$wan) {
             session()->flash('error', 'Koneksi WAN tidak ditemukan.');

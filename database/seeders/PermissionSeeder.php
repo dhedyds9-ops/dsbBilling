@@ -119,5 +119,13 @@ class PermissionSeeder extends Seeder
             $resellerPermissions = Permission::whereIn('name', $resellerPermNames)->get();
             $resellerRole->permissions()->sync($resellerPermissions);
         }
+
+        // 6. Assign default permissions to Teknisi (portal lapangan: ONU view/diagnose/reboot/configure WAN-WiFi + GIS)
+        $teknisiRole = Role::where('name', UserRole::Teknisi->value)->first();
+        if ($teknisiRole) {
+            $teknisiPermNames = UserPermission::defaultTeknisiPermissions();
+            $teknisiPermissions = Permission::whereIn('name', $teknisiPermNames)->get();
+            $teknisiRole->permissions()->sync($teknisiPermissions);
+        }
     }
 }

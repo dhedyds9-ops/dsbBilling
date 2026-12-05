@@ -470,6 +470,22 @@
             @endif
         </div>
 
+        {{-- KONFIGURASI WAN (PPP/INTERNET) VIA GenieACS --}}
+        @if($acsDevice)
+            <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-3.5 sm:p-4 shadow-sm space-y-3">
+                <div class="flex items-center gap-1.5 min-w-0 text-xs font-bold text-slate-800 dark:text-slate-200">
+                    <span class="material-symbols-outlined text-sky-500 text-base shrink-0 notranslate" translate="no" style="text-transform: none !important;">settings_ethernet</span>
+                    <span class="uppercase tracking-wider truncate">Konfigurasi WAN (PPP / Internet)</span>
+                </div>
+                @livewire(\App\Livewire\ACS\Device\WanManager::class, ['device' => $acsDevice], key('wan-manager-' . $acsDevice->id))
+            </div>
+        @else
+            <div class="p-3.5 bg-amber-50 dark:bg-amber-950/30 rounded-2xl border border-amber-200 dark:border-amber-900/50 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
+                <span class="material-symbols-outlined text-base shrink-0 notranslate" translate="no">info</span>
+                <span>Perangkat ini belum tersinkron dengan GenieACS, sehingga konfigurasi WAN belum tersedia. Jalankan Sinkronisasi OLT terlebih dahulu.</span>
+            </div>
+        @endif
+
         {{-- AKSI LANJUTAN: CABUT / DISMANTLE PERANGKAT --}}
         <div class="pt-2">
             <a href="{{ route('technician.dismantle.index', ['onu_id' => $onu->id]) }}"

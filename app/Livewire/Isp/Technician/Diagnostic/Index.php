@@ -61,6 +61,9 @@ class Index extends Component
     public string $wifi_password = '';
     public bool $isSavingWifi = false;
 
+    // Jembatan ke perangkat GenieACS (ONU -> ACSDevice) untuk konfigurasi WAN
+    public ?\App\Models\ACS\ACSDevice $acsDevice = null;
+
     // Link Customer Modal State
     public bool $showLinkCustomerModal = false;
     public string $customerSearchQuery = '';
@@ -323,6 +326,7 @@ class Index extends Component
         if (!$onu) {
             $this->selectedOnuId = null;
             $this->onu = null;
+            $this->acsDevice = null;
             $this->errorMessage = "Perangkat ONT ID #{$onuId} tidak ditemukan.";
             return;
         }
@@ -332,6 +336,13 @@ class Index extends Component
         if ($onu->olt_id) {
             $this->selectedOltId = $onu->olt_id;
         }
+
+        // Jembatan Onu -> ACSDevice (SSOT modul GenieACS): relasi langsung, fallback pencocokan serial/MAC
+        $this->acsDevice = $onu->acsDevice
+            ?? \App\Models\ACS\ACSDevice::withoutGlobalScopes()
+                ->where('serial_number', $onu->serial_number)
+                ->orWhere('mac_address', $onu->mac_address)
+                ->first();
 
         // Resolusi multi-layer data pelanggan
         $this->resolveCustomerForOnu($onu);
@@ -813,7 +824,7 @@ class Index extends Component
         $this->reset([
             'selectedOnuId', 'onu', 'customer', 'customerService', 'ticket',
             'diagnostics', 'errorMessage', 'successMessage', 'showRebootModal', 'showWifiModal',
-            'showLinkCustomerModal', 'customerSearchQuery', 'customerSearchResults'
+            'showLinkCustomerModal', 'customerSearchQuery', 'customerSearchResults', 'acsDevice'
         ]);
     }
 
