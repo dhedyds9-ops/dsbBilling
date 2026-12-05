@@ -173,14 +173,14 @@
                 </div>
 
                 <!-- Matriks Kustomisasi Granular Hak Akses (Permissions) -->
-                <div class="mt-6 p-6 bg-slate-50/80 dark:bg-slate-800/40 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 space-y-5">
+                <div class="mt-6 p-4 sm:p-6 bg-slate-50/80 dark:bg-slate-800/40 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 space-y-5">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-700">
                         <div class="flex items-center gap-3">
                             <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                                 <span class="material-symbols-outlined notranslate" translate="no" style="font-size:22px">tune</span>
                             </div>
-                            <div>
-                                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                            <div class="min-w-0">
+                                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex flex-wrap items-center gap-2">
                                     Kustomisasi Hak Akses Spesifik (Granular Permissions)
                                     <span class="text-[11px] font-normal px-2.5 py-0.5 rounded-full {{ $custom_permissions ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300 font-semibold' : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300' }}">
                                         {{ $custom_permissions ? 'Mode Kustom Aktif' : 'Standar Role' }}
@@ -262,10 +262,10 @@
                                 @endphp
                                 <div x-data="{ open: true }" class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700/80 overflow-hidden shadow-xs">
                                     <!-- Category Header -->
-                                    <div class="px-4 py-3 bg-slate-50/70 dark:bg-slate-800/60 flex items-center justify-between border-b border-slate-200/80 dark:border-slate-700/80">
-                                        <div class="flex items-center gap-2.5 cursor-pointer select-none" @click="open = !open">
-                                            <span class="material-symbols-outlined notranslate text-indigo-500 text-[20px]" translate="no">{{ $category['icon'] ?? 'folder' }}</span>
-                                            <div>
+                                    <div class="px-4 py-3 bg-slate-50/70 dark:bg-slate-800/60 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-slate-700/80">
+                                        <div class="flex items-center gap-2.5 cursor-pointer select-none min-w-0" @click="open = !open">
+                                            <span class="material-symbols-outlined notranslate text-indigo-500 text-[20px] shrink-0" translate="no">{{ $category['icon'] ?? 'folder' }}</span>
+                                            <div class="min-w-0">
                                                 <h4 class="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
                                                     {{ $category['title'] }}
                                                     <span class="text-[10px] font-mono px-2 py-0.5 rounded-full {{ $countSelected > 0 ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300 font-semibold' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' }}">
@@ -276,7 +276,7 @@
                                             </div>
                                         </div>
                                         
-                                        <div class="flex items-center gap-2">
+                                        <div class="flex items-center gap-2 shrink-0">
                                             <button type="button" wire:click="toggleCategory('{{ $catKey }}')" class="px-2.5 py-1 text-[11px] font-medium rounded-md {{ $isAllCatSelected ? 'bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-950/30' : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-950/30' }} transition-colors">
                                                 {{ $isAllCatSelected ? 'Batal Semua' : 'Pilih Semua' }}
                                             </button>
@@ -287,7 +287,7 @@
                                     </div>
 
                                     <!-- Category Items Grid -->
-                                    <div x-show="open" class="p-3.5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                    <div x-show="open" class="p-3 sm:p-3.5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
                                         @foreach($category['permissions'] as $perm)
                                             @php $permIdStr = (string)$perm->id; @endphp
                                             <label class="relative flex items-start gap-2.5 p-2 rounded-lg border cursor-pointer select-none transition-colors {{ in_array($permIdStr, $selectedPermissions) ? 'bg-indigo-50/60 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800' : 'bg-white dark:bg-slate-900 border-slate-100 dark:border-slate-800 hover:border-slate-200 dark:hover:border-slate-700' }}">

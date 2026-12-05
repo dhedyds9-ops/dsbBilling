@@ -114,7 +114,7 @@
             @endif
         </div>
 
-        <div class="flex items-center gap-2 w-full lg:w-auto">
+        <div class="grid grid-cols-2 gap-2 w-full sm:grid-cols-4 lg:flex lg:items-center lg:w-auto">
             <a href="{{ route('admin.branches.index') }}" class="flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap">
                 <span class="material-symbols-outlined notranslate text-blue-500 text-[16px]" translate="no">store</span>
                 Cabang
@@ -318,13 +318,13 @@
     {{-- Summary Modal --}}
     @if($showSummaryModal && $summaryUser)
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-2xl overflow-hidden" @click.away="$wire.closeSummaryModal()">
-                <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
-                    <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                        <span class="material-symbols-outlined notranslate text-indigo-500" translate="no">analytics</span>
-                        Ringkasan Laporan - [ {{ strtoupper($summaryUser->name) }} ]
+            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto" @click.away="$wire.closeSummaryModal()">
+                <div class="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
+                    <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 min-w-0">
+                        <span class="material-symbols-outlined notranslate text-indigo-500 shrink-0" translate="no">analytics</span>
+                        <span class="truncate">Ringkasan Laporan - [ {{ strtoupper($summaryUser->name) }} ]</span>
                     </h3>
-                    <button wire:click="closeSummaryModal" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                    <button wire:click="closeSummaryModal" class="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
                         <span class="material-symbols-outlined notranslate" translate="no">close</span>
                     </button>
                 </div>
@@ -333,7 +333,7 @@
                     @if($summaryUser->hasRole('reseller'))
                         <div class="space-y-6">
                             {{-- Keuangan --}}
-                            <div class="grid grid-cols-2 gap-4">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div class="bg-slate-50 dark:bg-slate-900/50 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
                                     <div class="text-sm text-slate-500 dark:text-slate-400 mb-1">Income Harian</div>
                                     <div class="text-lg font-bold text-emerald-600 dark:text-emerald-400">Rp. {{ number_format($summaryData['income_hari_ini'] ?? 0, 0, ',', '.') }}</div>
@@ -429,7 +429,7 @@
         <div class="space-y-3.5">
             {{-- Kirim Kredensial Login via WhatsApp --}}
             <template x-if="activeItem.has_phone">
-                <div class="grid grid-cols-2 gap-2.5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <button type="button"
                             @click="$wire.sendWhatsAppCredentials(activeItem.id); closeQuickModal();"
                             class="flex items-center justify-center gap-1.5 py-2.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition shadow-xs cursor-pointer">
