@@ -105,8 +105,8 @@
             break-inside: avoid;
             overflow: hidden;
             display: inline-block;
-            margin: 0;
-            padding: 0;
+            margin: 1px;
+            padding: 5px;
         }
 
         /* Rapatkan antar voucher: nolkan margin bawaan elemen root template voucher */
