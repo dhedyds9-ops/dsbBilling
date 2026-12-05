@@ -574,10 +574,13 @@ enum UserPermission: string
             self::OnuView->value,
             self::OnuDiagnose->value,
             self::OnuReboot->value,
+            self::OnuConfigureWifi->value,
+            self::OnuConfigureWan->value,
             'olt.view',
             'odc.view',
             'odp.view',
             // ROLE.manage dan NOC.* DILARANG untuk reseller
+            // High-risk (factory_reset, firmware, superadmin credential, parameter_config.manage) tetap admin/manager
         ];
     }
 }
