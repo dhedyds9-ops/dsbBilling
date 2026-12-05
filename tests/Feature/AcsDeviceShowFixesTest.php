@@ -196,6 +196,55 @@ class AcsDeviceShowFixesTest extends TestCase
         $this->assertNotContains('InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Username', $writtenPaths);
     }
 
+    public function test_overview_cards_use_discovered_fiberhome_ssids_and_do_not_invent_admin_credentials(): void
+    {
+        $payload = $this->sampleFiberHomePayload();
+        $payload['VirtualParameters']['superAdmin'] = ['_value' => 'admin'];
+        $payload['VirtualParameters']['superPassword'] = ['_value' => 'admin'];
+        $wlans = &$payload['InternetGatewayDevice']['LANDevice']['1']['WLANConfiguration'];
+        unset($wlans['1'], $wlans['5']);
+        $wlans['3'] = [
+            'Enable' => ['_value' => true],
+            'SSID' => ['_value' => 'FiberHome_24G_Instance_3'],
+            'Channel' => ['_value' => 6],
+        ];
+        $wlans['7'] = [
+            'Enable' => ['_value' => true],
+            'SSID' => ['_value' => 'FiberHome_5G_Instance_7'],
+            'Channel' => ['_value' => 44],
+        ];
+
+        Http::fake([
+            '*/devices*' => Http::response([$payload], 200),
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(AcsDeviceShow::class, ['id' => $this->device->id])
+            ->assertSet('deviceStatus.ssid_1', 'FiberHome_24G_Instance_3')
+            ->assertSet('deviceStatus.ssid_2', 'FiberHome_5G_Instance_7')
+            ->assertSet('deviceStatus.superadmin_user', '-')
+            ->assertSet('deviceStatus.superadmin_password', '-')
+            ->assertSee('Belum terbaca');
+    }
+
+    public function test_overview_superadmin_card_reads_fiberhome_account_parameters(): void
+    {
+        $payload = $this->sampleFiberHomePayload();
+        $payload['InternetGatewayDevice']['DeviceInfo']['X_FH_Account']['X_FH_WebUserInfo'] = [
+            'WebSuperUsername' => ['_value' => 'fiberhome_operator'],
+            'WebSuperPassword' => ['_value' => 'fh-secret-123'],
+        ];
+
+        Http::fake([
+            '*/devices*' => Http::response([$payload], 200),
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(AcsDeviceShow::class, ['id' => $this->device->id])
+            ->assertSet('deviceStatus.superadmin_user', 'fiberhome_operator')
+            ->assertSet('deviceStatus.superadmin_password', 'fh-secret-123');
+    }
+
     public function test_wan_modal_parses_existing_port_bindings_and_renders_all_dual_band_ssids(): void
     {
         $payload = $this->sampleFiberHomePayload();

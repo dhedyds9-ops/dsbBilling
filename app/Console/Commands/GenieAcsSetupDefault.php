@@ -163,7 +163,7 @@ if (stdUser.value && stdUser.value[0] && stdUser.value[0].trim() !== "") {
     return {writable: true, value: [stdUser.value[0].trim(), "xsd:string"]};
 }
 
-return {writable: true, value: ["admin", "xsd:string"]};',
+return null;',
             'superPassword' => '
 // 1. FiberHome Web SuperAdmin Password
 let fhPass = declare("InternetGatewayDevice.DeviceInfo.X_FH_Account.X_FH_WebUserInfo.WebSuperPassword", {value: 1});
@@ -189,7 +189,7 @@ if (stdPass.value && stdPass.value[0] && stdPass.value[0].trim() !== "") {
     return {writable: true, value: [stdPass.value[0].trim(), "xsd:string"]};
 }
 
-return {writable: true, value: ["admin", "xsd:string"]};',
+return null;',
             'pppoeMac' => '
 let paths = [
     "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*.MACAddress",

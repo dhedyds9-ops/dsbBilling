@@ -145,17 +145,21 @@
                         <span class="material-symbols-outlined notranslate text-[14px]" translate="no">edit</span>
                     </button>
                 </div>
-                <div class="text-xs sm:text-sm font-black text-amber-800 dark:text-amber-200 mb-0.5 font-mono truncate" title="User: {{ $deviceStatus['superadmin_user'] ?? 'admin' }}">
-                    {{ $deviceStatus['superadmin_user'] ?? 'admin' }}
+                <div class="text-xs sm:text-sm font-black text-amber-800 dark:text-amber-200 mb-0.5 font-mono truncate" title="User: {{ $deviceStatus['superadmin_user'] ?? '-' }}">
+                    {{ !empty($deviceStatus['superadmin_user']) && $deviceStatus['superadmin_user'] !== '-' ? $deviceStatus['superadmin_user'] : 'Belum terbaca' }}
                 </div>
                 <div class="text-[10px] sm:text-[11px] text-slate-600 dark:text-slate-400 font-mono flex items-center justify-between gap-1 min-w-0">
                     <span class="shrink-0">Pass:</span>
-                    <div class="flex items-center gap-1 min-w-0">
-                        <span x-text="showPass ? '{{ $deviceStatus['superadmin_password'] ?? 'admin' }}' : '••••••••'" class="font-bold text-slate-800 dark:text-slate-200 truncate"></span>
-                        <button type="button" @click="showPass = !showPass" class="text-amber-600 hover:text-amber-800 shrink-0">
-                            <span class="material-symbols-outlined text-[13px]" x-text="showPass ? 'visibility_off' : 'visibility'">visibility</span>
-                        </button>
-                    </div>
+                    @if(!empty($deviceStatus['superadmin_password']) && $deviceStatus['superadmin_password'] !== '-')
+                        <div class="flex items-center gap-1 min-w-0">
+                            <span x-text="showPass ? '{{ $deviceStatus['superadmin_password'] }}' : '••••••••'" class="font-bold text-slate-800 dark:text-slate-200 truncate"></span>
+                            <button type="button" @click="showPass = !showPass" class="text-amber-600 hover:text-amber-800 shrink-0">
+                                <span class="material-symbols-outlined text-[13px]" x-text="showPass ? 'visibility_off' : 'visibility'">visibility</span>
+                            </button>
+                        </div>
+                    @else
+                        <span class="font-bold text-slate-600 dark:text-slate-400">Belum terbaca</span>
+                    @endif
                 </div>
             </div>
         </div>

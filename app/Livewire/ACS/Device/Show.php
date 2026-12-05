@@ -70,7 +70,7 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
         'tx_power' => '-',
         'pppoe_username' => '-',
         'pppoe_password' => '-',
-        'superadmin_user' => 'admin',
+        'superadmin_user' => '-',
         'superadmin_password' => '-',
         'customer_name' => '-',
         'ssid_1' => '-',
@@ -268,6 +268,14 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
             $this->wanConnections = AcsTelemetryParser::parseWanTree($params, $this->detectedVendor, $desiredState);
             $activePppWan = $this->resolvePrimaryPppoeWan($this->wanConnections);
             $activePppPath = $activePppWan['fullPath'] ?? null;
+            $this->wifiDetails = AcsTelemetryParser::parseWifiDetailed($params, $flat);
+            $routedPppoeUsername = collect($this->wanConnections)
+                ->filter(fn ($wan) => ($wan['type'] ?? '') === 'PPPoE'
+                    && !str_contains(strtoupper((string) ($wan['connection_type'] ?? '')), 'BRIDGED'))
+                ->pluck('username')
+                ->first(fn ($username) => is_scalar($username)
+                    && trim((string) $username) !== ''
+                    && trim((string) $username) !== '-');
 
             // Heuristic scan untuk WANPPPConnection.*.Username
             $scanPppoeUser = collect($flat)->first(function ($v, $k) {
@@ -302,6 +310,7 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
             // 2. PPPoE Credentials Extraction (Live WANPPPConnection diprioritaskan di atas VirtualParameters yang sering stale)
             $pppoeUser = $firstNonEmpty(
                 $activePppWan['username'] ?? null,
+                $routedPppoeUsername,
                 $activePppPath ? ($flat[$activePppPath . '.Username'] ?? null) : null,
                 $flat['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Username'] ?? null,
                 $flat['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANPPPConnection.1.Username'] ?? null,
@@ -318,7 +327,7 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 $flat['VirtualParameters.getpppoeuser'] ?? null,
                 $dbUsername,
                 '-'
-            );
+            ) ?? '-';
 
             // Heuristic scan untuk WANPPPConnection.*.Password
             $scanPppoePass = collect($flat)->first(function ($v, $k) {
@@ -366,41 +375,70 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 $flat['VirtualParameters.pppoe_password'] ?? null,
                 $dbPassword,
                 '-'
-            );
+            ) ?? '-';
 
             // 3. SuperAdmin (Web GUI) Account Extraction
             $ontVendor = $this->device->vendor?->name ?? ($this->device->manufacturer ?? 'default');
             $dbAdminUserPath = \App\Services\ACS\AcsParameterMapResolver::resolvePath('ont', 'superadmin_user', $ontVendor, $this->device->model, $this->device->product_class, 1, false, true);
             $dbAdminPassPath = \App\Services\ACS\AcsParameterMapResolver::resolvePath('ont', 'superadmin_pass', $ontVendor, $this->device->model, $this->device->product_class, 1, false, true);
 
+            $mappedAdminUser = $dbAdminUserPath ? ($flat[$dbAdminUserPath] ?? null) : null;
+            if (
+                $dbAdminUserPath
+                && str_starts_with(strtolower($dbAdminUserPath), 'virtualparameters.')
+                && is_scalar($mappedAdminUser)
+                && strtolower(trim((string) $mappedAdminUser)) === 'admin'
+            ) {
+                $mappedAdminUser = null;
+            }
+
+            $mappedAdminPass = $dbAdminPassPath ? ($flat[$dbAdminPassPath] ?? null) : null;
+            if (
+                $dbAdminPassPath
+                && str_starts_with(strtolower($dbAdminPassPath), 'virtualparameters.')
+                && is_scalar($mappedAdminPass)
+                && strtolower(trim((string) $mappedAdminPass)) === 'admin'
+            ) {
+                $mappedAdminPass = null;
+            }
+
+            $virtualAdminUser = $flat['VirtualParameters.superAdmin'] ?? null;
+            if (is_scalar($virtualAdminUser) && strtolower(trim((string) $virtualAdminUser)) === 'admin') {
+                $virtualAdminUser = null;
+            }
+
+            $virtualAdminPass = $flat['VirtualParameters.superPassword'] ?? null;
+            if (is_scalar($virtualAdminPass) && strtolower(trim((string) $virtualAdminPass)) === 'admin') {
+                $virtualAdminPass = null;
+            }
+
             $adminUser = $firstNonEmpty(
-                $dbAdminUserPath ? ($flat[$dbAdminUserPath] ?? null) : null,
-                $flat['VirtualParameters.superAdmin'] ?? null,
-                $flat['InternetGatewayDevice.DeviceInfo.X_CMCC_TeleComAccount.Username'] ?? null,
-                $flat['InternetGatewayDevice.UserInterface.X_HW_WebUserInfo.2.UserName'] ?? null,
-                $flat['InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Username'] ?? null,
-                $flat['InternetGatewayDevice.UserInterface.X_ZTE-COM_WebUserInfo.AdminName'] ?? null,
+                $mappedAdminUser,
                 $flat['InternetGatewayDevice.DeviceInfo.X_FH_Account.X_FH_WebUserInfo.WebSuperUsername'] ?? null,
-                'admin'
-            );
+                $flat['InternetGatewayDevice.UserInterface.X_HW_WebUserInfo.2.UserName'] ?? null,
+                $flat['InternetGatewayDevice.UserInterface.X_ZTE-COM_WebUserInfo.AdminName'] ?? null,
+                $flat['InternetGatewayDevice.DeviceInfo.X_CMCC_TeleComAccount.Username'] ?? null,
+                $flat['InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Username'] ?? null,
+                $virtualAdminUser,
+                '-'
+            ) ?? '-';
 
             $adminPass = $firstNonEmpty(
-                $dbAdminPassPath ? ($flat[$dbAdminPassPath] ?? null) : null,
-                $flat['VirtualParameters.superPassword'] ?? null,
-                $flat['InternetGatewayDevice.DeviceInfo.X_CMCC_TeleComAccount.Password'] ?? null,
-                $flat['InternetGatewayDevice.UserInterface.X_HW_WebUserInfo.2.Password'] ?? null,
-                $flat['InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password'] ?? null,
-                $flat['InternetGatewayDevice.UserInterface.X_ZTE-COM_WebUserInfo.AdminPassword'] ?? null,
+                $mappedAdminPass,
                 $flat['InternetGatewayDevice.DeviceInfo.X_FH_Account.X_FH_WebUserInfo.WebSuperPassword'] ?? null,
-                $flat['InternetGatewayDevice.UserInterface.Password'] ?? null,
-                'admin'
-            );
+                $flat['InternetGatewayDevice.UserInterface.X_HW_WebUserInfo.2.Password'] ?? null,
+                $flat['InternetGatewayDevice.UserInterface.X_ZTE-COM_WebUserInfo.AdminPassword'] ?? null,
+                $flat['InternetGatewayDevice.DeviceInfo.X_CMCC_TeleComAccount.Password'] ?? null,
+                $flat['InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password'] ?? null,
+                $virtualAdminPass,
+                '-'
+            ) ?? '-';
 
             // Sanitize: Jika adminUser ternyata berisi string password FiberHome default (%0|F?H@f!berh03e) atau sama dengan adminPass,
-            // itu berarti VirtualParameter superAdmin salah mapping ke field password di GenieACS. Kembalikan ke 'admin'.
+            // itu berarti VirtualParameter superAdmin salah mapping ke field password di GenieACS.
             if ($adminUser === '%0|F?H@f!berh03e' || (strlen($adminUser) > 10 && $adminUser === $adminPass)) {
                 $fhUser = $flat['InternetGatewayDevice.DeviceInfo.X_FH_Account.X_FH_WebUserInfo.WebSuperUsername'] ?? null;
-                $adminUser = ($fhUser && $fhUser !== '%0|F?H@f!berh03e') ? $fhUser : 'admin';
+                $adminUser = ($fhUser && $fhUser !== '%0|F?H@f!berh03e') ? $fhUser : '-';
             }
 
             // 4. Customer Name
@@ -444,17 +482,38 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 $this->device->update(['mac_address' => $wanMac]);
             }
 
-            // 6. SSIDs (2.4G & 5G)
-            $ssid1 = $flat['VirtualParameters.SSID']
-                ?? $flat['VirtualParameters.WlanSSID']
-                ?? $flat['InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID']
-                ?? collect($flat)->first(fn($v, $k) => str_contains($k, 'WLANConfiguration.1.SSID') && !empty($v))
-                ?? '-';
+            // 6. Choose live SSIDs from every discovered WLAN instance, not fixed instance numbers.
+            $findSsidByBand = function (string $band): ?string {
+                foreach ($this->wifiDetails['all_ssids'] ?? [] as $wifi) {
+                    $ssid = trim((string) ($wifi['ssid'] ?? ''));
+                    if ($ssid !== '' && !empty($wifi['enabled']) && ($wifi['band'] ?? null) === $band) {
+                        return $ssid;
+                    }
+                }
 
-            $ssid2 = $flat['InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.SSID']
-                ?? $flat['InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.SSID']
-                ?? collect($flat)->first(fn($v, $k) => (str_contains($k, 'WLANConfiguration.5.SSID') || str_contains($k, 'WLANConfiguration.2.SSID')) && !empty($v))
-                ?? '-';
+                foreach ($this->wifiDetails['all_ssids'] ?? [] as $wifi) {
+                    $ssid = trim((string) ($wifi['ssid'] ?? ''));
+                    if ($ssid !== '' && ($wifi['band'] ?? null) === $band) {
+                        return $ssid;
+                    }
+                }
+
+                return null;
+            };
+
+            $ssid1 = $firstNonEmpty(
+                $findSsidByBand('2.4GHz'),
+                $flat['VirtualParameters.SSID'] ?? null,
+                $flat['VirtualParameters.WlanSSID'] ?? null,
+                '-'
+            ) ?? '-';
+
+            $ssid2 = $firstNonEmpty(
+                $findSsidByBand('5GHz'),
+                $flat['VirtualParameters.SSID5G'] ?? null,
+                $flat['VirtualParameters.WlanSSID5G'] ?? null,
+                '-'
+            ) ?? '-';
 
             $displayRx = $rxPower !== null 
                 ? round((float)$rxPower, 2) . ' dBm' 
@@ -480,7 +539,6 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
             // 7. Dynamic Port Bindings & Wi-Fi Multi-SSID Discovery
             $this->portBindings = \App\Services\ACS\AcsPortBindingEngine::discover($params, $this->wanConnections, $this->detectedVendor);
-            $this->wifiDetails = AcsTelemetryParser::parseWifiDetailed($params, $flat);
             $this->cachedDeviceParams = $params;
 
             // 9. Network Topology Data
@@ -514,7 +572,7 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 'tx_power' => '-',
                 'pppoe_username' => '-',
                 'pppoe_password' => '-',
-                'superadmin_user' => 'admin',
+                'superadmin_user' => '-',
                 'superadmin_password' => '-',
                 'customer_name' => '-',
                 'ssid_1' => '-',
