@@ -111,23 +111,23 @@ class Index extends Component
         }
 
         $userId = (int) Auth::id();
-        if ((int) $ticket->assigned_to === $userId) {
-            return true;
-        }
 
-        if (in_array($userId, (array) ($ticket->technician_ids ?? []))) {
-            return true;
-        }
+        // Predikat murni tanpa efek samping klaim. Klaim tiket dilakukan lewat aksi eksplisit claimTicket().
+        return (int) $ticket->assigned_to === $userId
+            || in_array($userId, (array) ($ticket->technician_ids ?? []), true);
+    }
 
-        if (empty($ticket->assigned_to)) {
-            $ticket->update([
-                'assigned_to' => $userId,
-                'technician_ids' => [$userId],
-            ]);
-            return true;
+    /**
+     * Klaim tiket yang belum ditugaskan secara eksplisit & atomik (anti race condition).
+     */
+    public function claimTicket(int $id): void
+    {
+        try {
+            app(\App\Services\Support\TicketService::class)->claim($id, (int) Auth::id(), (int) Auth::id());
+            session()->flash('success', 'Tiket berhasil diambil. Silakan dikerjakan.');
+        } catch (\Throwable $e) {
+            session()->flash('error', $e->getMessage());
         }
-
-        return false;
     }
 
     public function mount()
@@ -1202,6 +1202,7 @@ class Index extends Component
                     'onu_name' => null,
                     'date' => $ticket->created_at,
                     'status' => $ticket->status,
+                    'assigned_to' => $ticket->assigned_to,
                     'status_label' => $isResolved ? 'Selesai' : (in_array($ticket->status, ['in_progress']) ? 'Dalam Pengerjaan' : 'Tiket Aktif'),
                     'is_completed' => $isResolved,
                     'resolution_notes' => $ticket->resolution_notes ?? null,

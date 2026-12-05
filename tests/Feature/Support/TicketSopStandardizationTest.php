@@ -395,4 +395,45 @@ class TicketSopStandardizationTest extends TestCase
         // Must be rejected (403 Forbidden or 404 depending on scope filtering)
         $this->assertContains($response->status(), [403, 404]);
     }
+
+    public function test_ticket_claim_is_atomic_and_prevents_double_claim(): void
+    {
+        $ticket = Ticket::create([
+            'ticket_code' => 'TKT-' . strtoupper(Str::random(6)),
+            'title' => 'Gangguan LOS Belum Ditugaskan',
+            'customer_id' => $this->customerA->id,
+            'branch_id' => $this->branchA->id,
+            'category' => 'los',
+            'priority' => 'high',
+            'status' => 'open',
+            'assigned_to' => null,
+        ]);
+
+        // Klaim pertama berhasil: tiket menjadi milik teknisi & status naik ke in_progress.
+        $claimed = $this->ticketService->claim($ticket->id, $this->technicianA->id, $this->technicianA->id);
+        $this->assertEquals($this->technicianA->id, (int) $claimed->assigned_to);
+        $this->assertEquals('in_progress', $claimed->status);
+        $this->assertContains($this->technicianA->id, (array) $claimed->technician_ids);
+
+        // Klaim kedua oleh teknisi lain ditolak (guard atomik — anti race condition).
+        $this->expectException(\RuntimeException::class);
+        $this->ticketService->claim($ticket->id, $this->technicianB->id, $this->technicianB->id);
+    }
+
+    public function test_ticket_claim_rejects_already_resolved_ticket(): void
+    {
+        $ticket = Ticket::create([
+            'ticket_code' => 'TKT-' . strtoupper(Str::random(6)),
+            'title' => 'Gangguan Selesai',
+            'customer_id' => $this->customerA->id,
+            'branch_id' => $this->branchA->id,
+            'category' => 'los',
+            'priority' => 'low',
+            'status' => 'resolved',
+            'assigned_to' => null,
+        ]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->ticketService->claim($ticket->id, $this->technicianA->id, $this->technicianA->id);
+    }
 }

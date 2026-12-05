@@ -261,7 +261,13 @@
                     @endif
 
                     @if(!$isResolved)
-                        @if($ticket->status === 'open')
+                        @if(empty($ticket->assigned_to))
+                            <button wire:click="claimTicket({{ $ticket->id }})" type="button"
+                                    class="py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-all">
+                                <span class="material-symbols-outlined text-base">person_add</span>
+                                Ambil Tiket
+                            </button>
+                        @elseif($ticket->status === 'open')
                             <button wire:click="startTicket({{ $ticket->id }})" type="button"
                                     class="py-2 px-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-all">
                                 <span class="material-symbols-outlined text-base">play_arrow</span>

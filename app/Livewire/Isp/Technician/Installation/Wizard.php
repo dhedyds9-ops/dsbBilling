@@ -1271,8 +1271,19 @@ class Wizard extends Component
                 if ($usage) {
                     $consumedFromEnterprise = true;
                 }
+            } catch (\Throwable $e) {
+                // Fail-closed: kegagalan potong stok membatalkan seluruh instalasi (rollback transaksi)
+                // agar inventori tidak selisih. Sebelumnya kegagalan hanya dicatat sebagai warning.
+                \Illuminate\Support\Facades\Log::error('[Wizard] Gagal potong custody material PSB — instalasi dibatalkan: ' . $e->getMessage());
+                throw new \DomainException(
+                    'Stok material tidak dapat dipotong dari bagasi teknisi: ' . $e->getMessage()
+                    . ' Instalasi dibatalkan agar stok tidak selisih. Periksa stok/custody Anda lalu coba lagi.'
+                );
+            }
 
-                if (isset($onu) && $onu && \Illuminate\Support\Facades\Schema::hasTable('onu_histories')) {
+            // Best-effort: catat riwayat ONU (kegagalan di sini TIDAK membatalkan instalasi).
+            if (isset($onu) && $onu && \Illuminate\Support\Facades\Schema::hasTable('onu_histories')) {
+                try {
                     \App\Models\ISP\OnuHistory::withoutGlobalScopes()->create([
                         'onu_id' => $onu->id,
                         'serial_number' => $onu->serial_number,
@@ -1290,9 +1301,9 @@ class Wizard extends Component
                         'branch_id' => $onu->branch_id,
                         'description' => "Aktivasi PSB via Wizard Teknisi oleh {$user->name}",
                     ]);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('[Wizard] Gagal mencatat riwayat ONU: ' . $e->getMessage());
                 }
-            } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning('[Wizard] Gagal potong custody material PSB: ' . $e->getMessage());
             }
 
             // Fallback backward-compatibility untuk support_maintenance_materials (hanya jika Enterprise Inventory tidak memotong stok)

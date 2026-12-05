@@ -81,18 +81,21 @@ class Index extends Component
             return true;
         }
 
-        $userId = (int) Auth::id();
-        if ((int) $ticket->assigned_to === $userId) {
-            return true;
-        }
+        // Predikat murni tanpa efek samping. Klaim tiket dilakukan lewat aksi eksplisit claimTicket().
+        return (int) $ticket->assigned_to === (int) Auth::id();
+    }
 
-        // Jika tiket belum ditugaskan ke teknisi manapun, otomatis klaim ke teknisi yang sedang login
-        if (empty($ticket->assigned_to)) {
-            $ticket->update(['assigned_to' => $userId]);
-            return true;
+    /**
+     * Klaim tiket yang belum ditugaskan secara eksplisit & atomik (anti race condition).
+     */
+    public function claimTicket(int $id): void
+    {
+        try {
+            app(\App\Services\Support\TicketService::class)->claim($id, (int) Auth::id(), (int) Auth::id());
+            session()->flash('success', 'Tiket berhasil diambil. Silakan dikerjakan.');
+        } catch (\Throwable $e) {
+            session()->flash('error', $e->getMessage());
         }
-
-        return false;
     }
 
     public function updatingSearch(): void

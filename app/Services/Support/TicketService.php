@@ -325,48 +325,92 @@ class TicketService
                 throw new \InvalidArgumentException("Tiket #{$ticketId} sudah selesai/ditutup sehingga tidak dapat ditugaskan kembali.");
             }
 
-            $updatePayload = [
-                'assigned_to' => $assigneeId,
-                'status' => $ticket->status === 'open' ? 'in_progress' : $ticket->status,
-            ];
-            if (Schema::hasColumn('tickets', 'technician_ids')) {
-                $updatePayload['technician_ids'] = [$assigneeId];
-            }
-
-            $ticket->update($updatePayload);
-
-            // Jika tiket PSB bertautan ke Instalasi, sinkronkan teknisi pada SPK Instalasi terkait
-            if (!empty($ticket->installation_id)) {
-                $inst = \App\Models\CRM\Installation::withoutGlobalScopes()->find($ticket->installation_id);
-                if ($inst && !in_array(strtolower((string) $inst->status), ['completed', 'verified', 'active', 'canceled', 'cancelled'], true)) {
-                    $inst->technician_id = $assigneeId;
-                    $inst->assigned_to = $assigneeId;
-                    if (Schema::hasColumn('installations', 'technician_ids')) {
-                        $inst->technician_ids = [$assigneeId];
-                    }
-                    if ($inst->status === 'pending') {
-                        $inst->status = 'scheduled';
-                    }
-                    $inst->save();
-                }
-            }
-
-            Event::dispatch(TicketAssignedEvent::create(
-                (string) $ticketId,
-                (string) $assigneeId,
-                (string) $userId,
-            ));
-            \App\Events\FieldService\TicketOperationalEvent::dispatch('assigned', $ticket, $userId);
-            Log::info('Ticket assigned', ['ticket_id' => $ticketId, 'assignee' => $assigneeId, 'by' => $userId]);
-
-            try {
-                app(\App\Services\Support\MaintenanceWorkOrderService::class)->syncFromTicket($ticket, $userId);
-            } catch (\Throwable $maintEx) {
-                Log::warning('Auto sync Maintenance WO on assign failed non-fatal: ' . $maintEx->getMessage());
-            }
+            $this->finalizeAssignment($ticket, $assigneeId, $userId);
 
             return $ticket;
         });
+    }
+
+    /**
+     * Klaim tiket secara eksplisit (self-claim) oleh teknisi/pengawas.
+     *
+     * Memakai conditional UPDATE atomik pada kolom `assigned_to` sehingga bila
+     * dua pengguna menekan "Ambil Tiket" bersamaan, hanya satu yang berhasil
+     * (mencegah race condition / tiket tercuri).
+     *
+     * @throws \RuntimeException jika tiket sudah selesai/ditutup atau sudah diklaim pengguna lain.
+     */
+    public function claim(int $ticketId, int $claimantId, int $byUserId): Ticket
+    {
+        return DB::transaction(function () use ($ticketId, $claimantId, $byUserId) {
+            $ticket = Ticket::withoutGlobalScopes()->findOrFail($ticketId);
+
+            if (in_array(strtolower((string) $ticket->status), ['resolved', 'closed', 'canceled', 'cancelled'], true)) {
+                throw new \RuntimeException("Tiket #{$ticketId} sudah selesai/ditutup sehingga tidak dapat diambil.");
+            }
+
+            // Guard atomik: UPDATE hanya mengubah baris bila `assigned_to` masih NULL.
+            $affected = Ticket::withoutGlobalScopes()
+                ->whereKey($ticket->id)
+                ->whereNull('assigned_to')
+                ->update(['assigned_to' => $claimantId]);
+
+            if ($affected === 0) {
+                throw new \RuntimeException('Tiket sudah diambil oleh pengguna lain.');
+            }
+
+            $ticket->refresh();
+            $this->finalizeAssignment($ticket, $claimantId, $byUserId);
+
+            return $ticket;
+        });
+    }
+
+    /**
+     * Terapkan efek samping penugasan tiket (SSOT): status, tim teknisi,
+     * sinkronisasi SPK Instalasi & Work Order, serta event domain.
+     */
+    private function finalizeAssignment(Ticket $ticket, int $assigneeId, int $userId): void
+    {
+        $updatePayload = [
+            'assigned_to' => $assigneeId,
+            'status' => $ticket->status === 'open' ? 'in_progress' : $ticket->status,
+        ];
+        if (Schema::hasColumn('tickets', 'technician_ids')) {
+            $updatePayload['technician_ids'] = [$assigneeId];
+        }
+
+        $ticket->update($updatePayload);
+
+        // Jika tiket PSB bertautan ke Instalasi, sinkronkan teknisi pada SPK Instalasi terkait
+        if (!empty($ticket->installation_id)) {
+            $inst = \App\Models\CRM\Installation::withoutGlobalScopes()->find($ticket->installation_id);
+            if ($inst && !in_array(strtolower((string) $inst->status), ['completed', 'verified', 'active', 'canceled', 'cancelled'], true)) {
+                $inst->technician_id = $assigneeId;
+                $inst->assigned_to = $assigneeId;
+                if (Schema::hasColumn('installations', 'technician_ids')) {
+                    $inst->technician_ids = [$assigneeId];
+                }
+                if ($inst->status === 'pending') {
+                    $inst->status = 'scheduled';
+                }
+                $inst->save();
+            }
+        }
+
+        Event::dispatch(TicketAssignedEvent::create(
+            (string) $ticket->id,
+            (string) $assigneeId,
+            (string) $userId,
+        ));
+        \App\Events\FieldService\TicketOperationalEvent::dispatch('assigned', $ticket, $userId);
+        Log::info('Ticket assigned', ['ticket_id' => $ticket->id, 'assignee' => $assigneeId, 'by' => $userId]);
+
+        try {
+            app(\App\Services\Support\MaintenanceWorkOrderService::class)->syncFromTicket($ticket, $userId);
+        } catch (\Throwable $maintEx) {
+            Log::warning('Auto sync Maintenance WO on assign failed non-fatal: ' . $maintEx->getMessage());
+        }
     }
 
     public function bulkAssign(array $ids, int $assigneeId, int $userId): int

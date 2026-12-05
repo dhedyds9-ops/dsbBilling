@@ -394,7 +394,13 @@
                             <span>Aktivasi PSB</span>
                         </a>
                     @endif
-                    @if($job->status === 'open')
+                    @if(empty($job->assigned_to))
+                        <button wire:click="claimTicket({{ $job->ticket_id }})" type="button"
+                                class="py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-all">
+                            <span class="material-symbols-outlined text-base">person_add</span>
+                            Ambil Tiket
+                        </button>
+                    @elseif($job->status === 'open')
                         <button wire:click="startTicket({{ $job->ticket_id }})" type="button"
                                 class="py-2 px-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-all">
                             <span class="material-symbols-outlined text-base">play_arrow</span>
