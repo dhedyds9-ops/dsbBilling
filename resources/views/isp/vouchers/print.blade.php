@@ -95,7 +95,7 @@
                 .print-area .voucher-grid {
             display: flex;
             flex-wrap: wrap;
-            gap: 4px;
+            gap: 0;
             justify-content: flex-start;
             align-content: flex-start;
         }
@@ -105,7 +105,13 @@
             break-inside: avoid;
             overflow: hidden;
             display: inline-block;
-            margin: 2px;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* Rapatkan antar voucher: nolkan margin bawaan elemen root template voucher */
+        .print-area .voucher-card .voucher-card-inner > * {
+            margin: 0 !important;
         }
         
         /* Proteksi ukuran logo perusahaan agar tidak meluber */
