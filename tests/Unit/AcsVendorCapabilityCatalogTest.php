@@ -63,4 +63,60 @@ class AcsVendorCapabilityCatalogTest extends TestCase
         $this->assertArrayHasKey('fiberhome', $catalog);
         $this->assertArrayHasKey('generic_tr181', $catalog);
     }
+
+    public function test_resolve_zte_f660_profile(): void
+    {
+        $profile = VendorCapabilityCatalog::resolveProfile('ZTE', 'F660', 'ZTEG00998877');
+
+        $this->assertNotNull($profile);
+        $this->assertEquals('zte', $profile['vendor_key']);
+        $this->assertEquals('F660', $profile['matched_model']);
+        $this->assertTrue($profile['matched']);
+        $this->assertEquals(['2.4GHz'], $profile['bands']);
+    }
+
+    public function test_resolve_zte_f477_profile_via_product_class_prefix(): void
+    {
+        $profile = VendorCapabilityCatalog::resolveProfile('ZICG', 'F477', 'ZICG1234ABCD');
+
+        $this->assertNotNull($profile);
+        $this->assertEquals('zte', $profile['vendor_key']);
+        $this->assertEquals('F477', $profile['matched_model']);
+    }
+
+    public function test_resolve_huawei_eg8145v5_is_dual_band(): void
+    {
+        $profile = VendorCapabilityCatalog::resolveProfile('Huawei', 'EG8145V5', 'HWTC99887766');
+
+        $this->assertNotNull($profile);
+        $this->assertEquals('huawei', $profile['vendor_key']);
+        $this->assertEquals('EG8145V5', $profile['matched_model']);
+        $this->assertContains('2.4GHz', $profile['bands']);
+        $this->assertContains('5GHz', $profile['bands']);
+        $this->assertEquals(4, $profile['max_ssids_5']);
+    }
+
+    public function test_resolve_fiberhome_hg6145d2_is_dual_band(): void
+    {
+        $profile = VendorCapabilityCatalog::resolveProfile('FiberHome', 'HG6145D2', 'FHTT12345678');
+
+        $this->assertNotNull($profile);
+        $this->assertEquals('fiberhome', $profile['vendor_key']);
+        $this->assertEquals('HG6145D2', $profile['matched_model']);
+        $this->assertContains('5GHz', $profile['bands']);
+    }
+
+    public function test_unknown_model_falls_back_to_conservative_vendor_baseline(): void
+    {
+        // Unknown ZTE model must NOT inherit F670L's dual-band / 4-port profile.
+        $profile = VendorCapabilityCatalog::resolveProfile('ZTE', 'F999UNKNOWN', 'ZTEG00000000');
+
+        $this->assertNotNull($profile);
+        $this->assertEquals('zte', $profile['vendor_key']);
+        $this->assertEquals('ZTE_GENERIC', $profile['matched_model']);
+        $this->assertFalse($profile['matched']);
+        $this->assertEquals(['2.4GHz'], $profile['bands']);
+        $this->assertEquals(0, $profile['max_ssids_5']);
+        $this->assertTrue($profile['optical']['swap_rx_tx']);
+    }
 }

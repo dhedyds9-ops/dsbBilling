@@ -226,6 +226,15 @@ class AcsWanManagerServiceTest extends TestCase
         $this->assertEquals('new_hw_pass', $interceptedParams[$fullPath . '.Password']);
         $this->assertEquals(300, $interceptedParams['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANEthernetLinkConfig.X_HW_VLAN']);
 
+        // SSOT: Huawei leaf names resolve from the catalog (alias keys preserve real device params).
+        $this->assertEquals(300, $interceptedParams[$fullPath . '.X_HW_VLAN']);
+        $this->assertEquals('INTERNET', $interceptedParams[$fullPath . '.X_HW_SERVICELIST']);
+        $this->assertArrayHasKey($fullPath . '.X_HW_LANBIND', $interceptedParams);
+        $this->assertArrayHasKey($fullPath . '.X_HW_LANBinding', $interceptedParams);
+        foreach (array_keys($interceptedParams) as $paramPath) {
+            $this->assertStringNotContainsString('X_ZTE-COM_', $paramPath);
+        }
+
         $task = DeviceTask::where('uuid', $res['task_id'])->first();
         $this->assertNotNull($task);
         $this->assertEquals('wan_update', $task->type);

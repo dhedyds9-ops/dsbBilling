@@ -195,6 +195,168 @@ class AcsZteVlanProvisioningTest extends TestCase
         $this->assertArrayNotHasKey('InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANEthernetLinkConfig.X_HW_VLAN', $interceptedParams);
     }
 
+    public function test_wan_manager_service_wires_zte_leaf_parameters_from_catalog_on_create()
+    {
+        $deviceId = '28C01B-F663NV3A-ZICGA061FAC9';
+        ACSDevice::create([
+            'device_id' => $deviceId,
+            'uuid' => $deviceId,
+            'serial_number' => 'ZICGA061FAC9',
+            'manufacturer' => 'ZICG',
+            'product_class' => 'F663NV3A',
+        ]);
+
+        $driver = Mockery::mock(GenieACSDriver::class);
+        $driver->shouldReceive('resolveDeviceId')->andReturn($deviceId);
+        $driver->shouldReceive('getDeviceParameters')->andReturn([
+            '_deviceId' => [
+                '_Manufacturer' => 'ZICG',
+                '_ProductClass' => 'F663NV3A',
+                '_SerialNumber' => 'ZICGA061FAC9',
+            ],
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    1 => [
+                        'WANConnectionDevice' => [
+                            1 => ['Enable' => ['_value' => true]],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+
+        $capturedParams = [];
+        $driver->shouldReceive('setParameterValues')
+            ->once()
+            ->with($deviceId, Mockery::on(function ($params) use (&$capturedParams) {
+                $capturedParams = $params;
+                return true;
+            }))
+            ->andReturn(true);
+
+        $driver->shouldReceive('upsertProvision')->andReturn(true);
+        $driver->shouldReceive('addObject')->andReturn(true);
+        $driver->shouldReceive('addProvisionTask')->andReturn(true);
+        $driver->shouldReceive('summonDeviceResult')->andReturn(true);
+        $driver->shouldReceive('addTask')->andReturn(['_id' => 'task-abc']);
+
+        $service = new AcsWanManagerService($driver);
+
+        $data = [
+            'mode' => 'pppoe_route',
+            'vlan_enabled' => true,
+            'vlan_id' => 200,
+            'service_list' => 'INTERNET',
+            'nat_enabled' => true,
+            'username' => 'mamahlela',
+            'password' => 'pppoe',
+        ];
+
+        $res = $service->addWanConnection($deviceId, $data);
+        $this->assertTrue($res['success']);
+
+        $fullPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1';
+        $basePath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1';
+
+        $byPath = [];
+        foreach ($capturedParams as $entry) {
+            $byPath[$entry[0]] = $entry[1];
+        }
+
+        // SSOT: leaf names must resolve to the canonical ZTE parameters from the catalog.
+        $this->assertSame(200, $byPath["{$fullPath}.X_ZTE-COM_VLANID"] ?? null);
+        $this->assertSame(1, $byPath["{$fullPath}.X_ZTE-COM_VLANEnable"] ?? null);
+        $this->assertSame(200, $byPath["{$basePath}.X_ZTE-COM_VLANID"] ?? null);
+        $this->assertSame('INTERNET', $byPath["{$fullPath}.X_ZTE-COM_ServiceList"] ?? null);
+        $this->assertArrayHasKey("{$fullPath}.X_ZTE-COM_LanInterface", $byPath);
+        $this->assertArrayHasKey("{$fullPath}.X_ZTE-COM_PortBind", $byPath);
+
+        // No Huawei leaf params should leak into a ZTE payload.
+        foreach (array_keys($byPath) as $path) {
+            $this->assertStringNotContainsString('X_HW_', $path);
+        }
+    }
+
+    public function test_wan_manager_service_wires_fiberhome_leaf_parameters_from_catalog_on_create()
+    {
+        $deviceId = 'FHTT-HG6145F-FHTT11223344';
+        ACSDevice::create([
+            'device_id' => $deviceId,
+            'uuid' => $deviceId,
+            'serial_number' => 'FHTT11223344',
+            'manufacturer' => 'FiberHome',
+            'product_class' => 'HG6145F',
+        ]);
+
+        $driver = Mockery::mock(GenieACSDriver::class);
+        $driver->shouldReceive('resolveDeviceId')->andReturn($deviceId);
+        $driver->shouldReceive('getDeviceParameters')->andReturn([
+            '_deviceId' => [
+                '_Manufacturer' => 'FiberHome',
+                '_ProductClass' => 'HG6145F',
+                '_SerialNumber' => 'FHTT11223344',
+            ],
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    1 => [
+                        'WANConnectionDevice' => [
+                            1 => ['Enable' => ['_value' => true]],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+
+        $capturedParams = [];
+        $driver->shouldReceive('setParameterValues')
+            ->once()
+            ->with($deviceId, Mockery::on(function ($params) use (&$capturedParams) {
+                $capturedParams = $params;
+                return true;
+            }))
+            ->andReturn(true);
+
+        $driver->shouldReceive('upsertProvision')->andReturn(true);
+        $driver->shouldReceive('addObject')->andReturn(true);
+        $driver->shouldReceive('addProvisionTask')->andReturn(true);
+        $driver->shouldReceive('summonDeviceResult')->andReturn(true);
+        $driver->shouldReceive('addTask')->andReturn(['_id' => 'task-abc']);
+
+        $service = new AcsWanManagerService($driver);
+
+        $data = [
+            'mode' => 'pppoe_route',
+            'vlan_enabled' => true,
+            'vlan_id' => 200,
+            'service_list' => 'INTERNET',
+            'nat_enabled' => true,
+            'username' => 'fiber_user',
+            'password' => 'pppoe',
+        ];
+
+        $res = $service->addWanConnection($deviceId, $data);
+        $this->assertTrue($res['success']);
+
+        $fullPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1';
+
+        $byPath = [];
+        foreach ($capturedParams as $entry) {
+            $byPath[$entry[0]] = $entry[1];
+        }
+
+        // SSOT: leaf names must resolve to the canonical FiberHome parameters from the catalog.
+        $this->assertSame(true, $byPath["{$fullPath}.VLANEnable"] ?? null);
+        $this->assertSame(200, $byPath["{$fullPath}.VLANID"] ?? null);
+        $this->assertSame('INTERNET', $byPath["{$fullPath}.X_FH_ServiceList"] ?? null);
+        $this->assertArrayHasKey("{$fullPath}.X_FH_LanInterface", $byPath);
+
+        // No ZTE / Huawei leaf params should leak into a FiberHome payload.
+        foreach (array_keys($byPath) as $path) {
+            $this->assertStringNotContainsString('X_ZTE-COM_', $path);
+            $this->assertStringNotContainsString('X_HW_', $path);
+        }
+    }
+
     public function test_genieacs_provisioning_service_contains_zicg_support_for_hotspot_and_wan()
     {
         $rawWanScript = GenieAcsProvisioningService::DEFAULT_PROVISIONS['dsBilling_Setup_WAN']['script'];

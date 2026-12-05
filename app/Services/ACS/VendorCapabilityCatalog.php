@@ -136,6 +136,121 @@ class VendorCapabilityCatalog
                     'status' => self::STATUS_VERIFIED_WRITE,
                     'physical_verification' => self::STATUS_PHYSICALLY_VERIFIED,
                 ],
+                'F660' => [
+                    'product_class' => 'F660',
+                    'data_model' => 'TR-098',
+                    'bands' => ['2.4GHz'],
+                    'max_ssids_24' => 4,
+                    'max_ssids_5' => 0,
+                    'lan_ports' => 4,
+                    'optical' => [
+                        'rx_path' => 'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.RXPower',
+                        'tx_path' => 'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TXPower',
+                        'swap_rx_tx' => true,
+                        'rx_unit' => '0.01 dBm / dBm',
+                        'formula' => 'val > 0 && val <= 6.0 ? tx_swapped : (val >= 60 ? val / 100 : val)',
+                    ],
+                    'wifi' => [
+                        'base_path_24' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                        'instances_24' => [1, 2, 3, 4],
+                        'base_path_5' => null,
+                        'instances_5' => [],
+                        'rf_band_param' => 'X_ZTE-COM_RFBand',
+                        'channel_param' => 'Channel',
+                    ],
+                    'wan' => [
+                        'vlan_param' => 'X_ZTE-COM_VLANID',
+                        'vlan_enable_param' => 'X_ZTE-COM_VLANEnable',
+                        'service_list_param' => 'X_ZTE-COM_ServiceList',
+                        'port_bind_param' => 'X_ZTE-COM_PortBind',
+                    ],
+                    'status' => self::STATUS_DISCOVERED,
+                    'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
+                ],
+                'F477' => [
+                    'product_class' => 'F477',
+                    'data_model' => 'TR-098',
+                    'bands' => ['2.4GHz'],
+                    'max_ssids_24' => 4,
+                    'max_ssids_5' => 0,
+                    'lan_ports' => 4,
+                    'optical' => [
+                        'rx_path' => 'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.RXPower',
+                        'tx_path' => 'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TXPower',
+                        'swap_rx_tx' => true,
+                        'rx_unit' => '0.01 dBm / dBm',
+                        'formula' => 'val > 0 && val <= 6.0 ? tx_swapped : (val >= 60 ? val / 100 : val)',
+                    ],
+                    'wifi' => [
+                        'base_path_24' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                        'instances_24' => [1, 2, 3, 4],
+                        'base_path_5' => null,
+                        'instances_5' => [],
+                        'rf_band_param' => 'X_ZTE-COM_RFBand',
+                        'channel_param' => 'Channel',
+                    ],
+                    'wan' => [
+                        'vlan_param' => 'X_ZTE-COM_VLANID',
+                        'vlan_enable_param' => 'X_ZTE-COM_VLANEnable',
+                        'service_list_param' => 'X_ZTE-COM_ServiceList',
+                        'port_bind_param' => 'X_ZTE-COM_PortBind',
+                    ],
+                    'status' => self::STATUS_DISCOVERED,
+                    'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
+                ],
+                'F461HP' => [
+                    'product_class' => 'F461HP',
+                    'data_model' => 'TR-098',
+                    'bands' => ['2.4GHz'],
+                    'max_ssids_24' => 4,
+                    'max_ssids_5' => 0,
+                    'lan_ports' => 4,
+                    'optical' => [
+                        'rx_path' => 'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.RXPower',
+                        'tx_path' => 'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TXPower',
+                        'swap_rx_tx' => true,
+                        'rx_unit' => '0.01 dBm / dBm',
+                        'formula' => 'val > 0 && val <= 6.0 ? tx_swapped : (val >= 60 ? val / 100 : val)',
+                    ],
+                    'wifi' => [
+                        'base_path_24' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                        'instances_24' => [1, 2, 3, 4],
+                        'base_path_5' => null,
+                        'instances_5' => [],
+                        'rf_band_param' => 'X_ZTE-COM_RFBand',
+                        'channel_param' => 'Channel',
+                    ],
+                    'wan' => [
+                        'vlan_param' => 'X_ZTE-COM_VLANID',
+                        'vlan_enable_param' => 'X_ZTE-COM_VLANEnable',
+                        'service_list_param' => 'X_ZTE-COM_ServiceList',
+                        'port_bind_param' => 'X_ZTE-COM_PortBind',
+                    ],
+                    'status' => self::STATUS_DISCOVERED,
+                    'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
+                ],
+            ],
+            'vendor_default' => [
+                'product_class' => 'ZTE Generic ONT',
+                'data_model' => 'TR-098',
+                'bands' => ['2.4GHz'],
+                'max_ssids_24' => 4,
+                'max_ssids_5' => 0,
+                'lan_ports' => 4,
+                'optical' => [
+                    'swap_rx_tx' => true,
+                    'rx_unit' => '0.01 dBm / dBm',
+                    'formula' => 'val > 0 && val <= 6.0 ? tx_swapped : (val >= 60 ? val / 100 : val)',
+                ],
+                'wan' => [
+                    'vlan_param' => 'X_ZTE-COM_VLANID',
+                    'vlan_enable_param' => 'X_ZTE-COM_VLANEnable',
+                    'service_list_param' => 'X_ZTE-COM_ServiceList',
+                    'port_bind_param' => 'X_ZTE-COM_PortBind',
+                    'port_bind_alias_param' => 'X_ZTE-COM_LanInterface',
+                ],
+                'status' => self::STATUS_DISCOVERED,
+                'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
             ],
         ],
 
@@ -403,6 +518,153 @@ class VendorCapabilityCatalog
                     'status' => self::STATUS_VERIFIED_WRITE,
                     'physical_verification' => self::STATUS_PHYSICALLY_VERIFIED,
                 ],
+                'EG8145V5' => [
+                    'product_class' => 'EG8145V5',
+                    'data_model' => 'TR-098',
+                    'bands' => ['2.4GHz', '5GHz'],
+                    'max_ssids_24' => 4,
+                    'max_ssids_5' => 4,
+                    'lan_ports' => 4,
+                    'optical' => [
+                        'rx_path' => 'InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.RXPower',
+                        'tx_path' => 'InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TXPower',
+                        'swap_rx_tx' => false,
+                        'rx_unit' => '0.01 dBm / dBm',
+                        'formula' => 'val >= 60 ? val / 100 : val',
+                    ],
+                    'wifi' => [
+                        'base_path_24' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                        'instances_24' => [1, 2, 3, 4],
+                        'base_path_5' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                        'instances_5' => [5, 6, 7, 8],
+                        'rf_band_param' => 'X_HW_RFBand',
+                        'channel_param' => 'Channel',
+                    ],
+                    'wan' => [
+                        'vlan_param' => 'X_HW_VLAN',
+                        'vlan_enable_param' => null,
+                        'service_list_param' => 'X_HW_ServiceList',
+                        'port_bind_param' => 'X_HW_LANBinding',
+                    ],
+                    'status' => self::STATUS_DISCOVERED,
+                    'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
+                ],
+                'HG8145V5' => [
+                    'product_class' => 'HG8145V5',
+                    'data_model' => 'TR-098',
+                    'bands' => ['2.4GHz', '5GHz'],
+                    'max_ssids_24' => 4,
+                    'max_ssids_5' => 4,
+                    'lan_ports' => 4,
+                    'optical' => [
+                        'rx_path' => 'InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.RXPower',
+                        'tx_path' => 'InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TXPower',
+                        'swap_rx_tx' => false,
+                        'rx_unit' => '0.01 dBm / dBm',
+                        'formula' => 'val >= 60 ? val / 100 : val',
+                    ],
+                    'wifi' => [
+                        'base_path_24' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                        'instances_24' => [1, 2, 3, 4],
+                        'base_path_5' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                        'instances_5' => [5, 6, 7, 8],
+                        'rf_band_param' => 'X_HW_RFBand',
+                        'channel_param' => 'Channel',
+                    ],
+                    'wan' => [
+                        'vlan_param' => 'X_HW_VLAN',
+                        'vlan_enable_param' => null,
+                        'service_list_param' => 'X_HW_ServiceList',
+                        'port_bind_param' => 'X_HW_LANBinding',
+                    ],
+                    'status' => self::STATUS_DISCOVERED,
+                    'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
+                ],
+                'EG8141A5' => [
+                    'product_class' => 'EG8141A5',
+                    'data_model' => 'TR-098',
+                    'bands' => ['2.4GHz'],
+                    'max_ssids_24' => 4,
+                    'max_ssids_5' => 0,
+                    'lan_ports' => 4,
+                    'optical' => [
+                        'rx_path' => 'InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.RXPower',
+                        'tx_path' => 'InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TXPower',
+                        'swap_rx_tx' => false,
+                        'rx_unit' => '0.01 dBm / dBm',
+                        'formula' => 'val >= 60 ? val / 100 : val',
+                    ],
+                    'wifi' => [
+                        'base_path_24' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                        'instances_24' => [1, 2, 3, 4],
+                        'base_path_5' => null,
+                        'instances_5' => [],
+                        'rf_band_param' => 'X_HW_RFBand',
+                        'channel_param' => 'Channel',
+                    ],
+                    'wan' => [
+                        'vlan_param' => 'X_HW_VLAN',
+                        'vlan_enable_param' => null,
+                        'service_list_param' => 'X_HW_ServiceList',
+                        'port_bind_param' => 'X_HW_LANBinding',
+                    ],
+                    'status' => self::STATUS_DISCOVERED,
+                    'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
+                ],
+                'HS8546' => [
+                    'product_class' => 'HS8546',
+                    'data_model' => 'TR-098',
+                    'bands' => ['2.4GHz'],
+                    'max_ssids_24' => 4,
+                    'max_ssids_5' => 0,
+                    'lan_ports' => 4,
+                    'optical' => [
+                        'rx_path' => 'InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.RXPower',
+                        'tx_path' => 'InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TXPower',
+                        'swap_rx_tx' => false,
+                        'rx_unit' => '0.01 dBm / dBm',
+                        'formula' => 'val >= 60 ? val / 100 : val',
+                    ],
+                    'wifi' => [
+                        'base_path_24' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                        'instances_24' => [1, 2, 3, 4],
+                        'base_path_5' => null,
+                        'instances_5' => [],
+                        'rf_band_param' => 'X_HW_RFBand',
+                        'channel_param' => 'Channel',
+                    ],
+                    'wan' => [
+                        'vlan_param' => 'X_HW_VLAN',
+                        'vlan_enable_param' => null,
+                        'service_list_param' => 'X_HW_ServiceList',
+                        'port_bind_param' => 'X_HW_LANBinding',
+                    ],
+                    'status' => self::STATUS_DISCOVERED,
+                    'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
+                ],
+            ],
+            'vendor_default' => [
+                'product_class' => 'Huawei Generic ONT',
+                'data_model' => 'TR-098',
+                'bands' => ['2.4GHz'],
+                'max_ssids_24' => 4,
+                'max_ssids_5' => 0,
+                'lan_ports' => 4,
+                'optical' => [
+                    'swap_rx_tx' => false,
+                    'rx_unit' => '0.01 dBm / dBm',
+                    'formula' => 'val >= 60 ? val / 100 : val',
+                ],
+                'wan' => [
+                    'vlan_param' => 'X_HW_VLAN',
+                    'vlan_enable_param' => null,
+                    'service_list_param' => 'X_HW_ServiceList',
+                    'service_list_alias_param' => 'X_HW_SERVICELIST',
+                    'port_bind_param' => 'X_HW_LANBinding',
+                    'port_bind_alias_param' => 'X_HW_LANBIND',
+                ],
+                'status' => self::STATUS_DISCOVERED,
+                'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
             ],
         ],
 
@@ -482,6 +744,122 @@ class VendorCapabilityCatalog
                     'status' => self::STATUS_VERIFIED_WRITE,
                     'physical_verification' => self::STATUS_PHYSICALLY_VERIFIED,
                 ],
+                'HG6145D2' => [
+                    'product_class' => 'HG6145D2',
+                    'data_model' => 'TR-098',
+                    'bands' => ['2.4GHz', '5GHz'],
+                    'max_ssids_24' => 4,
+                    'max_ssids_5' => 4,
+                    'lan_ports' => 4,
+                    'optical' => [
+                        'rx_path' => 'InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.RXPower',
+                        'tx_path' => 'InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.TXPower',
+                        'swap_rx_tx' => false,
+                        'rx_unit' => '0.01 dBm / dBm',
+                        'formula' => 'val >= 60 ? val / 100 : val',
+                    ],
+                    'wifi' => [
+                        'base_path_24' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                        'instances_24' => [1, 2, 3, 4],
+                        'base_path_5' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                        'instances_5' => [5, 6, 7, 8],
+                        'rf_band_param' => 'X_FH_Band',
+                        'channel_param' => 'Channel',
+                    ],
+                    'wan' => [
+                        'vlan_param' => 'VLANIDMark',
+                        'vlan_enable_param' => null,
+                        'service_list_param' => 'X_FH_ServiceList',
+                        'port_bind_param' => 'X_FH_LanInterface',
+                    ],
+                    'status' => self::STATUS_DISCOVERED,
+                    'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
+                ],
+                'HG6821M' => [
+                    'product_class' => 'HG6821M',
+                    'data_model' => 'TR-098',
+                    'bands' => ['2.4GHz'],
+                    'max_ssids_24' => 4,
+                    'max_ssids_5' => 0,
+                    'lan_ports' => 4,
+                    'optical' => [
+                        'rx_path' => 'InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.RXPower',
+                        'tx_path' => 'InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.TXPower',
+                        'swap_rx_tx' => false,
+                        'rx_unit' => '0.01 dBm / dBm',
+                        'formula' => 'val >= 60 ? val / 100 : val',
+                    ],
+                    'wifi' => [
+                        'base_path_24' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                        'instances_24' => [1, 2, 3, 4],
+                        'base_path_5' => null,
+                        'instances_5' => [],
+                        'rf_band_param' => 'X_FH_Band',
+                        'channel_param' => 'Channel',
+                    ],
+                    'wan' => [
+                        'vlan_param' => 'VLANIDMark',
+                        'vlan_enable_param' => null,
+                        'service_list_param' => 'X_FH_ServiceList',
+                        'port_bind_param' => 'X_FH_LanInterface',
+                    ],
+                    'status' => self::STATUS_DISCOVERED,
+                    'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
+                ],
+                'AN5506-04-F' => [
+                    'product_class' => 'AN5506-04-F',
+                    'data_model' => 'TR-098',
+                    'bands' => ['2.4GHz'],
+                    'max_ssids_24' => 4,
+                    'max_ssids_5' => 0,
+                    'lan_ports' => 4,
+                    'optical' => [
+                        'rx_path' => 'InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.RXPower',
+                        'tx_path' => 'InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.TXPower',
+                        'swap_rx_tx' => false,
+                        'rx_unit' => '0.01 dBm / dBm',
+                        'formula' => 'val >= 60 ? val / 100 : val',
+                    ],
+                    'wifi' => [
+                        'base_path_24' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                        'instances_24' => [1, 2, 3, 4],
+                        'base_path_5' => null,
+                        'instances_5' => [],
+                        'rf_band_param' => 'X_FH_Band',
+                        'channel_param' => 'Channel',
+                    ],
+                    'wan' => [
+                        'vlan_param' => 'VLANIDMark',
+                        'vlan_enable_param' => null,
+                        'service_list_param' => 'X_FH_ServiceList',
+                        'port_bind_param' => 'X_FH_LanInterface',
+                    ],
+                    'status' => self::STATUS_DISCOVERED,
+                    'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
+                ],
+            ],
+            'vendor_default' => [
+                'product_class' => 'FiberHome Generic ONT',
+                'data_model' => 'TR-098',
+                'bands' => ['2.4GHz'],
+                'max_ssids_24' => 4,
+                'max_ssids_5' => 0,
+                'lan_ports' => 4,
+                'optical' => [
+                    'swap_rx_tx' => false,
+                    'rx_unit' => '0.01 dBm / dBm',
+                    'formula' => 'val >= 60 ? val / 100 : val',
+                ],
+                'wan' => [
+                    'vlan_param' => 'VLANIDMark',
+                    'vlan_enable_param' => null,
+                    'service_list_param' => 'X_FH_ServiceList',
+                    'port_bind_param' => 'X_FH_LanInterface',
+                    'vlan_write_param' => 'VLANID',
+                    'vlan_enable_write_param' => 'VLANEnable',
+                ],
+                'status' => self::STATUS_DISCOVERED,
+                'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
             ],
         ],
 
@@ -530,7 +908,7 @@ class VendorCapabilityCatalog
         $sn = strtoupper(trim((string)$serialNumber));
 
         $vendorKey = null;
-        if (str_contains($mfg, 'zte') || str_starts_with($sn, 'ZTEG') || str_starts_with($sn, '5A544547') || str_starts_with($pc, 'F6') || str_starts_with($pc, 'ZXHN')) {
+        if (str_contains($mfg, 'zte') || str_starts_with($sn, 'ZTEG') || str_starts_with($sn, '5A544547') || str_starts_with($pc, 'F6') || str_starts_with($pc, 'F4') || str_starts_with($pc, 'ZXHN')) {
             $vendorKey = 'zte';
         } elseif (str_contains($mfg, 'huawei') || str_starts_with($sn, 'HWTC') || str_starts_with($sn, '48575443') || str_starts_with($pc, 'HG8') || str_starts_with($pc, 'EG8') || str_starts_with($pc, 'HS8')) {
             $vendorKey = 'huawei';
@@ -545,13 +923,26 @@ class VendorCapabilityCatalog
         $models = self::$catalog[$vendorKey]['models'];
         foreach ($models as $modelKey => $profile) {
             if ($pc !== '' && (str_contains($pc, strtoupper($modelKey)) || str_contains(strtoupper($modelKey), $pc))) {
-                return array_merge($profile, ['vendor_key' => $vendorKey, 'matched_model' => $modelKey]);
+                return array_merge($profile, [
+                    'vendor_key' => $vendorKey,
+                    'matched_model' => $modelKey,
+                    'matched' => true,
+                ]);
             }
         }
 
-        // Return first model as representative vendor baseline
-        $firstKey = array_key_first($models);
-        return array_merge($models[$firstKey], ['vendor_key' => $vendorKey, 'matched_model' => $firstKey]);
+        // No exact model match: return a conservative vendor baseline.
+        // Never assume a specific model's capabilities (which previously leaked a dual-band / 4-port profile).
+        $baseline = self::$catalog[$vendorKey]['vendor_default'] ?? null;
+        if ($baseline) {
+            return array_merge($baseline, [
+                'vendor_key' => $vendorKey,
+                'matched_model' => strtoupper($vendorKey) . '_GENERIC',
+                'matched' => false,
+            ]);
+        }
+
+        return null;
     }
 
     /**
@@ -578,5 +969,15 @@ class VendorCapabilityCatalog
     {
         $profile = self::resolveProfile($manufacturer, $productClass, $serialNumber);
         return (int)($profile['lan_ports'] ?? 4);
+    }
+
+    /**
+     * Single Source of Truth for vendor WAN parameter leaf names used by provisioning writers.
+     * Resolved at vendor level (no model dependency) so both add & update flows read the same names.
+     */
+    public static function wanParams(?string $vendor): array
+    {
+        $profile = self::resolveProfile($vendor, null, null);
+        return $profile['wan'] ?? [];
     }
 }
