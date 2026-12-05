@@ -201,6 +201,23 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
     public function loadDeviceStatus()
     {
+        $this->deviceStatus = [
+            'rx_power' => '-',
+            'tx_power' => '-',
+            'pppoe_username' => '-',
+            'pppoe_password' => '-',
+            'superadmin_user' => '-',
+            'superadmin_password' => '-',
+            'customer_name' => '-',
+            'ssid_1' => '-',
+            'ssid_2' => '-',
+            'wan_ip' => '-',
+            'wan_mac' => '-',
+        ];
+        $this->wanConnections = [];
+        $this->wifiDetails = [];
+        $this->portBindings = [];
+
         try {
             $driver = new \App\Services\Adapters\Monitoring\GenieACSDriver();
             $params = $driver->getDeviceParameters($this->device->uuid);
@@ -268,7 +285,6 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
             $this->wanConnections = AcsTelemetryParser::parseWanTree($params, $this->detectedVendor, $desiredState);
             $activePppWan = $this->resolvePrimaryPppoeWan($this->wanConnections);
             $activePppPath = $activePppWan['fullPath'] ?? null;
-            $this->wifiDetails = AcsTelemetryParser::parseWifiDetailed($params, $flat);
             $routedPppoeUsername = collect($this->wanConnections)
                 ->filter(fn ($wan) => ($wan['type'] ?? '') === 'PPPoE'
                     && !str_contains(strtoupper((string) ($wan['connection_type'] ?? '')), 'BRIDGED'))
@@ -276,6 +292,48 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 ->first(fn ($username) => is_scalar($username)
                     && trim((string) $username) !== ''
                     && trim((string) $username) !== '-');
+
+            // Preserve live WAN data even if an optional card parser fails later.
+            $this->deviceStatus['pppoe_username'] = $firstNonEmpty(
+                $activePppWan['username'] ?? null,
+                $routedPppoeUsername,
+            ) ?? '-';
+
+            $this->wifiDetails = AcsTelemetryParser::parseWifiDetailed($params, $flat);
+            $findSsidByBand = function (string $band): ?string {
+                foreach ($this->wifiDetails['all_ssids'] ?? [] as $wifi) {
+                    $ssid = trim((string) ($wifi['ssid'] ?? ''));
+                    if ($ssid !== '' && !empty($wifi['enabled']) && ($wifi['band'] ?? null) === $band) {
+                        return $ssid;
+                    }
+                }
+
+                foreach ($this->wifiDetails['all_ssids'] ?? [] as $wifi) {
+                    $ssid = trim((string) ($wifi['ssid'] ?? ''));
+                    if ($ssid !== '' && ($wifi['band'] ?? null) === $band) {
+                        return $ssid;
+                    }
+                }
+
+                return null;
+            };
+
+            $ssid1 = $firstNonEmpty(
+                $findSsidByBand('2.4GHz'),
+                $flat['VirtualParameters.SSID'] ?? null,
+                $flat['VirtualParameters.WlanSSID'] ?? null,
+                '-'
+            ) ?? '-';
+
+            $ssid2 = $firstNonEmpty(
+                $findSsidByBand('5GHz'),
+                $flat['VirtualParameters.SSID5G'] ?? null,
+                $flat['VirtualParameters.WlanSSID5G'] ?? null,
+                '-'
+            ) ?? '-';
+
+            $this->deviceStatus['ssid_1'] = $ssid1;
+            $this->deviceStatus['ssid_2'] = $ssid2;
 
             // Heuristic scan untuk WANPPPConnection.*.Username
             $scanPppoeUser = collect($flat)->first(function ($v, $k) {
@@ -482,39 +540,6 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 $this->device->update(['mac_address' => $wanMac]);
             }
 
-            // 6. Choose live SSIDs from every discovered WLAN instance, not fixed instance numbers.
-            $findSsidByBand = function (string $band): ?string {
-                foreach ($this->wifiDetails['all_ssids'] ?? [] as $wifi) {
-                    $ssid = trim((string) ($wifi['ssid'] ?? ''));
-                    if ($ssid !== '' && !empty($wifi['enabled']) && ($wifi['band'] ?? null) === $band) {
-                        return $ssid;
-                    }
-                }
-
-                foreach ($this->wifiDetails['all_ssids'] ?? [] as $wifi) {
-                    $ssid = trim((string) ($wifi['ssid'] ?? ''));
-                    if ($ssid !== '' && ($wifi['band'] ?? null) === $band) {
-                        return $ssid;
-                    }
-                }
-
-                return null;
-            };
-
-            $ssid1 = $firstNonEmpty(
-                $findSsidByBand('2.4GHz'),
-                $flat['VirtualParameters.SSID'] ?? null,
-                $flat['VirtualParameters.WlanSSID'] ?? null,
-                '-'
-            ) ?? '-';
-
-            $ssid2 = $firstNonEmpty(
-                $findSsidByBand('5GHz'),
-                $flat['VirtualParameters.SSID5G'] ?? null,
-                $flat['VirtualParameters.WlanSSID5G'] ?? null,
-                '-'
-            ) ?? '-';
-
             $displayRx = $rxPower !== null 
                 ? round((float)$rxPower, 2) . ' dBm' 
                 : ($optical['olt_rx_power'] !== null ? round((float)$optical['olt_rx_power'], 2) . ' dBm (OLT)' : '-');
@@ -565,21 +590,8 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 ->take(15)
                 ->get()
                 ->toArray();
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning("Show@loadDeviceStatus failed for device {$this->deviceId}: " . $e->getMessage());
-            $this->deviceStatus = [
-                'rx_power' => '-',
-                'tx_power' => '-',
-                'pppoe_username' => '-',
-                'pppoe_password' => '-',
-                'superadmin_user' => '-',
-                'superadmin_password' => '-',
-                'customer_name' => '-',
-                'ssid_1' => '-',
-                'ssid_2' => '-',
-                'wan_ip' => '-',
-                'wan_mac' => '-',
-            ];
         }
     }
 

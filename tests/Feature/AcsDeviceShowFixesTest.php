@@ -245,6 +245,77 @@ class AcsDeviceShowFixesTest extends TestCase
             ->assertSet('deviceStatus.superadmin_password', 'fh-secret-123');
     }
 
+    public function test_f663_overview_card_uses_the_same_routed_pppoe_username_as_the_wan_row(): void
+    {
+        $device = ACSDevice::create([
+            'uuid' => '001122-F663NV3A-ZICGA577D0E1',
+            'device_id' => '001122-F663NV3A-ZICGA577D0E1',
+            'serial_number' => 'ZICGA577D0E1',
+            'mac_address' => 'F8:14:FE:77:D0:E2',
+            'manufacturer' => 'ZTE',
+            'product_class' => 'F663NV3A',
+            'ip_address' => '10.20.20.254',
+            'status' => 'online',
+        ]);
+
+        $payload = $this->sampleFiberHomePayload();
+        $payload['_id'] = '001122-F663NV3A-ZICGA577D0E1';
+        $payload['_deviceId'] = [
+            '_Manufacturer' => 'ZTE',
+            '_OUI' => '001122',
+            '_ProductClass' => 'F663NV3A',
+            '_SerialNumber' => 'ZICGA577D0E1',
+        ];
+        $payload['InternetGatewayDevice']['DeviceInfo']['Manufacturer'] = ['_value' => 'ZTE'];
+        $payload['InternetGatewayDevice']['DeviceInfo']['ModelName'] = ['_value' => 'F663NV3A'];
+        $payload['InternetGatewayDevice']['WANDevice'] = [
+            '1' => [
+                'WANConnectionDevice' => [
+                    '2' => [
+                        'WANPPPConnection' => [
+                            '1' => [
+                                'Name' => ['_value' => '5_INTERNET_B_VID_300'],
+                                'Enable' => ['_value' => true],
+                                'ConnectionType' => ['_value' => 'PPPoE_Bridged'],
+                                'Username' => ['_value' => ''],
+                            ],
+                        ],
+                    ],
+                    '3' => [
+                        'WANPPPConnection' => [
+                            '1' => [
+                                'Name' => ['_value' => '2_INTERNET_R_VID_200'],
+                                'Enable' => ['_value' => true],
+                                'ConnectionStatus' => ['_value' => 'Connected'],
+                                'ConnectionType' => ['_value' => 'IP_Routed'],
+                                'Username' => ['_value' => 'Sanip_Lela'],
+                                'NATEnabled' => ['_value' => true],
+                                'X_ZTE-COM_VLANID' => ['_value' => 200],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+        $payload['InternetGatewayDevice']['LANDevice']['1']['WLANConfiguration']['1']['SSID'] = ['_value' => 'ZTE_24G'];
+        $payload['InternetGatewayDevice']['LANDevice']['1']['WLANConfiguration']['5']['SSID'] = ['_value' => 'ZTE_5G'];
+        $payload['InternetGatewayDevice']['UserInterface']['X_ZTE-COM_WebUserInfo'] = [
+            'AdminName' => ['_value' => 'admin'],
+            'AdminPassword' => ['_value' => 'zte-secret'],
+        ];
+
+        Http::fake([
+            '*/devices*' => Http::response([$payload], 200),
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(AcsDeviceShow::class, ['id' => $device->id])
+            ->assertSet('deviceStatus.pppoe_username', 'Sanip_Lela')
+            ->assertSet('deviceStatus.ssid_1', 'ZTE_24G')
+            ->assertSet('deviceStatus.ssid_2', 'ZTE_5G')
+            ->assertSee('Sanip_Lela');
+    }
+
     public function test_wan_modal_parses_existing_port_bindings_and_renders_all_dual_band_ssids(): void
     {
         $payload = $this->sampleFiberHomePayload();
