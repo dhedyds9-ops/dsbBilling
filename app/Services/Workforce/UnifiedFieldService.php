@@ -33,7 +33,10 @@ class UnifiedFieldService
     public function syncTicket(Ticket $ticket, ?int $actorId = null): WorkOrder
     {
         return DB::transaction(function () use ($ticket, $actorId) {
-            if (in_array(strtolower((string) $ticket->category), ['installation', 'psb'], true) && !empty($ticket->installation_id)) {
+            // Tiket yang bertaut ke Instalasi (PSB) SELALU direpresentasikan oleh SPK Instalasi,
+            // terlepas dari kategorinya (mis. kategori diubah setelah tiket dibuat). Ini mencegah
+            // SPK ganda/tiket tercuri ketika kategori tiket diedit keluar dari 'installation'/'psb'.
+            if (!empty($ticket->installation_id)) {
                 $installation = Installation::withoutGlobalScopes()->find($ticket->installation_id);
                 if ($installation) {
                     WorkOrder::withoutGlobalScopes()

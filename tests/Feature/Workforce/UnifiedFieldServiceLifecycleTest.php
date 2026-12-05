@@ -198,4 +198,48 @@ class UnifiedFieldServiceLifecycleTest extends TestCase
             ->count();
         $this->assertEquals(1, $countIdempotent);
     }
+
+    public function test_ticket_linked_to_installation_never_spawns_second_work_order_on_category_change(): void
+    {
+        // 1. Instalasi PSB → observer membuat 1 SPK Instalasi
+        $installation = Installation::create([
+            'uuid' => (string) Str::uuid(),
+            'branch_id' => $this->branch->id,
+            'customer_id' => $this->customer->id,
+            'assigned_to' => $this->technician->id,
+            'status' => 'scheduled',
+            'priority' => 'medium',
+        ]);
+
+        // 2. Tiket PSB yang bertaut ke Instalasi
+        $ticket = Ticket::create([
+            'ticket_code' => 'TKT-' . strtoupper(Str::random(6)),
+            'title' => 'Pasang Baru FTTH',
+            'description' => 'Instalasi pasang baru pelanggan',
+            'customer_id' => $this->customer->id,
+            'branch_id' => $this->branch->id,
+            'installation_id' => $installation->id,
+            'category' => 'psb',
+            'priority' => 'medium',
+            'status' => 'open',
+            'assigned_to' => $this->technician->id,
+        ]);
+
+        // Tiket yang bertaut Instalasi TIDAK boleh membuat SPK tiket terpisah.
+        $this->assertEquals(0, WorkOrder::where('source_type', 'ticket')
+            ->where('source_id', $ticket->id)->count());
+
+        // 3. Kategori tiket diubah keluar dari psb/installation (edge case #2).
+        $ticket->update(['category' => 'troubleshooting']);
+
+        // Tetap hanya 1 SPK total, dan tetap diarahkan ke SPK Instalasi.
+        $this->assertEquals(1, WorkOrder::count());
+        $this->assertEquals(0, WorkOrder::where('source_type', 'ticket')
+            ->where('source_id', $ticket->id)->count());
+
+        $wo = WorkOrder::first();
+        $this->assertEquals('installation', $wo->source_type);
+        $this->assertEquals($installation->id, $wo->source_id);
+        $this->assertEquals('INSTALLATION-' . $installation->id, $wo->idempotency_key);
+    }
 }
