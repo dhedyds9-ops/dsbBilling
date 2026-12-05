@@ -1,20 +1,18 @@
 <?php
 
+use App\Enums\UserRole;
+
 return [
     /*
     |--------------------------------------------------------------------------
     | System Default Roles (Single Source of Truth)
     |--------------------------------------------------------------------------
     |
-    | Daftar role ini adalah role dasar sistem yang TIDAK BOLEH dihapus.
+    | Role dasar sistem yang TIDAK BOLEH dihapus. Selalu diambil dari
+    | App\Enums\UserRole agar tidak terjadi duplikasi definisi (SSOT).
     |
     */
-    'system_roles' => [
-        'administrator',
-        'manager',
-        'reseller',
-        'customer'
-    ],
+    'system_roles' => UserRole::allValues(),
 
     /*
     |--------------------------------------------------------------------------

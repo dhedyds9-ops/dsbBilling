@@ -143,7 +143,7 @@ Route::middleware(['auth'])->group(function () use ($cs) {
     })->name('network.map');
 
     // ==================== TECHNICIAN PORTAL ====================
-    Route::middleware(['role:administrator,manager,technician,teknisi', 'job_function:TECHNICIAN'])->group(function () {
+    Route::middleware(['role:administrator,manager,teknisi', 'job_function:TECHNICIAN'])->group(function () {
         Route::get('/technician-portal/dashboard', \App\Livewire\Isp\Technician\Dashboard::class)->name('technician.dashboard');
         Route::get('/technician-portal', fn() => redirect()->route('technician.dashboard'));
         Route::get('/technician/dashboard', \App\Livewire\Isp\Technician\Dashboard::class);
@@ -192,20 +192,20 @@ Route::middleware(['auth'])->group(function () use ($cs) {
     })->where('path', '.*');
 
     // ==================== SHARED FINANCIAL REPORTS (ADMIN, MANAGER, RESELLER) ====================
-    Route::middleware(['role:administrator,manager,reseller'])->prefix('keuangan')->name('keuangan.')->group(function () {
+    Route::middleware(['role:administrator,manager,reseller,kasir'])->prefix('keuangan')->name('keuangan.')->group(function () {
         Route::get('/income-harian', \App\Livewire\Keuangan\IncomeHarian\Index::class)->name('income-harian');
         Route::get('/income-periode', \App\Livewire\Keuangan\IncomePeriode\Index::class)->name('income-periode');
     });
 
     // ==================== SHARED INVENTORY & CUSTODY (ADMIN, MANAGER, RESELLER, ADMIN GUDANG, TECHNICIAN) ====================
-    Route::middleware(['role:administrator,manager,reseller,admin_gudang,technician', 'workforce.checked_in'])->prefix('inventory')->name('inventory.')->group(function () {
+    Route::middleware(['role:administrator,manager,reseller,admin_gudang,teknisi', 'workforce.checked_in'])->prefix('inventory')->name('inventory.')->group(function () {
         Route::get('/requisitions', \App\Livewire\Inventory\Requisition\Index::class)->name('requisitions.index');
         Route::get('/custodies', \App\Livewire\Inventory\Custody\Index::class)->name('custodies.index');
         Route::get('/panduan', \App\Livewire\Inventory\Guide\Index::class)->name('guide.index');
     });
 
     // ==================== GENIEACS (OPTION A: AKSES PENUH UNTUK SEMUA ROLE STAF & RESELLER, KECUALI CUSTOMER) ====================
-    Route::prefix('acs')->name('acs.')->middleware(['role:administrator,manager,admin_gudang,technician,teknisi,noc,customer_service,kasir,reseller'])->group(function () use ($cs) {
+    Route::prefix('acs')->name('acs.')->middleware(['role:administrator,manager,admin_gudang,teknisi,noc,customer_service,kasir,reseller'])->group(function () use ($cs) {
         Route::get('/dashboard', \App\Livewire\ACS\Dashboard::class)->name('dashboard');
         Route::get('/devices', \App\Livewire\ACS\Device\Index::class)->name('devices.index');
         Route::get('/devices/{id}/edit', \App\Livewire\ACS\Device\Edit::class)->name('devices.edit');
@@ -226,7 +226,7 @@ Route::middleware(['auth'])->group(function () use ($cs) {
     });
 
     // ==================== STAFF / ADMIN AREA ====================
-    Route::middleware(['role:administrator,manager,admin_gudang,noc'])->group(function () use ($cs) {
+    Route::middleware(['role:administrator,manager,admin_gudang,noc,kasir,customer_service,marketing'])->group(function () use ($cs) {
 
         // ==================== 1. DASHBOARD (TANPA SUBMENU SESUAI SSOT v2.0) ====================
         Route::get('/dashboard', \App\Livewire\Dashboard\Index::class)->name('dashboard');

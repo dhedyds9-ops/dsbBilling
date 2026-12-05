@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
+use App\Enums\UserRole;
 use App\Models\Role;
 use App\Models\Permission;
 
@@ -18,13 +19,13 @@ return new class extends Migration
         $oltView = Permission::firstOrCreate(['name' => 'olt.view'], ['display_name' => 'Lihat OLT', 'guard_name' => 'web']);
 
         // Assign ke Role Reseller
-        $resellerRole = Role::where('name', 'reseller')->first();
+        $resellerRole = Role::where('name', UserRole::Reseller->value)->first();
         if ($resellerRole) {
             $resellerRole->permissions()->syncWithoutDetaching([$gisView->id, $odpView->id, $odcView->id, $oltView->id]);
         }
 
-        // Assign ke Role Technician
-        $techRole = Role::where('name', 'technician')->first();
+        // Assign ke Role Teknisi (SSOT: UserRole::Teknisi, bukan 'technician')
+        $techRole = Role::where('name', UserRole::Teknisi->value)->first();
         if ($techRole) {
             $techRole->permissions()->syncWithoutDetaching([$gisView->id, $odpView->id, $odcView->id, $oltView->id]);
         }

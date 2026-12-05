@@ -507,6 +507,11 @@ enum UserPermission: string
             self::InventoryUsage->value,
             self::InventoryReturn->value,
             self::InventoryRequisition->value,
+            // Jaringan & GIS (selaras dengan matriks izin role Teknisi)
+            'olt.view',
+            'odc.view',
+            'odp.view',
+            self::GisView->value,
         ];
     }
 

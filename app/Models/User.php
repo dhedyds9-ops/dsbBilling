@@ -250,25 +250,10 @@ class User extends Authenticatable
     public function hasRole(string|array $role): bool
     {
         if (is_array($role)) {
-            if ($this->roles->whereIn('name', $role)->isNotEmpty()) {
-                return true;
-            }
-            // Backward-compatibility: staf backoffice otomatis memenuhi izin level manager
-            if (in_array('manager', $role, true) && $this->isStaffRole()) {
-                return true;
-            }
-            return false;
+            return $this->roles->whereIn('name', $role)->isNotEmpty();
         }
 
-        if ($this->roles->contains('name', $role)) {
-            return true;
-        }
-
-        if ($role === 'manager' && $this->isStaffRole()) {
-            return true;
-        }
-
-        return false;
+        return $this->roles->contains('name', $role);
     }
 
     public function hasAnyRole(...$roles): bool
@@ -286,73 +271,7 @@ class User extends Authenticatable
 
     public function hasPermission(string $permission): bool
     {
-        // 1. Bypass untuk administrator (Akses penuh seluruh sistem) — SSOT: isSuperAdmin()
-        if ($this->isSuperAdmin()) {
-            return true;
-        }
-
-        // 2. Kustomisasi Hak Akses Spesifik Per-User (Granular Custom Permissions)
-        // Jika user memiliki direct permissions di tabel pivot permission_user,
-        // maka hak akses user STRICTLY dievaluasi berdasarkan permissions yang diberikan.
-        // Dengan ini, Reseller A dan Reseller B atau Teknisi A dan Teknisi B dapat dibedakan hak aksesnya secara mandiri!
-        if ($this->directPermissions->isNotEmpty()) {
-            return $this->directPermissions->contains('name', $permission);
-        }
-
-        // 3. Fallback jika user TIDAK memiliki custom permissions (Mengikuti Role Standar & Jabatan)
-        $title = strtolower((string)($this->job_title ?? ''));
-        if ($this->isWarehouseAdmin()) {
-            return str_starts_with($permission, 'inventory.') || str_starts_with($permission, 'warehouse.');
-        }
-
-        if (str_contains($title, 'kasir') || str_contains($title, 'billing') || $this->hasRole('kasir')) {
-            return str_starts_with($permission, 'invoice.') || str_starts_with($permission, 'payment.') || $permission === 'customer.view';
-        }
-
-        if (str_contains($title, 'customer service') || $title === 'cs' || $this->hasRole('customer_service')) {
-            return str_starts_with($permission, 'customer.') || str_starts_with($permission, 'ticket.');
-        }
-
-        if ($this->isTechnician()) {
-            return str_starts_with($permission, 'technician.') 
-                || str_starts_with($permission, 'workforce.') 
-                || in_array($permission, \App\Enums\UserPermission::defaultTeknisiPermissions())
-                || in_array($permission, [
-                    'onu.view', 'onu.diagnose', 'onu.configure.wifi', 'onu.configure.wan',
-                    'onu.reboot', 'inventory.custody', 'inventory.usage', 'inventory.return',
-                    'inventory.requisition', 'technician.portal'
-                ]);
-        }
-
-        if ($this->isReseller()) {
-            if (in_array($permission, \App\Enums\UserPermission::defaultResellerPermissions(), true)
-                || in_array($permission, [
-                    'onu.view', 'onu.diagnose', 'onu.reboot',
-                    'reseller.portal', 'reseller.dashboard', 'reseller.view'
-                ], true)) {
-                return true;
-            }
-            foreach ($this->roles as $role) {
-                if ($role->permissions->contains('name', $permission)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-
-        if (str_contains($title, 'marketing') || str_contains($title, 'sales') || $this->hasRole('marketing')) {
-            return str_starts_with($permission, 'crm.') || str_starts_with($permission, 'customer.');
-        }
-
-        // 4. Fallback permissions dari roles jika staf umum (General Manager)
-        foreach ($this->roles as $role) {
-            if ($role->permissions->contains('name', $permission)) {
-                return true;
-            }
-        }
-
-        return false;
+        return \App\Services\Auth\PermissionResolver::resolve($this, $permission);
     }
 
     public function getAvatarUrlAttribute()
