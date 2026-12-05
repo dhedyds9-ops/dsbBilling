@@ -77,6 +77,19 @@ class Index extends BaseEnterpriseList
             'priority' => 'medium',
             'estimated_hours' => 4,
         ];
+
+        // Intake dari tombol "arahkan ke Instalasi" pada modul tiket (pra-isi pelanggan).
+        $psbName = trim((string) request()->query('psb_name', ''));
+        $psbPhone = trim((string) request()->query('psb_phone', ''));
+        $psbAddress = trim((string) request()->query('psb_address', ''));
+        if ($psbName !== '' || $psbPhone !== '' || $psbAddress !== '') {
+            $this->newWo['source'] = 'manual';
+            $this->newWo['manual_name'] = $psbName;
+            $this->newWo['manual_phone'] = $psbPhone;
+            $this->newWo['manual_address'] = $psbAddress;
+            $this->showCreateWo = true;
+        }
+
         $this->scheduleDateFrom = now()->startOfMonth()->toDateString();
         $this->scheduleDateTo = now()->endOfMonth()->toDateString();
         $this->loadAll();

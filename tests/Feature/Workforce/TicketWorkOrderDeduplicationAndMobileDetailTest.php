@@ -33,7 +33,7 @@ class TicketWorkOrderDeduplicationAndMobileDetailTest extends TestCase
         Role::firstOrCreate(['name' => 'technician'], ['display_name' => 'Technician']);
     }
 
-    public function test_creating_psb_ticket_creates_single_work_order_with_address_across_web_and_mobile(): void
+    public function test_psb_installation_flows_to_web_and_mobile_as_single_work_order_with_address(): void
     {
         $branch = Branch::create(['name' => 'Pusat', 'code' => 'PST', 'is_active' => true]);
 
@@ -59,6 +59,70 @@ class TicketWorkOrderDeduplicationAndMobileDetailTest extends TestCase
             'checked_in_at' => now(),
         ]);
 
+        // PSB dibuat dari modul Instalasi (SSOT), bukan dari form tiket.
+        $installation = Installation::create([
+            'customer_name' => 'Medi',
+            'customer_phone' => '081234567890',
+            'installation_address' => 'Kp. Kampung Baru',
+            'branch_id' => $branch->id,
+            'assigned_to' => $tech->id,
+            'technician_id' => $tech->id,
+            'status' => 'scheduled',
+            'priority' => 'medium',
+            'scheduled_date' => now()->toDateString(),
+        ]);
+
+        // Tiket pengantar yang bertaut ke Instalasi — tidak boleh melahirkan SPK kedua.
+        $ticket = Ticket::create([
+            'uuid' => (string) Str::uuid(),
+            'title' => 'Medi',
+            'category' => 'psb',
+            'installation_id' => $installation->id,
+            'assigned_to' => $tech->id,
+            'status' => 'open',
+            'priority' => 'medium',
+        ]);
+        $this->assertNotNull($ticket->installation_id);
+
+        // Harus tepat 1 WorkOrder (installation), tanpa SPK tiket duplikat.
+        $workOrders = WorkOrder::withoutGlobalScopes()->get();
+        $this->assertCount(1, $workOrders);
+        $wo = $workOrders->first();
+        $this->assertEquals('installation', $wo->source_type);
+        $this->assertEquals($installation->id, $wo->installation_id);
+
+        // Mobile API mengembalikan tepat 1 WorkOrder lengkap dengan alamat.
+        Sanctum::actingAs($tech);
+        $listResp = $this->getJson('/api/mobile/workforce/work-orders');
+        $listResp->assertOk()->assertJsonPath('success', true);
+        $this->assertCount(1, $listResp->json('data'));
+        $this->assertSame('Kp. Kampung Baru', $listResp->json('data.0.customer.address'));
+
+        // Portal Teknisi MyJobs (all & ticket) hanya menampilkan 1 item PSB.
+        $this->actingAs($tech);
+        $allComponent = Livewire::test(MyJobsIndex::class);
+        $this->assertCount(1, $allComponent->get('jobs'));
+        $this->assertEquals(1, $allComponent->get('stats')['active']);
+
+        $ticketOnlyComponent = Livewire::test(MyJobsIndex::class)->set('jobType', 'ticket');
+        $this->assertCount(0, $ticketOnlyComponent->get('jobs'));
+
+        // Portal Teknisi MyJobs/Psb menampilkan tepat 1 item.
+        Livewire::test(MyJobsPsb::class)
+            ->assertViewHas('jobs', fn ($jobs) => $jobs->count() === 1);
+    }
+
+    public function test_ticket_form_no_longer_creates_installation_for_psb_category(): void
+    {
+        $branch = Branch::create(['name' => 'Pusat', 'code' => 'PST', 'is_active' => true]);
+
+        $manager = User::factory()->create([
+            'name' => 'NOC Manager',
+            'branch_id' => $branch->id,
+            'is_active' => true,
+        ]);
+        $manager->attachRole(UserRole::Manager->value);
+
         Livewire::actingAs($manager)
             ->test(SupportTicketIndex::class)
             ->set('newTicket.is_manual_customer', true)
@@ -70,44 +134,39 @@ class TicketWorkOrderDeduplicationAndMobileDetailTest extends TestCase
             ->set('newTicket.category', 'installation')
             ->set('newTicket.priority', 'medium')
             ->set('newTicket.description', 'Pasang baru rumah pak Medi')
-            ->set('newTicket.technician_ids', [(string) $tech->id])
             ->call('submitCreate')
             ->assertHasNoErrors();
 
+        // Form tiket tidak lagi menerbitkan SPK Instalasi.
+        $this->assertEquals(0, Installation::withoutGlobalScopes()->count());
+
         $ticket = Ticket::withoutGlobalScopes()->where('title', 'Medi')->first();
         $this->assertNotNull($ticket);
-        $this->assertNotNull($ticket->installation_id);
+        $this->assertNull($ticket->installation_id);
+    }
 
-        $installation = Installation::withoutGlobalScopes()->find($ticket->installation_id);
-        $this->assertNotNull($installation);
-        $this->assertEquals($branch->id, $installation->branch_id);
+    public function test_ticket_form_redirects_psb_intake_to_installation_with_prefill(): void
+    {
+        $branch = Branch::create(['name' => 'Pusat', 'code' => 'PST', 'is_active' => true]);
 
-        // Must produce strictly 1 WorkOrder (installation), never a duplicate ticket WorkOrder
-        $workOrders = WorkOrder::withoutGlobalScopes()->get();
-        $this->assertCount(1, $workOrders);
-        $wo = $workOrders->first();
-        $this->assertEquals('installation', $wo->source_type);
-        $this->assertEquals($installation->id, $wo->installation_id);
+        $manager = User::factory()->create([
+            'name' => 'NOC Manager',
+            'branch_id' => $branch->id,
+            'is_active' => true,
+        ]);
+        $manager->attachRole(UserRole::Manager->value);
 
-        // Mobile API returns strictly 1 WorkOrder with full customer address
-        Sanctum::actingAs($tech);
-        $listResp = $this->getJson('/api/mobile/workforce/work-orders');
-        $listResp->assertOk()->assertJsonPath('success', true);
-        $this->assertCount(1, $listResp->json('data'));
-        $this->assertSame('Kp. Kampung Baru', $listResp->json('data.0.customer.address'));
-
-        // Portal Teknisi MyJobs/Index (both jobType='all' and jobType='ticket') shows strictly 1 PSB item
-        $this->actingAs($tech);
-        $allComponent = Livewire::test(MyJobsIndex::class);
-        $this->assertCount(1, $allComponent->get('jobs'));
-        $this->assertEquals(1, $allComponent->get('stats')['active']);
-
-        $ticketOnlyComponent = Livewire::test(MyJobsIndex::class)->set('jobType', 'ticket');
-        $this->assertCount(0, $ticketOnlyComponent->get('jobs'));
-
-        // Portal Teknisi MyJobs/Psb shows strictly 1 item
-        Livewire::test(MyJobsPsb::class)
-            ->assertViewHas('jobs', fn ($jobs) => $jobs->count() === 1);
+        Livewire::actingAs($manager)
+            ->test(SupportTicketIndex::class)
+            ->set('newTicket.manual_customer_name', 'Medi')
+            ->set('newTicket.manual_customer_phone', '081234567890')
+            ->set('newTicket.manual_customer_address', 'Kp. Kampung Baru')
+            ->call('openInstallationIntake')
+            ->assertRedirect(route('support.installation', [
+                'psb_name' => 'Medi',
+                'psb_phone' => '081234567890',
+                'psb_address' => 'Kp. Kampung Baru',
+            ]));
     }
 
     public function test_mobile_work_orders_list_deduplicates_legacy_psb_and_ticket_maintenance_rows(): void

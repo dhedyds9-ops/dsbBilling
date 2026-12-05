@@ -5,7 +5,6 @@ namespace App\Livewire\Support\Ticket;
 use App\Livewire\BaseEnterpriseList;
 use App\Services\Support\TicketService;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -111,7 +110,11 @@ class Index extends BaseEnterpriseList
                 }
 
                 if (!empty(trim((string) $odp->address)) && (empty($this->newTicket['manual_customer_address']) || str_starts_with($this->newTicket['manual_customer_address'], 'ODP:'))) {
-                    $this->newTicket['manual_customer_address'] = trim((string) $odp->address);
+                    $addr = trim((string) $odp->address);
+                    if (!empty($this->newTicket['latitude']) && !empty($this->newTicket['longitude'])) {
+                        $addr .= ' | Koordinat: ' . $this->newTicket['latitude'] . ', ' . $this->newTicket['longitude'];
+                    }
+                    $this->newTicket['manual_customer_address'] = $addr;
                 }
 
                 if (!empty($odp->reseller_id) && empty($this->newTicket['reseller_id'])) {
@@ -487,10 +490,6 @@ class Index extends BaseEnterpriseList
                 $resellerId = (int) $data['reseller_id'];
             }
 
-            $category = $data['category'] ?? 'internet';
-            $isPsb = in_array($category, ['installation', 'psb'], true);
-            $psbInfo = null;
-
             // Validasi Customer
             if (!empty($data['is_manual_customer'])) {
                 $manualName = trim((string) ($data['manual_customer_name'] ?? ''));
@@ -523,21 +522,6 @@ class Index extends BaseEnterpriseList
                         . ($cleanPhone !== '' ? ' PIC: ' . $cleanPhone . '.' : '')
                         . ($lat !== null && $lng !== null ? " Titik GPS: {$lat}, {$lng}." : '');
                     $data['description'] = trim($objInfo . "\n" . ($data['description'] ?? ''));
-                } elseif ($isPsb) {
-                    // Calon pelanggan baru (PSB): akun pelanggan resmi dibuat di Wizard saat pemasangan
-                    $data['customer_id'] = null;
-                    $psbInfo = [
-                        'name' => $manualName,
-                        'phone' => $cleanPhone ?: null,
-                        'address' => $cleanAddress !== '-' ? $cleanAddress : null,
-                        'latitude' => $lat,
-                        'longitude' => $lng,
-                        'odp_id' => !empty($data['manual_network_odp_id']) ? (int) $data['manual_network_odp_id'] : null,
-                    ];
-                    $data['description'] = trim(
-                        '[Calon Pelanggan: ' . $manualName . ($cleanPhone ? ' | Telp: ' . $cleanPhone : '') . ($cleanAddress !== '-' ? ' | Alamat: ' . $cleanAddress : '') . ($lat ? " | GPS: {$lat}, {$lng}" : '') . "]\n"
-                        . ($data['description'] ?? '')
-                    );
                 } else {
                     // Pelanggan lama yang belum tercatat: daftarkan sebagai pelanggan resmi dsBilling
                     $dup = $this->findSimilarCustomer($manualName, $cleanPhone);
@@ -603,39 +587,9 @@ class Index extends BaseEnterpriseList
             $data['technician_ids'] = !empty($selectedTechIds) ? $selectedTechIds : null;
             $data['reseller_id'] = $resellerId;
 
-            $preCreatedInst = null;
-            if ($isPsb && \Illuminate\Support\Facades\Schema::hasColumn('tickets', 'installation_id')) {
-                $preCreatedInst = $this->createInstallationForTicket(null, $psbInfo, $data, $userId);
-                if ($preCreatedInst) {
-                    $data['installation_id'] = $preCreatedInst->id;
-                }
-            }
-
             $ticket = $this->ticketService->create($data, $userId);
 
-            // Tautkan kembali ID tiket pada catatan Installation / WorkOrder jika dibuat sebelumnya
-            if ($isPsb && $ticket) {
-                if ($preCreatedInst) {
-                    try {
-                        $prefix = 'Dari Tiket #' . $ticket->id . ': ' . $ticket->title;
-                        if (!str_contains((string) $preCreatedInst->notes, 'Dari Tiket #' . $ticket->id)) {
-                            $preCreatedInst->update([
-                                'notes' => trim($prefix . "\n" . ltrim((string) $preCreatedInst->notes)),
-                            ]);
-                        }
-                        \App\Models\Workforce\WorkOrder::withoutGlobalScopes()
-                            ->where('installation_id', $preCreatedInst->id)
-                            ->whereNull('ticket_id')
-                            ->update(['ticket_id' => $ticket->id]);
-                    } catch (\Throwable $e) {
-                        Log::warning('[Ticket->Installation] Gagal update referensi tiket #' . $ticket->id . ': ' . $e->getMessage());
-                    }
-                } else {
-                    $this->createInstallationForTicket($ticket, $psbInfo, $data, $userId);
-                }
-            }
-
-            session()->flash('success', 'Tiket berhasil dibuat' . ($isPsb ? ' dan SPK Instalasi baru telah diterbitkan.' : '.'));
+            session()->flash('success', 'Tiket berhasil dibuat.');
             $this->showCreateForm = false;
             $this->loadAll();
         } catch (\Throwable $e) {
@@ -660,79 +614,19 @@ class Index extends BaseEnterpriseList
         return $q->first();
     }
 
-    /** Buat SPK Instalasi dari tiket PSB lalu tautkan lewat tickets.installation_id. */
-    protected function createInstallationForTicket(?\App\Models\Support\Ticket $ticket, ?array $psbInfo, array $data, int $userId): ?\App\Models\CRM\Installation
+    /**
+     * Arahkan intake Pasang Baru (PSB) ke modul Instalasi (SSOT) dengan pra-isi data pelanggan.
+     * Pembuatan SPK Instalasi TIDAK dilakukan dari modul tiket; tiket hanya menjadi pengantar.
+     */
+    public function openInstallationIntake()
     {
-        try {
-            $customerId = $ticket?->customer_id ?? ($data['customer_id'] ?? null);
-            $customer = $customerId ? \App\Models\CRM\Customer::withoutGlobalScopes()->find($customerId) : null;
-            $assignedTo = $ticket?->assigned_to ?: ($data['assigned_to'] ?? null);
-            $techIds = $ticket?->technician_ids ?? ($data['technician_ids'] ?? null);
-            $title = $ticket?->title ?? ($data['title'] ?? 'Instalasi PSB');
-            $description = $ticket?->description ?? ($data['description'] ?? '');
-            $priority = $ticket?->priority ?: ($data['priority'] ?? 'medium');
-            $resellerId = $ticket?->reseller_id ?? ($data['reseller_id'] ?? $customer?->reseller_id);
-            $branchId = $ticket?->branch_id ?? ($data['branch_id'] ?? ($customer?->branch_id ?? auth()->user()?->branch_id));
+        $params = array_filter([
+            'psb_name' => trim((string) ($this->newTicket['manual_customer_name'] ?? '')),
+            'psb_phone' => trim((string) ($this->newTicket['manual_customer_phone'] ?? '')),
+            'psb_address' => trim((string) ($this->newTicket['manual_customer_address'] ?? '')),
+        ], fn ($v) => $v !== '');
 
-            $wo = new \App\Models\CRM\Installation();
-            $wo->customer_id = $customer?->id;
-            $wo->customer_name = $customer?->name ?? ($psbInfo['name'] ?? 'Calon Pelanggan');
-            $wo->customer_phone = $customer?->phone ?? ($psbInfo['phone'] ?? null);
-            $wo->installation_address = $customer?->address ?? ($psbInfo['address'] ?? null);
-            $wo->branch_id = $branchId;
-            $wo->reseller_id = $resellerId;
-            $wo->technician_id = $assignedTo ?: null;
-            $wo->assigned_to = $assignedTo ?: null;
-            if (\Illuminate\Support\Facades\Schema::hasColumn('installations', 'technician_ids')) {
-                $wo->technician_ids = $techIds;
-            }
-            $wo->priority = $priority;
-            $wo->status = $assignedTo ? 'scheduled' : 'pending';
-            $wo->scheduled_date = !empty($data['due_date']) ? $data['due_date'] : now()->addDay()->toDateString();
-            $wo->scheduled_time = '09:00';
-
-            $lat = $customer?->latitude ?: ($psbInfo['latitude'] ?? null);
-            $lng = $customer?->longitude ?: ($psbInfo['longitude'] ?? null);
-            if ($lat === null || $lng === null) {
-                $coords = \App\Services\Support\CustomerFieldSanitizer::extractCoordinates($psbInfo['address'] ?? '');
-                if ($coords['latitude'] === null && !empty($description)) {
-                    $coords = \App\Services\Support\CustomerFieldSanitizer::extractCoordinates($description);
-                }
-                if ($coords['latitude'] !== null) {
-                    $lat = $coords['latitude'];
-                    $lng = $coords['longitude'];
-                }
-            }
-            $wo->latitude = $lat;
-            $wo->longitude = $lng;
-
-            $prefix = $ticket ? ('Dari Tiket #' . $ticket->id . ': ' . $title) : $title;
-            $wo->notes = trim($prefix
-                . ($wo->customer_phone ? "\nTelp: " . $wo->customer_phone : '')
-                . ($wo->installation_address ? ' | Alamat: ' . $wo->installation_address : '')
-                . ($lat !== null && $lng !== null ? " | GPS: {$lat}, {$lng}" : '')
-                . ($description ? "\n" . $description : ''));
-            $wo->created_by = $userId ?: 0;
-            $wo->save();
-
-            if ($ticket && \Illuminate\Support\Facades\Schema::hasColumn('tickets', 'installation_id')) {
-                $ticket->installation_id = $wo->id;
-                $ticket->save();
-            }
-
-            if (!empty($wo->technician_id)) {
-                try {
-                    app(\App\Services\CRM\InstallationTechnicianNotifier::class)->notifyAssigned($wo, 'created');
-                } catch (\Throwable $ne) {
-                    Log::warning('[Ticket->Installation] Gagal notif teknisi: ' . $ne->getMessage());
-                }
-            }
-
-            return $wo;
-        } catch (\Throwable $e) {
-            Log::warning('[Ticket] Gagal membuat SPK Instalasi' . ($ticket ? ' dari tiket #' . $ticket->id : '') . ': ' . $e->getMessage());
-            return null;
-        }
+        return redirect()->route('support.installation', $params);
     }
 
     public function rowDetail(int $id): void

@@ -683,8 +683,6 @@ $buildQuickTicket = function ($t) use ($statusLabels): array {
                                 <p class="text-[11px] text-slate-500 dark:text-slate-400">
                                     @if(($newTicket['manual_type'] ?? 'customer') === 'network')
                                         <span class="font-medium text-indigo-600 dark:text-indigo-400">Info Jaringan:</span> Tiket perbaikan jalur kabel, ODP, ODC, atau gangguan massal tanpa terikat akun pelanggan.
-                                    @elseif(in_array($newTicket['category'] ?? '', ['installation', 'psb'], true))
-                                        <span class="font-medium text-indigo-600 dark:text-indigo-400">Info PSB:</span> Tiket akan otomatis menerbitkan SPK Instalasi baru. Akun pelanggan resmi dibuat saat teknisi selesai pasang dan aktivasi di Wizard.
                                     @else
                                         <span class="font-medium text-indigo-600 dark:text-indigo-400">Info Pendaftaran Otomatis:</span> Pelapor akan didaftarkan sebagai pelanggan <span class="font-medium text-indigo-600 dark:text-indigo-400">{{ $companyName ?? ($this->companyName ?? \App\Models\Setting::getValue('company.name', config('app.name', 'dsBilling'))) }}</span>. Teknisi dapat melengkapi data teknis (ODP/ONU) saat perbaikan di lapangan via Sensus.
                                     @endif
@@ -726,7 +724,6 @@ $buildQuickTicket = function ($t) use ($statusLabels): array {
                                     class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                                 <option value="internet">Internet / Jaringan</option>
                                 <option value="billing">Billing & Pembayaran</option>
-                                <option value="installation">Pasang Baru / Instalasi</option>
                                 <option value="other">Lainnya</option>
                             </select>
                         </div>
@@ -832,6 +829,12 @@ $buildQuickTicket = function ($t) use ($statusLabels): array {
 
                 {{-- Footer --}}
                 <div class="px-6 py-4 bg-slate-50/80 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-3">
+                    <a href="{{ route('support.installation') }}"
+                       wire:click.prevent="openInstallationIntake"
+                       class="mr-auto inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-xl border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors">
+                        <span class="material-symbols-outlined notranslate text-base" translate="no">add_circle</span>
+                        Pasang Baru? Buat SPK Instalasi
+                    </a>
                     <button type="button" 
                             @click="show = false; $wire.closeCreateForm()" 
                             class="px-4 py-2 text-sm font-medium rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
@@ -960,7 +963,6 @@ $buildQuickTicket = function ($t) use ($statusLabels): array {
                                     class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500">
                                 <option value="internet">Internet / Jaringan</option>
                                 <option value="billing">Billing & Pembayaran</option>
-                                <option value="installation">Pasang Baru / Instalasi</option>
                                 <option value="other">Lainnya</option>
                             </select>
                         </div>
