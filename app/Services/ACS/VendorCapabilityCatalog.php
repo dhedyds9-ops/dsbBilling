@@ -238,6 +238,8 @@ class VendorCapabilityCatalog
                 'max_ssids_5' => 0,
                 'lan_ports' => 4,
                 'optical' => [
+                    'rx_path' => 'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.RXPower',
+                    'tx_path' => 'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TXPower',
                     'swap_rx_tx' => true,
                     'rx_unit' => '0.01 dBm / dBm',
                     'formula' => 'val > 0 && val <= 6.0 ? tx_swapped : (val >= 60 ? val / 100 : val)',
@@ -245,6 +247,7 @@ class VendorCapabilityCatalog
                 'wan' => [
                     'vlan_param' => 'X_ZTE-COM_VLANID',
                     'vlan_enable_param' => 'X_ZTE-COM_VLANEnable',
+                    'vlan_id_path' => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.X_ZTE-COM_VLANID',
                     'service_list_param' => 'X_ZTE-COM_ServiceList',
                     'port_bind_param' => 'X_ZTE-COM_PortBind',
                     'port_bind_alias_param' => 'X_ZTE-COM_LanInterface',
@@ -256,6 +259,10 @@ class VendorCapabilityCatalog
                     'instances_5' => [],
                     'rf_band_param' => 'X_ZTE-COM_RFBand',
                     'channel_param' => 'Channel',
+                ],
+                'account' => [
+                    'superadmin_user_path' => 'InternetGatewayDevice.UserInterface.X_ZTE-COM_WebUserInfo.AdminName',
+                    'superadmin_pass_path' => 'InternetGatewayDevice.UserInterface.X_ZTE-COM_WebUserInfo.AdminPassword',
                 ],
                 'status' => self::STATUS_DISCOVERED,
                 'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
@@ -659,6 +666,8 @@ class VendorCapabilityCatalog
                 'max_ssids_5' => 0,
                 'lan_ports' => 4,
                 'optical' => [
+                    'rx_path' => 'InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.RXPower',
+                    'tx_path' => 'InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TXPower',
                     'swap_rx_tx' => false,
                     'rx_unit' => '0.01 dBm / dBm',
                     'formula' => 'val >= 60 ? val / 100 : val',
@@ -666,6 +675,7 @@ class VendorCapabilityCatalog
                 'wan' => [
                     'vlan_param' => 'X_HW_VLAN',
                     'vlan_enable_param' => null,
+                    'vlan_id_path' => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANEthernetLinkConfig.X_HW_VLAN',
                     'service_list_param' => 'X_HW_ServiceList',
                     'service_list_alias_param' => 'X_HW_SERVICELIST',
                     'port_bind_param' => 'X_HW_LANBinding',
@@ -678,6 +688,10 @@ class VendorCapabilityCatalog
                     'instances_5' => [],
                     'rf_band_param' => 'X_HW_RFBand',
                     'channel_param' => 'Channel',
+                ],
+                'account' => [
+                    'superadmin_user_path' => 'InternetGatewayDevice.UserInterface.X_HW_WebUserInfo.2.UserName',
+                    'superadmin_pass_path' => 'InternetGatewayDevice.UserInterface.X_HW_WebUserInfo.2.Password',
                 ],
                 'status' => self::STATUS_DISCOVERED,
                 'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
@@ -862,6 +876,8 @@ class VendorCapabilityCatalog
                 'max_ssids_5' => 0,
                 'lan_ports' => 4,
                 'optical' => [
+                    'rx_path' => 'InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.RXPower',
+                    'tx_path' => 'InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.TXPower',
                     'swap_rx_tx' => false,
                     'rx_unit' => '0.01 dBm / dBm',
                     'formula' => 'val >= 60 ? val / 100 : val',
@@ -869,6 +885,7 @@ class VendorCapabilityCatalog
                 'wan' => [
                     'vlan_param' => 'VLANIDMark',
                     'vlan_enable_param' => null,
+                    'vlan_id_path' => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.X_FH_WANGponLinkConfig.VLANIDMark',
                     'service_list_param' => 'X_FH_ServiceList',
                     'port_bind_param' => 'X_FH_LanInterface',
                     'vlan_write_param' => 'VLANID',
@@ -881,6 +898,10 @@ class VendorCapabilityCatalog
                     'instances_5' => [],
                     'rf_band_param' => 'X_FH_Band',
                     'channel_param' => 'Channel',
+                ],
+                'account' => [
+                    'superadmin_user_path' => 'InternetGatewayDevice.DeviceInfo.X_FH_Account.X_FH_WebUserInfo.WebSuperUsername',
+                    'superadmin_pass_path' => 'InternetGatewayDevice.DeviceInfo.X_FH_Account.X_FH_WebUserInfo.WebSuperPassword',
                 ],
                 'status' => self::STATUS_DISCOVERED,
                 'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
@@ -1014,5 +1035,25 @@ class VendorCapabilityCatalog
     {
         $profile = self::resolveProfile($vendor, null, null);
         return $profile['wifi'] ?? [];
+    }
+
+    /**
+     * Single Source of Truth for vendor optical (PON) parameter paths (RX/TX power)
+     * plus measurement metadata. Resolved at vendor level.
+     */
+    public static function opticalParams(?string $vendor): array
+    {
+        $profile = self::resolveProfile($vendor, null, null);
+        return $profile['optical'] ?? [];
+    }
+
+    /**
+     * Single Source of Truth for vendor superadmin / web UI account parameter paths.
+     * Resolved at vendor level so account writers read a consistent structure.
+     */
+    public static function accountParams(?string $vendor): array
+    {
+        $profile = self::resolveProfile($vendor, null, null);
+        return $profile['account'] ?? [];
     }
 }

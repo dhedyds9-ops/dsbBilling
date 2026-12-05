@@ -56,6 +56,20 @@ class AcsParameterMapResolver
         $wifiBase = VendorCapabilityCatalog::wifiParams($v)['base_path_24']
             ?? 'InternetGatewayDevice.LANDevice.1.WLANConfiguration';
 
+        // SSOT: PPPoE VLAN path & optical RX/TX paths come from VendorCapabilityCatalog.
+        $wanVlanPath = VendorCapabilityCatalog::wanParams($v)['vlan_id_path']
+            ?? 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.X_ZTE-COM_VLANID';
+        $optical = VendorCapabilityCatalog::opticalParams($v);
+        $rxPath = $optical['rx_path'] ?? 'VirtualParameters.RXPower';
+        $txPath = $optical['tx_path'] ?? 'VirtualParameters.TXPower';
+
+        // SSOT: superadmin / web UI account paths come from VendorCapabilityCatalog.
+        $account = VendorCapabilityCatalog::accountParams($v);
+        $superadminUserPath = $account['superadmin_user_path']
+            ?? 'InternetGatewayDevice.UserInterface.X_ZTE-COM_WebUserInfo.AdminName';
+        $superadminPassPath = $account['superadmin_pass_path']
+            ?? 'InternetGatewayDevice.UserInterface.Password';
+
         $paths = match (strtolower($type)) {
             'wifi' => [
                 'ssid' => "{$wifiBase}.{i}.SSID",
@@ -67,40 +81,15 @@ class AcsParameterMapResolver
             'pppoe' => [
                 'username' => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Username',
                 'password' => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Password',
-                'vlan_id' => match (true) {
-                    str_contains($v, 'zte') => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.X_ZTE-COM_VLANID',
-                    str_contains($v, 'huawei') => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANEthernetLinkConfig.X_HW_VLAN',
-                    str_contains($v, 'fiberhome') => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.X_FH_WANGponLinkConfig.VLANIDMark',
-                    default => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.X_ZTE-COM_VLANID',
-                },
+                'vlan_id' => $wanVlanPath,
                 'ip_address' => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.ExternalIPAddress',
                 'mac_address' => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.MACAddress',
             ],
             'ont' => [
-                'rx_power' => match (true) {
-                    str_contains($v, 'zte') => 'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.RXPower',
-                    str_contains($v, 'huawei') => 'InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.RXPower',
-                    str_contains($v, 'fiberhome') => 'InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.RXPower',
-                    default => 'VirtualParameters.RXPower',
-                },
-                'tx_power' => match (true) {
-                    str_contains($v, 'zte') => 'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TXPower',
-                    str_contains($v, 'huawei') => 'InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TXPower',
-                    str_contains($v, 'fiberhome') => 'InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.TXPower',
-                    default => 'VirtualParameters.TXPower',
-                },
-                'superadmin_user' => match (true) {
-                    str_contains($v, 'zte') => 'InternetGatewayDevice.UserInterface.X_ZTE-COM_WebUserInfo.AdminName',
-                    str_contains($v, 'huawei') => 'InternetGatewayDevice.UserInterface.X_HW_WebUserInfo.2.UserName',
-                    str_contains($v, 'fiberhome') => 'InternetGatewayDevice.DeviceInfo.X_FH_Account.X_FH_WebUserInfo.WebSuperUsername',
-                    default => 'InternetGatewayDevice.UserInterface.X_ZTE-COM_WebUserInfo.AdminName',
-                },
-                'superadmin_pass' => match (true) {
-                    str_contains($v, 'zte') => 'InternetGatewayDevice.UserInterface.X_ZTE-COM_WebUserInfo.AdminPassword',
-                    str_contains($v, 'huawei') => 'InternetGatewayDevice.UserInterface.X_HW_WebUserInfo.2.Password',
-                    str_contains($v, 'fiberhome') => 'InternetGatewayDevice.DeviceInfo.X_FH_Account.X_FH_WebUserInfo.WebSuperPassword',
-                    default => 'InternetGatewayDevice.UserInterface.Password',
-                },
+                'rx_power' => $rxPath,
+                'tx_power' => $txPath,
+                'superadmin_user' => $superadminUserPath,
+                'superadmin_pass' => $superadminPassPath,
                 'periodic_inform_interval' => 'InternetGatewayDevice.ManagementServer.PeriodicInformInterval',
             ],
             default => [],
