@@ -59,7 +59,8 @@ class Show extends BaseNetworkComponent
     public $provisioningExpires = null;
     public bool $showProvisioningModal = false;
     public string $modalTab = 'oneline';
-    public string $provisioningRawScript = '';
+    public string $provisioningRawScript = '';
+    public string $provisioningOneLiner = '';
 
     // Network Profile (VLAN)
     public $networkProfiles = [];
@@ -235,15 +236,21 @@ class Show extends BaseNetworkComponent
         $this->dispatch('terminal-updated');
     }
 
-    public function generateProvisioningToken()
-    {
-        $service = \Illuminate\Support\Facades\App::make(\App\Services\Provisioning\RouterProvisioningService::class);
-        $session = $service->generateSession($this->router, auth()->id());
-        
-        $this->provisioningToken = $session->raw_token;
-        $this->provisioningExpires = $session->expires_at->diffForHumans();
-        $this->provisioningRawScript = $service->generateRouterScript($this->router, $this->provisioningToken);
-        $this->showProvisioningModal = true;
+    public function generateProvisioningToken()
+    {
+        $service = \Illuminate\Support\Facades\App::make(\App\Services\Provisioning\RouterProvisioningService::class);
+        $data = $service->prepareProvisioningModalData(
+            $this->router,
+            auth()->id() ?? 1,
+            url('/api/v1/provision/router')
+        );
+
+        $this->provisioningToken = $data['token'];
+        $this->provisioningExpires = $data['expires'];
+        $this->provisioningRawScript = $data['raw_script'];
+        $this->provisioningOneLiner = $data['one_liner'];
+        $this->modalTab = 'oneline';
+        $this->showProvisioningModal = true;
     }
 
     public function resetDhcpFilters(): void

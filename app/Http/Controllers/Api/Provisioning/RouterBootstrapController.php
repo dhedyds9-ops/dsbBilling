@@ -26,9 +26,13 @@ class RouterBootstrapController extends Controller
             Log::info('ROUTER_CONFIGURATION_APPLIED', ['ip' => $request->ip()]);
             
             return response($script, 200)->header('Content-Type', 'text/plain');
-        } catch (\Exception $e) {
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             Log::warning('ROUTER_PROVISIONING_FAILED', ['ip' => $request->ip(), 'msg' => $e->getMessage()]);
-            return response($e->getMessage(), $e->getCode() ?: 400);
+            return response($e->getMessage(), $e->getStatusCode());
+        } catch (\Throwable $e) {
+            Log::warning('ROUTER_PROVISIONING_FAILED', ['ip' => $request->ip(), 'msg' => $e->getMessage()]);
+            $code = ($e->getCode() >= 400 && $e->getCode() < 600) ? $e->getCode() : 400;
+            return response($e->getMessage(), $code);
         }
     }
 }

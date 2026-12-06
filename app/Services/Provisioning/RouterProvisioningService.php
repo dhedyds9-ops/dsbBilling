@@ -65,4 +65,16 @@ class RouterProvisioningService
         
         return $this->scriptGenerator->generateScript($router, $uplinkInterface);
     }
+
+    public function prepareProvisioningModalData(Router $router, int $userId, string $bootstrapUrl, string $uplinkInterface = 'ether1'): array
+    {
+        $session = $this->generateSession($router, $userId);
+
+        return [
+            'token' => $session->raw_token,
+            'expires' => $session->expires_at->diffForHumans(),
+            'raw_script' => $this->scriptGenerator->generateScript($router, $uplinkInterface),
+            'one_liner' => RouterProvisioningScriptGenerator::buildOneLineFetchCommand($bootstrapUrl, $session->raw_token, $uplinkInterface),
+        ];
+    }
 }

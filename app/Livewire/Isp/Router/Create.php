@@ -40,6 +40,7 @@ class Create extends AdminComponent
     public $connectionMode = 'public'; // 'public' or 'vpn'
     public $vpnAssignedIp = '10.200.0.10';
     public $scriptVersion = 'v7';
+    public $uplinkInterface = 'ether1';
     public $customRadiusIp = '';
     public $generatedScript = '';
     public $isolirScript = '';
@@ -242,6 +243,11 @@ class Create extends AdminComponent
         $this->buildScript();
     }
 
+    public function updatedUplinkInterface()
+    {
+        $this->buildScript();
+    }
+
     public function regenerateCredentials()
     {
         $cleanName = preg_replace('/[^a-zA-Z0-9]/', '', strtolower($this->name ?: 'router'));
@@ -263,9 +269,11 @@ class Create extends AdminComponent
         $generator = app(\App\Services\Provisioning\RouterProvisioningScriptGenerator::class);
         $options = [
             'connection_mode' => $this->connectionMode,
-            'host' => $this->connectionMode === 'vpn' ? '10.200.0.1' : (trim($this->customRadiusIp) ?: null),
+            'version' => $this->scriptVersion,
+            'host' => trim($this->customRadiusIp) ?: null,
         ];
-        $this->generatedScript = $generator->generateScript($tempRouter, 'ether1', $options);
+        $uplink = trim((string) $this->uplinkInterface) ?: 'ether1';
+        $this->generatedScript = $generator->generateScript($tempRouter, $uplink, $options);
         $this->isolirScript = $this->generatedScript;
     }
 

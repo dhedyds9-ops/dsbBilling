@@ -1309,11 +1309,11 @@
                                 <div class="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
                                 <span class="text-slate-400 text-[11px] font-mono ml-2">RouterOS Terminal (One-Liner)</span>
                             </div>
-                            <code class="text-emerald-400 text-xs font-mono break-all whitespace-pre-wrap select-all">/tool fetch url="{{ url('/api/v1/provision/router') }}" http-header-field="Authorization: Bearer {{ $provisioningToken }}" dst-path="provision.rsc"; /import provision.rsc; /file remove provision.rsc;</code>
+                            <code id="oneLineCodeShow" class="text-emerald-400 text-xs font-mono break-all whitespace-pre-wrap select-all">{{ $provisioningOneLiner ?: \App\Services\Provisioning\RouterProvisioningScriptGenerator::buildOneLineFetchCommand(url('/api/v1/provision/router'), (string) $provisioningToken) }}</code>
                             
                             <div x-data="{ copied: false }" class="absolute top-3 right-3 opacity-90 group-hover:opacity-100 transition-opacity">
                                 <button type="button" 
-                                        @click="window.copyToClipboard('/tool fetch url=\'{{ url('/api/v1/provision/router') }}\' http-header-field=\'Authorization: Bearer {{ $provisioningToken }}\' dst-path=\'provision.rsc\'; /import provision.rsc; /file remove provision.rsc;', 'Perintah provisioning berhasil disalin!'); copied = true; setTimeout(() => copied = false, 2500)" 
+                                        @click="window.copyToClipboard(document.getElementById('oneLineCodeShow').innerText, 'Perintah provisioning berhasil disalin!'); copied = true; setTimeout(() => copied = false, 2500)" 
                                         :class="copied ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'"
                                         class="px-3 py-1.5 border rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm cursor-pointer transition-all duration-200" title="Salin Perintah">
                                     <template x-if="!copied">

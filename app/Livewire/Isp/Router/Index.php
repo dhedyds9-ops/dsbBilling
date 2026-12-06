@@ -32,6 +32,7 @@ class Index extends BaseNetworkComponent
     public $provisioningExpires = null;
     public bool $showProvisioningModal = false;
     public string $provisioningRawScript = '';
+    public string $provisioningOneLiner = '';
     public string $modalTab = 'oneline'; // 'oneline' or 'manual'
 
     public function openScriptModal($id)
@@ -172,14 +173,13 @@ class Index extends BaseNetworkComponent
             $router = RouterModel::findOrFail($id);
             $service = app(\App\Services\Provisioning\RouterProvisioningService::class);
             $userId = auth()->id() ?? 1;
-            $session = $service->generateSession($router, $userId);
+            $data = $service->prepareProvisioningModalData($router, $userId, url('/api/v1/provision/router'));
 
             $this->scriptRouter = $router;
-            $this->provisioningToken = $session->raw_token;
-            $this->provisioningExpires = $session->expires_at->diffForHumans();
-
-            $generator = app(\App\Services\Provisioning\RouterProvisioningScriptGenerator::class);
-            $this->provisioningRawScript = $generator->generateScript($router);
+            $this->provisioningToken = $data['token'];
+            $this->provisioningExpires = $data['expires'];
+            $this->provisioningRawScript = $data['raw_script'];
+            $this->provisioningOneLiner = $data['one_liner'];
             $this->modalTab = 'oneline';
 
             $this->showProvisioningModal = true;
@@ -194,6 +194,7 @@ class Index extends BaseNetworkComponent
         $this->showProvisioningModal = false;
         $this->provisioningToken = null;
         $this->provisioningRawScript = '';
+        $this->provisioningOneLiner = '';
         $this->scriptRouter = null;
     }
 
