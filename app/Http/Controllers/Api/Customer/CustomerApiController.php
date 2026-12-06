@@ -690,7 +690,7 @@ class CustomerApiController extends Controller
         $companyWhatsapp = Setting::getValue('company.whatsapp') ?: $companyPhone;
         $companyLogo = Setting::getValue('company.logo_url') ?: Setting::getValue('company.logo') ?: asset('images/logo.png');
         $companyEmail = Setting::getValue('company.email') ?: Setting::getValue('company.support_email') ?: $branch?->email ?: ('cs@' . (str_contains($host, '.') ? $host : 'dsbilling.id'));
-        $dueDays = (int) Setting::getValue('billing.invoice_due_days', 7);
+        $dueDays = (int) Setting::getValue('billing.due_days', 7);
 
         return response()->json([
             'success' => true,

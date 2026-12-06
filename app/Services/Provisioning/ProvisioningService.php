@@ -171,6 +171,7 @@ class ProvisioningService
                     'reseller_id' => $effectiveResellerId,
                     'branch_id' => $effectiveBranchId,
                     'status' => 'pending_provisioning',
+                    'activated_at' => isset($data['activation_date']) ? \Illuminate\Support\Carbon::parse($data['activation_date']) : $customerService->activated_at,
                     'attributes' => $attrs,
                     'updated_by' => $userId,
                 ]);
@@ -608,6 +609,7 @@ class ProvisioningService
                     'reseller_id' => $effectiveResellerId,
                     'branch_id' => $effectiveBranchId,
                     'status' => 'pending_provisioning',
+                    'activated_at' => isset($data['activation_date']) ? \Illuminate\Support\Carbon::parse($data['activation_date']) : $customerService->activated_at,
                     'attributes' => $attrs,
                     'updated_by' => $userId,
                 ]);

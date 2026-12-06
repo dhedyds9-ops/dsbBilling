@@ -17,6 +17,7 @@ use App\Models\Master\Branch;
 use App\Models\Role;
 use App\Models\ServiceCatalog\Service;
 use App\Models\ServiceCatalog\ServiceCatalog;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\Billing\CustomerBillingDueDateService;
 use App\Services\Provisioning\ProvisioningService;
@@ -664,5 +665,90 @@ class CustomerBillingDueDateTest extends TestCase
 
         $finalInvoice = Invoice::where('customer_id', $customerId)->first();
         $this->assertEquals('2026-10-30', $finalInvoice->due_date->format('Y-m-d'));
+    }
+
+    /**
+     * 13. Default due date WAJIB mengikuti SSOT setting billing.due_days (PPPoE & Hotspot).
+     */
+    public function test_13_default_due_date_follows_billing_due_days_setting(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        Setting::setValue('billing.due_days', 21, 'integer', 'billing');
+        $expected = now()->addDays(21)->format('Y-m-d');
+
+        // PPPoE: nilai default form + hasil persist harus dari setting yang sama.
+        Livewire::test(\App\Livewire\Isp\PPPoEUser\Create::class)
+            ->assertSet('due_date', $expected)
+            ->set('name', 'Setting Due PPPoE')
+            ->set('phone', '081234567810')
+            ->set('username', 'setting_due_pppoe_' . Str::random(3))
+            ->set('password', 'password123')
+            ->set('service_profile_id', $this->pppoeProfile->id)
+            ->set('router_id', $this->router->id)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $cs = CustomerService::where('username', 'LIKE', 'setting_due_pppoe_%')->first();
+        $this->assertNotNull($cs);
+        $this->assertEquals($expected, $cs->due_date);
+
+        // Hotspot harus membaca SSOT yang sama.
+        Livewire::test(\App\Livewire\Isp\HotspotUser\Create::class)
+            ->assertSet('due_date', $expected);
+    }
+
+    /**
+     * 14. activation_date wajib ikut tersimpan saat CustomerService sudah ada (bukan hanya saat create baru).
+     */
+    public function test_14_activation_date_applied_when_service_already_exists(): void
+    {
+        $this->actingAs($this->adminUser);
+        $provisioning = app(ProvisioningService::class);
+
+        $username = 'actdate_' . Str::random(4);
+        $base = [
+            'name' => 'Aktivasi Date Cust',
+            'phone' => '081234567811',
+            'username' => $username,
+            'password' => 'secret123',
+            'service_profile_id' => $this->pppoeProfile->id,
+            'router_id' => $this->router->id,
+            'status' => 'active',
+            'billing_cycle' => 'monthly',
+        ];
+
+        $first = $provisioning->activatePPPoEService(
+            $base + ['activation_date' => now()->format('Y-m-d')],
+            $this->adminUser->id
+        );
+        $csFirst = $first['customer_service'];
+        $originalActivatedAt = $csFirst->activated_at->format('Y-m-d');
+
+        $newActivation = now()->subDays(30)->format('Y-m-d');
+        $second = $provisioning->activatePPPoEService(
+            $base + ['customer_id' => $csFirst->customer_id, 'activation_date' => $newActivation],
+            $this->adminUser->id
+        );
+
+        $csFresh = $second['customer_service']->fresh();
+        $this->assertEquals($newActivation, $csFresh->activated_at->format('Y-m-d'));
+        $this->assertNotEquals($originalActivatedAt, $csFresh->activated_at->format('Y-m-d'));
+    }
+
+    /**
+     * 15. Halaman Pengaturan Billing menulis kunci kanonik billing.due_days (SSOT).
+     */
+    public function test_15_admin_settings_writes_canonical_billing_due_days_key(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        Livewire::test(\App\Livewire\Admin\Settings\Index::class)
+            ->set('invoice_due_days', 21)
+            ->call('saveBilling')
+            ->assertHasNoErrors();
+
+        $this->assertEquals(21, (int) Setting::getValue('billing.due_days'));
+        $this->assertNull(Setting::getValue('invoice_due_days'));
     }
 }

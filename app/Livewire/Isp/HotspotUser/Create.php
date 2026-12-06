@@ -141,7 +141,7 @@ class Create extends AdminComponent
             'status' => 'required|in:active,inactive',
             'router_id' => 'nullable|exists:routers,id',
             'mac_address' => 'nullable|string',
-            'static_ip' => 'nullable|ip',
+            'static_ip' => 'nullable|ip|unique:hotspot_users,static_ip',
             'odp_id' => 'nullable|exists:odps,id',
             'port_number' => 'nullable|integer',
             'onu_id' => 'nullable|string',

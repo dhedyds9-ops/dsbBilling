@@ -47,7 +47,7 @@ class Index extends AdminComponent
         // Billing
         $pgGeneral = Setting::getValue('payment_gateway.general.invoice_prefix', 'INV-');
         $this->invoice_prefix = $pgGeneral;
-        $this->invoice_due_days = Setting::getValue('invoice_due_days', 14);
+        $this->invoice_due_days = Setting::getValue('billing.due_days', 7);
         $this->tax_percent = Setting::getValue('tax_percent', 0);
         $this->late_fee_percent = Setting::getValue('late_fee_percent', 0);
         $this->currency = Setting::getValue('currency', 'IDR');
@@ -113,7 +113,7 @@ class Index extends AdminComponent
 
         Setting::setMany([
             'invoice_prefix' => $this->invoice_prefix,
-            'invoice_due_days' => $this->invoice_due_days,
+            'billing.due_days' => $this->invoice_due_days,
             'tax_percent' => $this->tax_percent,
             'late_fee_percent' => $this->late_fee_percent,
             'currency' => $this->currency,

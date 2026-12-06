@@ -139,7 +139,7 @@
                 </div>
                 <div class="flex items-center gap-1">
                     <span class="material-symbols-outlined text-[14px]">schedule</span>
-                    <span>Jatuh tempo: +{{ \App\Models\Setting::getValue('billing.invoice_due_days', 7) }} hari</span>
+                    <span>Jatuh tempo: +{{ \App\Models\Setting::getValue('billing.due_days', 7) }} hari</span>
                 </div>
             </div>
             @endif
