@@ -52,5 +52,6 @@ class DatabaseSeeder extends Seeder
         $this->call(JournalSeeder::class);
         $this->call(VendorSeeder::class);
         $this->call(VoucherTemplateSeeder::class);
+        $this->call(AcsParameterConfigSeeder::class);
     }
 }

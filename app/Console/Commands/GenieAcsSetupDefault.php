@@ -395,14 +395,35 @@ declare("InternetGatewayDevice.ManagementServer.PeriodicInformInterval", {value:
 declare("Device.ManagementServer.PeriodicInformEnable", {value: 1}, {value: true});
 declare("Device.ManagementServer.PeriodicInformInterval", {value: 1}, {value: 300});
 
-// Force refresh of essential parameters when device informs
+// Force refresh of essential parameters (Optical, WAN/PPPoE/VLAN, LAN Port Binding, WiFi, SuperAdmin)
 declare("InternetGatewayDevice.DeviceInfo.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.DeviceInfo.X_FH_Account.X_FH_WebUserInfo.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.UserInterface.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.UserInterface.X_HW_WebUserInfo.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.UserInterface.X_ZTE-COM_WebUserInfo.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.UserInterface.X_CT-COM_TeleComAccount.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.WANDevice.*.WANPONInterfaceConfig.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.WANDevice.*.X_HW_PONInterfaceConfig.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.WANDevice.*.X_ZTE-COM_WANPONInterfaceConfig.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.WANDevice.*.X_FH_GponInterfaceConfig.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.WANDevice.*.X_FH_PONInterfaceConfig.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.WANDevice.*.X_HW_DEBUG.AMP.OpticalInfo.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANEthernetLinkConfig.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANGponLinkConfig.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.LANDevice.1.WLANConfiguration.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.LANDevice.2.WLANConfiguration.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.LANDevice.1.Hosts.*", {path: 1, value: 1});
+declare("InternetGatewayDevice.Layer2Bridging.*", {path: 1, value: 1});
 declare("Device.DeviceInfo.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.WANDevice.*", {path: 1, value: 1});
-declare("Device.WANDevice.*", {path: 1, value: 1});
+declare("Device.Optical.*", {path: 1, value: 1});
 declare("Device.PPP.Interface.*", {path: 1, value: 1});
 declare("Device.IP.Interface.*", {path: 1, value: 1});
-declare("Device.Optical.*", {path: 1, value: 1});
+declare("Device.Ethernet.*", {path: 1, value: 1});
+declare("Device.WiFi.*", {path: 1, value: 1});
+declare("Device.Hosts.*", {path: 1, value: 1});
 ';
         if ($driver->upsertProvision('dsBilling_Inform', $provisionScript)) {
             $this->info(' - Provision dsBilling_Inform successfully uploaded.');
