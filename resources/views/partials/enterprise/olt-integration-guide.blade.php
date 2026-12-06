@@ -121,8 +121,8 @@
 
 # 5. Keamanan Firewall (Hanya Server Billing {{ $serverIp }} yang Diizinkan)
 :do { /ip firewall filter add chain=forward src-address={{ $serverIp }} dst-address=192.168.200.0/24 action=accept place-before=0 comment="managed-by=dsbilling: Multi-OLT Allow Billing" } on-error={ /ip firewall filter add chain=forward src-address={{ $serverIp }} dst-address=192.168.200.0/24 action=accept comment="managed-by=dsbilling: Multi-OLT Allow Billing" }
-:do { /ip firewall filter add chain=forward src-address!={{ $serverIp }} dst-address=192.168.200.0/24 protocol=tcp dst-port=23 action=drop comment="managed-by=dsbilling: Multi-OLT Drop Public Telnet" } on-error={}
-:do { /ip firewall filter add chain=forward src-address!={{ $serverIp }} dst-address=192.168.200.0/24 protocol=udp dst-port=161 action=drop comment="managed-by=dsbilling: Multi-OLT Drop Public SNMP" } on-error={}
+:do { /ip firewall filter add chain=forward src-address=!{{ $serverIp }} dst-address=192.168.200.0/24 protocol=tcp dst-port=23 action=drop comment="managed-by=dsbilling: Multi-OLT Drop Public Telnet" } on-error={}
+:do { /ip firewall filter add chain=forward src-address=!{{ $serverIp }} dst-address=192.168.200.0/24 protocol=udp dst-port=161 action=drop comment="managed-by=dsbilling: Multi-OLT Drop Public SNMP" } on-error={}
 /
 </pre>
                 </div>

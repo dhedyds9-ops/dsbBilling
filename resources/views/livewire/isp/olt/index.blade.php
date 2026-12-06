@@ -219,10 +219,10 @@
 # 4. Masquerade Subnet OLT
 /ip firewall nat add chain=srcnat dst-address=192.168.200.0/24 action=masquerade comment="managed-by=dsbilling: Multi-OLT Masquerade"
 
-# 5. Filter Keamanan (Hanya Server Billing {{ $serverIp }}; src-address!= mencegah rule Drop memblokir billing)
+# 5. Filter Keamanan (Hanya Server Billing {{ $serverIp }}; src-address=! mencegah rule Drop memblokir billing)
 :do { /ip firewall filter add chain=forward src-address={{ $serverIp }} dst-address=192.168.200.0/24 action=accept place-before=0 comment="managed-by=dsbilling: Multi-OLT Allow Billing" } on-error={ /ip firewall filter add chain=forward src-address={{ $serverIp }} dst-address=192.168.200.0/24 action=accept comment="managed-by=dsbilling: Multi-OLT Allow Billing" }
-:do { /ip firewall filter add chain=forward src-address!={{ $serverIp }} dst-address=192.168.200.0/24 protocol=tcp dst-port=23 action=drop comment="managed-by=dsbilling: Multi-OLT Drop Public Telnet" } on-error={}
-:do { /ip firewall filter add chain=forward src-address!={{ $serverIp }} dst-address=192.168.200.0/24 protocol=udp dst-port=161 action=drop comment="managed-by=dsbilling: Multi-OLT Drop Public SNMP" } on-error={}
+:do { /ip firewall filter add chain=forward src-address=!{{ $serverIp }} dst-address=192.168.200.0/24 protocol=tcp dst-port=23 action=drop comment="managed-by=dsbilling: Multi-OLT Drop Public Telnet" } on-error={}
+:do { /ip firewall filter add chain=forward src-address=!{{ $serverIp }} dst-address=192.168.200.0/24 protocol=udp dst-port=161 action=drop comment="managed-by=dsbilling: Multi-OLT Drop Public SNMP" } on-error={}
 /
 </pre>
                         </div>
@@ -256,8 +256,8 @@
 /ip firewall nat add chain=srcnat dst-address=192.168.200.10 action=masquerade comment="managed-by=dsbilling: OLT Masquerade"
 
 :do { /ip firewall filter add chain=forward src-address={{ $serverIp }} dst-address=192.168.200.10 action=accept place-before=0 comment="managed-by=dsbilling: OLT Allow Billing" } on-error={ /ip firewall filter add chain=forward src-address={{ $serverIp }} dst-address=192.168.200.10 action=accept comment="managed-by=dsbilling: OLT Allow Billing" }
-:do { /ip firewall filter add chain=forward src-address!={{ $serverIp }} dst-address=192.168.200.10 protocol=tcp dst-port=23 action=drop comment="managed-by=dsbilling: OLT Drop Public Telnet" } on-error={}
-:do { /ip firewall filter add chain=forward src-address!={{ $serverIp }} dst-address=192.168.200.10 protocol=udp dst-port=161 action=drop comment="managed-by=dsbilling: OLT Drop Public SNMP" } on-error={}
+:do { /ip firewall filter add chain=forward src-address=!{{ $serverIp }} dst-address=192.168.200.10 protocol=tcp dst-port=23 action=drop comment="managed-by=dsbilling: OLT Drop Public Telnet" } on-error={}
+:do { /ip firewall filter add chain=forward src-address=!{{ $serverIp }} dst-address=192.168.200.10 protocol=udp dst-port=161 action=drop comment="managed-by=dsbilling: OLT Drop Public SNMP" } on-error={}
 /
 </pre>
                         </div>

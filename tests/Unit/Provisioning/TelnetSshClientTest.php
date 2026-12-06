@@ -85,7 +85,8 @@ class TelnetSshClientTest extends TestCase
 
         foreach ([$oltIndexBlade, $oltGuideBlade] as $blade) {
             $this->assertStringContainsString('place-before=0', $blade);
-            $this->assertStringContainsString('src-address!={{ $serverIp }}', $blade);
+            $this->assertStringContainsString('src-address=!{{ $serverIp }}', $blade);
+            $this->assertStringNotContainsString('src-address!={{ $serverIp }}', $blade);
             $this->assertStringNotContainsString('OLT Drop Public SNMP"] 0', $blade);
             $this->assertStringNotContainsString('Multi-OLT Drop Public SNMP"] 0', $blade);
         }
