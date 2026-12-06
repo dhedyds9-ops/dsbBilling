@@ -149,17 +149,25 @@ class SimpleTelnet
 
     public function login(string $username, string $password): void
     {
-        // Kirim initial newline untuk memicu prompt login jika OLT menunggu interaksi setelah banner
-        usleep(200000);
-        $this->write("\r\n");
+        // Jangan kirim \r\n sebelum membaca prompt awal: pada OLT C-Data, banner & "User name:"
+        // langsung dikirim saat connect sehingga \r\n prematur dianggap submit username kosong
+        // ("Please entry username!"). read() otomatis mengirim wake-up \r\n bila 2 detik sunyi.
+        $prompt = $this->read('/(User\s*name|Username|Login|login|user|account):|Please\s+entry\s+username!?/i');
+        if (stripos($prompt, 'Please entry username') !== false) {
+            $this->read('/(User\s*name|Username|Login|login|user|account):/i');
+        }
+        usleep(150000);
+        $this->write(trim($username) . "\r");
 
-        $this->read('/(User\s*name|Username|Login|login|user|account):/i');
-        usleep(200000); 
-        $this->write(trim($username) . "\r\n");
-
-        $this->read('/(Password|password|pass|word):/i');
-        usleep(200000); 
-        $this->write(trim($password) . "\r\n");
+        $afterUser = $this->read('/(Password|password|pass|word):|Please\s+entry\s+username!?/i');
+        if (stripos($afterUser, 'Please entry username') !== false) {
+            $this->read('/(User\s*name|Username|Login|login|user|account):/i');
+            usleep(150000);
+            $this->write(trim($username) . "\r");
+            $this->read('/(Password|password|pass|word):/i');
+        }
+        usleep(150000);
+        $this->write(trim($password) . "\r");
 
         $this->read('/[>#]/');
     }

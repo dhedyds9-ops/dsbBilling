@@ -205,27 +205,24 @@
 :do { /ip firewall filter remove [find comment~"managed-by=dsbilling: Multi-OLT"] } on-error={ :nothing }
 
 # 1. Forwarding Port OLT #1 (IP Lokal: 192.168.200.10)
-/ip firewall nat add chain=dstnat protocol=udp dst-port=1611 dst-address-type=local action=dst-nat to-addresses=192.168.200.10 to-ports=161 comment="managed-by=dsbilling: Multi-OLT 1 SNMP"
-/ip firewall nat add chain=dstnat protocol=tcp dst-port=2301 dst-address-type=local action=dst-nat to-addresses=192.168.200.10 to-ports=23 comment="managed-by=dsbilling: Multi-OLT 1 Telnet"
+:do { /ip firewall nat add chain=dstnat src-address={{ $serverIp }} protocol=udp dst-port=1611 dst-address-type=local action=dst-nat to-addresses=192.168.200.10 to-ports=161 place-before=0 comment="managed-by=dsbilling: Multi-OLT 1 SNMP" } on-error={ /ip firewall nat add chain=dstnat src-address={{ $serverIp }} protocol=udp dst-port=1611 dst-address-type=local action=dst-nat to-addresses=192.168.200.10 to-ports=161 comment="managed-by=dsbilling: Multi-OLT 1 SNMP" }
+:do { /ip firewall nat add chain=dstnat src-address={{ $serverIp }} protocol=tcp dst-port=2301 dst-address-type=local action=dst-nat to-addresses=192.168.200.10 to-ports=23 place-before=0 comment="managed-by=dsbilling: Multi-OLT 1 Telnet" } on-error={ /ip firewall nat add chain=dstnat src-address={{ $serverIp }} protocol=tcp dst-port=2301 dst-address-type=local action=dst-nat to-addresses=192.168.200.10 to-ports=23 comment="managed-by=dsbilling: Multi-OLT 1 Telnet" }
 
 # 2. Forwarding Port OLT #2 (IP Lokal: 192.168.200.11)
-/ip firewall nat add chain=dstnat protocol=udp dst-port=1612 dst-address-type=local action=dst-nat to-addresses=192.168.200.11 to-ports=161 comment="managed-by=dsbilling: Multi-OLT 2 SNMP"
-/ip firewall nat add chain=dstnat protocol=tcp dst-port=2302 dst-address-type=local action=dst-nat to-addresses=192.168.200.11 to-ports=23 comment="managed-by=dsbilling: Multi-OLT 2 Telnet"
+:do { /ip firewall nat add chain=dstnat src-address={{ $serverIp }} protocol=udp dst-port=1612 dst-address-type=local action=dst-nat to-addresses=192.168.200.11 to-ports=161 place-before=0 comment="managed-by=dsbilling: Multi-OLT 2 SNMP" } on-error={ /ip firewall nat add chain=dstnat src-address={{ $serverIp }} protocol=udp dst-port=1612 dst-address-type=local action=dst-nat to-addresses=192.168.200.11 to-ports=161 comment="managed-by=dsbilling: Multi-OLT 2 SNMP" }
+:do { /ip firewall nat add chain=dstnat src-address={{ $serverIp }} protocol=tcp dst-port=2302 dst-address-type=local action=dst-nat to-addresses=192.168.200.11 to-ports=23 place-before=0 comment="managed-by=dsbilling: Multi-OLT 2 Telnet" } on-error={ /ip firewall nat add chain=dstnat src-address={{ $serverIp }} protocol=tcp dst-port=2302 dst-address-type=local action=dst-nat to-addresses=192.168.200.11 to-ports=23 comment="managed-by=dsbilling: Multi-OLT 2 Telnet" }
 
 # 3. Forwarding Port OLT #3 (IP Lokal: 192.168.200.12)
-/ip firewall nat add chain=dstnat protocol=udp dst-port=1613 dst-address-type=local action=dst-nat to-addresses=192.168.200.12 to-ports=161 comment="managed-by=dsbilling: Multi-OLT 3 SNMP"
-/ip firewall nat add chain=dstnat protocol=tcp dst-port=2303 dst-address-type=local action=dst-nat to-addresses=192.168.200.12 to-ports=23 comment="managed-by=dsbilling: Multi-OLT 3 Telnet"
+:do { /ip firewall nat add chain=dstnat src-address={{ $serverIp }} protocol=udp dst-port=1613 dst-address-type=local action=dst-nat to-addresses=192.168.200.12 to-ports=161 place-before=0 comment="managed-by=dsbilling: Multi-OLT 3 SNMP" } on-error={ /ip firewall nat add chain=dstnat src-address={{ $serverIp }} protocol=udp dst-port=1613 dst-address-type=local action=dst-nat to-addresses=192.168.200.12 to-ports=161 comment="managed-by=dsbilling: Multi-OLT 3 SNMP" }
+:do { /ip firewall nat add chain=dstnat src-address={{ $serverIp }} protocol=tcp dst-port=2303 dst-address-type=local action=dst-nat to-addresses=192.168.200.12 to-ports=23 place-before=0 comment="managed-by=dsbilling: Multi-OLT 3 Telnet" } on-error={ /ip firewall nat add chain=dstnat src-address={{ $serverIp }} protocol=tcp dst-port=2303 dst-address-type=local action=dst-nat to-addresses=192.168.200.12 to-ports=23 comment="managed-by=dsbilling: Multi-OLT 3 Telnet" }
 
 # 4. Masquerade Subnet OLT
 /ip firewall nat add chain=srcnat dst-address=192.168.200.0/24 action=masquerade comment="managed-by=dsbilling: Multi-OLT Masquerade"
 
-# 5. Filter Keamanan (Hanya Server Billing {{ $serverIp }})
-:do { /ip firewall filter add chain=forward src-address={{ $serverIp }} dst-address=192.168.200.0/24 action=accept comment="managed-by=dsbilling: Multi-OLT Allow Billing" } on-error={}
-:do { /ip firewall filter add chain=forward dst-address=192.168.200.0/24 protocol=tcp dst-port=23 action=drop comment="managed-by=dsbilling: Multi-OLT Drop Public Telnet" } on-error={}
-:do { /ip firewall filter add chain=forward dst-address=192.168.200.0/24 protocol=udp dst-port=161 action=drop comment="managed-by=dsbilling: Multi-OLT Drop Public SNMP" } on-error={}
-:do { /ip firewall filter move [find comment="managed-by=dsbilling: Multi-OLT Drop Public SNMP"] 0 } on-error={}
-:do { /ip firewall filter move [find comment="managed-by=dsbilling: Multi-OLT Drop Public Telnet"] 0 } on-error={}
-:do { /ip firewall filter move [find comment="managed-by=dsbilling: Multi-OLT Allow Billing"] 0 } on-error={}
+# 5. Filter Keamanan (Hanya Server Billing {{ $serverIp }}; src-address!= mencegah rule Drop memblokir billing)
+:do { /ip firewall filter add chain=forward src-address={{ $serverIp }} dst-address=192.168.200.0/24 action=accept place-before=0 comment="managed-by=dsbilling: Multi-OLT Allow Billing" } on-error={ /ip firewall filter add chain=forward src-address={{ $serverIp }} dst-address=192.168.200.0/24 action=accept comment="managed-by=dsbilling: Multi-OLT Allow Billing" }
+:do { /ip firewall filter add chain=forward src-address!={{ $serverIp }} dst-address=192.168.200.0/24 protocol=tcp dst-port=23 action=drop comment="managed-by=dsbilling: Multi-OLT Drop Public Telnet" } on-error={}
+:do { /ip firewall filter add chain=forward src-address!={{ $serverIp }} dst-address=192.168.200.0/24 protocol=udp dst-port=161 action=drop comment="managed-by=dsbilling: Multi-OLT Drop Public SNMP" } on-error={}
 /
 </pre>
                         </div>
@@ -254,16 +251,13 @@
 :do { /ip firewall nat remove [find comment~"managed-by=dsbilling: OLT"] } on-error={ :nothing }
 :do { /ip firewall filter remove [find comment~"managed-by=dsbilling: OLT"] } on-error={ :nothing }
 
-/ip firewall nat add chain=dstnat protocol=udp dst-port=161 dst-address-type=local action=dst-nat to-addresses=192.168.200.10 to-ports=161 comment="managed-by=dsbilling: OLT SNMP"
-/ip firewall nat add chain=dstnat protocol=tcp dst-port=23 dst-address-type=local action=dst-nat to-addresses=192.168.200.10 to-ports=23 comment="managed-by=dsbilling: OLT Telnet"
+:do { /ip firewall nat add chain=dstnat src-address={{ $serverIp }} protocol=udp dst-port=161 dst-address-type=local action=dst-nat to-addresses=192.168.200.10 to-ports=161 place-before=0 comment="managed-by=dsbilling: OLT SNMP" } on-error={ /ip firewall nat add chain=dstnat src-address={{ $serverIp }} protocol=udp dst-port=161 dst-address-type=local action=dst-nat to-addresses=192.168.200.10 to-ports=161 comment="managed-by=dsbilling: OLT SNMP" }
+:do { /ip firewall nat add chain=dstnat src-address={{ $serverIp }} protocol=tcp dst-port=23 dst-address-type=local action=dst-nat to-addresses=192.168.200.10 to-ports=23 place-before=0 comment="managed-by=dsbilling: OLT Telnet" } on-error={ /ip firewall nat add chain=dstnat src-address={{ $serverIp }} protocol=tcp dst-port=23 dst-address-type=local action=dst-nat to-addresses=192.168.200.10 to-ports=23 comment="managed-by=dsbilling: OLT Telnet" }
 /ip firewall nat add chain=srcnat dst-address=192.168.200.10 action=masquerade comment="managed-by=dsbilling: OLT Masquerade"
 
-:do { /ip firewall filter add chain=forward src-address={{ $serverIp }} dst-address=192.168.200.10 action=accept comment="managed-by=dsbilling: OLT Allow Billing" } on-error={}
-:do { /ip firewall filter add chain=forward dst-address=192.168.200.10 protocol=tcp dst-port=23 action=drop comment="managed-by=dsbilling: OLT Drop Public Telnet" } on-error={}
-:do { /ip firewall filter add chain=forward dst-address=192.168.200.10 protocol=udp dst-port=161 action=drop comment="managed-by=dsbilling: OLT Drop Public SNMP" } on-error={}
-:do { /ip firewall filter move [find comment="managed-by=dsbilling: OLT Drop Public SNMP"] 0 } on-error={}
-:do { /ip firewall filter move [find comment="managed-by=dsbilling: OLT Drop Public Telnet"] 0 } on-error={}
-:do { /ip firewall filter move [find comment="managed-by=dsbilling: OLT Allow Billing"] 0 } on-error={}
+:do { /ip firewall filter add chain=forward src-address={{ $serverIp }} dst-address=192.168.200.10 action=accept place-before=0 comment="managed-by=dsbilling: OLT Allow Billing" } on-error={ /ip firewall filter add chain=forward src-address={{ $serverIp }} dst-address=192.168.200.10 action=accept comment="managed-by=dsbilling: OLT Allow Billing" }
+:do { /ip firewall filter add chain=forward src-address!={{ $serverIp }} dst-address=192.168.200.10 protocol=tcp dst-port=23 action=drop comment="managed-by=dsbilling: OLT Drop Public Telnet" } on-error={}
+:do { /ip firewall filter add chain=forward src-address!={{ $serverIp }} dst-address=192.168.200.10 protocol=udp dst-port=161 action=drop comment="managed-by=dsbilling: OLT Drop Public SNMP" } on-error={}
 /
 </pre>
                         </div>
