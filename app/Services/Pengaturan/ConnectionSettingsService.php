@@ -338,22 +338,17 @@ class ConnectionSettingsService
             $resp = @fread($fp, 1024);
             $md = stream_get_meta_data($fp);
             fclose($fp);
-            if ($resp || $md['timed_out']) {
+
+            if ($resp !== false && $resp !== '') {
                 $success = true;
                 $message = "Radius server {$host}:{$authPort} merespons.";
+            } elseif (!empty($md['timed_out'])) {
+                $message = "Timeout: Radius server {$host}:{$authPort} tidak merespons dalam {$timeout}s (cek firewall UDP {$authPort} atau service FreeRADIUS).";
             } else {
-                $success = true;
-                $message = "Port UDP {$host}:{$authPort} dapat dijangkau (Access-Request dikirim).";
+                $message = "Koneksi UDP ke {$host}:{$authPort} ditolak (Connection refused). Pastikan service FreeRADIUS aktif (scripts/setup-freeradius.sh).";
             }
         } else {
-            $tcpFp = @fsockopen($host, $authPort, $errno, $errstr, $timeout);
-            if ($tcpFp) {
-                fclose($tcpFp);
-                $success = true;
-                $message = "Host {$host} dapat dijangkau pada port {$authPort}.";
-            } else {
-                $message = "Tidak dapat terhubung ke {$host}:{$authPort} - {$errstr}";
-            }
+            $message = "Tidak dapat membuka koneksi UDP ke {$host}:{$authPort} - {$errstr}";
         }
 
         Event::dispatch(new ConnectionTestedEvent(

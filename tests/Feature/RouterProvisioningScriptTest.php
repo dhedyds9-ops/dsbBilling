@@ -142,4 +142,31 @@ class RouterProvisioningScriptTest extends TestCase
             'Authorization' => 'Bearer ' . $modalData['token'],
         ])->get('/api/v1/provision/router')->assertStatus(403);
     }
+
+    public function test_v7_script_avoids_invalid_policy_names_inline_v6_proxy_syntax_and_unescaped_special_chars(): void
+    {
+        config(['app.url' => 'https://winets.dsbill.web.id']);
+        config(['radius.secret' => 'Sec$ret"123\\']);
+
+        $router = $this->createRouter([
+            'name' => 'PC_Dedy',
+            'password' => 'Pass$word"123',
+            'routeros_version' => 'v7',
+        ]);
+
+        $script = app(RouterProvisioningScriptGenerator::class)->generateScript($router, 'ether1', ['version' => 'v7']);
+
+        // RouterOS v7 removed !dude policy and auto-denies unlisted policies
+        $this->assertStringContainsString('/user group add name=dsb-api policy=api,read,write,policy,test comment="managed-by=dsbilling"', $script);
+        $this->assertStringNotContainsString('!dude', $script);
+        $this->assertStringNotContainsString('!romon', $script);
+
+        // v7 proxy rule must not embed v6 redirect-to= inside on-error (parser error at column 201)
+        $this->assertStringContainsString('action=redirect action-data="https://winets.dsbill.web.id/bayar-tagihan"', $script);
+        $this->assertStringNotContainsString('redirect-to=', $script);
+
+        // Escaped special characters inside RouterOS double-quoted strings
+        $this->assertStringContainsString('secret="Sec\$ret\\"123\\\\"', $script);
+        $this->assertStringContainsString('password="Pass\$word\\"123"', $script);
+    }
 }

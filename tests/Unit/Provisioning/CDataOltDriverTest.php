@@ -516,4 +516,41 @@ class CDataOltDriverTest extends TestCase
         $this->assertEquals('GPON 0/0/1', $ports[0]['port_name']);
         $this->assertEquals('GPON 0/0/2', $ports[1]['port_name']);
     }
+
+    public function test_cdata_driver_short_circuits_repeated_cli_attempts_after_initial_failure(): void
+    {
+        $olt = Olt::create([
+            'name' => 'CDATA-WAN',
+            'code' => 'OLT-WAN',
+            'ip_address' => '127.0.0.1',
+            'host' => '127.0.0.1',
+            'cli_port' => 65432,
+            'community' => 'public',
+            'branch_id' => $this->branch->id,
+            'status' => 'active',
+            'type' => 'cdata',
+            'pon_type' => 'gpon',
+            'pon_port_count' => 4,
+        ]);
+
+        $driver = new CDataOltDriver($olt);
+        $ref = new ReflectionClass(CDataOltDriver::class);
+        $initCli = $ref->getMethod('initializeCli');
+        $initCli->setAccessible(true);
+        $cliUnavailableProp = $ref->getProperty('cliUnavailable');
+        $cliUnavailableProp->setAccessible(true);
+
+        // Missing credentials immediately marks cliUnavailable=true
+        try {
+            $initCli->invoke($driver);
+            $this->fail('Expected RuntimeException when CLI credentials are missing');
+        } catch (\RuntimeException $e) {
+            $this->assertTrue($cliUnavailableProp->getValue($driver));
+        }
+
+        // Subsequent call fails fast with cached unavailability message
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('tidak dapat dihubungi pada siklus polling ini');
+        $initCli->invoke($driver);
+    }
 }

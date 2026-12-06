@@ -78,6 +78,7 @@ return [
         'snmp_community_write' => 'private',
         'cli_mode'           => 'telnet',
         'timeout_seconds'    => 10,
+        'cli_timeout_seconds' => 8,
         'polling_interval_minutes' => 5,
     ],
 

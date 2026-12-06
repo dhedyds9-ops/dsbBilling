@@ -36,6 +36,7 @@ class CDataOltDriver extends BaseOltDriver
     protected ?bool $cachedIsEpon = null;
     protected ?array $cachedCliParsedOnus = null;
     protected ?array $macsCache = null;
+    protected bool $cliUnavailable = false;
 
     public function __construct(Olt $olt)
     {
@@ -66,24 +67,39 @@ class CDataOltDriver extends BaseOltDriver
             return;
         }
 
+        if ($this->cliUnavailable) {
+            throw new \RuntimeException("CLI OLT #{$this->olt->id} tidak dapat dihubungi pada siklus polling ini.");
+        }
+
         if (empty($this->olt->username) || empty($this->olt->password)) {
+            $this->cliUnavailable = true;
             throw new \RuntimeException(
                 "Kredensial CLI OLT #{$this->olt->id} belum dikonfigurasi. " .
                 "Isi username/password pada data OLT sebelum menjalankan operasi CLI."
             );
         }
 
-        $port = (int)($this->olt->cli_port ?: 23);
+        $port = (int)($this->olt->cli_port ?: ($this->olt->port ?: 23));
+        $mode = ($this->olt->cli_mode ?: $this->cliMode) ?: 'telnet';
+        $timeout = max(3, (int)config('olt-drivers.defaults.cli_timeout_seconds', 8));
 
-        $this->cli = new \App\Services\Adapters\Provisioning\Support\TelnetSshClient();
-        $this->cli->connect(
-            $this->olt->ip_address,
-            $this->olt->username,
-            $this->olt->password,
-            $this->cliMode ?: 'telnet',
-            $port,
-            $this->olt->enable_secret ?? ''
-        );
+        try {
+            $client = new \App\Services\Adapters\Provisioning\Support\TelnetSshClient();
+            $client->connect(
+                $this->olt->ip_address,
+                $this->olt->username,
+                $this->olt->password,
+                $mode,
+                $port,
+                $this->olt->enable_secret ?? '',
+                $timeout
+            );
+            $this->cli = $client;
+        } catch (\Throwable $e) {
+            $this->cli = null;
+            $this->cliUnavailable = true;
+            throw $e;
+        }
     }
 
     public function getTemperature(): float

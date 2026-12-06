@@ -48,9 +48,18 @@ class RouterProvisioningScriptGenerator
         );
     }
 
+    /**
+     * Escape characters that have special meaning inside RouterOS double-quoted strings.
+     */
+    private static function escapeRouterOsString(string $value): string
+    {
+        return str_replace(['\\', '"', '$'], ['\\\\', '\\"', '\\$'], $value);
+    }
+
     public function generateScript(Router $router, string $uplinkInterface = 'ether1', array $options = []): string
     {
         $uplinkInterface = trim($uplinkInterface) !== '' ? trim($uplinkInterface) : 'ether1';
+        $safeUplink = self::escapeRouterOsString($uplinkInterface);
         $rosVersion = strtolower((string) ($options['version'] ?? $router->routeros_version ?? 'v7'));
         $isRosV6 = str_contains($rosVersion, '6');
 
@@ -98,10 +107,13 @@ class RouterProvisioningScriptGenerator
         if ($isVpn) {
             $vpnUser = 'dsb-vpn-' . (strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $router->name ?: 'router')) ?: 'router');
             $vpnPass = !empty($options['vpn_password']) ? (string) $options['vpn_password'] : Str::random(16);
+            $safeVpnUser = self::escapeRouterOsString($vpnUser);
+            $safeVpnPass = self::escapeRouterOsString($vpnPass);
+            $safeVpnEndpoint = self::escapeRouterOsString($vpnServerEndpoint);
             $lines[] = "# 0. Tunnel VPN Client ke VPS dsBilling (Pastikan akun ini didaftarkan di /etc/ppp/chap-secrets VPS)";
             $lines[] = "# Format di VPS: \"{$vpnUser} * {$vpnPass} *\"";
             $lines[] = ":do { /interface pptp-client remove [find comment~\"managed-by=dsbilling\"] } on-error={}";
-            $lines[] = ":do { /interface pptp-client add name=\"dsb-vpn-tunnel\" connect-to=\"{$vpnServerEndpoint}\" user=\"{$vpnUser}\" password=\"{$vpnPass}\" allow=mschap2 disabled=no comment=\"managed-by=dsbilling: VPN Tunnel\" } on-error={ :put \"VPN tunnel gagal dibuat, periksa versi/paket PPP.\" }";
+            $lines[] = ":do { /interface pptp-client add name=\"dsb-vpn-tunnel\" connect-to=\"{$safeVpnEndpoint}\" user=\"{$safeVpnUser}\" password=\"{$safeVpnPass}\" allow=mschap2 disabled=no comment=\"managed-by=dsbilling: VPN Tunnel\" } on-error={ :put \"VPN tunnel gagal dibuat, periksa versi/paket PPP.\" }";
             $lines[] = "";
         }
 
@@ -116,10 +128,15 @@ class RouterProvisioningScriptGenerator
             ]);
         }
 
+        $safeApiUser = self::escapeRouterOsString($apiUsername);
+        $safeApiPass = self::escapeRouterOsString($apiPassword);
+
+        // Hanya cantumkan policy yang diizinkan; policy lain otomatis dinonaktifkan di ROS v6 & v7
+        // (menghindari error 'input does not match any value of policy' untuk !dude/!romon di ROS v7).
         $lines[] = "# 1. API User & Group";
-        $lines[] = ":do { /user group add name=dsb-api policy=api,read,write,policy,test,!local,!telnet,!ssh,!ftp,!reboot,!winbox,!password,!web,!sniff,!sensitive,!romon,!dude comment=\"managed-by=dsbilling\" } on-error={ /user group set [find name=dsb-api] policy=api,read,write,policy,test,!local,!telnet,!ssh,!ftp,!reboot,!winbox,!password,!web,!sniff,!sensitive,!romon,!dude }";
-        $lines[] = ":do { /user add name=\"{$apiUsername}\" password=\"{$apiPassword}\" group=dsb-api comment=\"managed-by=dsbilling\" } on-error={ /user set [find name=\"{$apiUsername}\"] password=\"{$apiPassword}\" group=dsb-api }";
-        $lines[] = "/ip service set api disabled=no";
+        $lines[] = ":do { /user group add name=dsb-api policy=api,read,write,policy,test comment=\"managed-by=dsbilling\" } on-error={ :do { /user group set [find name=dsb-api] policy=api,read,write,policy,test } on-error={} }";
+        $lines[] = ":do { /user add name=\"{$safeApiUser}\" password=\"{$safeApiPass}\" group=dsb-api comment=\"managed-by=dsbilling\" } on-error={ :do { /user set [find name=\"{$safeApiUser}\"] password=\"{$safeApiPass}\" group=dsb-api } on-error={} }";
+        $lines[] = ":do { /ip service set api disabled=no } on-error={}";
         $lines[] = "";
 
         // 2. RADIUS Client Configuration
@@ -144,8 +161,9 @@ class RouterProvisioningScriptGenerator
             }
         }
 
+        $safeRadiusSecret = self::escapeRouterOsString($radiusSecret);
         $lines[] = "# 2. RADIUS Client, CoA, & PPP/Hotspot AAA";
-        $lines[] = ":do { /radius add address={$radiusHost} secret=\"{$radiusSecret}\" service=ppp,hotspot,login authentication-port=1812 accounting-port=1813 timeout=3000ms comment=\"managed-by=dsbilling\" } on-error={ /radius set [find comment~\"managed-by=dsbilling\"] address={$radiusHost} secret=\"{$radiusSecret}\" service=ppp,hotspot,login authentication-port=1812 accounting-port=1813 timeout=3000ms }";
+        $lines[] = ":do { /radius add address={$radiusHost} secret=\"{$safeRadiusSecret}\" service=ppp,hotspot,login authentication-port=1812 accounting-port=1813 timeout=3000ms comment=\"managed-by=dsbilling\" } on-error={ :do { /radius set [find comment~\"managed-by=dsbilling\"] address={$radiusHost} secret=\"{$safeRadiusSecret}\" service=ppp,hotspot,login authentication-port=1812 accounting-port=1813 timeout=3000ms } on-error={} }";
         $lines[] = ":do { /radius incoming set accept=yes port=3799 } on-error={ :put \"Radius incoming configured\" }";
         $lines[] = ":do { /ip pool add name=pool-pppoe ranges=10.20.20.2-10.20.20.254 comment=\"managed-by=dsbilling\" } on-error={}";
         $lines[] = ":do { /ppp profile add name=\"dsb-pppoe\" local-address=10.20.20.1 remote-address=pool-pppoe dns-server=8.8.8.8,1.1.1.1 comment=\"managed-by=dsbilling: PPPoE Profile\" } on-error={ /ppp profile set [find name=\"dsb-pppoe\"] local-address=10.20.20.1 remote-address=pool-pppoe dns-server=8.8.8.8,1.1.1.1 }";
@@ -161,7 +179,7 @@ class RouterProvisioningScriptGenerator
         foreach ($profiles as $profile) {
             if ($profile->vlan_id) {
                 $vlanName = "dsb-vlan-{$profile->vlan_id}";
-                $lines[] = ":do { /interface vlan add name=\"{$vlanName}\" vlan-id={$profile->vlan_id} interface=\"{$uplinkInterface}\" comment=\"managed-by=dsbilling\" } on-error={ :put \"VLAN {$profile->vlan_id} exists\" }";
+                $lines[] = ":do { /interface vlan add name=\"{$vlanName}\" vlan-id={$profile->vlan_id} interface=\"{$safeUplink}\" comment=\"managed-by=dsbilling\" } on-error={ :put \"VLAN {$profile->vlan_id} exists\" }";
 
                 if ($profile->type === 'pppoe') {
                     $serverName = "dsb-pppoe-{$profile->vlan_id}";
@@ -185,12 +203,13 @@ class RouterProvisioningScriptGenerator
 
         $lines[] = "# 4.2 Web Proxy Internal MikroTik untuk Redirect HTTP ke Halaman Tagihan";
         $lines[] = ":do { /ip proxy set enabled=yes port=8080 max-cache-size=none cache-on-disk=no anonymous=no } on-error={}";
-        $lines[] = ":do { /ip firewall filter add chain=input action=drop protocol=tcp dst-port=8080 in-interface=\"{$uplinkInterface}\" comment=\"managed-by=dsbilling: Block External Web Proxy\" } on-error={}";
-        $redirectTarget = "{$billingBaseUrl}/bayar-tagihan";
+        $lines[] = ":do { /ip firewall filter add chain=input action=drop protocol=tcp dst-port=8080 in-interface=\"{$safeUplink}\" comment=\"managed-by=dsbilling: Block External Web Proxy\" } on-error={}";
+        $redirectTarget = self::escapeRouterOsString("{$billingBaseUrl}/bayar-tagihan");
         if ($isRosV6) {
             $lines[] = ":do { /ip proxy access add action=deny redirect-to=\"{$redirectTarget}\" comment=\"managed-by=dsbilling: Redirect Isolir\" } on-error={}";
         } else {
-            $lines[] = ":do { /ip proxy access add action=redirect action-data=\"{$redirectTarget}\" comment=\"managed-by=dsbilling: Redirect Isolir\" } on-error={ :do { /ip proxy access add action=deny redirect-to=\"{$redirectTarget}\" comment=\"managed-by=dsbilling: Redirect Isolir\" } on-error={} }";
+            // RouterOS memvalidasi sintaks seluruh baris sebelum dieksekusi; jangan gabungkan parameter v6 (redirect-to) di blok on-error v7.
+            $lines[] = ":do { /ip proxy access add action=redirect action-data=\"{$redirectTarget}\" comment=\"managed-by=dsbilling: Redirect Isolir\" } on-error={}";
         }
         $lines[] = "";
 
