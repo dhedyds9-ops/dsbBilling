@@ -10,12 +10,17 @@ use App\Models\ISP\PPPoEUser;
 use App\Models\ISP\RadiusAccounting;
 use App\Models\ISP\Router;
 use App\Models\ISP\Voucher;
+use App\Services\ISP\Accounting\RadiusTimestampNormalizer;
 use App\Support\UptimeParser;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class OnlineSessionStore
 {
+    public function __construct(
+        private readonly RadiusTimestampNormalizer $timestampNormalizer,
+    ) {}
+
     public function upsertPppoeFromRouter(Router $router, array $sessions, ?string $source = 'router_poller'): array
     {
         $stored = [];
@@ -37,8 +42,8 @@ class OnlineSessionStore
             $key = OnlineSession::buildSessionKey('pppoe', $router->ip_address, $name, $caller, $address);
             $keys[] = $key;
 
-            $startedAt = !empty($s['session_started_at']) && is_string($s['session_started_at'])
-                ? \Illuminate\Support\Carbon::parse($s['session_started_at'])
+            $startedAt = !empty($s['session_started_at'])
+                ? $this->timestampNormalizer->parse($s['session_started_at'])
                 : (!empty($s['uptime']) ? UptimeParser::toDateTime((string)$s['uptime']) : null);
 
             try {
@@ -104,8 +109,8 @@ class OnlineSessionStore
             $key = OnlineSession::buildSessionKey('hotspot', $router->ip_address, $user, $mac, $address . '|' . $server);
             $keys[] = $key;
 
-            $startedAt = !empty($s['session_started_at']) && is_string($s['session_started_at'])
-                ? \Illuminate\Support\Carbon::parse($s['session_started_at'])
+            $startedAt = !empty($s['session_started_at'])
+                ? $this->timestampNormalizer->parse($s['session_started_at'])
                 : (!empty($s['uptime']) ? UptimeParser::toDateTime((string)$s['uptime']) : null);
 
             try {

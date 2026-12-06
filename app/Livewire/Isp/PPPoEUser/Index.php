@@ -173,7 +173,7 @@ class Index extends BaseNetworkComponent
         $serviceProfile = $pppoeUser->serviceProfile;
 
         $invoiceService->createInvoice(
-            $contract,
+            $contract->customer_id,
             Auth::id(),
             [
                 [
@@ -182,6 +182,13 @@ class Index extends BaseNetworkComponent
                     'unit_price' => $pppoeUser->subscription?->recurring_price ?? 0,
                 ],
             ],
+            null,
+            null,
+            null,
+            $contract->id,
+            'IDR',
+            'unpaid',
+            $pppoeUser->customer_service_id,
         );
 
         session()->flash('success', 'Invoice untuk renew berhasil dibuat!');

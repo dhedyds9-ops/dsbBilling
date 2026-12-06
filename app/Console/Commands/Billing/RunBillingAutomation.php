@@ -116,7 +116,7 @@ class RunBillingAutomation extends Command
             try {
                 Invoice::with(['customer'])
                     ->whereIn('status', ['overdue'])
-                    ->where('due_date', '<', now())
+                    ->where('due_date', '<', now()->startOfDay())
                     ->chunkById(50, function ($invoices) use ($provisioning, &$stats, $dryRun) {
                         foreach ($invoices as $invoice) {
                             // Skip jika masih dalam grace period / janji bayar
@@ -127,6 +127,7 @@ class RunBillingAutomation extends Command
                             }
 
                             $services = CustomerService::where('customer_id', $invoice->customer_id)
+                                ->when($invoice->customer_service_id, fn ($query) => $query->whereKey($invoice->customer_service_id))
                                 ->where('status', 'active')
                                 ->get();
 

@@ -34,10 +34,11 @@ class InvoiceService
         ?int $contractId = null,
         string $currency = 'IDR',
         string $status = 'unpaid',
+        ?int $customerServiceId = null,
     ): Invoice {
         return DB::transaction(function () use (
             $customerId, $userId, $items, $issueDate, $dueDate,
-            $invoiceNumber, $contractId, $currency, $status
+            $invoiceNumber, $contractId, $currency, $status, $customerServiceId
         ) {
             $resolvedInvoiceNumber = $invoiceNumber ?? 'INV-' . date('Ymd') . '-' . strtoupper(\Illuminate\Support\Str::random(6));
 
@@ -54,6 +55,7 @@ class InvoiceService
                 'uuid' => (string) Str::uuid(),
                 'customer_id' => $customerId,
                 'contract_id' => $contractId,
+                'customer_service_id' => $customerServiceId,
                 'invoice_number' => $resolvedInvoiceNumber,
                 'issue_date' => $issueDate ?? now(),
                 'due_date' => $dueDate ?? now()->addDays((int) \App\Models\Setting::getValue('billing.due_days', 7)),
@@ -135,6 +137,10 @@ class InvoiceService
             $invoice->update([
                 'customer_id' => $customerId,
                 'contract_id' => $contractId ?? $invoice->contract_id,
+                'customer_service_id' => (int) $invoice->customer_id === $customerId
+                    && ($contractId === null || (int) $invoice->contract_id === $contractId)
+                    ? $invoice->customer_service_id
+                    : null,
                 'invoice_number' => $invoiceNumber ?? $invoice->invoice_number,
                 'issue_date' => $issueDate ?? $invoice->issue_date,
                 'due_date' => $dueDate ?? $invoice->due_date,

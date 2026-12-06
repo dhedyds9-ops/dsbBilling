@@ -219,8 +219,11 @@
                             $dynamicId = $cust ? $cust->display_id : '-';
                             $layanan = 'Hotspot';
                             $loginDate = $user->latestAccounting?->acct_start_time ?? $user->activeSession?->session_started_at;
-                            $tglLogin = $loginDate ? $loginDate->format('d-m-Y H:i') : '-';
-                            $tglLogout = $user->latestAccounting?->acct_stop_time ? $user->latestAccounting->acct_stop_time->format('d-m-Y H:i') : '-';
+                            $displayTimezone = config('app.timezone', 'Asia/Jakarta');
+                            $tglLogin = $loginDate ? $loginDate->copy()->setTimezone($displayTimezone)->format('d-m-Y H:i') : '-';
+                            $tglLogout = $user->latestAccounting?->acct_stop_time
+                                ? $user->latestAccounting->acct_stop_time->copy()->setTimezone($displayTimezone)->format('d-m-Y H:i')
+                                : '-';
                             $onuDevice = $user->onu_device;
                             $currentIp = $user->ip_address ?? $user->static_ip;
                             $packageName = $user->resolved_service_profile?->name ?? $user->serviceProfile?->name;

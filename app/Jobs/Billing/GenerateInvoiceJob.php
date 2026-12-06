@@ -44,6 +44,7 @@ class GenerateInvoiceJob implements ShouldQueue
                 'uuid' => (string) Str::uuid(),
                 'customer_id' => $this->subscription->customer_id,
                 'contract_id' => $this->subscription->contract_id,
+                'customer_service_id' => $this->subscription->customer_service_id,
                 'invoice_number' => $invoiceNumber,
                 'issue_date' => now(),
                 'due_date' => now()->addDays((int) \App\Models\Setting::getValue('billing.due_days', 7)),

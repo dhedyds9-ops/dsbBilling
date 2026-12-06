@@ -16,6 +16,7 @@ class ReactivateCustomerJob implements ShouldQueue
 
     public function __construct(
         public readonly Invoice $invoice,
+        public readonly ?int $customerServiceId = null,
     ) {}
 
     public function handle(\App\Services\ISP\ISPProvisioningService $provisioningService): void
@@ -25,14 +26,11 @@ class ReactivateCustomerJob implements ShouldQueue
             return;
         }
 
-        // 1. Pastikan status Customer dipulihkan menjadi active
-        \App\Models\CRM\Customer::withoutGlobalScopes()
-            ->where('id', $customerId)
-            ->update(['status' => 'active']);
+        $customerServiceId = $this->customerServiceId ?? $this->invoice->customer_service_id;
 
-        // 2. Pulihkan semua CustomerService milik pelanggan
         $customerServices = CustomerService::withoutGlobalScopes()
             ->where('customer_id', $customerId)
+            ->when($customerServiceId, fn ($query) => $query->whereKey($customerServiceId))
             ->with(['pppoeUser', 'hotspotUser'])
             ->get();
 
@@ -84,6 +82,17 @@ class ReactivateCustomerJob implements ShouldQueue
                     'err' => $e->getMessage(),
                 ]);
             }
+        }
+
+        $hasSuspendedServices = CustomerService::withoutGlobalScopes()
+            ->where('customer_id', $customerId)
+            ->where('status', 'suspended')
+            ->exists();
+
+        if (!$hasSuspendedServices) {
+            \App\Models\CRM\Customer::withoutGlobalScopes()
+                ->where('id', $customerId)
+                ->update(['status' => 'active']);
         }
     }
 }

@@ -24,18 +24,14 @@ class CheckOverdueInvoicesJob implements ShouldQueue
 
     public int $timeout = 600;
 
-    public function __construct(
-        public readonly int $graceDays = 0,
-    ) {}
-
     public function handle(PPPoEService $pppoeService): void
     {
         Log::info('[CheckOverdueInvoicesJob] Starting overdue invoice check with batch COA...');
 
-        // Get ALL overdue invoices (ignoring global graceDays first)
+        // Use the same invoice statuses and grace-period policy as billing automation.
         $overdueInvoices = Invoice::query()
-            ->where('status', '!=', 'paid')
-            ->where('due_date', '<', now()->toDateString())
+            ->whereIn('status', ['unpaid', 'overdue', 'partial'])
+            ->where('due_date', '<', now()->startOfDay())
             ->with(['customer.customerServices'])
             ->get();
 
@@ -53,16 +49,16 @@ class CheckOverdueInvoicesJob implements ShouldQueue
             $customer = $invoice->customer;
             if (!$customer) continue;
             
+            if ($invoice->hasActiveGracePeriod()) {
+                continue;
+            }
+
             foreach ($customer->customerServices as $cs) {
                 $status = is_string($cs->status) ? $cs->status : (string)($cs->status?->value ?? '');
-                
-                // Get custom grace period from service attributes, fallback to global $this->graceDays
-                $customGraceDays = $cs->attributes['grace_period_days'] ?? $this->graceDays;
-                
-                // Check if this specific invoice has passed its custom grace period
-                $isPassedGracePeriod = \Carbon\Carbon::parse($invoice->due_date)->addDays($customGraceDays)->isPast();
-                
-                if ($status === 'active' && $isPassedGracePeriod) {
+                $matchesInvoiceService = $invoice->customer_service_id === null
+                    || (int) $invoice->customer_service_id === (int) $cs->id;
+
+                if ($matchesInvoiceService && $status === 'active') {
                     $activeServicesById[(int)$cs->id] = $cs;
                 }
             }

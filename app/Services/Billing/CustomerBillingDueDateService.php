@@ -21,18 +21,30 @@ class CustomerBillingDueDateService
      * SSOT: Invoice due_date adalah sumber kebenaran karena engine auto-suspend
      * (ProcessAutoSuspend) menggunakan invoice.due_date untuk memicu isolir.
      * Urutan prioritas:
-     *  1. Invoice open (unpaid/pending/overdue/partial) terbaru -> due_date
+     *  1. Invoice open yang tertaut ke layanan ini, lalu invoice legacy yang dapat dicocokkan
      *  2. Cache di CustomerService.attributes['due_date']
      *  3. Fallback ke Subscription.next_billing_date
      */
     public function getDueDate(CustomerService $customerService): ?string
     {
-        // 1. Invoice open terbaru adalah SSOT karena inilah yang memicu isolir.
+        // Explicit service-linked invoices take precedence over legacy customer invoices.
         $invoice = Invoice::withoutGlobalScopes()
             ->where('customer_id', $customerService->customer_id)
+            ->where('customer_service_id', $customerService->id)
             ->whereIn('status', ['unpaid', 'pending', 'overdue', 'partial'])
             ->latest('due_date')
             ->first();
+
+        if (!$invoice) {
+            $invoice = Invoice::withoutGlobalScopes()
+                ->with('items')
+                ->where('customer_id', $customerService->customer_id)
+                ->whereNull('customer_service_id')
+                ->whereIn('status', ['unpaid', 'pending', 'overdue', 'partial'])
+                ->latest('due_date')
+                ->get()
+                ->first(fn (Invoice $candidate) => $this->invoiceMatchesCustomerService($candidate, $customerService));
+        }
 
         if ($invoice && $invoice->due_date) {
             return $invoice->due_date->format('Y-m-d');
@@ -104,7 +116,7 @@ class CustomerBillingDueDateService
     }
 
     /**
-     * Update customer service due date, corresponding subscription, and unpaid invoices.
+     * Update customer service due date, corresponding subscription, and open invoices.
      * Paid invoices are IMMUTABLE and never modified.
      * No duplicate invoices are generated.
      * MikroTik credentials and device configurations are untouched.
@@ -147,14 +159,19 @@ class CustomerBillingDueDateService
                 ]);
             }
 
-            // 3. Update UNPAID / OVERDUE invoices. Paid invoices are IMMUTABLE.
+            // 3. Update open invoices, including partial payments. Paid invoices stay immutable.
             //    Saat jatuh tempo digeser ke hari ini/masa depan, invoice yang tadinya overdue
             //    dikembalikan ke unpaid agar tidak lagi memicu isolir otomatis.
             $movedForward = Carbon::parse($parsedNewDueDate)->greaterThanOrEqualTo(Carbon::today());
 
             $openInvoices = Invoice::withoutGlobalScopes()
+                ->with('items')
                 ->where('customer_id', $customerService->customer_id)
-                ->whereIn('status', ['unpaid', 'pending', 'overdue'])
+                ->where(function ($query) use ($customerService) {
+                    $query->where('customer_service_id', $customerService->id)
+                        ->orWhereNull('customer_service_id');
+                })
+                ->whereIn('status', ['unpaid', 'pending', 'overdue', 'partial'])
                 ->get();
 
             $updatedInvoicesCount = 0;
@@ -235,15 +252,21 @@ class CustomerBillingDueDateService
 
         $invoice = $representativeInvoice
             ?? Invoice::withoutGlobalScopes()
+                ->with('items')
                 ->where('customer_id', $customerService->customer_id)
+                ->where(function ($query) use ($customerService) {
+                    $query->where('customer_service_id', $customerService->id)
+                        ->orWhereNull('customer_service_id');
+                })
                 ->latest('id')
-                ->first();
+                ->get()
+                ->first(fn (Invoice $candidate) => $this->invoiceMatchesCustomerService($candidate, $customerService));
 
         if (!$invoice) {
             return false;
         }
 
-        ReactivateCustomerJob::dispatch($invoice);
+        ReactivateCustomerJob::dispatch($invoice, $customerService->id)->afterCommit();
 
         return true;
     }
@@ -254,6 +277,10 @@ class CustomerBillingDueDateService
      */
     protected function invoiceMatchesCustomerService(Invoice $invoice, CustomerService $customerService): bool
     {
+        if ($invoice->customer_service_id !== null) {
+            return (int) $invoice->customer_service_id === (int) $customerService->id;
+        }
+
         // If customer only has 1 service, all their invoices match
         $totalServices = CustomerService::withoutGlobalScopes()
             ->where('customer_id', $customerService->customer_id)
@@ -264,7 +291,11 @@ class CustomerBillingDueDateService
         }
 
         // Multiple services: match by contract_id if distinct
-        if (!empty($customerService->contract_id) && (int)$invoice->contract_id === (int)$customerService->contract_id) {
+        if (!empty($invoice->contract_id) && !empty($customerService->contract_id)) {
+            if ((int) $invoice->contract_id !== (int) $customerService->contract_id) {
+                return false;
+            }
+
             // If contract matches and not shared with other services, it's a match
             $sharedContract = CustomerService::withoutGlobalScopes()
                 ->where('contract_id', $customerService->contract_id)
@@ -306,7 +337,7 @@ class CustomerBillingDueDateService
             }
         }
 
-        // If cannot differentiate, default to matching to ensure unpaid invoice doesn't get orphaned
-        return true;
+        // Do not assign an ambiguous legacy invoice to an arbitrary service.
+        return false;
     }
 }

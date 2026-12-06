@@ -34,8 +34,8 @@ class ProcessAutoSuspend extends Command
 
         // Cari invoice yang belum lunas, dan sudah lewat jatuh tempo.
         $invoices = Invoice::with(['customer'])
-            ->where('status', 'unpaid')
-            ->where('due_date', '<', now())
+            ->whereIn('status', ['unpaid', 'overdue', 'partial'])
+            ->where('due_date', '<', now()->startOfDay())
             ->get();
 
         $suspendedCount = 0;
@@ -51,6 +51,7 @@ class ProcessAutoSuspend extends Command
             }
 
             $customerServices = CustomerService::where('customer_id', $invoice->customer_id)
+                ->when($invoice->customer_service_id, fn ($query) => $query->whereKey($invoice->customer_service_id))
                 ->where('status', 'active')
                 ->get();
 
@@ -79,8 +80,8 @@ class ProcessAutoSuspend extends Command
                 }
             }
             
-            // Ubah status invoice jika perlu (contoh: jadi overdue)
-            if ($invoice->status !== 'overdue') {
+            // Preserve partial payment state; only unpaid invoices become overdue.
+            if ($invoice->status === 'unpaid') {
                 $invoice->update(['status' => 'overdue']);
             }
         }

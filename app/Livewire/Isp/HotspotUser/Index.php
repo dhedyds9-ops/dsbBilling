@@ -197,7 +197,7 @@ class Index extends BaseNetworkComponent
         $serviceProfile = $hotspotUser->serviceProfile;
 
         $invoiceService->createInvoice(
-            $contract,
+            $contract->customer_id,
             Auth::id(),
             [
                 [
@@ -206,6 +206,13 @@ class Index extends BaseNetworkComponent
                     'unit_price' => $hotspotUser->subscription?->recurring_price ?? 0,
                 ],
             ],
+            null,
+            null,
+            null,
+            $contract->id,
+            'IDR',
+            'unpaid',
+            $hotspotUser->customer_service_id,
         );
 
         session()->flash('success', 'Invoice untuk renew berhasil dibuat!');

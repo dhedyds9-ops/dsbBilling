@@ -191,6 +191,7 @@ class CustomerBillingDueDateTest extends TestCase
         $invoice = Invoice::where('customer_id', $cs->customer_id)->first();
         $this->assertNotNull($invoice);
         $this->assertEquals($chosenDueDate, $invoice->due_date->format('Y-m-d'));
+        $this->assertSame((int) $cs->id, (int) $invoice->customer_service_id);
     }
 
     /**
@@ -314,6 +315,7 @@ class CustomerBillingDueDateTest extends TestCase
         $inv = Invoice::where('customer_id', $cs->customer_id)->first();
         $this->assertNotNull($inv);
         $this->assertEquals($chosenDueDate, $inv->due_date->format('Y-m-d'));
+        $this->assertSame((int) $cs->id, (int) $inv->customer_service_id);
     }
 
     /**
@@ -454,6 +456,36 @@ class CustomerBillingDueDateTest extends TestCase
             'recurring_price' => 100000,
         ]);
 
+        $invoice1 = Invoice::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'customer_service_id' => $cs1->id,
+            'invoice_number' => 'INV-MULTI-PPPOE',
+            'issue_date' => Carbon::parse('2026-10-01'),
+            'due_date' => Carbon::parse('2026-10-10'),
+            'total_amount' => 200000,
+            'paid_amount' => 0,
+            'status' => 'unpaid',
+            'branch_id' => $this->branch1->id,
+        ]);
+        $invoice2 = Invoice::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'customer_service_id' => $cs2->id,
+            'invoice_number' => 'INV-MULTI-HOTSPOT',
+            'issue_date' => Carbon::parse('2026-10-01'),
+            'due_date' => Carbon::parse('2026-10-20'),
+            'total_amount' => 100000,
+            'paid_amount' => 0,
+            'status' => 'unpaid',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        $this->assertSame('2026-10-10', $dueDateService->getDueDate($cs1));
+        $this->assertSame('2026-10-20', $dueDateService->getDueDate($cs2));
+
         // Update Service 1 due date to 2026-11-05
         $dueDateService->updateDueDate($cs1, '2026-11-05', 'Reschedule PPPoE only', $this->adminUser->id);
 
@@ -468,6 +500,8 @@ class CustomerBillingDueDateTest extends TestCase
 
         $this->assertEquals('2026-11-05', $sub1->next_billing_date->format('Y-m-d'));
         $this->assertEquals('2026-10-20', $sub2->next_billing_date->format('Y-m-d'));
+        $this->assertSame('2026-11-05', $invoice1->fresh()->due_date->format('Y-m-d'));
+        $this->assertSame('2026-10-20', $invoice2->fresh()->due_date->format('Y-m-d'));
     }
 
     /**
@@ -870,5 +904,244 @@ class CustomerBillingDueDateTest extends TestCase
 
         $this->assertFalse($res['reactivated'], 'Layanan aktif biasa tidak boleh memicu reaktivasi');
         Queue::assertNotPushed(ReactivateCustomerJob::class);
+    }
+
+    public function test_18_moving_due_date_updates_partial_invoice_without_losing_partial_status(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        $customer = Customer::create([
+            'name' => 'Partial Payment Customer',
+            'phone' => '081234567822',
+            'branch_id' => $this->branch1->id,
+            'status' => 'active',
+        ]);
+
+        $contract = Contract::create([
+            'customer_id' => $customer->id,
+            'contract_number' => 'CTR-PARTIAL-01',
+            'start_date' => now()->subMonth(),
+            'status' => 'active',
+        ]);
+
+        $cs = CustomerService::create([
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'service_profile_id' => $this->hotspotProfile->id,
+            'username' => 'partial_hotspot',
+            'password' => 'secret',
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+            'attributes' => ['due_date' => now()->subDays(3)->format('Y-m-d')],
+        ]);
+
+        $invoice = Invoice::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'invoice_number' => 'INV-PARTIAL-001',
+            'issue_date' => now()->subDays(10),
+            'due_date' => now()->subDays(3),
+            'total_amount' => 200000,
+            'paid_amount' => 50000,
+            'status' => 'partial',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        $newDueDate = now()->addDays(10)->format('Y-m-d');
+
+        app(CustomerBillingDueDateService::class)->updateDueDate(
+            $cs,
+            $newDueDate,
+            'Geser jatuh tempo invoice parsial',
+            $this->adminUser->id,
+        );
+
+        $invoice->refresh();
+        $this->assertSame($newDueDate, $invoice->due_date->format('Y-m-d'));
+        $this->assertSame('partial', $invoice->status);
+        $this->assertSame('50000.00', $invoice->paid_amount);
+    }
+
+    public function test_19_auto_suspend_processes_overdue_partial_but_not_invoice_due_today(): void
+    {
+        $createServiceAndInvoice = function (string $suffix, Carbon $dueDate) {
+            $customer = Customer::create([
+                'name' => "Auto Suspend {$suffix}",
+                'phone' => '0812345678' . ($suffix === 'today' ? '23' : '24'),
+                'branch_id' => $this->branch1->id,
+                'status' => 'active',
+            ]);
+
+            $contract = Contract::create([
+                'customer_id' => $customer->id,
+                'contract_number' => "CTR-AUTO-{$suffix}",
+                'start_date' => now()->subMonth(),
+                'status' => 'active',
+            ]);
+
+            $service = CustomerService::create([
+                'customer_id' => $customer->id,
+                'contract_id' => $contract->id,
+                'service_profile_id' => $this->hotspotProfile->id,
+                'username' => "auto_{$suffix}",
+                'password' => 'secret',
+                'status' => 'active',
+                'branch_id' => $this->branch1->id,
+            ]);
+
+            Invoice::create([
+                'uuid' => (string) Str::uuid(),
+                'customer_id' => $customer->id,
+                'contract_id' => $contract->id,
+                'invoice_number' => "INV-AUTO-{$suffix}",
+                'issue_date' => now()->subDays(10),
+                'due_date' => $dueDate,
+                'total_amount' => 200000,
+                'paid_amount' => 50000,
+                'status' => 'partial',
+                'branch_id' => $this->branch1->id,
+            ]);
+
+            return $service;
+        };
+
+        $dueTodayService = $createServiceAndInvoice('today', now()->startOfDay());
+        $overdueService = $createServiceAndInvoice('overdue', now()->subDay()->startOfDay());
+
+        $this->mock(\App\Services\ISP\ISPProvisioningService::class)
+            ->shouldReceive('suspendCustomerService')
+            ->once()
+            ->with(\Mockery::on(fn ($service) => (int) $service->id === (int) $overdueService->id))
+            ->andReturn(['success' => true, 'errors' => []]);
+
+        $this->artisan('billing:auto-suspend')->assertExitCode(0);
+
+        $this->assertSame('active', $dueTodayService->fresh()->status);
+        $this->assertSame('active', $overdueService->fresh()->status);
+        $this->assertSame('partial', Invoice::where('invoice_number', 'INV-AUTO-today')->value('status'));
+        $this->assertSame('partial', Invoice::where('invoice_number', 'INV-AUTO-overdue')->value('status'));
+    }
+
+    public function test_20_reactivation_job_only_restores_invoice_service(): void
+    {
+        $customer = Customer::create([
+            'name' => 'Scoped Reactivation Customer',
+            'phone' => '081234567825',
+            'branch_id' => $this->branch1->id,
+            'status' => 'suspend',
+        ]);
+
+        $contract = Contract::create([
+            'customer_id' => $customer->id,
+            'contract_number' => 'CTR-SCOPED-REACTIVATION',
+            'start_date' => now()->subMonth(),
+            'status' => 'active',
+        ]);
+
+        $pppoe = CustomerService::create([
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'service_profile_id' => $this->pppoeProfile->id,
+            'username' => 'scoped_pppoe',
+            'password' => 'secret',
+            'status' => 'suspended',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        $hotspot = CustomerService::create([
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'service_profile_id' => $this->hotspotProfile->id,
+            'username' => 'scoped_hotspot',
+            'password' => 'secret',
+            'status' => 'suspended',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        $invoice = Invoice::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'customer_service_id' => $pppoe->id,
+            'invoice_number' => 'INV-SCOPED-REACTIVATION',
+            'issue_date' => now(),
+            'due_date' => now()->addDays(10),
+            'total_amount' => 200000,
+            'paid_amount' => 0,
+            'status' => 'unpaid',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        $provisioningService = \Mockery::mock(\App\Services\ISP\ISPProvisioningService::class);
+        $provisioningService->shouldReceive('reactivateCustomerService')
+            ->once()
+            ->with(\Mockery::on(fn ($service) => (int) $service->id === (int) $pppoe->id))
+            ->andReturn(['success' => true]);
+
+        (new ReactivateCustomerJob($invoice, $pppoe->id))->handle($provisioningService);
+
+        $this->assertSame('active', $pppoe->fresh()->status);
+        $this->assertSame('suspended', $hotspot->fresh()->status);
+        $this->assertSame('suspend', $customer->fresh()->status);
+    }
+
+    public function test_21_auto_suspend_only_targets_invoice_customer_service(): void
+    {
+        $customer = Customer::create([
+            'name' => 'Scoped Auto Suspend Customer',
+            'phone' => '081234567826',
+            'branch_id' => $this->branch1->id,
+            'status' => 'active',
+        ]);
+
+        $contract = Contract::create([
+            'customer_id' => $customer->id,
+            'contract_number' => 'CTR-SCOPED-AUTO',
+            'start_date' => now()->subMonth(),
+            'status' => 'active',
+        ]);
+
+        $pppoe = CustomerService::create([
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'service_profile_id' => $this->pppoeProfile->id,
+            'username' => 'scoped_auto_pppoe',
+            'password' => 'secret',
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        CustomerService::create([
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'service_profile_id' => $this->hotspotProfile->id,
+            'username' => 'scoped_auto_hotspot',
+            'password' => 'secret',
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        Invoice::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'customer_service_id' => $pppoe->id,
+            'invoice_number' => 'INV-SCOPED-AUTO',
+            'issue_date' => now()->subDays(10),
+            'due_date' => now()->subDay()->startOfDay(),
+            'total_amount' => 200000,
+            'paid_amount' => 0,
+            'status' => 'overdue',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        $this->mock(\App\Services\ISP\ISPProvisioningService::class)
+            ->shouldReceive('suspendCustomerService')
+            ->once()
+            ->with(\Mockery::on(fn ($service) => (int) $service->id === (int) $pppoe->id))
+            ->andReturn(['success' => true, 'errors' => []]);
+
+        $this->artisan('billing:auto-suspend')->assertExitCode(0);
     }
 }

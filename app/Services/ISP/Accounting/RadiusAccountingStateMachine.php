@@ -19,6 +19,7 @@ class RadiusAccountingStateMachine
 {
     public function __construct(
         private readonly OnlineSessionStore $onlineSessionStore,
+        private readonly RadiusTimestampNormalizer $timestampNormalizer,
     ) {}
 
     public const RFC_STATUS_START = 'start';
@@ -57,10 +58,10 @@ class RadiusAccountingStateMachine
             $cumulativeIn = $this->toBigIntOctets($octetsIn, $gigawordsIn);
             $cumulativeOut = $this->toBigIntOctets($octetsOut, $gigawordsOut);
 
-            $start = $this->parseTimestamp($normalized['acct_start_time'] ?? null);
+            $start = $this->timestampNormalizer->parse($normalized['acct_start_time'] ?? null);
             $stop = null;
             if (in_array($statusType, [self::RFC_STATUS_STOP, self::RFC_STATUS_OFF, self::RFC_STATUS_FAILED], true)) {
-                $stop = $this->parseTimestamp($normalized['acct_stop_time'] ?? null) ?? now();
+                $stop = $this->timestampNormalizer->parse($normalized['acct_stop_time'] ?? null) ?? now();
             }
 
             if ($statusType === self::RFC_STATUS_START && $isNew) {
@@ -350,18 +351,4 @@ class RadiusAccountingStateMachine
         return $octets + ($gigawords * $giga);
     }
 
-    private function parseTimestamp(mixed $raw): ?\Illuminate\Support\Carbon
-    {
-        if ($raw === null || $raw === '') {
-            return null;
-        }
-        try {
-            if (is_numeric($raw)) {
-                return now()->setTimestamp((int)$raw);
-            }
-            return \Illuminate\Support\Carbon::parse($raw);
-        } catch (Throwable $e) {
-            return null;
-        }
-    }
 }

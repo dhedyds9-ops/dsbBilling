@@ -42,7 +42,8 @@ class GenerateRecurringInvoiceJob implements ShouldQueue
             null,
             $contract->id,
             'IDR',
-            $status
+            $status,
+            $customerService?->id,
         );
 
         if ($isFree) {

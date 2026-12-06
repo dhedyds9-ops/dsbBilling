@@ -22,7 +22,7 @@ Schedule::command('billing:run-automation')
     ->dailyAt('18:00')
     ->timezone('Asia/Jakarta');
 
-Schedule::job(new CheckOverdueInvoicesJob(graceDays: 0))
+Schedule::job(new CheckOverdueInvoicesJob())
     ->dailyAt('09:00')
     ->timezone('Asia/Jakarta')
     ->name('Check Overdue Invoices and Isolate Users');

@@ -385,7 +385,8 @@ class RepairCustomerProvisioningCommand extends Command
                         null,
                         $existingContract->id,
                         'IDR',
-                        'unpaid'
+                        'unpaid',
+                        $customerService->id,
                     );
                 }
 

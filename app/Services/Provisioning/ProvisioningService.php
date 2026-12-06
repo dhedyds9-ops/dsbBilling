@@ -229,10 +229,7 @@ class ProvisioningService
             }
 
             // Step 6: Create First Invoice if not yet exists
-            $invoice = Invoice::withoutGlobalScopes()
-                ->where('contract_id', $contract->id)
-                ->where('status', 'unpaid')
-                ->first();
+            $invoice = $this->findOpenInvoiceForService($contract->id, $customerService);
 
             if ($invoice && !empty($data['due_date'])) {
                 $invoice->update([
@@ -261,7 +258,8 @@ class ProvisioningService
                     null,
                     $contract->id,
                     'IDR',
-                    $invoiceStatus
+                    $invoiceStatus,
+                    $customerService->id,
                 );
 
                 if ($isFreePackage) {
@@ -667,10 +665,7 @@ class ProvisioningService
             }
 
             // Step 6: Create First Invoice if not exists
-            $invoice = Invoice::withoutGlobalScopes()
-                ->where('contract_id', $contract->id)
-                ->where('status', 'unpaid')
-                ->first();
+            $invoice = $this->findOpenInvoiceForService($contract->id, $customerService);
 
             if ($invoice && !empty($data['due_date'])) {
                 $invoice->update([
@@ -699,7 +694,8 @@ class ProvisioningService
                     null,
                     $contract->id,
                     'IDR',
-                    $invoiceStatus
+                    $invoiceStatus,
+                    $customerService->id,
                 );
 
                 if ($isFreePackage) {
@@ -924,6 +920,58 @@ class ProvisioningService
             'hotspot_user' => $hotspotUser,
             'portal_password' => $portalPasswordPlain ?? null,
         ];
+    }
+
+    protected function findOpenInvoiceForService(int $contractId, CustomerService $customerService): ?Invoice
+    {
+        $linkedInvoice = Invoice::withoutGlobalScopes()
+            ->where('contract_id', $contractId)
+            ->where('customer_service_id', $customerService->id)
+            ->where('status', 'unpaid')
+            ->first();
+
+        if ($linkedInvoice) {
+            return $linkedInvoice;
+        }
+
+        $legacyInvoices = Invoice::withoutGlobalScopes()
+            ->with('items')
+            ->where('contract_id', $contractId)
+            ->whereNull('customer_service_id')
+            ->where('status', 'unpaid')
+            ->get();
+
+        $contractIsShared = CustomerService::withoutGlobalScopes()
+            ->where('contract_id', $contractId)
+            ->where('id', '!=', $customerService->id)
+            ->exists();
+
+        foreach ($legacyInvoices as $invoice) {
+            if ($contractIsShared) {
+                $username = strtolower((string) $customerService->username);
+                if ($username === '') {
+                    continue;
+                }
+
+                $descriptions = collect($invoice->items)
+                    ->pluck('description')
+                    ->merge(collect($invoice->item_details)->pluck('description'));
+
+                $matchesUsername = $descriptions->contains(
+                    fn ($description) => str_contains(strtolower((string) $description), $username)
+                );
+
+                if (!$matchesUsername) {
+                    continue;
+                }
+            }
+
+            $invoice->update(['customer_service_id' => $customerService->id]);
+
+            return $invoice;
+        }
+
+        return null;
     }
 
     protected function persistPortalPasswordToService(Customer $customer, CustomerService $customerService): void

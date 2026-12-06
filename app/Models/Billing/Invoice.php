@@ -22,6 +22,7 @@ class Invoice extends Model
         'uuid',
         'customer_id',
         'contract_id',
+        'customer_service_id',
         'invoice_number',
         'issue_date',
         'due_date',
@@ -69,6 +70,11 @@ class Invoice extends Model
     public function contract()
     {
         return $this->belongsTo(\App\Models\CRM\Contract::class, 'contract_id');
+    }
+
+    public function customerService()
+    {
+        return $this->belongsTo(\App\Models\Customer\CustomerService::class, 'customer_service_id');
     }
 
     public function reseller()
