@@ -372,20 +372,33 @@ class PsbWizardBranchIsolationTest extends TestCase
             'status' => 'pending',
         ]);
 
+        // Catatan: InstallationLifecycleObserver otomatis membuat 1 WorkOrder (SPK 1:1)
+        // untuk setiap Installation, sehingga jumlah WorkOrder per branch > 1.
+        // Karena itu kita validasi kepemilikan scope (hanya record branch/reseller sendiri),
+        // bukan jumlah mentah.
+
         // 1. Manager of Branch A should see only Branch A records
         $this->actingAs($mgrA);
-        $this->assertCount(1, \App\Models\CRM\Installation::all());
-        $this->assertEquals($instA->id, \App\Models\CRM\Installation::first()->id);
 
-        $this->assertCount(1, \App\Models\Workforce\WorkOrder::all());
-        $this->assertEquals($woA->id, \App\Models\Workforce\WorkOrder::first()->id);
+        $instIdsForMgr = \App\Models\CRM\Installation::pluck('id');
+        $this->assertTrue($instIdsForMgr->contains($instA->id));
+        $this->assertFalse($instIdsForMgr->contains($instB->id));
+
+        $woForMgr = \App\Models\Workforce\WorkOrder::all();
+        $this->assertTrue($woForMgr->contains(fn ($w) => $w->id === $woA->id));
+        $this->assertFalse($woForMgr->contains(fn ($w) => $w->id === $woB->id));
+        $this->assertTrue($woForMgr->every(fn ($w) => (int) $w->branch_id === (int) $branchA->id));
 
         // 2. Reseller should see only records matching their reseller_id
         $this->actingAs($reseller);
-        $this->assertCount(1, \App\Models\CRM\Installation::all());
-        $this->assertEquals($instA->id, \App\Models\CRM\Installation::first()->id);
 
-        $this->assertCount(1, \App\Models\Workforce\WorkOrder::all());
-        $this->assertEquals($woA->id, \App\Models\Workforce\WorkOrder::first()->id);
+        $instIdsForReseller = \App\Models\CRM\Installation::pluck('id');
+        $this->assertTrue($instIdsForReseller->contains($instA->id));
+        $this->assertFalse($instIdsForReseller->contains($instB->id));
+
+        $woForReseller = \App\Models\Workforce\WorkOrder::all();
+        $this->assertTrue($woForReseller->contains(fn ($w) => $w->id === $woA->id));
+        $this->assertFalse($woForReseller->contains(fn ($w) => $w->id === $woB->id));
+        $this->assertTrue($woForReseller->every(fn ($w) => (int) $w->reseller_id === (int) $reseller->id));
     }
 }
