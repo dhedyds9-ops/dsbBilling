@@ -68,6 +68,7 @@ cd /var/www/dsbilling
 php artisan migrate --force
 php artisan db:seed --force
 php artisan optimize:clear && php artisan optimize
+php artisan genieacs:setup-default || true
 chown -R www-data:www-data storage bootstrap/cache database/tenants
 chmod -R 775 storage bootstrap/cache database/tenants
 supervisorctl restart dsbilling-worker:*
@@ -152,3 +153,4 @@ php artisan up
 * **Domain GenieACS (`acs.` & `cwmp.`):** [`docs/GENIEACS_GUIDE.md`](docs/GENIEACS_GUIDE.md)
 * **Tambah Tenant ISP Baru (Multi-Tenant):** [`docs/TENANT_ONBOARDING_GUIDE.md`](docs/TENANT_ONBOARDING_GUIDE.md)
 * **Instalasi Manual (tanpa `install.sh`) & Docker:** [`docs/INSTALL_ALTERNATIVES.md`](docs/INSTALL_ALTERNATIVES.md)
+* **VPN Router & OLT di Balik NAT (ROS v6 & v7):** jalankan `bash scripts/setup-openvpn.sh`, lalu daftarkan router dengan `dsb-vpn-add <user> <pass> [cidr_olt]`

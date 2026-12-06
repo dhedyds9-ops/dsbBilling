@@ -31,10 +31,11 @@ class GenieACSDriver
         } catch (\Exception $e) {
             \Illuminate\Support\Facades\Log::error("Swallowed exception caught: " . $e->getMessage());
         }
-        $this->baseUrl = rtrim($settings['base_url'] ?? config('genieacs.base_url', 'http://localhost:7557'), '/');
-        $this->username = $settings['connection_request_username'] ?? $settings['username'] ?? config('genieacs.username', 'admin');
-        $this->password = $settings['connection_request_password'] ?? $settings['password'] ?? config('genieacs.password', 'admin');
-        $this->timeout = (int)($settings['timeout'] ?? config('genieacs.timeout', 10));
+        $baseUrl = !empty($settings['base_url']) ? $settings['base_url'] : config('genieacs.base_url', 'http://localhost:7557');
+        $this->baseUrl = rtrim((string) $baseUrl, '/');
+        $this->username = (string) (!empty($settings['username']) ? $settings['username'] : (config('genieacs.username') ?: 'admin'));
+        $this->password = (string) (!empty($settings['password']) ? $settings['password'] : (config('genieacs.password') ?: 'admin'));
+        $this->timeout = (int) (!empty($settings['timeout']) ? $settings['timeout'] : config('genieacs.timeout', 10));
     }
 
     private function getWifiParameterPath(

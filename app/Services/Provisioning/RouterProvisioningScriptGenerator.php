@@ -57,14 +57,9 @@ class RouterProvisioningScriptGenerator
         $appUrl = rtrim((string) config('app.url', 'http://127.0.0.1:8000'), '/');
         $parsedScheme = parse_url($appUrl, PHP_URL_SCHEME) ?: 'https';
         $rawHost = parse_url($appUrl, PHP_URL_HOST) ?? '127.0.0.1';
-        $publicHostIp = filter_var($rawHost, FILTER_VALIDATE_IP) ? $rawHost : gethostbyname($rawHost);
+        $publicHostIp = self::resolvePublicIp($rawHost, '127.0.0.1');
 
         $isVpn = (!empty($options['connection_mode']) && $options['connection_mode'] === 'vpn');
-
-        // Resolve reachable public IP of the dsBilling VPS for VPN tunnel or public RADIUS
-        if (str_starts_with($publicHostIp, '127.') || $publicHostIp === '::1' || $publicHostIp === 'localhost') {
-            $publicHostIp = $this->resolvePublicServerIp($rawHost, $publicHostIp);
-        }
 
         if ($isVpn) {
             $radiusHost = '10.200.0.1';
@@ -251,30 +246,54 @@ class RouterProvisioningScriptGenerator
         return implode("\n", $lines);
     }
 
-    private function resolvePublicServerIp(string $rawHost, string $fallbackIp): string
+    /**
+     * Deteksi IP publik server billing (mengabaikan IP privat/NAT hypervisor seperti 10.x, 172.16-31.x, 192.168.x).
+     */
+    public static function resolvePublicIp(?string $rawHost = null, string $fallback = 'IP_SERVER_BILLING'): string
     {
+        $isPublicIp = static fn (?string $ip): bool => !empty($ip)
+            && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+
+        $candidateHost = trim((string) ($rawHost ?: request()->getHost() ?: parse_url((string) config('app.url', ''), PHP_URL_HOST)));
+        if ($isPublicIp($candidateHost)) {
+            return $candidateHost;
+        }
+
+        if ($candidateHost !== '' && $candidateHost !== 'localhost') {
+            try {
+                $dnsRecords = @dns_get_record($candidateHost, DNS_A);
+                if (!empty($dnsRecords[0]['ip']) && $isPublicIp($dnsRecords[0]['ip'])) {
+                    return $dnsRecords[0]['ip'];
+                }
+            } catch (\Throwable $e) {
+            }
+
+            $resolved = @gethostbyname($candidateHost);
+            if ($isPublicIp($resolved)) {
+                return $resolved;
+            }
+        }
+
+        $serverAddr = (string) ($_SERVER['SERVER_ADDR'] ?? '');
+        if ($isPublicIp($serverAddr)) {
+            return $serverAddr;
+        }
+
+        $cachedIp = \Illuminate\Support\Facades\Cache::get('server_public_ip');
+        if ($isPublicIp($cachedIp)) {
+            return (string) $cachedIp;
+        }
+
         try {
-            $dnsRecords = @dns_get_record($rawHost, DNS_A);
-            if (!empty($dnsRecords[0]['ip']) && !str_starts_with($dnsRecords[0]['ip'], '127.')) {
-                return $dnsRecords[0]['ip'];
+            $ctx = stream_context_create(['http' => ['timeout' => 2]]);
+            $res = trim((string) @file_get_contents('https://api.ipify.org', false, $ctx));
+            if ($isPublicIp($res)) {
+                \Illuminate\Support\Facades\Cache::put('server_public_ip', $res, 86400);
+                return $res;
             }
         } catch (\Throwable $e) {
         }
 
-        if (!empty($_SERVER['SERVER_ADDR']) && !str_starts_with((string) $_SERVER['SERVER_ADDR'], '127.')) {
-            return (string) $_SERVER['SERVER_ADDR'];
-        }
-
-        $cachedIp = \Illuminate\Support\Facades\Cache::remember('server_public_ip', 86400, function () {
-            try {
-                $ctx = stream_context_create(['http' => ['timeout' => 2]]);
-                $res = @file_get_contents('https://api.ipify.org', false, $ctx);
-                return filter_var(trim((string) $res), FILTER_VALIDATE_IP) ?: null;
-            } catch (\Throwable $e) {
-                return null;
-            }
-        });
-
-        return $cachedIp ?: $fallbackIp;
+        return $fallback;
     }
 }

@@ -114,10 +114,7 @@
         <div x-show="showGuide" x-collapse>
             <div class="p-4 pt-0 text-sm text-indigo-800 dark:text-indigo-300 space-y-4">
                 @php
-                    $serverIp = request()->server('SERVER_ADDR') ?? (filter_var(request()->getHost(), FILTER_VALIDATE_IP) ? request()->getHost() : 'IP_SERVER_BILLING');
-                    if (!filter_var($serverIp, FILTER_VALIDATE_IP)) {
-                        $serverIp = 'IP_SERVER_BILLING';
-                    }
+                    $serverIp = \App\Services\Provisioning\RouterProvisioningScriptGenerator::resolvePublicIp(request()->getHost());
                 @endphp
 
                 <div class="flex flex-wrap gap-2 border-b border-indigo-200 dark:border-indigo-800 pb-3">
@@ -223,9 +220,12 @@
 /ip firewall nat add chain=srcnat dst-address=192.168.200.0/24 action=masquerade comment="managed-by=dsbilling: Multi-OLT Masquerade"
 
 # 5. Filter Keamanan (Hanya Server Billing {{ $serverIp }})
-/ip firewall filter add chain=forward src-address={{ $serverIp }} dst-address=192.168.200.0/24 action=accept comment="managed-by=dsbilling: Multi-OLT Allow Billing" place-before=0
-/ip firewall filter add chain=forward dst-address=192.168.200.0/24 protocol=tcp dst-port=23 action=drop comment="managed-by=dsbilling: Multi-OLT Drop Public Telnet" place-before=1
-/ip firewall filter add chain=forward dst-address=192.168.200.0/24 protocol=udp dst-port=161 action=drop comment="managed-by=dsbilling: Multi-OLT Drop Public SNMP" place-before=2
+:do { /ip firewall filter add chain=forward src-address={{ $serverIp }} dst-address=192.168.200.0/24 action=accept comment="managed-by=dsbilling: Multi-OLT Allow Billing" } on-error={}
+:do { /ip firewall filter add chain=forward dst-address=192.168.200.0/24 protocol=tcp dst-port=23 action=drop comment="managed-by=dsbilling: Multi-OLT Drop Public Telnet" } on-error={}
+:do { /ip firewall filter add chain=forward dst-address=192.168.200.0/24 protocol=udp dst-port=161 action=drop comment="managed-by=dsbilling: Multi-OLT Drop Public SNMP" } on-error={}
+:do { /ip firewall filter move [find comment="managed-by=dsbilling: Multi-OLT Drop Public SNMP"] 0 } on-error={}
+:do { /ip firewall filter move [find comment="managed-by=dsbilling: Multi-OLT Drop Public Telnet"] 0 } on-error={}
+:do { /ip firewall filter move [find comment="managed-by=dsbilling: Multi-OLT Allow Billing"] 0 } on-error={}
 /
 </pre>
                         </div>
@@ -258,9 +258,12 @@
 /ip firewall nat add chain=dstnat protocol=tcp dst-port=23 dst-address-type=local action=dst-nat to-addresses=192.168.200.10 to-ports=23 comment="managed-by=dsbilling: OLT Telnet"
 /ip firewall nat add chain=srcnat dst-address=192.168.200.10 action=masquerade comment="managed-by=dsbilling: OLT Masquerade"
 
-/ip firewall filter add chain=forward src-address={{ $serverIp }} dst-address=192.168.200.10 action=accept comment="managed-by=dsbilling: OLT Allow Billing" place-before=0
-/ip firewall filter add chain=forward dst-address=192.168.200.10 protocol=tcp dst-port=23 action=drop comment="managed-by=dsbilling: OLT Drop Public Telnet" place-before=1
-/ip firewall filter add chain=forward dst-address=192.168.200.10 protocol=udp dst-port=161 action=drop comment="managed-by=dsbilling: OLT Drop Public SNMP" place-before=2
+:do { /ip firewall filter add chain=forward src-address={{ $serverIp }} dst-address=192.168.200.10 action=accept comment="managed-by=dsbilling: OLT Allow Billing" } on-error={}
+:do { /ip firewall filter add chain=forward dst-address=192.168.200.10 protocol=tcp dst-port=23 action=drop comment="managed-by=dsbilling: OLT Drop Public Telnet" } on-error={}
+:do { /ip firewall filter add chain=forward dst-address=192.168.200.10 protocol=udp dst-port=161 action=drop comment="managed-by=dsbilling: OLT Drop Public SNMP" } on-error={}
+:do { /ip firewall filter move [find comment="managed-by=dsbilling: OLT Drop Public SNMP"] 0 } on-error={}
+:do { /ip firewall filter move [find comment="managed-by=dsbilling: OLT Drop Public Telnet"] 0 } on-error={}
+:do { /ip firewall filter move [find comment="managed-by=dsbilling: OLT Allow Billing"] 0 } on-error={}
 /
 </pre>
                         </div>

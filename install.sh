@@ -119,6 +119,15 @@ if grep -q "^APP_KEY=$" .env; then
 fi
 php artisan storage:link || true
 
+# Seed Virtual Parameters & Preset default GenieACS bila NBI port 7557 siap
+for _i in 1 2 3 4 5; do
+  if curl -fsS http://127.0.0.1:7557/ >/dev/null 2>&1; then
+    php artisan genieacs:setup-default || true
+    break
+  fi
+  sleep 2
+done
+
 npm install
 npm run build
 

@@ -47,8 +47,8 @@ class Show extends AdminComponent
 
     public function syncOlt()
     {
-        @set_time_limit(55);
-        @ini_set('max_execution_time', '55');
+        @set_time_limit(120);
+        @ini_set('max_execution_time', '120');
         try {
             $res = app(\App\Services\ISP\OltPollingService::class)->pollOlt($this->olt);
             if (isset($res['success']) && !$res['success']) {
