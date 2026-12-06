@@ -1,115 +1,171 @@
 # dsBilling - Enterprise ISP Management System
 
-dsBilling adalah sistem penagihan, CRM, dan *provisioning* komprehensif untuk *Internet Service Provider* (ISP) berskala menengah hingga besar. Sistem ini mengintegrasikan Radius, pengelolaan Mikrotik, Auto-Configuration Server (TR-069 via GenieACS), serta pengelolaan HR dan Kepegawaian.
+dsBilling adalah sistem penagihan, CRM, dan *provisioning* komprehensif untuk *Internet Service Provider* (ISP) berskala menengah hingga besar. Sistem ini mengintegrasikan FreeRADIUS (REST API), MikroTik RouterOS API, Auto-Configuration Server (TR-069 via GenieACS), OLT SNMP/Telnet/SSH, serta aplikasi mobile Android (Staff & Customer).
 
 ---
 
 ## Daftar Isi
-1. [Panduan Instalasi Utama (Web & Database)](#1-panduan-instalasi-utama-dsbilling)
-2. [Panduan Instalasi FreeRADIUS (REST API Mode)](#2-panduan-instalasi-freeradius-rest-api-mode)
-3. [Panduan Instalasi GenieACS (TR-069)](#3-panduan-instalasi-genieacs-tr-069)
-4. [Panduan Integrasi MikroTik (PPP AAA, Hotspot, & Accounting)](#4-panduan-integrasi-mikrotik-ppp-aaa-hotspot--accounting)
-5. [Panduan Akses & Portal Pelanggan](#5-panduan-akses--portal-pelanggan)
-6. [Perintah Perawatan & Sinkronisasi Sistem](#6-perintah-perawatan--sinkronisasi-sistem)
+1. [Spesifikasi VPS & Jalur Instalasi](#1-spesifikasi-vps--jalur-instalasi)
+2. [Instalasi Utama (Manual Ubuntu 22.04 / 24.04 LTS)](#2-instalasi-utama-manual-ubuntu-2204--2404-lts)
+3. [Jalur Alternatif: Docker Compose Produksi](#3-jalur-alternatif-docker-compose-produksi)
+4. [Panduan Instalasi FreeRADIUS (REST API Mode)](#4-panduan-instalasi-freeradius-rest-api-mode)
+5. [Panduan Instalasi GenieACS (TR-069)](#5-panduan-instalasi-genieacs-tr-069)
+6. [Panduan Integrasi MikroTik (PPP AAA, Hotspot, & Accounting)](#6-panduan-integrasi-mikrotik-ppp-aaa-hotspot--accounting)
+7. [Panduan Akses & Portal Pelanggan](#7-panduan-akses--portal-pelanggan)
+8. [Backup, Restore, & Update Aplikasi](#8-backup-restore--update-aplikasi)
+9. [Perintah Perawatan & Sinkronisasi Sistem](#9-perintah-perawatan--sinkronisasi-sistem)
 
 ---
 
-## 1. Panduan Instalasi Utama dsBilling
+## 1. Spesifikasi VPS & Jalur Instalasi
 
-Panduan ini berisi langkah-langkah standar untuk melakukan *deployment* aplikasi dsBilling (berbasis Laravel) ke VPS atau Server Ubuntu (disarankan Ubuntu 22.04 LTS atau 24.04 LTS).
+### 1.1 Rekomendasi Spesifikasi VPS (Wajib SSD/NVMe)
+| Skala ISP | Beban Perkiraan | vCPU | RAM | Storage | Keterangan |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **Minimal** | < 300 pelanggan, 1 tenant | 2 vCPU | 4 GB | 40–50 GB | Wajib swap 2–4 GB bila GenieACS & MongoDB satu VPS. |
+| **Direkomendasikan** | 300 – 1.500 pelanggan/ONT | **4 vCPU** | **8 GB** | **80–100 GB** | Ideal untuk Web + MariaDB + Redis + FreeRADIUS + GenieACS + Queue Worker. |
+| **Menengah–Besar** | 1.500 – 5.000+ pelanggan/ONT | 8 vCPU | 16 GB | 160+ GB | Atau pisahkan VPS Web/DB/RADIUS dan VPS GenieACS/MongoDB. |
 
-### 1.1 Persiapan Server (Install Paket yang Dibutuhkan)
+> **Penting:** Pilih **OS polos Ubuntu 22.04 LTS atau Ubuntu 24.04 LTS** (jangan memilih template aplikasi PostgreSQL dari panel VPS karena dsBilling memakai **MariaDB/MySQL** atau **SQLite**).
 
-Login ke server Ubuntu Anda via SSH, lalu jalankan perintah berikut untuk menginstal Nginx, PHP (minimal 8.2), Composer, dan dependensi lainnya:
+### 1.2 Memilih Jalur Instalasi
+* **Instalasi Manual (Bagian 2 — Direkomendasikan untuk VPS 1 server):** Mendukung mode **MariaDB** maupun **Multi-Tenant SQLite**, termasuk FreeRADIUS & GenieACS di host yang sama.
+* **Instalasi Otomatis (`install.sh`):** Hanya untuk **VPS baru/kosong** (fresh server). Menyiapkan Nginx, PHP 8.2, MariaDB, Redis, Node.js 20, MongoDB, GenieACS, aset Vite, Supervisor, dan Cron.
+* **Docker Compose (`docker-compose.production.yml` — Bagian 3):** Cocok jika Anda ingin kontainer terisolasi penuh dengan **MySQL/MariaDB + Redis + Nginx TLS** (lihat catatan khusus untuk FreeRADIUS & mode non-SQLite).
+
+---
+
+## 2. Instalasi Utama (Manual Ubuntu 22.04 / 24.04 LTS)
+
+### 2.1 Persiapan Server & Paket Sistem
+
+Login ke VPS via SSH sebagai user dengan akses `sudo`, lalu instal Nginx, PHP **8.2**, Composer, Node.js **20.x**, MariaDB, Redis, Supervisor, dan ekstensi SNMP/SQLite:
 
 ```bash
 sudo apt update && sudo apt upgrade -y
-sudo apt install -y nginx git unzip curl supervisor sqlite3 redis-server
+sudo apt install -y nginx git unzip curl supervisor sqlite3 redis-server snmp snmp-mibs-downloader ufw
 
-# Instalasi Node.js 18 (Wajib untuk kompilasi Frontend & GenieACS)
-curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
+# Instalasi Node.js 20 LTS (Wajib untuk kompilasi Frontend & GenieACS)
+curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt install -y nodejs
 
-# Instalasi PHP 8.2 dan ekstensinya
+# Instalasi PHP 8.2 dan seluruh ekstensi yang dibutuhkan dsBilling
 sudo apt install -y software-properties-common
 sudo add-apt-repository ppa:ondrej/php -y
 sudo apt update
-sudo apt install -y php8.2-fpm php8.2-cli php8.2-common php8.2-sqlite3 php8.2-mysql php8.2-zip php8.2-gd php8.2-mbstring php8.2-curl php8.2-xml php8.2-bcmath php8.2-redis
+sudo apt install -y \
+  php8.2-fpm php8.2-cli php8.2-common \
+  php8.2-mysql php8.2-sqlite3 php8.2-redis \
+  php8.2-zip php8.2-gd php8.2-mbstring php8.2-curl php8.2-xml php8.2-bcmath php8.2-snmp
 
-# Instalasi Composer (Package Manager PHP)
+# Instalasi Composer
 curl -sS https://getcomposer.org/installer | php
 sudo mv composer.phar /usr/local/bin/composer
 ```
 
-### 1.2 Kloning Repositori & Install Dependencies
+### 2.2 Tuning PHP-FPM & Limit Upload Lapangan
+Sesuaikan limit upload untuk foto KTP, bukti bayar, dan foto ODP/ODC di `/etc/php/8.2/fpm/php.ini`:
+```bash
+sudo sed -i 's/^upload_max_filesize = .*/upload_max_filesize = 25M/' /etc/php/8.2/fpm/php.ini
+sudo sed -i 's/^post_max_size = .*/post_max_size = 30M/' /etc/php/8.2/fpm/php.ini
+sudo sed -i 's/^memory_limit = .*/memory_limit = 512M/' /etc/php/8.2/fpm/php.ini
+```
+*(Opsional untuk VPS RAM 8 GB)* Di `/etc/php/8.2/fpm/pool.d/www.conf`, naikkan `pm.max_children` dari default `5` menjadi `20`–`30` agar antrean API Android dan web tetap responsif, lalu `sudo systemctl restart php8.2-fpm`.
 
-Masuk ke folder web root `/var/www/` dan kloning aplikasi dari GitHub Anda:
+### 2.3 Kloning Repositori, Dependensi & Build Aset
 
 ```bash
 cd /var/www
 sudo git clone https://github.com/dhedyds9-ops/dsbBilling.git dsbilling
-cd dsbilling
+cd /var/www/dsbilling
 
-# Buat ulang folder struktur Laravel
-mkdir -p storage/framework/{sessions,views,cache/data}
-mkdir -p storage/logs
-mkdir -p bootstrap/cache
+# Siapkan direktori Laravel
+sudo mkdir -p storage/framework/{sessions,views,cache/data} storage/logs bootstrap/cache database/tenants
+sudo chown -R www-data:www-data storage bootstrap/cache database/tenants
+sudo chmod -R 775 storage bootstrap/cache database/tenants
 
-# Berikan akses ke folder cache/log
-sudo chown -R www-data:www-data storage bootstrap/cache
-sudo chmod -R 775 storage bootstrap/cache
-
-# Instal library backend
-sudo composer install --optimize-autoloader --no-dev
+# Install library PHP & buat key aplikasi
+sudo -u www-data composer install --optimize-autoloader --no-dev --no-interaction
 sudo cp .env.example .env
-sudo php artisan key:generate
+sudo -u www-data php artisan key:generate
+sudo -u www-data php artisan storage:link
 
-# Instalasi & Penyiapan Database MySQL (MariaDB)
-sudo apt install -y mariadb-server
-sudo systemctl enable mariadb
-sudo systemctl start mariadb
-sudo mysql -e "CREATE DATABASE dsbilling_db;"
-sudo mysql -e "CREATE USER 'dsbilling_user'@'localhost' IDENTIFIED BY 'password_dsbilling';"
-sudo mysql -e "GRANT ALL PRIVILEGES ON dsbilling_db.* TO 'dsbilling_user'@'localhost';"
-sudo mysql -e "FLUSH PRIVILEGES;"
-
-# Konfigurasi koneksi MySQL ke file .env
-sed -i 's/DB_CONNECTION=.*/DB_CONNECTION=mysql/' .env
-sed -i 's/DB_DATABASE=.*/DB_DATABASE=dsbilling_db/' .env
-sed -i 's/DB_USERNAME=.*/DB_USERNAME=dsbilling_user/' .env
-sed -i 's/DB_PASSWORD=.*/DB_PASSWORD=password_dsbilling/' .env
-sed -i '/DB_DATABASE=\/var/d' .env
-
-# Instal library frontend & kompilasi aset (Tailwind & Vite)
-npm install
-npm run build
+# Kompilasi aset frontend (Tailwind & Vite)
+sudo npm install
+sudo npm run build
 ```
 
-### 1.3 Eksekusi Database & Build Tampilan
+> **Wajib:** `php artisan storage:link` membuat symlink `public/storage` agar logo ISP, foto KTP, bukti pembayaran, dan lampiran tiket dapat diakses melalui web & aplikasi Android.
+
+### 2.4 Penyiapan Database (MariaDB) & Redis
 
 ```bash
-# Jalankan migrasi tabel MySQL
-php artisan migrate --force
+sudo apt install -y mariadb-server
+sudo systemctl enable --now mariadb redis-server
 
-# Masukkan data awal (Seeder) & Akun Admin (Catat email & password yang muncul)
-php artisan db:seed
-
-# Kompilasi cache
-php artisan optimize:clear
-
-# 🚨 PENTING: Kembalikan hak akses ke Web Server (Nginx) agar tidak Error 500
-sudo chown -R www-data:www-data storage bootstrap/cache
-sudo chmod -R 775 storage bootstrap/cache
+# Buat database & user non-root (ganti PASSWORD_KUAT)
+sudo mysql -e "CREATE DATABASE dsbilling_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+sudo mysql -e "CREATE USER 'dsbilling_user'@'localhost' IDENTIFIED BY 'PASSWORD_KUAT';"
+sudo mysql -e "GRANT ALL PRIVILEGES ON dsbilling_db.* TO 'dsbilling_user'@'localhost';"
+sudo mysql -e "FLUSH PRIVILEGES;"
 ```
 
-### 1.4 Konfigurasi Nginx (Web Server) & Reverse Proxy
+Jika Anda mengaktifkan password di Redis (`/etc/redis/redis.conf` → `requirepass REDIS_PASSWORD_KUAT`), restart Redis (`sudo systemctl restart redis-server`) dan isi `REDIS_PASSWORD` yang sama di `.env`. Jika Redis hanya berjalan lokal di `127.0.0.1` tanpa password, set `REDIS_PASSWORD=null` di `.env`.
 
-Konfigurasi Nginx untuk dsBilling membutuhkan aturan *Timeout* khusus (300 detik) agar proses berat seperti sinkronisasi GenieACS (TR-069) tidak terputus (Error 504). 
+### 2.5 Checklist Konfigurasi `.env` Produksi
 
-Bagi Anda yang menggunakan 1 Server (Nginx lokal) maupun 2 Server Terpisah (menggunakan Nginx Reverse Proxy / Nginx Proxy Manager), **silakan baca panduan konfigurasinya secara lengkap di sini:**
+Edit `/var/www/dsbilling/.env` dan pastikan seluruh variabel wajib berikut sudah terisi benar:
+
+| Variabel `.env` | Nilai Produksi yang Disarankan | Keterangan |
+| :--- | :--- | :--- |
+| `APP_ENV` | `production` | Wajib `production` agar HTTPS scheme & optimasi aktif. |
+| `APP_DEBUG` | `false` | Jangan aktifkan `true` di produksi. |
+| `APP_URL` | `https://domain-anda.com` | Gunakan `https://` sesuai domain aktif. |
+| `APP_TIMEZONE` | `Asia/Jakarta` | Zona waktu tagihan, log, dan absensi (default di `config/app.php`: `Asia/Jakarta`). |
+| `TRUSTED_PROXIES` | `127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | Tambahkan rentang IP proxy/CDN (mis. Cloudflare/NPM) jika berada di belakang reverse proxy eksternal agar `X-Forwarded-Proto` & IP klien tepercaya. |
+| `DSBILLING_LICENSE_SERVER` / `DSBILLING_LICENSE_KEY` | URL & key lisensi Anda | Diperlukan jika server mengaktifkan validasi lisensi pusat. |
+| `DB_CONNECTION` | `mysql` *(atau `sqlite` untuk isolasi file per-tenant)* | Untuk produksi tinggi disarankan `mysql` (MariaDB). |
+| `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | `dsbilling_db`, `dsbilling_user`, `PASSWORD_KUAT` | Kredensial database utama. |
+| `CACHE_STORE`, `SESSION_DRIVER`, `QUEUE_CONNECTION` | `redis` | Sangat disarankan `redis` agar tidak terjadi lock disk/SQLite. |
+| `REDIS_PASSWORD` | Password Redis atau `null` | Harus sinkron dengan `/etc/redis/redis.conf`. |
+| `SESSION_SECURE_COOKIE` | `true` *(set `false` hanya sebelum pasang SSL)* | Wajib `true` setelah HTTPS aktif. |
+| `RADIUS_SECRET` | Secret acak kuat | Dibaca oleh `config/radius.php` untuk komunikasi FreeRADIUS/NAS. |
+| `GENIEACS_BASE_URL` | `http://127.0.0.1:7557` | NBI internal GenieACS (jangan ekspos port 7557 ke publik). |
+| `GENIEACS_USERNAME` / `GENIEACS_PASSWORD` | Kredensial NBI GenieACS | Harus cocok jika NBI auth diaktifkan. |
+| `GENIEACS_WEBHOOK_SECRET` | Token acak kuat | Mengamankan endpoint webhook inform GenieACS. |
+| `GENIEACS_CPE_USER` / `GENIEACS_CPE_PASS` | Kredensial Connection Request CWMP | Kredensial default TR-069 untuk ONT/modem. |
+| `MSTORE_SYNC_TOKEN` | Token acak kuat *(wajib jika pakai integrasi MStore)* | Endpoint sync karyawan & tarik absensi menolak request bila kosong. |
+| `SANCTUM_EXPIRATION` | `43200` *(menit = 30 hari)* | Masa berlaku token aplikasi Android. |
+
+### 2.6 Eksekusi Migrasi, Seed & Optimasi Cache
+
+```bash
+cd /var/www/dsbilling
+
+# 1. Migrasi database utama
+sudo -u www-data php artisan migrate --force
+
+# 2. Jika sudah memiliki tenant di database/tenants/ atau MySQL tenant:
+sudo -u www-data php artisan tenant:migrate
+
+# 3. Seeder awal (role, master data, akun admin) — catat email & password yang muncul
+sudo -u www-data php artisan db:seed --force
+
+# 4. Kompilasi cache konfigurasi, route, dan view
+sudo -u www-data php artisan optimize:clear
+sudo -u www-data php artisan optimize
+
+# 5. Pastikan hak akses tetap milik www-data
+sudo chown -R www-data:www-data storage bootstrap/cache database/tenants
+sudo chmod -R 775 storage bootstrap/cache database/tenants
+```
+
+### 2.7 Konfigurasi Nginx (Web Server) & Reverse Proxy
+
+Konfigurasi Nginx membutuhkan timeout 300 detik untuk sinkronisasi OLT/GenieACS dan limit upload minimal 100 MB. Lihat panduan lengkap untuk 1 server maupun 2 server reverse proxy di:
 👉 **[Panduan Lengkap Konfigurasi Nginx & Proxy](docs/NGINX_PROXY_GUIDE.md)**
 
-### 1.5 Setup Pekerja Latar Belakang (Supervisor / Queue) & Cron
+### 2.8 Setup Queue Worker (Supervisor) & Cron Scheduler
 
 ```bash
 sudo nano /etc/supervisor/conf.d/dsbilling-worker.conf
@@ -124,260 +180,287 @@ autorestart=true
 stopasgroup=true
 killasgroup=true
 user=www-data
-numprocs=1
+numprocs=2
 redirect_stderr=true
 stdout_logfile=/var/www/dsbilling/storage/logs/worker.log
 ```
-Mulai proses:
+Aktifkan worker & cronjob scheduler (untuk tagihan otomatis, auto-suspend, reaper voucher, dan monitoring):
 ```bash
 sudo supervisorctl reread && sudo supervisorctl update && sudo supervisorctl start dsbilling-worker:*
-```
-Cronjob Tagihan:
-```bash
+
 sudo crontab -u www-data -e
 # Tambahkan baris berikut:
 * * * * * cd /var/www/dsbilling && php artisan schedule:run >> /dev/null 2>&1
 ```
 
+### 2.9 Firewall Dasar (UFW) & Smoke Test Pasca-Instalasi
+
+Buka hanya port yang benar-benar diperlukan publik:
+```bash
+sudo ufw allow 22/tcp       # SSH
+sudo ufw allow 80/tcp       # HTTP (Let's Encrypt / Redirect HTTPS)
+sudo ufw allow 443/tcp      # HTTPS Web & Mobile API
+sudo ufw allow 1812/udp     # FreeRADIUS Auth
+sudo ufw allow 1813/udp     # FreeRADIUS Accounting
+sudo ufw allow 3799/udp     # FreeRADIUS CoA / Disconnect
+sudo ufw allow 7547/tcp     # GenieACS CWMP (TR-069 dari modem/ONT)
+sudo ufw enable
+```
+> **Keamanan:** **Jangan** membuka port `3306` (MariaDB), `6379` (Redis), atau `7557` (GenieACS NBI) ke publik.
+
+**Smoke Test Pasca-Instalasi:**
+```bash
+# 1. Health check aplikasi & API mobile
+curl -i https://domain-anda.com/up
+curl -i https://domain-anda.com/api/mobile/version/check
+
+# 2. Pastikan seluruh service aktif
+sudo supervisorctl status
+sudo systemctl status nginx php8.2-fpm mariadb redis-server --no-pager
+```
+
 ---
 
-## 2. Panduan Instalasi FreeRADIUS (REST API Mode)
+## 3. Jalur Alternatif: Docker Compose Produksi
 
-Aplikasi **dsBilling** dirancang dengan arsitektur modern. Alih-alih membaca database secara lambat, dsBilling menggunakan sistem **RADIUS REST API** (`/api/v1/radius/...`). 
+File [`docker-compose.production.yml`](file:///D:/dsBilling/docker-compose.production.yml) menyiapkan 7 container (`dsb_app`, `dsb_web`, `dsb_queue`, `dsb_scheduler`, `dsb_redis`, `dsb_db`, `dsb_radius`) dengan Nginx terminasi TLS di port `80`/`443`.
 
-### Metode 1: Instalasi Otomatis (1-Klik via Skrip - Direkomendasikan)
+**Catatan penting sebelum memilih Docker:**
+1. [`docker/Dockerfile`](file:///D:/dsBilling/docker/Dockerfile) hanya menginstal `pdo_mysql` (tanpa ekstensi SQLite), sehingga jalur Docker ditujukan untuk mode **`DB_CONNECTION=mysql`** (bukan SQLite multi-tenant).
+2. `dsb_queue` dan `dsb_scheduler` memakai image hasil build `dsb_app` (`dsbilling/app:latest`), jadi jalankan build terlebih dahulu:
+   ```bash
+   docker compose -f docker-compose.production.yml build dsb_app
+   ```
+3. Sediakan sertifikat TLS di `./docker/certs/fullchain.pem` dan `./docker/certs/privkey.pem`, serta isi seluruh variabel wajib di `.env` (`DB_*`, `DB_ROOT_PASSWORD`, `REDIS_PASSWORD`, `RADIUS_DB_*`, `RADIUS_SECRET`, `APP_URL`, `TRUSTED_PROXIES`).
+4. Service `dsb_radius` merujuk image eksternal `dsbilling/freeradius:latest` (Dockerfile FreeRADIUS tidak disertakan di repo ini). Jika image tersebut belum tersedia di registry lokal Anda, jalankan FreeRADIUS di host menggunakan `scripts/setup-freeradius.sh` (Bagian 4) dengan mengecualikan/menghapus blok `dsb_radius` atau membangun image FreeRADIUS tersendiri.
 
-Telah disediakan skrip otomatis yang langsung menginstal paket FreeRADIUS, mengonfigurasi modul REST, mendaftarkan router MikroTik di `clients.conf`, membuka port firewall, serta menonaktifkan filter username (sehingga realm seperti `@dsbilling` didukung tanpa error).
+---
 
-Jalankan perintah berikut di VPS:
+## 4. Panduan Instalasi FreeRADIUS (REST API Mode)
+
+Aplikasi **dsBilling** menggunakan **RADIUS REST API** (`/api/v1/radius/...`) sehingga tidak perlu menanyakan tabel database secara lambat dari FreeRADIUS.
+
+### Metode 1: Instalasi Otomatis (`scripts/setup-freeradius.sh`)
 ```bash
 cd /var/www/dsbilling
 sudo bash scripts/setup-freeradius.sh
+# Atau tentukan shared secret secara eksplisit:
+sudo bash scripts/setup-freeradius.sh "SECRET_RADIUS_KUAT"
 ```
-> **Catatan:** Skrip akan secara otomatis mendeteksi Shared Secret dari database router Anda. Jika ingin menentukan secret tertentu, Anda dapat menjalankannya dengan parameter:
-> `sudo bash scripts/setup-freeradius.sh "rahasia123"`
 
 ### Metode 2: Konfigurasi Manual
-
-Jika ingin melakukan konfigurasi secara manual:
-
-#### 2.1 Instalasi Modul
-```bash
-sudo apt update
-sudo apt install -y freeradius freeradius-rest freeradius-utils
-sudo ln -sf /etc/freeradius/3.0/mods-available/rest /etc/freeradius/3.0/mods-enabled/rest
-```
-
-#### 2.2 Konfigurasi Modul REST
-Edit file `/etc/freeradius/3.0/mods-available/rest`:
-```text
-rest {
-    connect_uri = "http://127.0.0.1/api/v1/radius"
-
-    authenticate {
-        uri = "${..connect_uri}/preauth"
-        method = 'post'
-        body = 'json'
-        data = '{"username": "%{User-Name}", "password": "%{User-Password}", "nas_ip_address": "%{NAS-IP-Address}", "nas_name": "%{NAS-Identifier}"}'
-    }
-
-    authorize {
-        uri = "${..connect_uri}/authorize"
-        method = 'post'
-        body = 'json'
-        data = '{"username": "%{User-Name}", "nas_ip_address": "%{NAS-IP-Address}", "nas_name": "%{NAS-Identifier}"}'
-    }
-
-    accounting {
-        uri = "${..connect_uri}/accounting"
-        method = 'post'
-        body = 'json'
-        data = '{"username": "%{User-Name}", "status_type": "%{Acct-Status-Type}", "session_id": "%{Acct-Session-Id}", "input_octets": "%{Acct-Input-Octets}", "output_octets": "%{Acct-Output-Octets}", "nas_ip_address": "%{NAS-IP-Address}", "nas_name": "%{NAS-Identifier}"}'
-    }
-}
-```
-
-#### 2.3 Konfigurasi Sites-Available Default
-Pada file `/etc/freeradius/3.0/sites-available/default`:
-1. Masukkan `rest` di dalam blok `authorize { ... }`.
-2. Masukkan blok `Auth-Type rest { rest }` di dalam `authenticate { ... }`.
-3. Masukkan `rest` di dalam blok `accounting { ... }`.
-4. Komentari atau nonaktifkan `filter_username` agar realm seperti `@dsbilling` tidak ditolak:
+1. Instal modul:
    ```bash
-   sudo sed -i 's/^\s*filter_username/# &/' /etc/freeradius/3.0/sites-available/default
+   sudo apt update && sudo apt install -y freeradius freeradius-rest freeradius-utils
+   sudo ln -sf /etc/freeradius/3.0/mods-available/rest /etc/freeradius/3.0/mods-enabled/rest
    ```
+2. Konfigurasi `/etc/freeradius/3.0/mods-available/rest`:
+   ```text
+   rest {
+       connect_uri = "http://127.0.0.1/api/v1/radius"
 
-#### 2.4 Daftarkan NAS / MikroTik di `clients.conf`
-Tambahkan di akhir file `/etc/freeradius/3.0/clients.conf`:
-```text
-client all_mikrotik {
-    ipaddr = 0.0.0.0/0
-    secret = "rahasia123"
-    shortname = mikrotik
-    nas_type = other
-    require_message_authenticator = auto
-}
-```
+       authenticate {
+           uri = "${..connect_uri}/preauth"
+           method = 'post'
+           body = 'json'
+           data = '{"username": "%{User-Name}", "password": "%{User-Password}", "nas_ip_address": "%{NAS-IP-Address}", "nas_name": "%{NAS-Identifier}"}'
+       }
 
-#### 2.5 Buka Port Firewall & Jalankan Service
-```bash
-sudo ufw allow 1812/udp
-sudo ufw allow 1813/udp
-sudo ufw allow 3799/udp
-sudo systemctl restart freeradius
-```
+       authorize {
+           uri = "${..connect_uri}/authorize"
+           method = 'post'
+           body = 'json'
+           data = '{"username": "%{User-Name}", "nas_ip_address": "%{NAS-IP-Address}", "nas_name": "%{NAS-Identifier}"}'
+       }
+
+       accounting {
+           uri = "${..connect_uri}/accounting"
+           method = 'post'
+           body = 'json'
+           data = '{"username": "%{User-Name}", "status_type": "%{Acct-Status-Type}", "session_id": "%{Acct-Session-Id}", "input_octets": "%{Acct-Input-Octets}", "output_octets": "%{Acct-Output-Octets}", "nas_ip_address": "%{NAS-IP-Address}", "nas_name": "%{NAS-Identifier}"}'
+       }
+   }
+   ```
+   > **Penting (Anti-Redirect 301):** Karena `connect_uri` memakai `http://127.0.0.1/...`, pastikan Nginx Anda memiliki server block HTTP lokal (`listen 127.0.0.1:80;`) yang meneruskan `/index.php` langsung **tanpa redirect `301` ke `https://`**. Lihat contohnya di [`docs/NGINX_PROXY_GUIDE.md`](docs/NGINX_PROXY_GUIDE.md).
+3. Pada `/etc/freeradius/3.0/sites-available/default`:
+   * Masukkan `rest` di dalam blok `authorize { ... }`.
+   * Masukkan `Auth-Type rest { rest }` di dalam `authenticate { ... }`.
+   * Masukkan `rest` di dalam `accounting { ... }`.
+   * Nonaktifkan `filter_username` agar realm seperti `@dsbilling` tidak ditolak:
+     ```bash
+     sudo sed -i 's/^\s*filter_username/# &/' /etc/freeradius/3.0/sites-available/default
+     ```
+4. Daftarkan NAS di `/etc/freeradius/3.0/clients.conf` (ganti `SECRET_RADIUS_KUAT` dan persempit `ipaddr` ke IP/subnet VPN router jika memungkinkan), lalu restart `freeradius`:
+   ```bash
+   sudo freeradius -C -l stdout && sudo systemctl restart freeradius
+   ```
 
 ---
 
-## 3. Panduan Instalasi GenieACS (TR-069)
+## 5. Panduan Instalasi GenieACS (TR-069)
 
-### 3.1 Instalasi MongoDB
-Node.js sudah terinstal pada tahap 1. Sekarang instal database MongoDB yang dibutuhkan oleh GenieACS:
-```bash
-curl -fsSL https://pgp.mongodb.com/server-7.0.asc | sudo gpg -o /usr/share/keyrings/mongodb-server-7.0.gpg --dearmor
-echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-7.0.gpg ] https://repo.mongodb.org/apt/ubuntu jammy/mongodb-org/7.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-7.0.list
-sudo apt-get update && sudo apt-get install -y mongodb-org
-sudo systemctl enable mongod && sudo systemctl start mongod
-```
+> **Catatan Arsitektur Jaringan:** Panduan reverse proxy domain terpisah (`acs.` dan `cwmp.`) tersedia di [`docs/GENIEACS_GUIDE.md`](docs/GENIEACS_GUIDE.md).
 
-### 3.2 Instalasi GenieACS & Konfigurasi
+### 5.1 Instalasi MongoDB (Sesuai Versi Ubuntu)
+* **Untuk Ubuntu 24.04 (`noble`) — MongoDB 8.0:**
+  ```bash
+  curl -fsSL https://www.mongodb.org/static/pgp/server-8.0.asc | sudo gpg -o /usr/share/keyrings/mongodb-server-8.0.gpg --dearmor
+  echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
+  sudo apt update && sudo apt install -y mongodb-org
+  sudo systemctl enable --now mongod
+  ```
+* **Untuk Ubuntu 22.04 (`jammy`) — MongoDB 7.0:**
+  ```bash
+  curl -fsSL https://pgp.mongodb.com/server-7.0.asc | sudo gpg -o /usr/share/keyrings/mongodb-server-7.0.gpg --dearmor
+  echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-7.0.gpg ] https://repo.mongodb.org/apt/ubuntu jammy/mongodb-org/7.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-7.0.list
+  sudo apt update && sudo apt install -y mongodb-org
+  sudo systemctl enable --now mongod
+  ```
+
+### 5.2 Instalasi GenieACS & Systemd Services
 ```bash
-sudo npm install -g genieacs
-sudo useradd --system --no-create-home --user-group genieacs
+sudo npm install -g genieacs@1.2.13
+sudo useradd --system --no-create-home --user-group genieacs || true
 sudo mkdir -p /opt/genieacs /var/log/genieacs /opt/genieacs/ext
-sudo chown genieacs:genieacs /opt/genieacs /var/log/genieacs /opt/genieacs/ext
+sudo chown -R genieacs:genieacs /opt/genieacs /var/log/genieacs
 
-# Buat file konfigurasi Environment (Salin blok di bawah ini sekaligus)
-sudo bash -c 'cat <<EOF > /opt/genieacs/genieacs.env
+JWT_SECRET=$(openssl rand -hex 32)
+sudo bash -c "cat <<EOF > /opt/genieacs/genieacs.env
 GENIEACS_CWMP_ACCESS_LOG_FILE=/var/log/genieacs/genieacs-cwmp-access.log
 GENIEACS_NBI_ACCESS_LOG_FILE=/var/log/genieacs/genieacs-nbi-access.log
 GENIEACS_FS_ACCESS_LOG_FILE=/var/log/genieacs/genieacs-fs-access.log
 GENIEACS_UI_ACCESS_LOG_FILE=/var/log/genieacs/genieacs-ui-access.log
 GENIEACS_DEBUG_FILE=/var/log/genieacs/genieacs-debug.yaml
 GENIEACS_EXT_DIR=/opt/genieacs/ext
-GENIEACS_UI_JWT_SECRET=dsBillingSuperSecret123
-EOF'
-```
+GENIEACS_UI_JWT_SECRET=${JWT_SECRET}
+EOF"
 
-### 3.3 Systemd Services (Otomatis)
-Jalankan blok perintah berikut untuk membuat dan menjalankan 4 *service* GenieACS sekaligus:
-```bash
 for service in cwmp nbi fs ui; do
-sudo bash -c "cat <<EOF > /etc/systemd/system/genieacs-\$service.service
+sudo bash -c "cat <<EOF > /etc/systemd/system/genieacs-\${service}.service
 [Unit]
-Description=GenieACS \$service
-After=network.target
+Description=GenieACS \${service}
+After=network.target mongod.service
 
 [Service]
 User=genieacs
 EnvironmentFile=/opt/genieacs/genieacs.env
-ExecStart=/usr/bin/env genieacs-\$service
+ExecStart=/usr/bin/env genieacs-\${service}
+Restart=always
+RestartSec=5
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target
 EOF"
 done
 
 sudo systemctl daemon-reload
-sudo systemctl enable genieacs-cwmp genieacs-nbi genieacs-fs genieacs-ui
-sudo systemctl start genieacs-cwmp genieacs-nbi genieacs-fs genieacs-ui
-```
-
-### 3.4 Konfigurasi Integrasi dengan Laravel (.env)
-
-Agar sistem **dsBilling** dapat berkomunikasi dengan GenieACS, tambahkan atau pastikan variabel berikut ada pada file `.env` di folder instalasi Laravel (`/var/www/dsbilling/.env`):
-
-```env
-# Sesuaikan dengan pengaturan GenieACS
-GENIEACS_BASE_URL=http://localhost:7557
-GENIEACS_USERNAME=admin
-GENIEACS_PASSWORD=admin
+sudo systemctl enable --now genieacs-cwmp genieacs-nbi genieacs-fs genieacs-ui
 ```
 
 ---
 
-## 4. Panduan Integrasi MikroTik (PPP AAA, Hotspot, & Accounting)
+## 6. Panduan Integrasi MikroTik (PPP AAA, Hotspot, & Accounting)
 
-Agar pelanggan PPPoE dan Hotspot dapat diautentikasi dan sesi aktifnya tersinkronisasi secara *real-time* dengan sistem dsBilling, lakukan konfigurasi pada Router MikroTik melalui Terminal / Winbox:
-
-### 4.1 Tambahkan RADIUS Server di MikroTik
-Buka Terminal MikroTik dan jalankan:
+Jalankan perintah berikut di Terminal MikroTik (Winbox):
 ```routeros
+# 1. Daftarkan RADIUS server (ganti IP VPS dan secret)
 /radius add address=<IP_VPS_DSBILLING> secret="<RADIUS_SECRET>" service=ppp,hotspot authentication-port=1812 accounting-port=1813 timeout=3000ms comment="dsBilling RADIUS"
-```
-> Ganti `<IP_VPS_DSBILLING>` dengan IP Public VPS Anda dan `<RADIUS_SECRET>` dengan Secret yang diatur di FreeRADIUS (misal: `dsBillingSecret123`).
 
-### 4.2 Aktifkan CoA / Disconnect Requests (Incoming)
-Agar dsBilling dapat memutuskan koneksi pelanggan secara instan (misal saat isolir tagihan atau kick user):
-```routeros
+# 2. Aktifkan CoA / Disconnect Requests (Port 3799)
 /radius incoming set accept=yes port=3799
-```
 
-### 4.3 Konfigurasi PPP AAA (PPPoE) & Accounting Otomatis
-**Sangat Penting:** Agar status pengguna di dsBilling otomatis berubah menjadi Online saat terhubung dan Offline saat terputus (tanpa harus klik tombol singkronisasi manual), aktifkan fitur `accounting`:
-```routeros
+# 3. Aktifkan PPP AAA & Accounting (wajib agar status online/offline realtime)
 /ppp aaa set use-radius=yes accounting=yes interim-update=00:05:00
-```
-- `accounting=yes`: MikroTik akan mengirimkan sinyal *Accounting-Start* saat konek dan *Accounting-Stop* saat diskonek ke port 1813 FreeRADIUS.
-- `interim-update=00:05:00`: MikroTik akan memperbarui catatan kuota/uptime setiap 5 menit ke dsBilling.
 
-### 4.4 Konfigurasi Hotspot Server Profile (Jika menggunakan Hotspot)
-Jika Anda menggunakan layanan Hotspot MikroTik:
-```routeros
+# 4. Jika menggunakan Hotspot:
 /ip hotspot profile set [find] use-radius=yes radius-accounting=yes radius-interim-update=00:05:00
 ```
 
 ---
 
-## 5. Panduan Akses & Portal Pelanggan
+## 7. Panduan Akses & Portal Pelanggan
 
-dsBilling menyediakan antarmuka khusus bagi pelanggan untuk mengecek status langganan, melihat tagihan, riwayat pembayaran, hingga tiket komplain.
-
-### 5.1 Alamat / URL Login Pelanggan
-Pelanggan dapat mengakses halaman login melalui tautan:
-- `https://domain-anda.com/login` atau `https://domain-anda.com/login/customer`
-
-### 5.2 Format Kredensial Login yang Didukung
-Pelanggan dapat masuk menggunakan salah satu dari 4 identitas berikut:
-1. **Kode Pelanggan / ID Pelanggan**: Contoh `2026101408`
-2. **Nomor HP / WhatsApp**: Nomor terdaftar, baik format lokal (`08123...`) maupun internasional (`628123...`)
-3. **Username Layanan PPPoE / Hotspot**: Contoh `2026101408@dsbilling`
-4. **Alamat Email**: Email yang terdaftar saat registrasi
-
-### 5.3 Password Default Pelanggan
-- Password *default* untuk seluruh pelanggan baru yang dibuat melalui sistem atau *Wizard Instalasi Teknisi* adalah:
-  **`123456`**
-- Pelanggan dapat mengubah password ini kapan saja setelah login dengan mengakses menu **Profil Pelanggan** (`/customer-portal/profile`).
+* **URL Login:** `https://domain-anda.com/login` atau `https://domain-anda.com/login/customer`
+* **Identitas yang Didukung:** Kode Pelanggan (`2026101408`), Nomor HP/WA (`08123...` / `628123...`), Username PPPoE/Hotspot (`2026101408@dsbilling`), atau Email terdaftar.
+* **Keamanan Password Pelanggan:** Pada versi produksi terbaru, autentikasi memakai validasi hash ketat (tanpa fallback password layanan/plaintext). Selalu tetapkan password portal yang kuat saat registrasi/onboarding atau minta pelanggan segera mengganti password melalui menu **Profil Pelanggan** (`/customer-portal/profile`).
 
 ---
 
-## 6. Perintah Perawatan & Sinkronisasi Sistem
+## 8. Backup, Restore, & Update Aplikasi
 
-dsBilling dilengkapi serangkaian *Artisan Console Commands* untuk memelihara integritas data di semua tenant (Multi-tenant SQLite / MySQL).
-
-### 6.1 Sinkronisasi Kepemilikan Reseller / Mitra (Cascade Ownership)
-Jika terdapat data PPPoE, Hotspot, atau Voucher lama yang kepemilikan Resellernya berbeda dengan data Pelanggan induk (misal di tabel pelanggan tertulis Mitra A tapi di tabel PPPoE tertulis Pusat), jalankan perintah ini untuk menyelaraskannya:
+### 8.1 Prosedur Backup Rutin (Wajib Sebelum Update/Migrasi)
 ```bash
-# Sinkronkan untuk seluruh tenant
+BACKUP_DIR="/var/backups/dsbilling/$(date +%F_%H%M)"
+sudo mkdir -p "$BACKUP_DIR"
+
+# 1. Backup Database Utama MySQL/MariaDB (jika pakai mysql)
+mysqldump -u dsbilling_user -p'PASSWORD_KUAT' --single-transaction dsbilling_db | gzip > "$BACKUP_DIR/dsbilling_db.sql.gz"
+
+# 2. Backup Database Tenant SQLite (jika ada tenant SQLite)
+if ls /var/www/dsbilling/database/tenants/*.sqlite >/dev/null 2>&1; then
+  sqlite3_backup_dir="$BACKUP_DIR/tenants"
+  sudo mkdir -p "$sqlite3_backup_dir"
+  for db in /var/www/dsbilling/database/tenants/*.sqlite; do
+    sqlite3 "$db" ".backup '$sqlite3_backup_dir/$(basename "$db")'"
+  done
+fi
+
+# 3. Backup file .env dan upload media
+sudo cp /var/www/dsbilling/.env "$BACKUP_DIR/.env"
+sudo tar -czf "$BACKUP_DIR/storage_public.tar.gz" -C /var/www/dsbilling/storage/app public
+```
+
+### 8.2 Prosedur Restore Cepat
+```bash
+# Restore MySQL/MariaDB
+gunzip -c /var/backups/dsbilling/<TANGGAL>/dsbilling_db.sql.gz | mysql -u dsbilling_user -p'PASSWORD_KUAT' dsbilling_db
+
+# Restore Tenant SQLite
+sudo cp /var/backups/dsbilling/<TANGGAL>/tenants/*.sqlite /var/www/dsbilling/database/tenants/
+sudo chown -R www-data:www-data /var/www/dsbilling/database/tenants
+sudo chmod -R 775 /var/www/dsbilling/database/tenants
+```
+
+### 8.3 Prosedur Update / Upgrade Aplikasi (Zero-Downtime Aman)
+1. **Jalankan Backup** (Bagian 8.1).
+2. **Aktifkan mode maintenance & tarik kode terbaru:**
+   ```bash
+   cd /var/www/dsbilling
+   sudo -u www-data php artisan down --secret="dsbilling-deploy-secret"
+   git pull origin main
+   sudo -u www-data composer install --no-dev --optimize-autoloader --no-interaction
+   sudo npm install && sudo npm run build
+   ```
+3. **Jalankan migrasi utama & seluruh tenant:**
+   ```bash
+   sudo -u www-data php artisan migrate --force
+   sudo -u www-data php artisan tenant:migrate
+   sudo chown -R www-data:www-data storage bootstrap/cache database/tenants
+   sudo chmod -R 775 storage bootstrap/cache database/tenants
+   ```
+4. **Refresh cache, restart worker, dan hidupkan kembali:**
+   ```bash
+   sudo -u www-data php artisan optimize:clear
+   sudo -u www-data php artisan optimize
+   sudo -u www-data php artisan queue:restart
+   sudo supervisorctl restart dsbilling-worker:*
+   sudo nginx -t && sudo systemctl reload nginx && sudo systemctl reload php8.2-fpm
+   sudo -u www-data php artisan up
+   ```
+5. **Smoke test:** `curl -s -o /dev/null -w "%{http_code}\n" https://domain-anda.com/api/mobile/version/check` (harus `200`).
+
+---
+
+## 9. Perintah Perawatan & Sinkronisasi Sistem
+
+```bash
+# Sinkronkan kepemilikan reseller ke PPPoE/Hotspot/Voucher
 php artisan isp:sync-reseller-ownership --all-tenants
-
-# Atau untuk 1 tenant tertentu
 php artisan isp:sync-reseller-ownership <tenant_domain>
-```
 
-### 6.2 Pembersihan Voucher Kadaluarsa (Reap Expired Vouchers)
-Untuk menandai voucher yang masa berlakunya sudah habis menjadi status *Expired*:
-```bash
+# Bersihkan voucher kedaluwarsa (juga berjalan otomatis via scheduler)
 php artisan isp:reap-expired-vouchers --all-tenants
-```
-*(Perintah ini juga otomatis dieksekusi setiap malam oleh Laravel Scheduler / Cronjob)*.
 
-### 6.3 Sinkronisasi Sesi MikroTik Realtime
-Untuk menarik sesi aktif PPP / Hotspot dari RouterOS jika accounting RADIUS sempat terputus:
-```bash
+# Tarik sesi aktif MikroTik secara manual bila accounting RADIUS sempat terputus
 php artisan mikrotik:sync-sessions
 ```
-
-
-
-

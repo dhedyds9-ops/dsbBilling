@@ -6,8 +6,10 @@ Dokumen ini menjelaskan alur resmi dan langkah teknis saat ada **ISP baru yang i
 
 ## 1. Arsitektur Multi-Tenant dsBilling
 
-dsBilling dirancang dengan arsitektur **Dynamic Multi-Tenant SQLite Database Isolation**:
-1. **Database Terisolasi Fisik:** Setiap ISP memiliki file database tersendiri di `database/tenants/{nama_isp}.sqlite`. Data antar-ISP tidak bercampur di tabel yang sama.
+dsBilling mendukung arsitektur **Dynamic Multi-Tenant Database Isolation** (SQLite per file atau MariaDB/MySQL per database):
+1. **Database Terisolasi Fisik:**
+   * Jika `DB_CONNECTION=sqlite`: setiap ISP memiliki file tersendiri di `database/tenants/{nama_isp}.sqlite`.
+   * Jika `DB_CONNECTION=mysql`: setiap ISP memiliki database tersendiri dengan nama `dsbilling_{nama_isp}` (user DB di `.env` memerlukan hak `CREATE DATABASE`, atau database dibuat terlebih dahulu).
 2. **Storage Terisolasi:** Logo, foto KTP pelanggan, bukti bayar, dan lampiran tiket disimpan di `storage/app/public/tenants/{nama_isp}/`.
 3. **Resolusi Domain Dinamis:** Sistem mengenali tenant secara otomatis berdasarkan subdomain yang diakses (contoh: `nusantara.domainanda.com` -> tenant `nusantara`).
 
@@ -112,10 +114,20 @@ Setelah pihak ISP berhasil login pertama kali, mereka dapat melakukan setup awal
 
 ## 3. Pemeliharaan & Update Skema Database di Masa Depan
 
-Jika di kemudian hari sistem dsBilling mendapatkan pembaruan fitur atau penambahan kolom database dari tim developer, Anda cukup menjalankan migrasi untuk seluruh tenant sekaligus:
+Selalu buat **backup** seluruh file `.sqlite` (atau dump MariaDB) sebelum menjalankan migrasi:
 
 ```bash
-# Memigrasi seluruh database ISP tenant yang ada di database/tenants/
+# Contoh backup tenant SQLite
+mkdir -p /var/backups/dsbilling/tenants_$(date +%F_%H%M)
+for db in /var/www/dsbilling/database/tenants/*.sqlite; do
+  sqlite3 "$db" ".backup '/var/backups/dsbilling/tenants_$(date +%F_%H%M)/$(basename "$db")'"
+done
+```
+
+Setelah backup aman, jalankan migrasi untuk seluruh tenant sekaligus:
+
+```bash
+# Memigrasi seluruh database ISP tenant
 php artisan tenant:migrate
 
 # Atau jika ingin memigrasi satu tenant tertentu saja:
@@ -129,5 +141,6 @@ php artisan tenant:migrate nusantara
 | Kendala | Penyebab | Solusi |
 | :--- | :--- | :--- |
 | **Error `attempt to write a readonly database`** | Izin file SQLite belum diizinkan untuk `www-data` | Jalankan `sudo chown -R www-data:www-data database/tenants` dan `sudo chmod -R 775 database/tenants` |
-| **Muncul halaman tenant default / mstore** | Subdomain tidak terdeteksi oleh Laravel | Pastikan proxy Nginx meneruskan header `proxy_set_header Host $host;` dan `proxy_set_header X-Forwarded-Host $host;` |
+| **Muncul halaman tenant default / mstore** | Subdomain tidak terdeteksi oleh Laravel | Pastikan proxy Nginx meneruskan header `Host $host;` dan `X-Forwarded-Host $host;`, serta IP proxy masuk ke `TRUSTED_PROXIES` di `.env` |
+| **Aplikasi Android kena 401 saat di balik proxy** | Header `X-Forwarded-Proto` diabaikan Laravel | Pastikan proxy mengirim `X-Forwarded-Proto $scheme;`, IP proxy ada di `TRUSTED_PROXIES`, lalu jalankan `php artisan config:cache` |
 | **Database tenant sudah ada** | Subdomain dengan nama tersebut sudah pernah dibuat | Gunakan nama subdomain lain, atau hapus file `.sqlite` lama jika memang ingin mereset ulang |
