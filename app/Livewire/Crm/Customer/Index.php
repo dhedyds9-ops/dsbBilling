@@ -4,6 +4,7 @@ namespace App\Livewire\Crm\Customer;
 
 use App\Livewire\Crm\BaseCrmComponent;
 use App\Models\CRM\Customer;
+use App\Services\ISP\ISPProvisioningService;
 
 class Index extends BaseCrmComponent
 {
@@ -138,10 +139,10 @@ class Index extends BaseCrmComponent
         $this->forceDeleteInvoices = [];
     }
 
-    public function toggleStatus($id): void
+    public function toggleStatus($id, ISPProvisioningService $provisioningService): void
     {
         $customer = Customer::with(['customerServices.pppoeUser', 'customerServices.hotspotUser'])->findOrFail($id);
-        
+
         // Cek apakah saat ini pelanggan berstatus suspend (baik dari customer, customerService, atau pppoe/hotspot)
         $isCurrentlySuspended = in_array($customer->status, ['suspend', 'suspended'])
             || $customer->customerServices->contains(function ($cs) {
@@ -151,35 +152,17 @@ class Index extends BaseCrmComponent
                     || ($cs->hotspotUser && $cs->hotspotUser->status === 'suspended');
             });
 
-        $newCustomerStatus = $isCurrentlySuspended ? 'active' : 'suspend';
-        $customer->update(['status' => $newCustomerStatus]);
-
         $userId = auth()->id() ?? 0;
 
-        foreach ($customer->customerServices as $cs) {
-            $cs->update([
-                'status' => $newCustomerStatus === 'suspend' ? 'suspended' : 'active',
-                'suspended_at' => $newCustomerStatus === 'suspend' ? now() : null,
-            ]);
-
-            if ($cs->pppoeUser) {
-                if ($newCustomerStatus === 'suspend') {
-                    app(\App\Services\ISP\PPPoEService::class)->suspendPPPoEUser($cs->pppoeUser->id, $userId);
-                } else {
-                    app(\App\Services\ISP\PPPoEService::class)->reactivatePPPoEUser($cs->pppoeUser->id, $userId);
-                }
-            }
-
-            if ($cs->hotspotUser) {
-                if ($newCustomerStatus === 'suspend') {
-                    app(\App\Services\ISP\HotspotService::class)->suspendHotspotUser($cs->hotspotUser->id, $userId);
-                } else {
-                    app(\App\Services\ISP\HotspotService::class)->activateHotspotUser($cs->hotspotUser->id, $userId);
-                }
-            }
+        // SSOT: seluruh logika propagasi status ke PPPoE & Hotspot ditangani service
+        if ($isCurrentlySuspended) {
+            $provisioningService->reactivateCustomer($customer, $userId);
+            $label = 'diaktifkan kembali';
+        } else {
+            $provisioningService->suspendCustomer($customer, $userId);
+            $label = 'dinonaktifkan (diisolir)';
         }
 
-        $label = $newCustomerStatus === 'suspend' ? 'dinonaktifkan (diisolir)' : 'diaktifkan kembali';
         session()->flash('success', "Status pelanggan {$customer->name} beserta layanannya berhasil {$label}!");
     }
 

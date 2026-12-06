@@ -274,9 +274,7 @@ class IsolirService
                     $cs = \App\Models\Customer\CustomerService::find($user->customer_service_id);
                     if ($cs) {
                         $cs->update(['status' => 'active', 'suspended_at' => null]);
-                        if ($cs->customer_id) {
-                            \App\Models\CRM\Customer::where('id', $cs->customer_id)->update(['status' => 'active']);
-                        }
+                        $this->syncCustomerActiveStatus($cs->customer_id);
                     }
                 }
                 try {
@@ -299,9 +297,7 @@ class IsolirService
                     $cs = \App\Models\Customer\CustomerService::find($user->customer_service_id);
                     if ($cs) {
                         $cs->update(['status' => 'active', 'suspended_at' => null]);
-                        if ($cs->customer_id) {
-                            \App\Models\CRM\Customer::where('id', $cs->customer_id)->update(['status' => 'active']);
-                        }
+                        $this->syncCustomerActiveStatus($cs->customer_id);
                     }
                 }
                 try {
@@ -326,6 +322,27 @@ class IsolirService
         } catch (\Throwable $e) {
             Log::error('Reactivate user failed', ['type' => $type, 'id' => $id, 'err' => $e->getMessage()]);
             return false;
+        }
+    }
+
+    /**
+     * Pulihkan status Customer ke 'active' hanya bila tidak ada lagi layanan
+     * (CustomerService) yang masih suspended. Mencegah pelanggan multi-layanan
+     * ditandai aktif padahal layanan lain masih terisolir.
+     */
+    protected function syncCustomerActiveStatus(?int $customerId): void
+    {
+        if (!$customerId) {
+            return;
+        }
+
+        $stillSuspended = \App\Models\Customer\CustomerService::withoutGlobalScopes()
+            ->where('customer_id', $customerId)
+            ->where('status', 'suspended')
+            ->exists();
+
+        if (!$stillSuspended) {
+            \App\Models\CRM\Customer::where('id', $customerId)->update(['status' => 'active']);
         }
     }
 

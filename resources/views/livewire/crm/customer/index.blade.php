@@ -180,7 +180,7 @@
                                 <span class="material-symbols-outlined notranslate" translate="no" style="font-size:14px">unfold_more</span>
                             </button>
                         </th>
-                        <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tgl Isolir</th>
+                        <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Jatuh Tempo</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50">
@@ -216,9 +216,10 @@
                             
                             $paket = $svc?->serviceProfile?->name ?? '-';
                             $tglRegister = $customer->created_at?->format('d-m-Y');
-                            $tglIsolir = $svc?->suspended_at?->format('d-m-Y')
-                                ?? ($svc?->pppoeUser?->suspended_at?->format('d-m-Y')
-                                ?? ($svc?->hotspotUser?->suspended_at?->format('d-m-Y') ?? '-'));
+                            // SSOT: tampilkan due_date (jatuh tempo) bukan suspended_at agar konsisten dengan halaman ISP
+                            $tglIsolir = $svc?->due_date
+                                ? \Carbon\Carbon::parse($svc->due_date)->format('d-m-Y')
+                                : '-';
                             $reseller = $customer->reseller->name 
                                 ?? ($svc?->reseller?->name ?? 'Default');
                             $dynamicId = $customer->display_id;
@@ -299,7 +300,7 @@
                                 <input type="checkbox" wire:change="toggleStatus({{ $customer->id }})" 
                                        class="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                                        @if(!$isInactive && !$isSuspended) checked @endif
-                                       title="Toggle Aktif/Nonaktif">
+                                       title="Toggle Aktif/Suspend">
                                 {{ $dynamicId }}
                             </td>
                             
@@ -397,7 +398,7 @@
                                 {{ $tglRegister }}
                             </td>
                             
-                            {{-- Tgl Isolir --}}
+                            {{-- Jatuh Tempo --}}
                             <td class="px-4 py-3 whitespace-nowrap {{ $textSecondary }}">
                                 {{ $tglIsolir }}
                             </td>
@@ -503,6 +504,13 @@
             </div>
 
             <div class="space-y-2">
+                <button type="button" 
+                        @click="$wire.toggleStatus(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs text-white"
+                        :class="activeItem.is_suspended ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-600 hover:bg-amber-700'">
+                    <span x-text="activeItem.is_suspended ? '🔓 Buka Isolir / Aktifkan Layanan' : '🔒 Isolir / Suspend Layanan'"></span>
+                </button>
+
                 <button type="button" 
                         @click="$wire.impersonate(activeItem.id); closeQuickModal()" 
                         class="w-full py-2.5 px-3 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">

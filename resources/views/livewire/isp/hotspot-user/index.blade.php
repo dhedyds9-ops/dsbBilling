@@ -203,7 +203,7 @@
                         </th>
                         <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tgl Login</th>
                         <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tgl Logout</th>
-                        <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tgl Isolir</th>
+                        <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Jatuh Tempo</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50">
@@ -392,7 +392,10 @@
                                 {{ $tglLogout }}
                             </td>
                             <td class="px-4 py-3 {{ $textSecondary }} text-xs">
-                                {{ $user->subscription?->next_billing_date ? \Carbon\Carbon::parse($user->subscription->next_billing_date)->format('d-m-Y') : '-' }}
+                                @php
+                                    $displayDueDate = $user->due_date ?: ($user->subscription?->next_billing_date ? \Carbon\Carbon::parse($user->subscription->next_billing_date)->format('Y-m-d') : null);
+                                @endphp
+                                {{ $displayDueDate ? \Carbon\Carbon::parse($displayDueDate)->format('d-m-Y') : '-' }}
                             </td>
                         </tr>
                     @empty
@@ -514,6 +517,14 @@
                         :class="activeItem.is_suspended ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-600 hover:bg-amber-700'">
                     <span x-text="activeItem.is_suspended ? '🔓 Buka Isolir / Aktifkan Hotspot' : '🔒 Isolir / Suspend Hotspot'"></span>
                 </button>
+
+                <div x-show="activeItem.is_online" class="pt-1">
+                    <button type="button" 
+                            @click="$wire.kickSession(activeItem.id); closeQuickModal()" 
+                            class="w-full py-2.5 px-3 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-800 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">
+                        🔌 Kick Session MikroTik
+                    </button>
+                </div>
 
                 <button type="button" 
                         @click="$wire.renew(activeItem.id); closeQuickModal()" 

@@ -146,7 +146,7 @@
                                 <span class="material-symbols-outlined notranslate" translate="no" style="font-size:14px">unfold_more</span>
                             </button>
                         </th>
-                        <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tgl Isolir</th>
+                        <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Jatuh Tempo</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50">
@@ -195,7 +195,10 @@
                             
                             $paket = $svc?->serviceProfile?->name ?? '-';
                             $tglRegister = $customer->created_at?->format('d-m-Y');
-                            $tglIsolir = ($svc?->status === 'suspended' && $svc?->suspended_at) ? $svc->suspended_at->format('d-m-Y') : '-';
+                            // SSOT: tampilkan due_date (jatuh tempo) bukan suspended_at agar konsisten dengan halaman ISP
+                            $tglIsolir = $svc?->due_date
+                                ? \Carbon\Carbon::parse($svc->due_date)->format('d-m-Y')
+                                : '-';
                             $reseller = $customer->reseller->name ?? 'Default';
                             $dynamicId = $customer->display_id;
 
@@ -362,7 +365,7 @@
                                 {{ $tglRegister }}
                             </td>
                             
-                            {{-- Tgl Isolir --}}
+                            {{-- Jatuh Tempo --}}
                             <td class="px-4 py-3 whitespace-nowrap {{ $textSecondary }}">
                                 <button type="button" 
                                         wire:click="openEditIsolirModal({{ $customer->id }})"
@@ -533,7 +536,7 @@
                     <div class="text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.tgl_register || '-'"></div>
                 </div>
                 <div>
-                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Tgl Isolir</div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Jatuh Tempo</div>
                     <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.tgl_isolir || '-'"></div>
                 </div>
             </div>

@@ -3,6 +3,7 @@
 namespace App\Services\ISP;
 
 use App\Integration\MikroTik\Services\RouterOSService;
+use App\Models\CRM\Customer;
 use App\Models\Customer\CustomerService;
 use App\Models\ISP\Router;
 use Illuminate\Support\Facades\Log;
@@ -378,5 +379,92 @@ class ISPProvisioningService
             ]);
             return $result;
         }
+    }
+
+    /**
+     * Isolir/suspend seluruh layanan pelanggan (PPPoE & Hotspot) beserta statusnya.
+     *
+     * SSOT aksi isolir level pelanggan dari UI agar Livewire tetap tipis.
+     * Setiap CustomerService diproses independen (fail-open per layanan) sehingga
+     * kegagalan satu layanan (mis. router offline) tidak membatalkan layanan lain.
+     *
+     * @return array<int,bool> map CustomerService id => berhasil/tidak
+     */
+    public function suspendCustomer(Customer $customer, int $userId = 0): array
+    {
+        $customer->update(['status' => 'suspend']);
+
+        $results = [];
+
+        foreach ($customer->customerServices()->with(['pppoeUser', 'hotspotUser'])->get() as $customerService) {
+            try {
+                $customerService->update([
+                    'status' => 'suspended',
+                    'suspended_at' => now(),
+                ]);
+
+                if ($customerService->pppoeUser) {
+                    app(PPPoEService::class)->suspendPPPoEUser($customerService->pppoeUser->id, $userId);
+                }
+
+                if ($customerService->hotspotUser) {
+                    app(HotspotService::class)->suspendHotspotUser($customerService->hotspotUser->id, $userId);
+                }
+
+                $results[$customerService->id] = true;
+            } catch (Throwable $e) {
+                $results[$customerService->id] = false;
+                Log::error('ISPProvisioning suspendCustomer gagal pada CustomerService', [
+                    'customer_id' => $customer->id,
+                    'cs_id' => $customerService->id,
+                    'err' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * Aktifkan kembali seluruh layanan pelanggan (PPPoE & Hotspot) beserta statusnya.
+     *
+     * SSOT aksi reaktivasi level pelanggan dari UI agar Livewire tetap tipis.
+     * Setiap CustomerService diproses independen (fail-open per layanan).
+     *
+     * @return array<int,bool> map CustomerService id => berhasil/tidak
+     */
+    public function reactivateCustomer(Customer $customer, int $userId = 0): array
+    {
+        $customer->update(['status' => 'active']);
+
+        $results = [];
+
+        foreach ($customer->customerServices()->with(['pppoeUser', 'hotspotUser'])->get() as $customerService) {
+            try {
+                $customerService->update([
+                    'status' => 'active',
+                    'suspended_at' => null,
+                ]);
+
+                if ($customerService->pppoeUser) {
+                    app(PPPoEService::class)->reactivatePPPoEUser($customerService->pppoeUser->id, $userId);
+                }
+
+                if ($customerService->hotspotUser) {
+                    app(HotspotService::class)->activateHotspotUser($customerService->hotspotUser->id, $userId);
+                }
+
+                $results[$customerService->id] = true;
+            } catch (Throwable $e) {
+                $results[$customerService->id] = false;
+                Log::error('ISPProvisioning reactivateCustomer gagal pada CustomerService', [
+                    'customer_id' => $customer->id,
+                    'cs_id' => $customerService->id,
+                    'err' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return $results;
     }
 }

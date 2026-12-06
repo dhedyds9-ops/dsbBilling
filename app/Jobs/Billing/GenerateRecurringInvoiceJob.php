@@ -58,6 +58,15 @@ class GenerateRecurringInvoiceJob implements ShouldQueue
             'last_billing_date' => now(),
             'next_billing_date' => $this->calculateNextBillingDate(),
         ]);
+
+        // SSOT: sinkronkan due_date di CustomerService agar getDueDate() tidak stale
+        if ($customerService) {
+            $attrs = is_array($customerService->attributes) ? $customerService->attributes : [];
+            $attrs['due_date'] = $invoice->due_date instanceof \DateTimeInterface
+                ? $invoice->due_date->format('Y-m-d')
+                : (string) $invoice->due_date;
+            $customerService->forceFill(['attributes' => $attrs])->saveQuietly();
+        }
     }
 
     protected function calculateNextBillingDate(): \DateTimeInterface

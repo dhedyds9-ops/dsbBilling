@@ -171,6 +171,19 @@ class Index extends BaseNetworkComponent
         }
     }
 
+    public function kickSession($id)
+    {
+        Log::info(__METHOD__, ['hotspot_user_id' => $id]);
+        try {
+            $hotspotUser = HotspotUser::findOrFail($id);
+            app(HotspotService::class)->kickActiveSession($hotspotUser);
+            session()->flash('success', "Sesi Hotspot user {$hotspotUser->username} berhasil di-kick dari Router!");
+        } catch (Throwable $e) {
+            Log::error('Kick Hotspot session failed', ['id' => $id, 'err' => $e->getMessage()]);
+            session()->flash('error', 'Gagal melakukan kick session: ' . $e->getMessage());
+        }
+    }
+
     public function renew($id, \App\Services\Billing\InvoiceService $invoiceService)
     {
         $hotspotUser = HotspotUser::with('customerService.contract')->findOrFail($id);

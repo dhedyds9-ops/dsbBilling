@@ -17,33 +17,40 @@ class CustomerBillingDueDateService
 {
     /**
      * Get resolved due date for CustomerService.
+     *
+     * SSOT: Invoice due_date adalah sumber kebenaran karena engine auto-suspend
+     * (ProcessAutoSuspend) menggunakan invoice.due_date untuk memicu isolir.
+     * Urutan prioritas:
+     *  1. Invoice open (unpaid/pending/overdue/partial) terbaru -> due_date
+     *  2. Cache di CustomerService.attributes['due_date']
+     *  3. Fallback ke Subscription.next_billing_date
      */
     public function getDueDate(CustomerService $customerService): ?string
     {
-        // 1. Direct attribute on CustomerService
+        // 1. Invoice open terbaru adalah SSOT karena inilah yang memicu isolir.
+        $invoice = Invoice::withoutGlobalScopes()
+            ->where('customer_id', $customerService->customer_id)
+            ->whereIn('status', ['unpaid', 'pending', 'overdue', 'partial'])
+            ->latest('due_date')
+            ->first();
+
+        if ($invoice && $invoice->due_date) {
+            return $invoice->due_date->format('Y-m-d');
+        }
+
+        // 2. Cache di CustomerService.attributes
         $attrs = $customerService->attributes;
         if (is_array($attrs) && !empty($attrs['due_date'])) {
             return Carbon::parse($attrs['due_date'])->format('Y-m-d');
         }
 
-        // 2. Next billing date from Subscription
+        // 3. Fallback ke Subscription.next_billing_date
         $subscription = Subscription::withoutGlobalScopes()
             ->where('customer_service_id', $customerService->id)
             ->first();
 
         if ($subscription && $subscription->next_billing_date) {
             return $subscription->next_billing_date->format('Y-m-d');
-        }
-
-        // 3. Fallback to latest unpaid invoice due_date
-        $invoice = Invoice::withoutGlobalScopes()
-            ->where('customer_id', $customerService->customer_id)
-            ->whereIn('status', ['unpaid', 'pending'])
-            ->latest('id')
-            ->first();
-
-        if ($invoice && $invoice->due_date) {
-            return $invoice->due_date->format('Y-m-d');
         }
 
         return null;

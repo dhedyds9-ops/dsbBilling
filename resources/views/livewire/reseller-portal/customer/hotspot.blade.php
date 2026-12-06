@@ -179,7 +179,7 @@
                         </th>
                         <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tgl Login</th>
                             <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tgl Logout</th>
-                            <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tgl Isolir</th>
+                            <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Jatuh Tempo</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50">
@@ -241,7 +241,7 @@
                                 'whatsapp' => $user->customer->phone ?? '-',
                                 'tgl_login' => $tglLogin,
                                 'tgl_logout' => $tglLogout,
-                                'tgl_isolir' => $user->subscription?->next_billing_date ? \Carbon\Carbon::parse($user->subscription->next_billing_date)->format('d-m-Y') : '-',
+                                'tgl_isolir' => ($user->due_date ?: ($user->subscription?->next_billing_date ? \Carbon\Carbon::parse($user->subscription->next_billing_date)->format('Y-m-d') : null)) ? \Carbon\Carbon::parse($user->due_date ?: $user->subscription->next_billing_date)->format('d-m-Y') : '-',
                                 'onu_url' => $onuUrl,
                                 'onu_sn' => $onuDevice['sn'] ?? null,
                                 'edit_url' => isset($cust->id) ? route('reseller-portal.customers.edit', $cust->id) : null,
@@ -353,7 +353,10 @@
                                 {{ $tglLogout }}
                             </td>
                             <td class="px-4 py-3 {{ $textSecondary }} text-xs">
-                                {{ $user->subscription?->next_billing_date ? \Carbon\Carbon::parse($user->subscription->next_billing_date)->format('d-m-Y') : '-' }}
+                                @php
+                                    $displayDueDate = $user->due_date ?: ($user->subscription?->next_billing_date ? \Carbon\Carbon::parse($user->subscription->next_billing_date)->format('Y-m-d') : null);
+                                @endphp
+                                {{ $displayDueDate ? \Carbon\Carbon::parse($displayDueDate)->format('d-m-Y') : '-' }}
                             </td>
                         </tr>
                     @empty
@@ -409,7 +412,7 @@
                     <div class="text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.whatsapp || '-'"></div>
                 </div>
                 <div>
-                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Tgl Isolir</div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Jatuh Tempo</div>
                     <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.tgl_isolir || '-'"></div>
                 </div>
             </div>

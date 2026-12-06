@@ -4,6 +4,7 @@ namespace App\Livewire\ResellerPortal\Customer;
 
 use App\Livewire\AdminComponent;
 use App\Models\CRM\Customer;
+use App\Services\ISP\ISPProvisioningService;
 use Livewire\WithPagination;
 
 class Index extends AdminComponent
@@ -193,7 +194,7 @@ class Index extends AdminComponent
         session()->flash('success', 'Pelanggan berhasil dihapus!');
     }
 
-    public function toggleStatus($id): void
+    public function toggleStatus($id, ISPProvisioningService $provisioningService): void
     {
         $ownerId = auth()->user()->getEffectiveResellerId();
         $userId = auth()->id() ?? 1;
@@ -213,52 +214,15 @@ class Index extends AdminComponent
                     || ($cs->hotspotUser && $cs->hotspotUser->status === 'suspended');
             });
 
-        $newCustomerStatus = $isCurrentlySuspended ? 'active' : 'suspend';
-        $customer->update(['status' => $newCustomerStatus]);
-
-        $pppoeService = app(\App\Services\ISP\PPPoEService::class);
-        $hotspotService = app(\App\Services\ISP\HotspotService::class);
-
-        foreach ($customer->customerServices as $cs) {
-            $cs->update([
-                'status' => $newCustomerStatus === 'suspend' ? 'suspended' : 'active',
-                'suspended_at' => $newCustomerStatus === 'suspend' ? now() : null,
-            ]);
-
-            if ($cs->pppoeUser) {
-                if ($newCustomerStatus === 'suspend') {
-                    try {
-                        $pppoeService->suspendPPPoEUser($cs->pppoeUser->id, $userId);
-                    } catch (\Throwable $e) {
-                        \Illuminate\Support\Facades\Log::warning('ResellerPortal suspend PPPoE failed', ['err' => $e->getMessage()]);
-                    }
-                } else {
-                    try {
-                        $pppoeService->reactivatePPPoEUser($cs->pppoeUser->id, $userId);
-                    } catch (\Throwable $e) {
-                        \Illuminate\Support\Facades\Log::warning('ResellerPortal reactivate PPPoE failed', ['err' => $e->getMessage()]);
-                    }
-                }
-            }
-
-            if ($cs->hotspotUser) {
-                if ($newCustomerStatus === 'suspend') {
-                    try {
-                        $hotspotService->suspendHotspotUser($cs->hotspotUser->id, $userId);
-                    } catch (\Throwable $e) {
-                        \Illuminate\Support\Facades\Log::warning('ResellerPortal suspend Hotspot failed', ['err' => $e->getMessage()]);
-                    }
-                } else {
-                    try {
-                        $hotspotService->activateHotspotUser($cs->hotspotUser->id, $userId);
-                    } catch (\Throwable $e) {
-                        \Illuminate\Support\Facades\Log::warning('ResellerPortal reactivate Hotspot failed', ['err' => $e->getMessage()]);
-                    }
-                }
-            }
+        // SSOT: seluruh logika propagasi status ke PPPoE & Hotspot ditangani service
+        if ($isCurrentlySuspended) {
+            $provisioningService->reactivateCustomer($customer, $userId);
+            $label = 'diaktifkan kembali';
+        } else {
+            $provisioningService->suspendCustomer($customer, $userId);
+            $label = 'dinonaktifkan (diisolir)';
         }
 
-        $label = $newCustomerStatus === 'suspend' ? 'dinonaktifkan (diisolir)' : 'diaktifkan kembali';
         session()->flash('success', "Status pelanggan {$customer->name} beserta layanannya berhasil {$label}!");
     }
 

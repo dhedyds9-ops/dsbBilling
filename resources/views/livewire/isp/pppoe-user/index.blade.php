@@ -203,7 +203,7 @@
                         </th>
                         <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tgl Login</th>
                         <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tgl Logout</th>
-                        <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tgl Isolir</th>
+                        <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Jatuh Tempo</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50">
@@ -392,7 +392,10 @@
                                 {{ $tglLogout }}
                             </td>
                             <td class="px-4 py-3 {{ $textSecondary }} text-xs">
-                                {{ $user->subscription?->next_billing_date ? \Carbon\Carbon::parse($user->subscription->next_billing_date)->format('d-m-Y') : '-' }}
+                                @php
+                                    $displayDueDate = $user->due_date ?: ($user->subscription?->next_billing_date ? \Carbon\Carbon::parse($user->subscription->next_billing_date)->format('Y-m-d') : null);
+                                @endphp
+                                {{ $displayDueDate ? \Carbon\Carbon::parse($displayDueDate)->format('d-m-Y') : '-' }}
                             </td>
                         </tr>
                     @empty
@@ -522,6 +525,12 @@
                         🔌 Kick Session MikroTik
                     </button>
                 </div>
+
+                <button type="button" 
+                        @click="$wire.renew(activeItem.id); closeQuickModal()" 
+                        class="w-full py-2.5 px-3 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-300 dark:border-indigo-800 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer">
+                    🔄 Terbitkan Invoice Renew
+                </button>
             </div>
         </div>
 
@@ -539,7 +548,7 @@
 
         <x-slot:destructive>
             <button type="button" 
-                    @click="if(confirm('Yakin ingin menghapus user PPPoE ini?')) { $wire.delete(activeItem.id, null); closeQuickModal(); }" 
+                    @click="if(confirm('Yakin ingin menghapus user PPPoE ini?')) { $wire.delete(activeItem.id); closeQuickModal(); }" 
                     class="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:underline font-medium cursor-pointer">
                 🗑️ Hapus
             </button>
