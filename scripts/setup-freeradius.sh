@@ -70,6 +70,13 @@ if [ -z "$SECRET" ]; then
   done
 fi
 
+if [ -z "$SECRET" ] && [ -f "$PROJECT_DIR/.env" ]; then
+  val=$(grep -E '^RADIUS_SECRET=' "$PROJECT_DIR/.env" | head -n 1 | cut -d= -f2- | tr -d '"' | tr -d "'" | tr -d '[:space:]' || true)
+  if [ -n "$val" ]; then
+    SECRET="$val"
+  fi
+fi
+
 # Bersihkan whitespace
 SECRET=$(echo "$SECRET" | tr -d '[:space:]')
 
@@ -211,7 +218,7 @@ if systemctl is-active --quiet freeradius; then
   echo -e "Client Secret   : ${YELLOW}${SECRET}${NC}"
   echo -e "Status Service  : ${GREEN}ACTIVE (RUNNING)${NC}"
   echo -e "\nLangkah di Winbox MikroTik:"
-  echo -e "1. Buka menu ${BLUE}Radius${NC} di Winbox $\rightarrow$ Klik server yang ada."
+  echo -e "1. Buka menu ${BLUE}Radius${NC} di Winbox -> Klik server yang ada."
   echo -e "2. Masukkan Secret: ${GREEN}${SECRET}${NC}"
   echo -e "3. Klik ${BLUE}Apply${NC} lalu klik ${BLUE}Reset Status${NC}."
   echo -e "4. Pelanggan PPPoE / Hotspot Anda sekarang sudah bisa login!"

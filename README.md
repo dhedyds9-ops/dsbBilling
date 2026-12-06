@@ -100,13 +100,18 @@ supervisorctl restart dsbilling-worker:*
 
 ### Langkah 6: Buka Firewall & Cek Aplikasi Berjalan
 ```bash
-ufw allow 22/tcp 80/tcp 443/tcp 7547/tcp
-ufw allow 1812/udp 1813/udp 3799/udp
+ufw allow 22/tcp
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw allow 7547/tcp
+ufw allow 1812/udp
+ufw allow 1813/udp
+ufw allow 3799/udp
 ufw enable
 ```
 *(Jangan pernah membuka port `3306`, `6379`, atau `7557` ke publik.)*
 
-Cek status akhir:
+Cek status akhir (ganti `billing.ispanda.com` dengan domain Anda):
 ```bash
 curl -i https://billing.ispanda.com/api/mobile/version/check
 supervisorctl status
