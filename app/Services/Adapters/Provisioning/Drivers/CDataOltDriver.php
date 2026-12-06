@@ -684,35 +684,37 @@ class CDataOltDriver extends BaseOltDriver
                 $parseInfoLines($globalInfo);
             }
 
-            // 2. Jika perintah global tidak menghasilkan data untuk semua port, query per-port 1..maxPorts
-            for ($p = 1; $p <= $maxPorts; $p++) {
-                if (empty($this->cachedCliParsedOnus[$p])) {
-                    $pInfo = null;
-                    if (!$isExplicitEpon) {
-                        $pInfo = $this->cli->execute("show ont info $p all\r\n", false);
-                        if ($isBad($pInfo)) {
-                            $pInfo = $this->cli->execute("show ont info 0/0 $p all\r\n", false);
+            // 2. Hanya query per-port 1..maxPorts jika perintah global belum menemukan ONU sama sekali
+            if (empty($this->cachedCliParsedOnus)) {
+                for ($p = 1; $p <= $maxPorts; $p++) {
+                    if (empty($this->cachedCliParsedOnus[$p])) {
+                        $pInfo = null;
+                        if (!$isExplicitEpon) {
+                            $pInfo = $this->cli->execute("show ont info $p all\r\n", false);
+                            if ($isBad($pInfo)) {
+                                $pInfo = $this->cli->execute("show ont info 0/0 $p all\r\n", false);
+                            }
+                            if ($isBad($pInfo)) {
+                                $pInfo = $this->cli->execute("show ont info 0/0/$p all\r\n", false);
+                            }
+                            if ($isBad($pInfo)) {
+                                $pInfo = $this->cli->execute("show ont info 0/1 $p all\r\n", false);
+                            }
+                            if ($isBad($pInfo)) {
+                                $pInfo = $this->cli->execute("show ont info 0/1/$p all\r\n", false);
+                            }
+                        } else {
+                            $pInfo = $this->cli->execute("show onu info $p all\r\n", false);
+                            if ($isBad($pInfo)) {
+                                $pInfo = $this->cli->execute("show onu info 0/0 $p all\r\n", false);
+                            }
+                            if ($isBad($pInfo)) {
+                                $pInfo = $this->cli->execute("show onu info 0/0/$p all\r\n", false);
+                            }
                         }
-                        if ($isBad($pInfo)) {
-                            $pInfo = $this->cli->execute("show ont info 0/0/$p all\r\n", false);
+                        if (!empty($pInfo) && !$isBad($pInfo)) {
+                            $parseInfoLines($pInfo, $p);
                         }
-                        if ($isBad($pInfo)) {
-                            $pInfo = $this->cli->execute("show ont info 0/1 $p all\r\n", false);
-                        }
-                        if ($isBad($pInfo)) {
-                            $pInfo = $this->cli->execute("show ont info 0/1/$p all\r\n", false);
-                        }
-                    } else {
-                        $pInfo = $this->cli->execute("show onu info $p all\r\n", false);
-                        if ($isBad($pInfo)) {
-                            $pInfo = $this->cli->execute("show onu info 0/0 $p all\r\n", false);
-                        }
-                        if ($isBad($pInfo)) {
-                            $pInfo = $this->cli->execute("show onu info 0/0/$p all\r\n", false);
-                        }
-                    }
-                    if (!empty($pInfo) && !$isBad($pInfo)) {
-                        $parseInfoLines($pInfo, $p);
                     }
                 }
             }

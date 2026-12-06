@@ -82,17 +82,29 @@ class SnmpClient
             return false;
         }
         if (self::$extSnmpAvailable) {
-            // Coba dengan fungsi bawaan PHP
             // Set SNMP options agar tidak error MIB
             @snmp_set_oid_numeric_print(true);
             @snmp_set_quick_print(true);
             @snmp_set_valueretrieval(SNMP_VALUE_PLAIN);
-            
-            $result = @snmpget($this->host, $this->community, $oid, $this->timeout, $this->retries);
+
+            @error_clear_last();
+            if ($this->version === '2c' && function_exists('snmp2_get')) {
+                $result = @snmp2_get($this->host, $this->community, $oid, $this->timeout, $this->retries);
+            } else {
+                $result = @snmpget($this->host, $this->community, $oid, $this->timeout, $this->retries);
+            }
             if ($result !== false) {
                 return $this->parseValue($result);
             }
-            // Jika gagal (mungkin karena MIB), JANGAN langsung false, tapi fallback ke CLI!
+
+            // Jangan ulangi dengan CLI snmpget jika sudah timeout/tidak ada respons jaringan (menghindari 2x waktu tunggu).
+            $lastErr = strtolower((string)(error_get_last()['message'] ?? ''));
+            if (str_contains($lastErr, 'timeout') || str_contains($lastErr, 'no response')) {
+                return false;
+            }
+            if (str_contains($lastErr, 'no such')) {
+                return false;
+            }
         }
         return $this->fallbackSnmpGet($oid);
     }
@@ -110,8 +122,17 @@ class SnmpClient
             @snmp_set_quick_print(true);
             @snmp_set_valueretrieval(SNMP_VALUE_PLAIN);
 
-            $result = @snmprealwalk($this->host, $this->community, $oid, $this->timeout, $this->retries);
+            @error_clear_last();
+            if ($this->version === '2c' && function_exists('snmp2_real_walk')) {
+                $result = @snmp2_real_walk($this->host, $this->community, $oid, $this->timeout, $this->retries);
+            } else {
+                $result = @snmprealwalk($this->host, $this->community, $oid, $this->timeout, $this->retries);
+            }
             if ($result === false) {
+                $lastErr = strtolower((string)(error_get_last()['message'] ?? ''));
+                if (str_contains($lastErr, 'timeout') || str_contains($lastErr, 'no response') || str_contains($lastErr, 'no such')) {
+                    return [];
+                }
                 return $this->fallbackSnmpWalk($oid);
             }
             $parsed = [];
@@ -258,7 +279,7 @@ class SnmpClient
     {
         try {
             $cmd = sprintf(
-                'snmpwalk -O n -v %s -c %s -t %d -r %d %s %s 2>/dev/null',
+                'snmpwalk -O n -Cc -v %s -c %s -t %d -r %d %s %s 2>/dev/null',
                 escapeshellarg($this->version),
                 escapeshellarg($this->community),
                 (int)($this->timeout / 1000000),
