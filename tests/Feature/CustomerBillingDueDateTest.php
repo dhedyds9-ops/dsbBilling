@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Jobs\Billing\ReactivateCustomerJob;
 use App\Models\AuditLog;
 use App\Models\Billing\Invoice;
 use App\Models\Billing\Subscription;
@@ -24,6 +25,7 @@ use App\Services\Provisioning\ProvisioningService;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use App\Integration\MikroTik\Contracts\RouterOSDriverInterface;
 use App\Integration\MikroTik\Services\RouterOSService;
@@ -750,5 +752,123 @@ class CustomerBillingDueDateTest extends TestCase
 
         $this->assertEquals(21, (int) Setting::getValue('billing.due_days'));
         $this->assertNull(Setting::getValue('invoice_due_days'));
+    }
+
+    /**
+     * 16. Pelanggan yang ter-isolir otomatis aktif kembali ketika jatuh tempo digeser ke depan
+     *     dan tidak ada lagi tagihan yang lewat jatuh tempo.
+     */
+    public function test_16_moving_due_date_forward_reactivates_isolated_customer(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        $customer = Customer::create([
+            'name' => 'Isolir Customer',
+            'phone' => '081234567820',
+            'branch_id' => $this->branch1->id,
+            'status' => 'suspend',
+        ]);
+
+        $contract = Contract::create([
+            'customer_id' => $customer->id,
+            'contract_number' => 'CTR-ISOLIR-01',
+            'start_date' => now()->subMonths(2),
+            'status' => 'active',
+        ]);
+
+        $cs = CustomerService::create([
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'service_profile_id' => $this->pppoeProfile->id,
+            'username' => 'isolir_cust',
+            'password' => 'secret',
+            'status' => 'suspended',
+            'suspended_at' => now()->subDays(3),
+            'branch_id' => $this->branch1->id,
+            'attributes' => ['due_date' => now()->subDays(3)->format('Y-m-d')],
+        ]);
+
+        Subscription::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'customer_service_id' => $cs->id,
+            'next_billing_date' => now()->subDays(3),
+            'billing_cycle' => 'monthly',
+            'recurring_price' => 200000,
+        ]);
+
+        $overdueInvoice = Invoice::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'invoice_number' => 'INV-ISOLIR-001',
+            'issue_date' => now()->subDays(10),
+            'due_date' => now()->subDays(3),
+            'total_amount' => 200000,
+            'paid_amount' => 0,
+            'status' => 'overdue',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        $newDueDate = now()->addDays(10)->format('Y-m-d');
+
+        $dueDateService = app(CustomerBillingDueDateService::class);
+        $res = $dueDateService->updateDueDate($cs, $newDueDate, 'Geser jatuh tempo, pulihkan layanan', $this->adminUser->id);
+
+        // Invoice tidak lagi overdue dan mengikuti jatuh tempo baru
+        $overdueFresh = $overdueInvoice->fresh();
+        $this->assertEquals($newDueDate, $overdueFresh->due_date->format('Y-m-d'));
+        $this->assertEquals('unpaid', $overdueFresh->status);
+
+        // Layanan dan pelanggan kembali aktif
+        $csFresh = $cs->fresh();
+        $this->assertEquals('active', $csFresh->status);
+        $this->assertNull($csFresh->suspended_at);
+        $this->assertEquals('active', $customer->fresh()->status);
+
+        $this->assertTrue($res['reactivated'], 'Layanan ter-isolir harus otomatis aktif kembali');
+    }
+
+    /**
+     * 17. Layanan yang tidak ter-isolir tidak memicu reaktivasi (tidak ada side-effect).
+     */
+    public function test_17_active_service_does_not_trigger_reactivation(): void
+    {
+        $this->actingAs($this->adminUser);
+        Queue::fake();
+
+        $customer = Customer::create([
+            'name' => 'Active Customer',
+            'phone' => '081234567821',
+            'branch_id' => $this->branch1->id,
+            'status' => 'active',
+        ]);
+
+        $contract = Contract::create([
+            'customer_id' => $customer->id,
+            'contract_number' => 'CTR-ACTIVE-01',
+            'start_date' => now()->subMonth(),
+            'status' => 'active',
+        ]);
+
+        $cs = CustomerService::create([
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'service_profile_id' => $this->pppoeProfile->id,
+            'username' => 'active_cust',
+            'password' => 'secret',
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+            'attributes' => ['due_date' => now()->format('Y-m-d')],
+        ]);
+
+        $newDueDate = now()->addDays(15)->format('Y-m-d');
+
+        $dueDateService = app(CustomerBillingDueDateService::class);
+        $res = $dueDateService->updateDueDate($cs, $newDueDate, 'Perpanjang jatuh tempo', $this->adminUser->id);
+
+        $this->assertFalse($res['reactivated'], 'Layanan aktif biasa tidak boleh memicu reaktivasi');
+        Queue::assertNotPushed(ReactivateCustomerJob::class);
     }
 }

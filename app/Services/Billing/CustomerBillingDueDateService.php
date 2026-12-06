@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Jobs\Billing\ReactivateCustomerJob;
 use App\Models\AuditLog;
 use App\Models\Billing\Invoice;
 use App\Models\Billing\Subscription;
@@ -139,24 +140,44 @@ class CustomerBillingDueDateService
                 ]);
             }
 
-            // 3. Update UNPAID invoices (status = unpaid/pending). Paid invoices are IMMUTABLE.
-            $unpaidInvoices = Invoice::withoutGlobalScopes()
+            // 3. Update UNPAID / OVERDUE invoices. Paid invoices are IMMUTABLE.
+            //    Saat jatuh tempo digeser ke hari ini/masa depan, invoice yang tadinya overdue
+            //    dikembalikan ke unpaid agar tidak lagi memicu isolir otomatis.
+            $movedForward = Carbon::parse($parsedNewDueDate)->greaterThanOrEqualTo(Carbon::today());
+
+            $openInvoices = Invoice::withoutGlobalScopes()
                 ->where('customer_id', $customerService->customer_id)
-                ->whereIn('status', ['unpaid', 'pending'])
+                ->whereIn('status', ['unpaid', 'pending', 'overdue'])
                 ->get();
 
             $updatedInvoicesCount = 0;
-            foreach ($unpaidInvoices as $invoice) {
-                if ($this->invoiceMatchesCustomerService($invoice, $customerService)) {
-                    $invoice->update([
-                        'due_date' => Carbon::parse($parsedNewDueDate),
-                        'updated_by' => $actorId,
-                    ]);
-                    $updatedInvoicesCount++;
+            $representativeInvoice = null;
+
+            foreach ($openInvoices as $invoice) {
+                if (!$this->invoiceMatchesCustomerService($invoice, $customerService)) {
+                    continue;
                 }
+
+                $payload = [
+                    'due_date' => Carbon::parse($parsedNewDueDate),
+                    'updated_by' => $actorId,
+                ];
+
+                if ($movedForward && $invoice->status === 'overdue') {
+                    $payload['status'] = 'unpaid';
+                }
+
+                $invoice->update($payload);
+                $updatedInvoicesCount++;
+                $representativeInvoice = $invoice;
             }
 
-            // 4. Record Audit Log
+            // 4. Auto-reaktivasi: bila jatuh tempo digeser ke depan dan tidak ada lagi tagihan
+            //    lewat jatuh tempo, layanan yang ter-isolir dipulihkan agar kembali aktif
+            //    mengikuti jatuh tempo baru (SSOT reaktivasi: ReactivateCustomerJob).
+            $reactivated = $this->reactivateIfEligible($customerService, $movedForward, $representativeInvoice);
+
+            // 5. Record Audit Log
             AuditLog::create([
                 'auditable_type' => CustomerService::class,
                 'auditable_id' => $customerService->id,
@@ -175,8 +196,49 @@ class CustomerBillingDueDateService
                 'new_due_date' => $parsedNewDueDate,
                 'updated_invoices_count' => $updatedInvoicesCount,
                 'customer_service_id' => $customerService->id,
+                'reactivated' => $reactivated,
             ];
         });
+    }
+
+    /**
+     * Pulihkan layanan yang ter-isolir ketika jatuh tempo digeser ke depan.
+     *
+     * Syarat: jatuh tempo baru >= hari ini, layanan berstatus suspended, dan
+     * tidak ada lagi tagihan (unpaid/pending/overdue/partial) yang lewat jatuh tempo.
+     */
+    protected function reactivateIfEligible(
+        CustomerService $customerService,
+        bool $movedForward,
+        ?Invoice $representativeInvoice
+    ): bool {
+        if (!$movedForward || $customerService->status !== 'suspended') {
+            return false;
+        }
+
+        $stillOverdue = Invoice::withoutGlobalScopes()
+            ->where('customer_id', $customerService->customer_id)
+            ->whereIn('status', ['unpaid', 'pending', 'overdue', 'partial'])
+            ->whereDate('due_date', '<', Carbon::today())
+            ->exists();
+
+        if ($stillOverdue) {
+            return false;
+        }
+
+        $invoice = $representativeInvoice
+            ?? Invoice::withoutGlobalScopes()
+                ->where('customer_id', $customerService->customer_id)
+                ->latest('id')
+                ->first();
+
+        if (!$invoice) {
+            return false;
+        }
+
+        ReactivateCustomerJob::dispatch($invoice);
+
+        return true;
     }
 
     /**
