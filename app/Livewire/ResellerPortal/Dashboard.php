@@ -60,8 +60,19 @@ class Dashboard extends AdminComponent
         };
 
         // Load recent payments for reseller's customers
-        $paymentQuery = Payment::with(['customer', 'invoices'])
-            ->whereIn('status', ['paid', 'success']);
+        $paymentQuery = Payment::withoutGlobalScopes()
+            ->with([
+                'customer' => fn ($q) => $q->withoutGlobalScopes()->with([
+                    'customerServices' => fn ($cs) => $cs->withoutGlobalScopes()->with([
+                        'serviceProfile' => fn ($sp) => $sp->withoutGlobalScopes(),
+                        'pppoeUser' => fn ($pu) => $pu->withoutGlobalScopes(),
+                        'hotspotUser' => fn ($hu) => $hu->withoutGlobalScopes(),
+                    ]),
+                ]),
+                'invoices',
+            ])
+            ->whereIn('status', ['paid', 'success', 'approved'])
+            ->where('gateway', '!=', 'reseller_topup');
 
         if ($ownerId) {
             $paymentQuery->where(function ($q) use ($ownerId, $customerFilter) {
@@ -78,9 +89,9 @@ class Dashboard extends AdminComponent
         foreach ($payments as $payment) {
             $customer = $payment->customer;
             if ($customer) {
-                $type = strtoupper($customer->service_type ?? 'INTERNET');
+                $type = $this->resolveCustomerServiceLabel($customer, 'INTERNET');
                 $timeAgo = $payment->paid_at ? $payment->paid_at->diffForHumans() : Carbon::parse($payment->created_at)->diffForHumans();
-                $id = $customer->customer_id;
+                $id = $customer->display_id ?: ($customer->code ?? ('CUST-' . $customer->id));
                 $name = $customer->name;
                 $amountFormatted = number_format($payment->amount ?? 0, 0, ',', '.');
                 
@@ -92,6 +103,29 @@ class Dashboard extends AdminComponent
         }
         
         $this->activities = $logs;
+    }
+
+    private function resolveCustomerServiceLabel(?Customer $customer, string $fallback = 'INTERNET'): string
+    {
+        if (!$customer) {
+            return $fallback;
+        }
+
+        $service = $customer->customerServices->first();
+        if ($service) {
+            $profileType = strtoupper((string) ($service->serviceProfile?->service_type ?? ''));
+            if ($profileType !== '') {
+                return $profileType;
+            }
+            if ($service->pppoeUser) {
+                return 'PPPOE';
+            }
+            if ($service->hotspotUser) {
+                return 'HOTSPOT';
+            }
+        }
+
+        return $fallback;
     }
 
     public function loadDashboardData()
@@ -371,7 +405,16 @@ class Dashboard extends AdminComponent
         
         // Tables
         $recentIncomesQuery = Payment::withoutGlobalScopes()
-            ->with(['customer' => fn($q) => $q->withoutGlobalScopes(), 'invoices'])
+            ->with([
+                'customer' => fn($q) => $q->withoutGlobalScopes()->with([
+                    'customerServices' => fn($cs) => $cs->withoutGlobalScopes()->with([
+                        'serviceProfile' => fn($sp) => $sp->withoutGlobalScopes(),
+                        'pppoeUser' => fn($pu) => $pu->withoutGlobalScopes(),
+                        'hotspotUser' => fn($hu) => $hu->withoutGlobalScopes(),
+                    ]),
+                ]),
+                'invoices',
+            ])
             ->whereIn('status', ['paid', 'success', 'approved'])
             ->where('gateway', '!=', 'reseller_topup');
         if ($ownerId) {

@@ -50,13 +50,13 @@
             <div class="flex items-start justify-between gap-1.5">
                 <div class="min-w-0">
                     <span class="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider truncate">
-                        Pelanggan
+                        Omset Pelanggan
                     </span>
-                    <p class="text-sm sm:text-base font-extrabold text-indigo-700 dark:text-indigo-300 mt-0.5 truncate">
+                    <p class="text-sm sm:text-base font-extrabold text-indigo-700 dark:text-indigo-300 mt-0.5 truncate" title="Pendapatan pelanggan hari ini">
                         Rp {{ number_format($mixData['income_pelanggan_hari_ini'] ?? 0, 0, ',', '.') }}
                     </p>
                     <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                        Bln: <b class="text-slate-700 dark:text-slate-200">{{ number_format($mixData['income_pelanggan_bulan_ini'] ?? 0, 0, ',', '.') }}</b>
+                        Hari ini · Bln: <b class="text-slate-700 dark:text-slate-200">{{ number_format($mixData['income_pelanggan_bulan_ini'] ?? 0, 0, ',', '.') }}</b>
                     </p>
                 </div>
                 <div class="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 shrink-0">
@@ -71,13 +71,13 @@
             <div class="flex items-start justify-between gap-1.5">
                 <div class="min-w-0">
                     <span class="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider truncate">
-                        Voucher
+                        Omset Voucher
                     </span>
-                    <p class="text-sm sm:text-base font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">
+                    <p class="text-sm sm:text-base font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5 truncate" title="Pendapatan voucher hari ini">
                         Rp {{ number_format($mixData['income_voucher_hari_ini'] ?? 0, 0, ',', '.') }}
                     </p>
                     <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                        Bln: <b class="text-slate-700 dark:text-slate-200">{{ number_format($mixData['income_voucher_bulan_ini'] ?? 0, 0, ',', '.') }}</b>
+                        Hari ini · Bln: <b class="text-slate-700 dark:text-slate-200">{{ number_format($mixData['income_voucher_bulan_ini'] ?? 0, 0, ',', '.') }}</b>
                     </p>
                 </div>
                 <div class="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 shrink-0">
@@ -234,6 +234,11 @@
                             @foreach($recentIncomes as $p)
                                 @php
                                     $isVoucher = in_array($p->id, $voucherPaymentIds ?? []);
+                                    $svcFirst = $p->customer?->customerServices?->first();
+                                    $svcType = strtoupper((string) (
+                                        $svcFirst?->serviceProfile?->service_type
+                                        ?? ($svcFirst?->pppoeUser ? 'PPPOE' : ($svcFirst?->hotspotUser ? 'HOTSPOT' : ($isVoucher ? 'VOUCHER' : 'INTERNET')))
+                                    ));
                                 @endphp
                                 <tr class="hover:bg-slate-50 dark:hover:bg-slate-700/30">
                                     <td class="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
@@ -251,7 +256,7 @@
                                             @endif
                                         </div>
                                         <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                            #{{ $p->reference_number ?? ($p->customer?->customer_id ?? '-') }} · {{ strtoupper($p->customer?->service_type ?? ($isVoucher ? 'VOUCHER' : 'HOTSPOT')) }}
+                                            #{{ $p->reference_number ?? ($p->customer?->display_id ?? '-') }} · {{ $svcType }}
                                         </p>
                                     </td>
                                     <td class="px-4 py-3 text-sm font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap text-right">
@@ -337,7 +342,7 @@
                                         {{ $inv->customer?->name ?? '-' }}
                                     </p>
                                     <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                        #{{ $inv->customer?->customer_id ?? '-' }}
+                                        #{{ $inv->customer?->display_id ?? '-' }}
                                     </p>
                                 </td>
                                 <td class="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
