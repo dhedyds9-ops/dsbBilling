@@ -22,11 +22,44 @@ class GenerateInvoiceJob implements ShouldQueue
         public readonly Subscription $subscription,
     ) {}
 
-    public function handle(): void
+    public function handle(\App\Services\Billing\InvoiceService $invoiceService): void
     {
-        DB::transaction(function () {
-            $customerService = CustomerService::find($this->subscription->customer_service_id);
-            $serviceName = $customerService?->service?->name ?? 'Langganan';
+        DB::transaction(function () use ($invoiceService) {
+            $subscription = Subscription::withoutGlobalScopes()
+                ->whereKey($this->subscription->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$subscription || $subscription->status !== 'active') {
+                return;
+            }
+
+            $now = now();
+            $alreadyBilledThisMonth = $subscription->last_billing_date
+                && $subscription->last_billing_date->format('Y-m') === $now->format('Y-m');
+
+            $existingInvoice = $invoiceService->findExistingInvoiceForServicePeriod(
+                (int) $subscription->customer_id,
+                $subscription->customer_service_id ? (int) $subscription->customer_service_id : null,
+                $now
+            );
+
+            if ($alreadyBilledThisMonth || $existingInvoice) {
+                $nextDate = $this->calculateNextFutureBillingDate($subscription);
+                $subscription->update([
+                    'last_billing_date' => $subscription->last_billing_date ?? $existingInvoice?->issue_date ?? $now,
+                    'next_billing_date' => $nextDate,
+                ]);
+                return;
+            }
+
+            $customerService = CustomerService::withoutGlobalScopes()
+                ->with(['service', 'serviceProfile'])
+                ->find($subscription->customer_service_id);
+            $customer = \App\Models\CRM\Customer::withoutGlobalScopes()->find($subscription->customer_id);
+            $serviceName = $customerService?->serviceProfile?->name
+                ?? $customerService?->service?->name
+                ?? 'Langganan';
 
             // Baca settlement price: coba kolom owner_settlement_price (lama),
             // fallback ke owner_price (baru) jika nol
@@ -36,24 +69,26 @@ class GenerateInvoiceJob implements ShouldQueue
             $resellerSettlementPrice = (float) ($customerService?->serviceProfile?->reseller_settlement_price
                 ?: $customerService?->serviceProfile?->reseller_price ?? 0);
 
-            $invoiceNumber = 'INV/' . date('Y/m/d') . '/' . strtoupper(Str::random(6));
+            $invoiceNumber = 'INV-' . date('Ymd') . '-' . strtoupper(Str::random(6));
 
-            $isFree = ((float) $this->subscription->recurring_price) <= 0;
+            $isFree = ((float) $subscription->recurring_price) <= 0;
 
             $invoice = Invoice::create([
                 'uuid' => (string) Str::uuid(),
-                'customer_id' => $this->subscription->customer_id,
-                'contract_id' => $this->subscription->contract_id,
-                'customer_service_id' => $this->subscription->customer_service_id,
+                'customer_id' => $subscription->customer_id,
+                'contract_id' => $subscription->contract_id,
+                'customer_service_id' => $subscription->customer_service_id,
                 'invoice_number' => $invoiceNumber,
-                'issue_date' => now(),
-                'due_date' => now()->addDays((int) \App\Models\Setting::getValue('billing.due_days', 7)),
-                'total_amount' => $this->subscription->recurring_price,
+                'issue_date' => $now,
+                'due_date' => $now->copy()->addDays((int) \App\Models\Setting::getValue('billing.due_days', 7)),
+                'total_amount' => $subscription->recurring_price,
                 'currency' => 'IDR',
                 'status' => $isFree ? 'paid' : 'unpaid',
                 'paid_amount' => 0,
-                'paid_at' => $isFree ? now() : null,
+                'paid_at' => $isFree ? $now : null,
                 'payment_method' => $isFree ? 'free' : null,
+                'reseller_id' => $customerService?->reseller_id ?? $customer?->reseller_id,
+                'branch_id' => $customerService?->branch_id ?? $customer?->branch_id,
                 'created_by' => auth()->id() ?? 1,
                 'updated_by' => auth()->id() ?? 1,
             ]);
@@ -61,10 +96,10 @@ class GenerateInvoiceJob implements ShouldQueue
             InvoiceItem::create([
                 'uuid' => (string) Str::uuid(),
                 'invoice_id' => $invoice->id,
-                'description' => $serviceName,
+                'description' => 'Langganan ' . $serviceName,
                 'quantity' => 1,
-                'unit_price' => $this->subscription->recurring_price,
-                'subtotal' => $this->subscription->recurring_price,
+                'unit_price' => $subscription->recurring_price,
+                'subtotal' => $subscription->recurring_price,
                 'owner_settlement_price' => $ownerSettlementPrice,
                 'branch_settlement_price' => $branchSettlementPrice,
                 'reseller_settlement_price' => $resellerSettlementPrice,
@@ -72,9 +107,9 @@ class GenerateInvoiceJob implements ShouldQueue
                 'updated_by' => auth()->id() ?? 1,
             ]);
 
-            $this->subscription->update([
-                'last_billing_date' => now(),
-                'next_billing_date' => $this->calculateNextBillingDate(),
+            $subscription->update([
+                'last_billing_date' => $now,
+                'next_billing_date' => $this->calculateNextFutureBillingDate($subscription),
             ]);
 
             // SSOT: sinkronkan due_date di CustomerService agar getDueDate() tidak stale
@@ -94,23 +129,32 @@ class GenerateInvoiceJob implements ShouldQueue
         });
     }
 
-    private function calculateNextBillingDate()
+    private function calculateNextFutureBillingDate(?Subscription $sub = null): \Illuminate\Support\Carbon
     {
-        $current = $this->subscription->next_billing_date ?? now();
-        
-        switch ($this->subscription->billing_cycle) {
-            case 'weekly':
-                return $current->copy()->addWeek();
-            case 'biweekly':
-                return $current->copy()->addWeeks(2);
-            case 'monthly':
-                return $current->copy()->addMonthNoOverflow();
-            case 'quarterly':
-                return $current->copy()->addMonthsNoOverflow(3);
-            case 'yearly':
-                return $current->copy()->addYearNoOverflow();
-            default:
-                return $current->copy()->addMonthNoOverflow();
-        }
+        $sub = $sub ?? $this->subscription;
+        $next = ($sub->next_billing_date ?? now())->copy();
+
+        do {
+            switch ($sub->billing_cycle) {
+                case 'weekly':
+                    $next->addWeek();
+                    break;
+                case 'biweekly':
+                    $next->addWeeks(2);
+                    break;
+                case 'quarterly':
+                    $next->addMonthsNoOverflow(3);
+                    break;
+                case 'yearly':
+                    $next->addYearNoOverflow();
+                    break;
+                case 'monthly':
+                default:
+                    $next->addMonthNoOverflow();
+                    break;
+            }
+        } while ($next->lessThanOrEqualTo(now()));
+
+        return $next;
     }
 }

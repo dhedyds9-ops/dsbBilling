@@ -27,6 +27,14 @@ class Edit extends AdminComponent
     public $portal_password = '';
     public bool $send_whatsapp_on_save = false;
 
+    // Multi-service / Split Customer guards
+    public bool $apply_reseller_to_all_services = false;
+    public int $siblingServicesCount = 0;
+    public array $siblingUsernames = [];
+    public ?string $customerDisplayId = null;
+    public $split_name = '';
+    public $split_phone = '';
+
     public function mount($id = null)
     {
         parent::mount();
@@ -44,8 +52,12 @@ class Edit extends AdminComponent
         $this->address = $cust?->address;
         $this->latitude = $cust?->latitude;
         $this->longitude = $cust?->longitude;
-        $this->reseller_id = $cust?->reseller_id ?? $this->pppoeUser->reseller_id;
+        $this->reseller_id = $this->pppoeUser->reseller_id ?? $cs?->reseller_id ?? $cust?->reseller_id;
         $this->notes = is_array($cs?->attributes) ? ($cs->attributes['notes'] ?? '') : '';
+        $this->customerDisplayId = $cust?->display_id;
+        $this->split_name = $cust?->name ?: $this->pppoeUser->username;
+        $this->split_phone = '';
+        $this->refreshSiblingState($cust, $cs);
 
         $portalUser = null;
         if (!empty($cust?->user_id)) {
@@ -82,6 +94,158 @@ class Edit extends AdminComponent
         $this->genieacs_device_id = is_array($cs?->attributes) ? ($cs->attributes['genieacs_device_id'] ?? '') : '';
     }
 
+    protected function refreshSiblingState($cust, $cs): void
+    {
+        if (!$cust) {
+            $this->siblingServicesCount = 0;
+            $this->siblingUsernames = [];
+            return;
+        }
+
+        $siblings = CustomerService::withoutGlobalScopes()
+            ->where('customer_id', $cust->id)
+            ->when($cs, fn($q) => $q->where('id', '!=', $cs->id))
+            ->with('pppoeUser')
+            ->get();
+
+        $this->siblingServicesCount = $siblings->count();
+        $this->siblingUsernames = $siblings
+            ->map(fn($item) => $item->pppoeUser?->username ?? $item->username ?? ('Layanan #' . $item->id))
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    public function splitToNewCustomer()
+    {
+        $cs = $this->pppoeUser->customerService;
+        $cust = $this->pppoeUser->real_customer ?? $cs?->customer;
+
+        if (!$cs || !$cust) {
+            $this->dispatch('toast', type: 'error', message: 'Layanan ini belum terhubung ke data pelanggan.');
+            return;
+        }
+
+        $totalServices = CustomerService::withoutGlobalScopes()
+            ->where('customer_id', $cust->id)
+            ->count();
+
+        if ($totalServices <= 1) {
+            $this->dispatch('toast', type: 'info', message: 'Pelanggan ini hanya memiliki 1 layanan, tidak perlu dipisahkan.');
+            return;
+        }
+
+        $this->split_name = trim((string) $this->split_name);
+        $this->split_phone = trim((string) $this->split_phone);
+
+        $this->validate([
+            'split_name' => 'required|string|max:255',
+            'split_phone' => 'nullable|string|max:50',
+        ], [
+            'split_name.required' => 'Nama pelanggan baru wajib diisi saat memisahkan akun.',
+        ]);
+
+        if ($this->split_phone !== '') {
+            try {
+                \App\Services\CRM\CustomerValidationService::validatePhone($this->split_phone);
+            } catch (\InvalidArgumentException $e) {
+                $this->addError('split_phone', $e->getMessage());
+                $this->dispatch('toast', type: 'error', message: $e->getMessage());
+                return;
+            }
+            $phoneToUse = $this->split_phone;
+        } else {
+            $phoneToUse = '0899' . str_pad((string) $this->pppoeUser->id, 6, '0', STR_PAD_LEFT) . random_int(10, 99);
+        }
+
+        $targetResellerId = $this->reseller_id !== '' && $this->reseller_id !== null
+            ? (int) $this->reseller_id
+            : null;
+
+        $newCode = null;
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($cust, $cs, $phoneToUse, $targetResellerId, &$newCode) {
+            $newCode = \App\Services\CRM\CustomerCodeGenerator::generate();
+            $plainPortalPass = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
+
+            $userData = [
+                'name' => $this->split_name,
+                'email' => null,
+                'whatsapp' => $phoneToUse,
+                'customer_code' => $newCode,
+                'username' => $newCode,
+                'pppoe_username' => $this->pppoeUser->username,
+                'password' => \Illuminate\Support\Facades\Hash::make($plainPortalPass),
+                'is_active' => true,
+            ];
+            if (\App\Services\CustomerPortal\CustomerCredentialService::hasEncryptedColumn()) {
+                $userData['portal_password_encrypted'] = \App\Services\CustomerPortal\CustomerCredentialService::encryptPortalPassword($plainPortalPass);
+            }
+
+            $portalUser = \App\Models\User::create($userData);
+            if ($role = \App\Models\Role::where('name', 'customer')->first()) {
+                $portalUser->roles()->attach($role->id);
+            }
+
+            $newCustomer = \App\Models\CRM\Customer::create([
+                'code' => $newCode,
+                'user_id' => $portalUser->id,
+                'name' => $this->split_name,
+                'phone' => $phoneToUse,
+                'email' => null,
+                'address' => $this->address ?: $cust->address,
+                'latitude' => $this->latitude ?: $cust->latitude,
+                'longitude' => $this->longitude ?: $cust->longitude,
+                'reseller_id' => $targetResellerId,
+                'branch_id' => $cs->branch_id ?? $cust->branch_id,
+                'status' => $cust->status ?: 'active',
+                'created_by' => auth()->id(),
+                'updated_by' => auth()->id(),
+            ]);
+
+            $newContract = \App\Models\CRM\Contract::create([
+                'uuid' => (string) \Illuminate\Support\Str::uuid(),
+                'customer_id' => $newCustomer->id,
+                'contract_number' => 'CTR-' . strtoupper(\Illuminate\Support\Str::random(8)),
+                'start_date' => now(),
+                'status' => 'active',
+                'created_by' => auth()->id(),
+                'updated_by' => auth()->id(),
+            ]);
+
+            $cs->update([
+                'customer_id' => $newCustomer->id,
+                'contract_id' => $newContract->id,
+                'reseller_id' => $targetResellerId,
+                'updated_by' => auth()->id(),
+            ]);
+
+            $this->pppoeUser->update([
+                'reseller_id' => $targetResellerId,
+                'updated_by' => auth()->id(),
+            ]);
+
+            \App\Models\Billing\Subscription::withoutGlobalScopes()
+                ->where('customer_service_id', $cs->id)
+                ->update([
+                    'customer_id' => $newCustomer->id,
+                    'contract_id' => $newContract->id,
+                ]);
+
+            \App\Models\Billing\Invoice::withoutGlobalScopes()
+                ->where('customer_service_id', $cs->id)
+                ->update([
+                    'customer_id' => $newCustomer->id,
+                    'contract_id' => $newContract->id,
+                    'reseller_id' => $targetResellerId,
+                ]);
+        });
+
+        $this->mount($this->pppoeUserId);
+        session()->flash('success', "Akun PPPoE '{$this->pppoeUser->username}' berhasil dipisahkan ke Pelanggan baru (ID: {$newCode}).");
+        $this->dispatch('toast', type: 'success', message: "Dipisahkan ke ID Pelanggan {$newCode}!");
+    }
+
     public function updateCustomer()
     {
         $this->reseller_id = !empty($this->reseller_id) ? (int)$this->reseller_id : null;
@@ -110,16 +274,27 @@ class Edit extends AdminComponent
             return;
         }
 
+        $serviceCount = $cust
+            ? CustomerService::withoutGlobalScopes()->where('customer_id', $cust->id)->count()
+            : 0;
+
         if ($cust) {
-            $cust->update([
+            $customerUpdate = [
                 'name' => $this->name,
                 'phone' => $this->phone,
                 'email' => $this->email,
                 'address' => $this->address,
-                'reseller_id' => $this->reseller_id,
                 'latitude' => $this->latitude,
                 'longitude' => $this->longitude,
-            ]);
+            ];
+
+            // Jika Customer punya >1 layanan/PPPoE, jangan ubah reseller induk (yang memicu cascade ke semua layanan lain)
+            // kecuali admin secara eksplisit mencentang opsi "Terapkan ke semua layanan".
+            if ($serviceCount <= 1 || $this->apply_reseller_to_all_services) {
+                $customerUpdate['reseller_id'] = $this->reseller_id;
+            }
+
+            $cust->update($customerUpdate);
         }
 
         if ($cs) {
@@ -132,6 +307,7 @@ class Edit extends AdminComponent
         }
         
         $this->pppoeUser->update(['reseller_id' => $this->reseller_id]);
+        $this->refreshSiblingState($cust, $cs);
         $this->dispatch('toast', type: 'success', message: 'Profil pelanggan berhasil diperbarui!');
     }
 

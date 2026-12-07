@@ -181,8 +181,9 @@
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
                     @forelse($invoices as $invoice)
                         @php
-                            $planName = $invoice->customer?->customerServices?->first()?->serviceProfile?->name 
-                                ?? $invoice->items?->first()?->description 
+                            $planName = $invoice->customerService?->serviceProfile?->name
+                                ?? $invoice->customer?->customerServices?->first()?->serviceProfile?->name
+                                ?? $invoice->items?->first()?->description
                                 ?? '-';
                             $sisaTagihan = max(0, (float)($invoice->total_amount ?? 0) - (float)($invoice->paid_amount ?? 0));
                             $cleanPhone = $invoice->customer?->phone ? preg_replace('/[^0-9]/', '', $invoice->customer->phone) : null;
@@ -270,7 +271,7 @@
                             @if(!$this->isReseller)
                             <td class="px-4 py-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
                                 @php
-                                    $resellerName = $invoice->customer?->reseller?->name ?? ($invoice->reseller?->name ?? null);
+                                    $resellerName = $invoice->reseller?->name ?? ($invoice->customer?->reseller?->name ?? null);
                                 @endphp
                                 @if($resellerName)
                                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300 border border-purple-200 dark:border-purple-800">

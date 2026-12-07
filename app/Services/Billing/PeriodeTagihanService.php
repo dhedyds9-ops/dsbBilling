@@ -258,11 +258,12 @@ class PeriodeTagihanService
         $start = \Illuminate\Support\Carbon::create($tahun, $bulan, 1, 0, 0, 0);
         $end = $start->copy()->endOfMonth();
 
-        $exists = Invoice::where('customer_id', $sub->customer_id)
-            ->whereYear('issue_date', $tahun)
-            ->whereMonth('issue_date', $bulan)
-            ->first();
-        if ($exists) {
+        $existing = app(InvoiceService::class)->findExistingInvoiceForServicePeriod(
+            (int) $sub->customer_id,
+            $sub->customer_service_id ? (int) $sub->customer_service_id : null,
+            $start
+        );
+        if ($existing) {
             return null;
         }
 
@@ -305,6 +306,7 @@ class PeriodeTagihanService
             'uuid' => (string) Str::uuid(),
             'customer_id' => $sub->customer_id,
             'contract_id' => $sub->contract_id ?? null,
+            'customer_service_id' => $sub->customer_service_id ?? null,
             'invoice_number' => $invoiceNumber,
             'issue_date' => $issueDate,
             'due_date' => $dueDate,
@@ -312,6 +314,8 @@ class PeriodeTagihanService
             'paid_amount' => 0,
             'currency' => 'IDR',
             'status' => 'unpaid',
+            'reseller_id' => $sub->customerService?->reseller_id ?? $sub->customer?->reseller_id,
+            'branch_id' => $sub->customerService?->branch_id ?? $sub->customer?->branch_id,
             'created_by' => $userId,
             'updated_by' => $userId,
         ]);

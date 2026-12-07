@@ -100,7 +100,7 @@ class Index extends BaseBillingComponent
         $query = Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])->whereNull('invoices.deleted_at');
         
         if (!$forStats) {
-            $query->with(['customer.customerServices.serviceProfile', 'items', 'customer.reseller', 'reseller']);
+            $query->with(['customerService.serviceProfile', 'customer.customerServices.serviceProfile', 'items', 'customer.reseller', 'reseller']);
         }
 
         $query->whereNotExists(function ($sub) {

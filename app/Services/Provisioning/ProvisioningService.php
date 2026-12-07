@@ -272,6 +272,12 @@ class ProvisioningService
                 }
             }
 
+            if ($subscription && $invoice && empty($subscription->last_billing_date)) {
+                $subscription->update([
+                    'last_billing_date' => $invoice->issue_date ?? now(),
+                ]);
+            }
+
             // Step 7: Create or Update PPPoE User
             $networkData = collect($data)->only([
                 'router_id', 'mac_address', 'static_ip', 'odp_id', 'port_number', 'onu_id', 
@@ -708,6 +714,12 @@ class ProvisioningService
                 }
             }
 
+            if ($subscription && $invoice && empty($subscription->last_billing_date)) {
+                $subscription->update([
+                    'last_billing_date' => $invoice->issue_date ?? now(),
+                ]);
+            }
+
             // Step 7: Create or Update Hotspot User
             $networkData = collect($data)->only([
                 'router_id', 'mac_address', 'static_ip', 'odp_id', 'port_number', 'onu_id', 
@@ -924,10 +936,19 @@ class ProvisioningService
 
     protected function findOpenInvoiceForService(int $contractId, CustomerService $customerService): ?Invoice
     {
+        $now = now();
         $linkedInvoice = Invoice::withoutGlobalScopes()
+            ->whereNull('deleted_at')
             ->where('contract_id', $contractId)
             ->where('customer_service_id', $customerService->id)
-            ->where('status', 'unpaid')
+            ->where(function ($q) use ($now) {
+                $q->whereIn('status', ['unpaid', 'pending', 'partial', 'overdue'])
+                  ->orWhere(function ($sq) use ($now) {
+                      $sq->where('status', 'paid')
+                         ->whereYear('issue_date', $now->year)
+                         ->whereMonth('issue_date', $now->month);
+                  });
+            })
             ->first();
 
         if ($linkedInvoice) {
@@ -936,9 +957,10 @@ class ProvisioningService
 
         $legacyInvoices = Invoice::withoutGlobalScopes()
             ->with('items')
+            ->whereNull('deleted_at')
             ->where('contract_id', $contractId)
             ->whereNull('customer_service_id')
-            ->where('status', 'unpaid')
+            ->whereIn('status', ['unpaid', 'pending', 'partial', 'overdue'])
             ->get();
 
         $contractIsShared = CustomerService::withoutGlobalScopes()

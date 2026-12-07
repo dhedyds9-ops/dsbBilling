@@ -24,6 +24,51 @@ class InvoiceService
         return $this->invoiceRepository->find($id);
     }
 
+    /**
+     * Cari invoice aktif (tidak dihapus / dibatalkan) untuk layanan & periode bulan yang sama
+     * guna mencegah pembuatan tagihan ganda pada siklus berjalan.
+     */
+    public function findExistingInvoiceForServicePeriod(
+        int $customerId,
+        ?int $customerServiceId,
+        \DateTimeInterface $periodDate
+    ): ?Invoice {
+        $year = (int) $periodDate->format('Y');
+        $month = (int) $periodDate->format('m');
+
+        $base = Invoice::withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->whereNotIn('status', ['cancelled', 'void', 'draft'])
+            ->whereYear('issue_date', $year)
+            ->whereMonth('issue_date', $month);
+
+        if ($customerServiceId) {
+            $direct = (clone $base)
+                ->where('customer_service_id', $customerServiceId)
+                ->first();
+
+            if ($direct) {
+                return $direct;
+            }
+
+            // Fallback untuk invoice legacy (customer_service_id NULL) hanya jika customer memiliki <= 1 layanan
+            $serviceCount = \App\Models\Customer\CustomerService::withoutGlobalScopes()
+                ->where('customer_id', $customerId)
+                ->count();
+
+            if ($serviceCount <= 1) {
+                return (clone $base)
+                    ->where('customer_id', $customerId)
+                    ->whereNull('customer_service_id')
+                    ->first();
+            }
+
+            return null;
+        }
+
+        return $base->where('customer_id', $customerId)->first();
+    }
+
     public function createInvoice(
         int $customerId,
         int $userId,
@@ -48,8 +93,11 @@ class InvoiceService
             }
             $totalAmount = round($totalAmount, 2);
 
-            // Fetch customer profile to get settlement prices, reseller_id, and branch_id
+            // Fetch customer profile and optional specific service to resolve settlement prices, reseller_id, and branch_id
             $customer = \App\Models\CRM\Customer::withoutGlobalScopes()->with('customerServices.serviceProfile')->find($customerId);
+            $customerService = $customerServiceId
+                ? \App\Models\Customer\CustomerService::withoutGlobalScopes()->with('serviceProfile')->find($customerServiceId)
+                : null;
 
             $invoice = $this->invoiceRepository->create([
                 'uuid' => (string) Str::uuid(),
@@ -64,14 +112,13 @@ class InvoiceService
                 'currency' => $currency,
                 'status' => $status,
                 'item_details' => $this->normalizeItemDetails($items),
-                'reseller_id' => $customer?->reseller_id ?? null,
-                'branch_id' => $customer?->branch_id ?? null,
+                'reseller_id' => $customerService?->reseller_id ?? ($customer?->reseller_id ?? null),
+                'branch_id' => $customerService?->branch_id ?? ($customer?->branch_id ?? null),
                 'created_by' => $userId,
                 'updated_by' => $userId,
             ]);
-            $sp = $customer && $customer->customerServices->isNotEmpty() 
-                ? $customer->customerServices->first()->serviceProfile 
-                : null;
+            $sp = $customerService?->serviceProfile
+                ?? ($customer && $customer->customerServices->isNotEmpty() ? $customer->customerServices->first()->serviceProfile : null);
             
             $defOwner = $sp ? ($sp->owner_settlement_price ?: $sp->owner_price) : 0;
             $defBranch = $sp ? $sp->branch_settlement_price : 0;

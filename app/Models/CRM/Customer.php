@@ -84,18 +84,27 @@ class Customer extends Model
                     ->update(['is_active' => true]);
             }
 
-            \App\Models\Customer\CustomerService::withoutGlobalScopes()
-                ->where('customer_id', $customer->id)
-                ->where(function($q) use ($customer) {
-                    if ($customer->reseller_id === null) {
-                        $q->whereNotNull('reseller_id');
-                    } else {
-                        $q->whereNull('reseller_id')->orWhere('reseller_id', '!=', $customer->reseller_id);
-                    }
-                })
-                ->update(['reseller_id' => $customer->reseller_id]);
+            $resellerChanged = $customer->wasChanged('reseller_id');
+            $branchChanged = $customer->wasChanged('branch_id') && $customer->branch_id !== null;
 
-            if ($customer->branch_id !== null) {
+            if (!$resellerChanged && !$branchChanged) {
+                return;
+            }
+
+            if ($resellerChanged) {
+                \App\Models\Customer\CustomerService::withoutGlobalScopes()
+                    ->where('customer_id', $customer->id)
+                    ->where(function($q) use ($customer) {
+                        if ($customer->reseller_id === null) {
+                            $q->whereNotNull('reseller_id');
+                        } else {
+                            $q->whereNull('reseller_id')->orWhere('reseller_id', '!=', $customer->reseller_id);
+                        }
+                    })
+                    ->update(['reseller_id' => $customer->reseller_id]);
+            }
+
+            if ($branchChanged) {
                 \App\Models\Customer\CustomerService::withoutGlobalScopes()
                     ->where('customer_id', $customer->id)
                     ->where(function($q) use ($customer) {
@@ -109,38 +118,38 @@ class Customer extends Model
                 ->pluck('id');
 
             if ($csIds->isNotEmpty()) {
-                \App\Models\ISP\PPPoEUser::withoutGlobalScopes()
-                    ->whereIn('customer_service_id', $csIds)
-                    ->where(function($q) use ($customer) {
-                        if ($customer->reseller_id === null) {
-                            $q->whereNotNull('reseller_id');
-                        } else {
-                            $q->whereNull('reseller_id')->orWhere('reseller_id', '!=', $customer->reseller_id);
-                        }
-                    })
-                    ->update(['reseller_id' => $customer->reseller_id]);
+                if ($resellerChanged) {
+                    \App\Models\ISP\PPPoEUser::withoutGlobalScopes()
+                        ->whereIn('customer_service_id', $csIds)
+                        ->where(function($q) use ($customer) {
+                            if ($customer->reseller_id === null) {
+                                $q->whereNotNull('reseller_id');
+                            } else {
+                                $q->whereNull('reseller_id')->orWhere('reseller_id', '!=', $customer->reseller_id);
+                            }
+                        })
+                        ->update(['reseller_id' => $customer->reseller_id]);
 
-                if ($customer->branch_id !== null) {
+                    \App\Models\ISP\HotspotUser::withoutGlobalScopes()
+                        ->whereIn('customer_service_id', $csIds)
+                        ->where(function($q) use ($customer) {
+                            if ($customer->reseller_id === null) {
+                                $q->whereNotNull('reseller_id');
+                            } else {
+                                $q->whereNull('reseller_id')->orWhere('reseller_id', '!=', $customer->reseller_id);
+                            }
+                        })
+                        ->update(['reseller_id' => $customer->reseller_id]);
+                }
+
+                if ($branchChanged) {
                     \App\Models\ISP\PPPoEUser::withoutGlobalScopes()
                         ->whereIn('customer_service_id', $csIds)
                         ->where(function($q) use ($customer) {
                             $q->whereNull('branch_id')->orWhere('branch_id', '!=', $customer->branch_id);
                         })
                         ->update(['branch_id' => $customer->branch_id]);
-                }
 
-                \App\Models\ISP\HotspotUser::withoutGlobalScopes()
-                    ->whereIn('customer_service_id', $csIds)
-                    ->where(function($q) use ($customer) {
-                        if ($customer->reseller_id === null) {
-                            $q->whereNotNull('reseller_id');
-                        } else {
-                            $q->whereNull('reseller_id')->orWhere('reseller_id', '!=', $customer->reseller_id);
-                        }
-                    })
-                    ->update(['reseller_id' => $customer->reseller_id]);
-
-                if ($customer->branch_id !== null) {
                     \App\Models\ISP\HotspotUser::withoutGlobalScopes()
                         ->whereIn('customer_service_id', $csIds)
                         ->where(function($q) use ($customer) {

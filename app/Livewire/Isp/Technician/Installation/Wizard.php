@@ -919,12 +919,27 @@ class Wizard extends Component
 
                     $existing = null;
                     if ($cleanCustPhone) {
-                        $existing = Customer::withoutGlobalScopes()
-                            ->where('phone', $cleanCustPhone)
-                            ->first();
+                        [$cleanDigits, $p0, $p62] = \App\Services\CRM\CustomerValidationService::normalizePhone($cleanCustPhone);
+                        if (!empty($cleanDigits)) {
+                            $existing = Customer::withoutGlobalScopes()
+                                ->where(function ($q) use ($cleanCustPhone, $p0, $p62) {
+                                    $q->where('phone', $cleanCustPhone)
+                                      ->orWhere('phone', $p0)
+                                      ->orWhere('phone', $p62);
+                                })
+                                ->first();
+                        }
                     }
 
                     if ($existing) {
+                        $hasExistingServices = $existing->customerServices()->withoutGlobalScopes()->exists();
+                        if ($hasExistingServices) {
+                            $custCode = $existing->display_id ?? $existing->code ?? ('ID-' . $existing->id);
+                            throw new \DomainException(
+                                "Nomor HP '{$cleanCustPhone}' sudah terdaftar milik pelanggan '{$existing->name}' (ID: {$custCode}). " .
+                                "Gunakan opsi Pelanggan Lama jika ingin menambah layanan untuk pelanggan yang sama, atau pakai Nomor HP lain."
+                            );
+                        }
                         $customer = $existing;
                         $customer->update([
                             'name' => $this->new_customer_name ?: $customer->name,

@@ -1394,12 +1394,18 @@ class MobileNetworkApiController extends Controller
                 $lat = $sanitized['latitude'];
                 $lng = $sanitized['longitude'];
 
-                // Cek apakah sudah pernah terdaftar berdasarkan nomor telepon atau nama
+                // Cek apakah sudah pernah terdaftar berdasarkan nomor telepon (hindari penggabungan hanya berdasar nama)
                 if (!empty($candPhone)) {
-                    $customer = Customer::withoutGlobalScopes()->where('phone', $candPhone)->first();
-                }
-                if (!$customer && !empty($candName) && $candName !== 'Pelanggan Baru') {
-                    $customer = Customer::withoutGlobalScopes()->where('name', $candName)->first();
+                    [$cleanCandPhone, $candP0, $candP62] = \App\Services\CRM\CustomerValidationService::normalizePhone($candPhone);
+                    if (!empty($cleanCandPhone)) {
+                        $customer = Customer::withoutGlobalScopes()
+                            ->where(function ($q) use ($candPhone, $candP0, $candP62) {
+                                $q->where('phone', $candPhone)
+                                    ->orWhere('phone', $candP0)
+                                    ->orWhere('phone', $candP62);
+                            })
+                            ->first();
+                    }
                 }
 
                 // Jika benar-benar pelanggan baru, create ke tabel customers

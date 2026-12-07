@@ -63,6 +63,45 @@
                                 @endforeach
                             </select>
                             @error('reseller_id') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+
+                            @if($siblingServicesCount > 0)
+                                <div class="mt-3 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/60 space-y-3">
+                                    <div class="flex items-start gap-2.5">
+                                        <span class="material-symbols-outlined notranslate text-amber-600 dark:text-amber-400 mt-0.5" translate="no" style="font-size:18px">warning</span>
+                                        <div class="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+                                            <strong>Perhatian: ID Pelanggan {{ $customerDisplayId }} dipakai bersama!</strong><br>
+                                            Akun ini terhubung ke pelanggan yang sama dengan {{ $siblingServicesCount }} layanan lain:
+                                            <span class="font-mono font-semibold">{{ implode(', ', $siblingUsernames) }}</span>.<br>
+                                            Secara default, perubahan <strong>Owner/Reseller</strong> di sini hanya berlaku untuk akun <strong>{{ $username }}</strong> saja.
+                                        </div>
+                                    </div>
+
+                                    <label class="flex items-center gap-2 text-xs font-medium text-amber-900 dark:text-amber-200 cursor-pointer">
+                                        <input type="checkbox" wire:model="apply_reseller_to_all_services" class="h-4 w-4 rounded border-amber-300 text-amber-600 focus:ring-amber-500">
+                                        <span>Terapkan perubahan Reseller ke semua akun di bawah ID {{ $customerDisplayId }}</span>
+                                    </label>
+
+                                    <div class="pt-2 border-t border-amber-200/80 dark:border-amber-800/50 space-y-2">
+                                        <p class="text-xs font-semibold text-amber-900 dark:text-amber-200">
+                                            Atau pisahkan <span class="font-mono">{{ $username }}</span> menjadi Pelanggan Baru (ID Pelanggan tersendiri):
+                                        </p>
+                                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                            <input type="text" wire:model="split_name" placeholder="Nama Pelanggan Baru"
+                                                   class="px-3 py-2 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-lg text-xs text-slate-700 dark:text-slate-100">
+                                            <input type="text" wire:model="split_phone" placeholder="No. HP Baru (opsional)"
+                                                   class="px-3 py-2 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-lg text-xs text-slate-700 dark:text-slate-100">
+                                            <button type="button" wire:click="splitToNewCustomer" wire:loading.attr="disabled"
+                                                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer">
+                                                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">call_split</span>
+                                                <span wire:loading.remove wire:target="splitToNewCustomer">Pisahkan ke ID Baru</span>
+                                                <span wire:loading wire:target="splitToNewCustomer">Memproses...</span>
+                                            </button>
+                                        </div>
+                                        @error('split_name') <span class="text-red-500 text-xs block">{{ $message }}</span> @enderror
+                                        @error('split_phone') <span class="text-red-500 text-xs block">{{ $message }}</span> @enderror
+                                    </div>
+                                </div>
+                            @endif
                         </div>
                         <div class="md:col-span-2">
                             <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Alamat Pemasangan</label>

@@ -159,6 +159,20 @@ class Invoice extends Model
      */
     public function getCustomerServiceAttribute(): ?\App\Models\Customer\CustomerService
     {
+        if ($this->customer_service_id) {
+            if ($this->relationLoaded('customerService')) {
+                $loaded = $this->getRelation('customerService');
+                if ($loaded) {
+                    return $loaded;
+                }
+            }
+            $direct = \App\Models\Customer\CustomerService::with(['serviceProfile'])
+                ->find($this->customer_service_id);
+            if ($direct) {
+                return $direct;
+            }
+        }
+
         if ($this->contract_id) {
             $cs = \App\Models\Customer\CustomerService::with(['serviceProfile'])
                 ->where('contract_id', $this->contract_id)

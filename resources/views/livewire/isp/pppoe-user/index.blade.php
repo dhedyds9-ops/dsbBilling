@@ -291,12 +291,22 @@
                                 @endif
                             </td>
                             <td class="px-4 py-3 font-mono text-xs {{ $idColor }}">
+                                  @php
+                                      $custServicesCount = ($cust && $cust->relationLoaded('customerServices'))
+                                          ? $cust->customerServices->count()
+                                          : 0;
+                                  @endphp
                                   <div class="flex items-center gap-2">
                                       <input type="checkbox" wire:change="toggleStatus({{ $user->id }})" 
                                              class="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                                              {{ $user->status === 'active' ? 'checked' : '' }}
                                              title="Toggle Aktif/Suspend">
-                                      {{ $dynamicId }}
+                                      <span>{{ $dynamicId }}</span>
+                                      @if($custServicesCount > 1)
+                                          <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" title="ID Pelanggan ini dipakai bersama oleh {{ $custServicesCount }} layanan. Edit PPPoE untuk memisahkan jika ini pelanggan berbeda.">
+                                              {{ $custServicesCount }} akun
+                                          </span>
+                                      @endif
                                   </div>
                               </td>
                             <td class="px-4 py-3 {{ $textPrimary }}">
@@ -370,7 +380,9 @@
                             </td>
                             <td class="px-4 py-3">
                                 @php
-                                    $ownerName = $user->reseller?->name ?? $user->customer?->reseller?->name;
+                                    $ownerName = $user->reseller?->name
+                                        ?? $cs?->reseller?->name
+                                        ?? ($custServicesCount > 1 ? null : $user->customer?->reseller?->name);
                                 @endphp
                                 @if($ownerName)
                                     <span class="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-400">

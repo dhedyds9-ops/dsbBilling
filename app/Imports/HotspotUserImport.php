@@ -220,24 +220,23 @@ class HotspotUserImport implements ToCollection, WithHeadingRow
                     $existingCustomer = null;
                     if (!empty($rawPhone) && !in_array($rawPhone, ['0', '0000', '0000000000'], true)) {
                         $cleanPhone = preg_replace('/[^0-9]/', '', $rawPhone);
-                        $p0 = str_starts_with($cleanPhone, '62') ? ('0' . substr($cleanPhone, 2)) : $cleanPhone;
-                        $p62 = str_starts_with($cleanPhone, '0') ? ('62' . substr($cleanPhone, 1)) : $cleanPhone;
+                        if (strlen($cleanPhone) >= 8) {
+                            $p0 = str_starts_with($cleanPhone, '62') ? ('0' . substr($cleanPhone, 2)) : $cleanPhone;
+                            $p62 = str_starts_with($cleanPhone, '0') ? ('62' . substr($cleanPhone, 1)) : $cleanPhone;
 
-                        $existingCustomer = Customer::withoutGlobalScopes()
-                            ->when($resellerId, fn($q) => $q->where('reseller_id', $resellerId))
-                            ->where(function($q) use ($rawPhone, $p0, $p62) {
-                                $q->where('phone', $rawPhone)
-                                  ->orWhere('phone', $p0)
-                                  ->orWhere('phone', $p62);
-                            })
-                            ->first();
-                    }
+                            $phoneCandidate = Customer::withoutGlobalScopes()
+                                ->when($resellerId, fn($q) => $q->where('reseller_id', $resellerId))
+                                ->where(function($q) use ($rawPhone, $p0, $p62) {
+                                    $q->where('phone', $rawPhone)
+                                      ->orWhere('phone', $p0)
+                                      ->orWhere('phone', $p62);
+                                })
+                                ->first();
 
-                    if (!$existingCustomer && !empty($customerName)) {
-                        $existingCustomer = Customer::withoutGlobalScopes()
-                            ->when($resellerId, fn($q) => $q->where('reseller_id', $resellerId))
-                            ->where('name', $customerName)
-                            ->first();
+                            if ($phoneCandidate && mb_strtolower(trim((string) $phoneCandidate->name)) === mb_strtolower(trim((string) $customerName))) {
+                                $existingCustomer = $phoneCandidate;
+                            }
+                        }
                     }
 
                     if (empty($rawPhone) || in_array($rawPhone, ['0', '0000', '0000000000'], true)) {

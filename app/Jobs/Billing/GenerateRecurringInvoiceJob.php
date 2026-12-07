@@ -20,71 +20,108 @@ class GenerateRecurringInvoiceJob implements ShouldQueue
 
     public function handle(InvoiceService $invoiceService): void
     {
-        $contract = $this->subscription->contract;
-        $customerService = $this->subscription->customerService;
-        $userId = 1; // TODO: gunakan user system
+        \Illuminate\Support\Facades\DB::transaction(function () use ($invoiceService) {
+            $subscription = Subscription::withoutGlobalScopes()
+                ->whereKey($this->subscription->id)
+                ->lockForUpdate()
+                ->first();
 
-        $isFree = ((float) $this->subscription->recurring_price) <= 0;
-        $status = $isFree ? 'paid' : 'unpaid';
+            if (!$subscription || $subscription->status !== 'active') {
+                return;
+            }
 
-        $invoice = $invoiceService->createInvoice(
-            $contract->customer_id,
-            $userId,
-            [
+            $now = now();
+            $alreadyBilledThisMonth = $subscription->last_billing_date
+                && $subscription->last_billing_date->format('Y-m') === $now->format('Y-m');
+
+            $existingInvoice = $invoiceService->findExistingInvoiceForServicePeriod(
+                (int) $subscription->customer_id,
+                $subscription->customer_service_id ? (int) $subscription->customer_service_id : null,
+                $now
+            );
+
+            if ($alreadyBilledThisMonth || $existingInvoice) {
+                if (!$subscription->last_billing_date) {
+                    $subscription->update([
+                        'last_billing_date' => $existingInvoice?->issue_date ?? $now,
+                    ]);
+                }
+                return;
+            }
+
+            $contract = $subscription->contract;
+            $customerService = $subscription->customerService;
+            $userId = 1;
+            $packageName = $customerService?->serviceProfile?->name
+                ?? $customerService?->service?->name
+                ?? 'Layanan';
+
+            $isFree = ((float) $subscription->recurring_price) <= 0;
+            $status = $isFree ? 'paid' : 'unpaid';
+
+            $invoice = $invoiceService->createInvoice(
+                $contract?->customer_id ?? $subscription->customer_id,
+                $userId,
                 [
-                    'description' => 'Langganan ' . ($customerService->service->name ?? 'Layanan'),
-                    'quantity' => 1,
-                    'unit_price' => $this->subscription->recurring_price,
+                    [
+                        'description' => 'Langganan ' . $packageName,
+                        'quantity' => 1,
+                        'unit_price' => $subscription->recurring_price,
+                    ],
                 ],
-            ],
-            null,
-            null,
-            null,
-            $contract->id,
-            'IDR',
-            $status,
-            $customerService?->id,
-        );
+                null,
+                null,
+                null,
+                $contract?->id ?? $subscription->contract_id,
+                'IDR',
+                $status,
+                $customerService?->id,
+            );
 
-        if ($isFree) {
-            $invoice->update([
-                'paid_amount' => 0,
-                'paid_at' => now(),
-                'payment_method' => 'free',
-                'status' => 'paid',
+            if ($isFree) {
+                $invoice->update([
+                    'paid_amount' => 0,
+                    'paid_at' => $now,
+                    'payment_method' => 'free',
+                    'status' => 'paid',
+                ]);
+            }
+
+            $subscription->update([
+                'last_billing_date' => $now,
+                'next_billing_date' => $this->calculateNextBillingDate($subscription),
             ]);
-        }
 
-        $this->subscription->update([
-            'last_billing_date' => now(),
-            'next_billing_date' => $this->calculateNextBillingDate(),
-        ]);
-
-        // SSOT: sinkronkan due_date di CustomerService agar getDueDate() tidak stale
-        if ($customerService) {
-            $attrs = is_array($customerService->attributes) ? $customerService->attributes : [];
-            $attrs['due_date'] = $invoice->due_date instanceof \DateTimeInterface
-                ? $invoice->due_date->format('Y-m-d')
-                : (string) $invoice->due_date;
-            $customerService->forceFill(['attributes' => $attrs])->saveQuietly();
-        }
+            // SSOT: sinkronkan due_date di CustomerService agar getDueDate() tidak stale
+            if ($customerService) {
+                $attrs = is_array($customerService->attributes) ? $customerService->attributes : [];
+                $attrs['due_date'] = $invoice->due_date instanceof \DateTimeInterface
+                    ? $invoice->due_date->format('Y-m-d')
+                    : (string) $invoice->due_date;
+                $customerService->forceFill(['attributes' => $attrs])->saveQuietly();
+            }
+        });
     }
 
-    protected function calculateNextBillingDate(): \DateTimeInterface
+    protected function calculateNextBillingDate(?Subscription $sub = null): \DateTimeInterface
     {
-        $nextDate = clone $this->subscription->next_billing_date;
+        $sub = $sub ?? $this->subscription;
+        $nextDate = ($sub->next_billing_date ?? now())->copy();
 
-        switch ($this->subscription->billing_cycle) {
-            case 'monthly':
-                $nextDate->add(new \DateInterval('P1M'));
-                break;
-            case 'quarterly':
-                $nextDate->add(new \DateInterval('P3M'));
-                break;
-            case 'yearly':
-                $nextDate->add(new \DateInterval('P1Y'));
-                break;
-        }
+        do {
+            switch ($sub->billing_cycle) {
+                case 'quarterly':
+                    $nextDate->addMonthsNoOverflow(3);
+                    break;
+                case 'yearly':
+                    $nextDate->addYearNoOverflow();
+                    break;
+                case 'monthly':
+                default:
+                    $nextDate->addMonthNoOverflow();
+                    break;
+            }
+        } while ($nextDate->lessThanOrEqualTo(now()));
 
         return $nextDate;
     }
