@@ -2,12 +2,12 @@
 
 return [
     'staff' => [
-        'latest_version_code' => 10140,
-        'latest_version_name' => '1.1.40',
+        'latest_version_code' => 10141,
+        'latest_version_name' => '1.1.41',
         'minimum_supported_code' => 1,
         'apk_filename' => 'dsbilling-staff.apk',
         'download_url' => env('APP_URL', 'https://winets.mstore.id') . '/download-app/staff.apk',
-        'release_notes' => "dsBilling Staff & Reseller v1.1.40:\n- Multi-SSID Huawei & FiberHome: Perbaikan aktivasi dan konfigurasi SSID 2, 3, 4 serta 5G tanpa CWMP Fault 9005 atau bentrok indeks band.\n- Konsistensi Dark & Light Mode: Penyeragaman seluruh token warna ds_*, login_*, drawable, layout layar, dialog, adapter daftar, dan kontrol toggle tema.\n- Sinkronisasi Pengaturan Wi-Fi: Pengiriman SSID, keamanan, dan status aktif terpadu saat toggle maupun simpan dari Detail Perangkat dan Diagnostik.",
+        'release_notes' => "dsBilling Staff & Reseller v1.1.41:\n- Struk Digital Gaya DANA: Tampilan bukti pembayaran lunas modern lengkap dengan info metode bayar, kasir, pelanggan, dan paket.\n- Kirim Struk via WhatsApp: Ekspor struk ke gambar PNG dan kirim langsung ke WhatsApp pelanggan setelah pembayaran tunai maupun dari daftar tagihan lunas.",
     ],
     'customer' => [
         'latest_version_code' => 10114,
