@@ -83,4 +83,66 @@ enum JobFunction: string
         }
         return 'Layanan Internet & Jaringan';
     }
+
+    /**
+     * Sinkronisasi default job_title, job_function, dan division berdasarkan role sistem.
+     *
+     * @return array{job_title: ?string, job_function: ?string, division: string}|null
+     */
+    public static function resolveDefaultsForRole(string $roleName): ?array
+    {
+        return match ($roleName) {
+            UserRole::AdminGudang->value => [
+                'job_title' => 'Admin Gudang / Logistik',
+                'job_function' => self::PENGURUS->value,
+                'division' => 'Logistik & Gudang',
+            ],
+            UserRole::Kasir->value => [
+                'job_title' => 'Kasir Billing',
+                'job_function' => self::PENGURUS->value,
+                'division' => 'Layanan Internet & Jaringan',
+            ],
+            UserRole::CustomerService->value => [
+                'job_title' => 'Customer Service',
+                'job_function' => self::PENGURUS->value,
+                'division' => 'Layanan Internet & Jaringan',
+            ],
+            UserRole::Noc->value => [
+                'job_title' => 'NOC / Monitoring',
+                'job_function' => self::NOC->value,
+                'division' => 'Layanan Internet & Jaringan',
+            ],
+            UserRole::Teknisi->value => [
+                'job_title' => 'Teknisi Lapangan',
+                'job_function' => self::TECHNICIAN->value,
+                'division' => 'Layanan Internet & Jaringan',
+            ],
+            UserRole::Marketing->value => [
+                'job_title' => 'Marketing Internet',
+                'job_function' => self::SALES->value,
+                'division' => 'Layanan Internet & Jaringan',
+            ],
+            UserRole::Administrator->value => [
+                'job_title' => 'Super Administrator',
+                'job_function' => self::PENGURUS->value,
+                'division' => 'Manajemen & IT',
+            ],
+            UserRole::Manager->value => [
+                'job_title' => 'Manager Operasional',
+                'job_function' => self::PENGURUS->value,
+                'division' => 'Manajemen & IT',
+            ],
+            UserRole::Reseller->value => [
+                'job_title' => null,
+                'job_function' => null,
+                'division' => 'Kemitraan & Reseller',
+            ],
+            UserRole::Customer->value => [
+                'job_title' => null,
+                'job_function' => null,
+                'division' => 'Pelanggan',
+            ],
+            default => null,
+        };
+    }
 }

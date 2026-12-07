@@ -87,6 +87,11 @@ class Edit extends AdminComponent
                     $this->updatedSelectedRoles($this->selectedRoles);
                 }
             }
+        } else {
+            $roleName = $this->selectedRoles ? Role::where('id', $this->selectedRoles)->value('name') : null;
+            $defaults = $roleName ? \App\Enums\JobFunction::resolveDefaultsForRole($roleName) : null;
+            $this->job_function = $defaults['job_function'] ?? null;
+            $this->division = $defaults['division'] ?? null;
         }
     }
 
@@ -194,35 +199,12 @@ class Edit extends AdminComponent
                 // Ensure IDs are strings for Livewire checkbox binding
                 $this->selectedPermissions = $role->permissions->pluck('id')->map(fn($id) => (string)$id)->toArray();
 
-                // Sinkronkan Posisi/Jabatan sesuai role jika belum spesifik
-                if ($role->name === \App\Enums\UserRole::AdminGudang->value) {
-                    $this->job_title = 'Admin Gudang / Logistik';
-                    $this->job_function = \App\Enums\JobFunction::PENGURUS->value;
-                    $this->division = 'Logistik & Gudang';
-                } elseif ($role->name === \App\Enums\UserRole::Kasir->value) {
-                    $this->job_title = 'Kasir Billing';
-                    $this->job_function = \App\Enums\JobFunction::PENGURUS->value;
-                    $this->division = 'Layanan Internet & Jaringan';
-                } elseif ($role->name === \App\Enums\UserRole::CustomerService->value) {
-                    $this->job_title = 'Customer Service';
-                    $this->job_function = \App\Enums\JobFunction::PENGURUS->value;
-                    $this->division = 'Layanan Internet & Jaringan';
-                } elseif ($role->name === \App\Enums\UserRole::Noc->value) {
-                    $this->job_title = 'NOC / Monitoring';
-                    $this->job_function = \App\Enums\JobFunction::NOC->value;
-                    $this->division = 'Layanan Internet & Jaringan';
-                } elseif ($role->name === \App\Enums\UserRole::Teknisi->value) {
-                    $this->job_title = 'Teknisi Lapangan';
-                    $this->job_function = \App\Enums\JobFunction::TECHNICIAN->value;
-                    $this->division = 'Layanan Internet & Jaringan';
-                } elseif ($role->name === \App\Enums\UserRole::Marketing->value) {
-                    $this->job_title = 'Marketing Internet';
-                    $this->job_function = \App\Enums\JobFunction::SALES->value;
-                    $this->division = 'Layanan Internet & Jaringan';
-                } elseif ($role->name === \App\Enums\UserRole::Administrator->value) {
-                    $this->job_title = 'Super Administrator';
-                    $this->job_function = \App\Enums\JobFunction::PENGURUS->value;
-                    $this->division = 'Manajemen & IT';
+                // Sinkronkan Posisi/Jabatan & JobFunction sesuai role (termasuk reset saat pindah ke Reseller)
+                $defaults = \App\Enums\JobFunction::resolveDefaultsForRole($role->name);
+                if ($defaults !== null) {
+                    $this->job_title = $defaults['job_title'];
+                    $this->job_function = $defaults['job_function'];
+                    $this->division = $defaults['division'];
                 }
             }
         } else {
@@ -369,10 +351,22 @@ class Edit extends AdminComponent
             }
         }
 
+        // Jangan biarkan job_function teknis lama tertinggal ketika role Reseller/Customer atau job_title kosong
+        $effectiveJobTitle = trim((string) ($this->job_title ?? '')) ?: null;
+        $effectiveJobFunction = $this->job_function;
+        if ($requestedRole && in_array($requestedRole->name, [\App\Enums\UserRole::Reseller->value, \App\Enums\UserRole::Customer->value], true) && $effectiveJobTitle === null) {
+            $effectiveJobFunction = null;
+        } elseif ($requestedRole && $effectiveJobTitle === null) {
+            $defaults = \App\Enums\JobFunction::resolveDefaultsForRole($requestedRole->name);
+            if ($defaults !== null) {
+                $effectiveJobFunction = $defaults['job_function'];
+            }
+        }
+
         $data = [
             'name' => $this->name,
-            'job_title' => $this->job_title,
-            'job_function' => $this->job_function,
+            'job_title' => $effectiveJobTitle,
+            'job_function' => $effectiveJobFunction,
             'identity_number' => $this->identity_number,
             'whatsapp' => $this->whatsapp,
             'address' => $this->address,

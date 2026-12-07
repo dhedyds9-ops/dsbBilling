@@ -69,4 +69,45 @@ class RoleStandardizationTest extends TestCase
         $this->assertArrayNotHasKey($customer->id, $options, 'Customer tidak boleh jadi assignee');
         $this->assertArrayNotHasKey($inactiveManager->id, $options, 'User tidak aktif tidak boleh jadi assignee');
     }
+
+    /** @test */
+    public function changing_user_role_to_reseller_clears_stale_technician_job_function_and_displays_staf(): void
+    {
+        $this->seed(\Database\Seeders\PermissionSeeder::class);
+
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->attachRole(UserRole::Administrator->value);
+        $this->actingAs($admin);
+
+        $teknisiRole = Role::where('name', UserRole::Teknisi->value)->firstOrFail();
+        $resellerRole = Role::where('name', UserRole::Reseller->value)->firstOrFail();
+
+        $dedi = User::factory()->create([
+            'name' => 'DEDI',
+            'username' => 'agam',
+            'email' => 'dedi@example.com',
+            'identity_number' => '3201010101010001',
+            'job_title' => null,
+            'job_function' => \App\Enums\JobFunction::TECHNICIAN->value,
+            'is_active' => true,
+        ]);
+        $dedi->roles()->sync([$teknisiRole->id]);
+
+        \Livewire\Livewire::test(\App\Livewire\Admin\User\Edit::class, ['id' => $dedi->id])
+            ->set('selectedRoles', (string) $resellerRole->id)
+            ->call('save');
+
+        $dedi->refresh();
+        $this->assertNull($dedi->job_title);
+        $this->assertNull($dedi->job_function);
+        $this->assertFalse($dedi->isTechnician());
+        $this->assertTrue($dedi->isReseller());
+
+        // Verify Index view displays 'Staf' even if legacy DB record still has stale job_function = TECHNICIAN
+        $dedi->update(['job_function' => \App\Enums\JobFunction::TECHNICIAN->value]);
+        \Livewire\Livewire::test(\App\Livewire\Admin\User\Index::class)
+            ->assertSee('DEDI')
+            ->assertSee('Staf')
+            ->assertDontSee('TECHNICIAN');
+    }
 }

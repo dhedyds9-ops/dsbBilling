@@ -165,7 +165,9 @@
                                 $cleanPhone = '628' . substr($cleanPhone, 4);
                             }
                             $roleLabel = $user->roles->pluck('display_name')->implode(', ') ?: ($user->roles->pluck('name')->implode(', ') ?: 'User');
-                            $jabatanLabel = $user->job_title ?: ($user->job_function ?: $roleLabel);
+                            $isPureReseller = $user->hasRole(\App\Enums\UserRole::Reseller->value) && !$user->hasRole([\App\Enums\UserRole::Teknisi->value, 'technician']);
+                            $formattedJobFunc = $user->job_function ? (\App\Enums\JobFunction::tryFrom($user->job_function)?->label() ?? ucfirst(strtolower($user->job_function))) : null;
+                            $jabatanLabel = $user->job_title ?: ($isPureReseller ? 'Staf' : ($formattedJobFunc ?: 'Staf'));
                             $canCreateEmployee = !$user->employee && !$user->isReseller() && !$user->hasRole('customer');
                             $quickPayload = [
                                 'id' => $user->id,
@@ -227,7 +229,7 @@
                             {{-- Col 3: Jabatan & Role --}}
                             <td class="px-4 py-3">
                                 <div class="font-semibold text-slate-800 dark:text-slate-200">
-                                    {{ $user->job_title ?: ($user->job_function ?: 'Staf') }}
+                                    {{ $jabatanLabel }}
                                 </div>
                                 <div class="flex flex-wrap items-center gap-1.5 mt-1">
                                     @foreach($user->roles as $role)
