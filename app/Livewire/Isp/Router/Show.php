@@ -65,7 +65,8 @@ class Show extends BaseNetworkComponent
     public string $provisioningOneLiner = '';
 
     // Network Profile (VLAN)
-    public $networkProfiles = [];
+    public $networkProfiles = [];
+    public array $routerVlans = [];
     public bool $showVlanModal = false;
     public $vlanProfileId = null;
     public string $vlanName = '';
@@ -86,7 +87,7 @@ class Show extends BaseNetworkComponent
     {
         if (!$this->selectedTrafficInterface || $this->activeTab !== 'traffic') return;
         
-        $driver = new \App\Services\Adapters\Monitoring\MikroTikDriver();
+        $driver = app(\App\Services\Adapters\Monitoring\MikroTikDriver::class);
         \Illuminate\Support\Facades\Log::info('Updating traffic', ['interface' => $this->selectedTrafficInterface, 'router_pwd' => $this->router->password ? 'exists' : 'missing']);
         $stats = $driver->getTrafficStats($this->router, $this->selectedTrafficInterface);
         \Illuminate\Support\Facades\Log::info('Stats', $stats);
@@ -136,11 +137,15 @@ class Show extends BaseNetworkComponent
             $this->loadNetworkProfiles();
         }
 
-        $driver = new \App\Services\Adapters\Monitoring\MikroTikDriver();
+        $driver = app(\App\Services\Adapters\Monitoring\MikroTikDriver::class);
 
-        if (!$driver) {
-            $this->isOnline = false;
-            return;
+        if ($this->activeTab === 'vlan' || $this->activeTab === 'network-profiles') {
+            $this->loadNetworkProfiles();
+        }
+
+        if (!$driver) {
+            $this->isOnline = false;
+            return;
         }
 
         // Always load basic system info for the header (Live from Driver)
@@ -177,8 +182,8 @@ class Show extends BaseNetworkComponent
                 $this->selectedTrafficInterface = $this->interfaces[0]['name'] ?? '';
                 $this->updateTraffic();
             }
-        } elseif ($this->activeTab === 'vlan' || $this->activeTab === 'network-profiles') {
-            $this->loadNetworkProfiles();
+        } elseif ($this->activeTab === 'vlan' || $this->activeTab === 'network-profiles') {
+            $this->routerVlans = $driver->getVlans($this->router);
         } elseif ($this->activeTab === 'logs') {
             $this->logs = $driver->getLogs($this->router, 100);
         }
@@ -210,7 +215,7 @@ class Show extends BaseNetworkComponent
         ];
 
         try {
-            $driver = new \App\Services\Adapters\Monitoring\MikroTikDriver();
+            $driver = app(\App\Services\Adapters\Monitoring\MikroTikDriver::class);
             $response = $driver->runTerminalCommand($this->router, $this->terminalInput);
             
             if (isset($response['error'])) {
@@ -303,7 +308,7 @@ class Show extends BaseNetworkComponent
     
     public function rebootRouter()
     {
-        $driver = new \App\Services\Adapters\Monitoring\MikroTikDriver();
+        $driver = app(\App\Services\Adapters\Monitoring\MikroTikDriver::class);
         $success = $driver->rebootRouter($this->router);
         
         if ($success) {
@@ -317,7 +322,7 @@ class Show extends BaseNetworkComponent
 
     public function backupRouter()
     {
-        $driver = new \App\Services\Adapters\Monitoring\MikroTikDriver();
+        $driver = app(\App\Services\Adapters\Monitoring\MikroTikDriver::class);
         $result = $driver->backupRouter($this->router);
         
         if ($result) {
@@ -327,12 +332,107 @@ class Show extends BaseNetworkComponent
         }
     }
 
-    public function loadNetworkProfiles()
-    {
-        $this->networkProfiles = \App\Models\Provisioning\NetworkProfile::with('ipPool')
-            ->where('router_id', $this->routerId)
-            ->latest()
-            ->get();
+        public function loadNetworkProfiles()
+    {
+        $this->networkProfiles = \App\Models\Provisioning\NetworkProfile::with('ipPool')
+            ->where('router_id', $this->routerId)
+            ->latest()
+            ->get();
+    }
+
+    public function syncVlansFromRouter()
+    {
+        $driver = app(\App\Services\Adapters\Monitoring\MikroTikDriver::class);
+        $vlans = $driver->getVlans($this->router);
+        $this->routerVlans = $vlans;
+
+        if (empty($vlans)) {
+            $this->loadNetworkProfiles();
+            session()->flash('error', 'Tidak ditemukan interface VLAN di MikroTik (atau API MikroTik gagal dihubungi).');
+            return;
+        }
+
+        $pppoeIfaces = array_filter(array_column($driver->getPppServers($this->router), 'interface'));
+        $hotspotIfaces = array_filter(array_column($driver->getHotspotServers($this->router), 'interface'));
+
+        $imported = 0;
+        foreach ($vlans as $vlan) {
+            if ($this->importVlanEntry($vlan, $pppoeIfaces, $hotspotIfaces)) {
+                $imported++;
+            }
+        }
+
+        $this->loadNetworkProfiles();
+        session()->flash('success', "Berhasil membaca " . count($vlans) . " VLAN dari MikroTik ({$imported} profil baru ditambahkan).");
+    }
+
+    public function importSingleRouterVlan(int $index)
+    {
+        $vlan = $this->routerVlans[$index] ?? null;
+        if (!$vlan) {
+            return;
+        }
+
+        $driver = app(\App\Services\Adapters\Monitoring\MikroTikDriver::class);
+        $pppoeIfaces = array_filter(array_column($driver->getPppServers($this->router), 'interface'));
+        $hotspotIfaces = array_filter(array_column($driver->getHotspotServers($this->router), 'interface'));
+
+        $created = $this->importVlanEntry($vlan, $pppoeIfaces, $hotspotIfaces);
+        $this->loadNetworkProfiles();
+
+        if ($created) {
+            session()->flash('success', 'VLAN ' . ($vlan['vlan-id'] ?? '-') . ' (' . ($vlan['name'] ?? '') . ') berhasil diimpor ke Network Profile.');
+        } else {
+            session()->flash('info', 'VLAN ' . ($vlan['vlan-id'] ?? '-') . ' sudah terdaftar pada router ini.');
+        }
+    }
+
+    protected function importVlanEntry(array $vlan, array $pppoeIfaces = [], array $hotspotIfaces = []): bool
+    {
+        $vlanId = (int) ($vlan['vlan-id'] ?? 0);
+        if ($vlanId < 1 || $vlanId > 4094) {
+            return false;
+        }
+
+        $ifName = trim((string) ($vlan['name'] ?? "vlan-{$vlanId}"));
+        $exists = \App\Models\Provisioning\NetworkProfile::where('router_id', $this->routerId)
+            ->where('vlan_id', $vlanId)
+            ->exists();
+
+        if ($exists) {
+            return false;
+        }
+
+        $type = 'static';
+        if (in_array($ifName, $pppoeIfaces, true) || str_contains(strtolower($ifName), 'pppoe')) {
+            $type = 'pppoe';
+        } elseif (in_array($ifName, $hotspotIfaces, true) || str_contains(strtolower($ifName), 'hotspot')) {
+            $type = 'hotspot';
+        }
+
+        $profileName = $ifName;
+        if (\App\Models\Provisioning\NetworkProfile::where('name', $profileName)->exists()) {
+            $profileName = "{$ifName} (VLAN {$vlanId} - {$this->router->code})";
+        }
+
+        $parentIf = trim((string) ($vlan['interface'] ?? ''));
+        $comment = trim((string) ($vlan['comment'] ?? ''));
+        $descParts = array_filter([
+            $parentIf !== '' ? "Interface MikroTik: {$parentIf}" : null,
+            $comment !== '' ? $comment : null,
+        ]);
+
+        \App\Models\Provisioning\NetworkProfile::create([
+            'name' => $profileName,
+            'description' => implode(' | ', $descParts) ?: "Sinkronisasi VLAN {$vlanId} dari MikroTik",
+            'type' => $type,
+            'router_id' => $this->routerId,
+            'vlan_id' => $vlanId,
+            'created_by' => auth()->id(),
+            'updated_by' => auth()->id(),
+        ]);
+
+        return true;
     }
 
     public function openCreateVlanModal()

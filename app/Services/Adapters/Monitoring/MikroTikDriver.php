@@ -486,6 +486,17 @@ class MikroTikDriver implements DeviceMonitorInterface
             return $client->query(new Query('/ip/hotspot/walled-garden/print'))->read();
         } catch (Exception $e) { return []; }
     }
+
+    /**
+     * Ambil daftar interface VLAN (/interface/vlan/print) langsung dari RouterOS.
+     */
+    public function getVlans($device): array
+    {
+        try {
+            if (!($client = $this->getClient($device))) return [];
+            return $client->query(new Query('/interface/vlan/print'))->read();
+        } catch (Exception $e) { return []; }
+    }
     
     // --- Web Winbox Phase 2 Methods (Terminal & Actions) ---
     

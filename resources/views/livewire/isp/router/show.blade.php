@@ -227,11 +227,87 @@
                             </p>
                         </div>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" wire:click="syncVlansFromRouter" wire:loading.attr="disabled" wire:target="syncVlansFromRouter" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+                            <span wire:loading.remove wire:target="syncVlansFromRouter" class="material-symbols-outlined notranslate text-[18px]" translate="no">sync</span>
+                            <span wire:loading wire:target="syncVlansFromRouter" class="material-symbols-outlined notranslate text-[18px] animate-spin" translate="no">autorenew</span>
+                            Tarik VLAN dari MikroTik
+                        </button>
                         <button type="button" wire:click="openCreateVlanModal" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-sm shadow-indigo-600/20 transition-all flex items-center gap-1.5 cursor-pointer">
                             <span class="material-symbols-outlined notranslate text-[18px]" translate="no">add</span>
                             Tambah Profile VLAN
                         </button>
+                    </div>
+                </div>
+
+                {{-- Live VLANs from MikroTik Router (/interface/vlan) --}}
+                <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+                    <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/75 dark:bg-slate-800/80 flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <span class="material-symbols-outlined notranslate text-emerald-600 dark:text-emerald-400 text-[18px]" translate="no">lan</span>
+                            <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100">VLAN Terdeteksi di MikroTik (<span class="font-mono text-xs">/interface/vlan</span>)</h3>
+                        </div>
+                        <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
+                            {{ count($routerVlans) }} interface
+                        </span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-sm">
+                            <thead>
+                                <tr class="border-b border-slate-200 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/30 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                                    <th class="px-4 py-3">Nama Interface</th>
+                                    <th class="px-4 py-3">VLAN ID</th>
+                                    <th class="px-4 py-3">Parent Interface</th>
+                                    <th class="px-4 py-3">MTU</th>
+                                    <th class="px-4 py-3">Status</th>
+                                    <th class="px-4 py-3">Komentar</th>
+                                    <th class="px-4 py-3 text-right">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 dark:divide-slate-700/60">
+                                @forelse($routerVlans as $idx => $rv)
+                                    @php
+                                        $rvId = (int) ($rv['vlan-id'] ?? 0);
+                                        $alreadyImported = $networkProfiles->contains(fn ($np) => (int) $np->vlan_id === $rvId);
+                                        $isDisabled = ($rv['disabled'] ?? 'false') === 'true';
+                                        $isRunning = ($rv['running'] ?? 'false') === 'true';
+                                    @endphp
+                                    <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                                        <td class="px-4 py-3 font-mono font-semibold text-slate-900 dark:text-white">{{ $rv['name'] ?? '-' }}</td>
+                                        <td class="px-4 py-3 font-mono font-bold text-emerald-700 dark:text-emerald-400">{{ $rv['vlan-id'] ?? '-' }}</td>
+                                        <td class="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-300">{{ $rv['interface'] ?? '-' }}</td>
+                                        <td class="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{{ $rv['mtu'] ?? '-' }}</td>
+                                        <td class="px-4 py-3 whitespace-nowrap">
+                                            @if($isDisabled)
+                                                <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300">Disabled</span>
+                                            @elseif($isRunning)
+                                                <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Running</span>
+                                            @else
+                                                <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Active</span>
+                                            @endif
+                                        </td>
+                                        <td class="px-4 py-3 text-xs text-slate-600 dark:text-slate-400 max-w-xs truncate">{{ $rv['comment'] ?? '-' }}</td>
+                                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                                            @if($alreadyImported)
+                                                <span class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
+                                                    <span class="material-symbols-outlined notranslate text-[14px]" translate="no">check</span> Terdaftar
+                                                </span>
+                                            @else
+                                                <button type="button" wire:click="importSingleRouterVlan({{ $idx }})" class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 cursor-pointer">
+                                                    <span class="material-symbols-outlined notranslate text-[14px]" translate="no">download</span> Simpan ke Profil
+                                                </button>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="7" class="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                                            Tidak ada interface VLAN terbaca dari router saat ini (atau klik <strong>Tarik VLAN dari MikroTik</strong> untuk mengambil ulang via API).
+                                        </td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
                     </div>
                 </div>
 
