@@ -98,6 +98,7 @@ class InvoiceComponentTest extends TestCase
         $bladeSource = file_get_contents(resource_path('views/livewire/billing/invoice/index.blade.php'));
         $this->assertStringContainsString('$wire.openPaymentModal(activeItem.id); closeQuickModal();', $bladeSource);
         $this->assertStringNotContainsString('closeQuickModal(); $wire.openPaymentModal(activeItem.id)', $bladeSource);
+        $this->assertStringContainsString('wire:loading.attr="disabled" wire:target="submitPayment"', $bladeSource);
 
         Livewire::actingAs($reseller)
             ->test(InvoiceIndex::class)
@@ -107,7 +108,9 @@ class InvoiceComponentTest extends TestCase
             ->assertSet('paymentMethod', 'cash')
             ->assertSet('paymentAmount', 150000)
             ->call('submitPayment')
-            ->assertRedirect(route('reseller-portal.billing.invoices.show', $invoice->id));
+            ->assertSet('showPaymentModal', false)
+            ->assertSet('lastPaidInvoiceId', $invoice->id)
+            ->assertSet('lastPaidInvoiceNumber', 'INV-20261207-CASH');
 
         $fresh = $invoice->fresh();
         $this->assertEquals('paid', $fresh->status);

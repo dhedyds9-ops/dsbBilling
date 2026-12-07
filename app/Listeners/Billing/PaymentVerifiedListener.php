@@ -59,10 +59,8 @@ final class PaymentVerifiedListener
                 ->first();
 
             if ($payment && $payment->relationLoaded('invoices') && $payment->invoices->count() > 0) {
-                foreach ($payment->invoices as $invoice) {
-                    $invoiceAmount = min($amount, (float)($invoice->total_amount - $invoice->paid_amount) ?: $amount);
-                    $this->waService->notifyPaymentSuccess($invoice, $invoiceAmount, $receiptNo);
-                }
+                // InvoicePaidListener sudah mengirim notifikasi WA untuk invoice terkait (hindari duplikat WA & delay ganda).
+                return;
             } elseif ($customer && !empty($customer->phone)) {
                 // Fallback: kirim notifikasi kuitansi generik via template jika invoice tidak ditemukan
                 $msg = "🧾 *KUITANSI PEMBAYARAN*\n\n"

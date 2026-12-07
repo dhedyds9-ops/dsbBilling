@@ -66,12 +66,12 @@ final class InvoicePaidListener
             ]);
         }
 
-        // 1. Temukan PPPoEUsers aktif / suspended dari subscription milik customer
+        // 1. Temukan PPPoEUsers yang memang sedang terisolir/suspended untuk di-reactivate via CoA
         $pppoeUsers = PPPoEUser::withoutGlobalScopes()
             ->whereHas('customerService', function ($q) use ($customer, $invoice) {
                 $q->withoutGlobalScopes()->where('customer_id', (int)($customer?->id ?? $invoice->customer_id));
             })
-            ->whereIn('status', ['suspended', 'active'])
+            ->whereIn('status', ['suspended', 'isolated'])
             ->get();
 
         if ($pppoeUsers->count() > 0) {

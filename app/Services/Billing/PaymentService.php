@@ -204,65 +204,64 @@ class PaymentService
             ->where('status', '!=', 'active')
             ->update(['status' => 'active']);
 
-        // 3. Ambil semua layanan (CustomerService) milik pelanggan
+        // 3. Ambil semua layanan (CustomerService) milik pelanggan dan aktifkan state DB secara instan.
+        // Sinkronisasi hardware MikroTik / RADIUS CoA dijalankan asynchronous di background via ReactivateCustomerJob
+        // agar request kasir/reseller selesai instan (< 100ms) tanpa menunggu koneksi TCP router.
         $customerServices = \App\Models\Customer\CustomerService::withoutGlobalScopes()
             ->where('customer_id', $customerId)
-            ->with(['pppoeUser', 'hotspotUser', 'serviceProfile'])
+            ->with(['pppoeUser', 'hotspotUser'])
             ->get();
 
+        $needsHardwareReactivation = false;
         foreach ($customerServices as $cs) {
             try {
+                if ($cs->status !== 'active' || !empty($cs->suspended_at)) {
+                    $needsHardwareReactivation = true;
+                }
+
                 $cs->timestamps = false;
                 $cs->update([
                     'status' => 'active',
                     'suspended_at' => null,
-                    'reactivation_status' => 'success',
+                    'reactivation_status' => $needsHardwareReactivation ? 'pending_hardware' : 'success',
                     'activated_at' => $cs->activated_at ?? now(),
                 ]);
 
-                // Pulihkan PPPoE User
                 if ($cs->pppoeUser) {
                     $pu = $cs->pppoeUser;
+                    if ($pu->status !== 'active' || !empty($pu->suspended_at)) {
+                        $needsHardwareReactivation = true;
+                    }
                     $pu->timestamps = false;
                     $pu->update([
                         'status' => 'active',
                         'suspended_at' => null,
                     ]);
-
-                    // Sinkronisasi pemulihan ke Router MikroTik
-                    try {
-                        app(\App\Services\ISP\PPPoEService::class)->provisionToMikrotik($pu);
-                    } catch (\Throwable $mikrotikErr) {
-                        Log::warning("PaymentService auto-unsuspend MikroTik PPPoE warning for {$pu->username}: " . $mikrotikErr->getMessage());
-                    }
                 }
 
-                // Pulihkan Hotspot User
                 if ($cs->hotspotUser) {
                     $hu = $cs->hotspotUser;
+                    if ($hu->status !== 'active' || !empty($hu->suspended_at)) {
+                        $needsHardwareReactivation = true;
+                    }
                     $hu->timestamps = false;
                     $hu->update([
                         'status' => 'active',
                         'suspended_at' => null,
                     ]);
-
-                    // Sinkronisasi pemulihan ke Router MikroTik Hotspot
-                    try {
-                        app(\App\Services\ISP\HotspotService::class)->activateHotspotUser($hu->id, $userId);
-                    } catch (\Throwable $hsErr) {
-                        Log::warning("PaymentService auto-unsuspend MikroTik Hotspot warning for {$hu->username}: " . $hsErr->getMessage());
-                    }
                 }
             } catch (\Throwable $e) {
                 Log::error("PaymentService auto-unsuspend CustomerService #{$cs->id} error: " . $e->getMessage());
             }
         }
 
-        // 4. Jalankan background job untuk COA / FreeRADIUS PoD (jika antrian aktif)
-        try {
-            \App\Jobs\Billing\ReactivateCustomerJob::dispatch($invoice);
-        } catch (\Throwable $qErr) {
-            Log::info("PaymentService dispatch ReactivateCustomerJob info: " . $qErr->getMessage());
+        // 4. Jalankan background job reaktivasi MikroTik/RADIUS hanya jika layanan sebelumnya terisolir/non-aktif
+        if ($needsHardwareReactivation) {
+            try {
+                \App\Jobs\Billing\ReactivateCustomerJob::dispatch($invoice, $invoice->customer_service_id);
+            } catch (\Throwable $qErr) {
+                Log::info("PaymentService dispatch ReactivateCustomerJob info: " . $qErr->getMessage());
+            }
         }
     }
 }

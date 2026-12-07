@@ -22,6 +22,9 @@ class Index extends BaseBillingComponent
     public $paymentAmount = 0;
     public $paymentMethod = 'cash';
     public $paymentReference = '';
+    public bool $isSubmittingPayment = false;
+    public ?int $lastPaidInvoiceId = null;
+    public ?string $lastPaidInvoiceNumber = null;
 
     public function getIsResellerProperty(): bool
     {
@@ -229,10 +232,16 @@ class Index extends BaseBillingComponent
 
     public function submitPayment()
     {
+        if ($this->isSubmittingPayment) {
+            return;
+        }
+
         $this->validate([
             'paymentAmount' => 'required|numeric|min:1',
             'paymentMethod' => 'required|string',
         ]);
+
+        $this->isSubmittingPayment = true;
 
         try {
             $paymentService = app(\App\Services\Billing\PaymentService::class);
@@ -249,7 +258,9 @@ class Index extends BaseBillingComponent
                 }
                 $this->authorize('update', $invoice);
                 if ($invoice->status === 'paid') {
-                    session()->flash('warning', "Invoice {$invoice->invoice_number} sudah lunas.");
+                    session()->flash('warning', "Invoice {$invoice->invoice_number} sudah lunas sebelumnya.");
+                    $this->lastPaidInvoiceId = $invoice->id;
+                    $this->lastPaidInvoiceNumber = $invoice->invoice_number;
                     $this->closePaymentModal();
                     return;
                 }
@@ -264,10 +275,12 @@ class Index extends BaseBillingComponent
                     referenceNumber: $this->paymentReference ?: null,
                     gateway: 'manual'
                 );
-                
-                session()->flash('success', 'Pembayaran berhasil dicatat!');
-                $redirectRoute = $this->isReseller ? 'reseller-portal.billing.invoices.show' : 'billing.invoices.show';
-                return redirect()->route($redirectRoute, $this->paymentInvoiceId);
+
+                $this->lastPaidInvoiceId = $invoice->id;
+                $this->lastPaidInvoiceNumber = $invoice->invoice_number;
+                $this->closePaymentModal();
+                session()->flash('success', "Pembayaran {$invoice->invoice_number} berhasil dicatat (LUNAS)!");
+                return;
             } else {
                 // Bulk Payment
                 $invoices = $this->buildScopedQuery()
@@ -322,6 +335,8 @@ class Index extends BaseBillingComponent
             }
             session()->flash('error', 'Gagal mencatat pembayaran: ' . $e->getMessage());
             $this->closePaymentModal();
+        } finally {
+            $this->isSubmittingPayment = false;
         }
     }
 
