@@ -42,7 +42,39 @@ class RouterProvisioningService
         return $session;
     }
 
-    public function consumeTokenAndGenerateScript(string $rawToken, string $uplinkInterface = 'ether1'): string
+    /**
+     * Resolve effective provisioning options with automatic VPN detection when router uses 10.200.x.x.
+     */
+    public function resolveOptions(Router $router, array $options = []): array
+    {
+        $resolved = $options;
+
+        if (empty($resolved['connection_mode'])) {
+            $isRouterVpn = str_starts_with((string) ($router->ip_address ?? ''), '10.200.')
+                || !empty($router->vpn_ip);
+            $resolved['connection_mode'] = $isRouterVpn ? 'vpn' : 'public';
+        }
+
+        if (empty($resolved['version']) && in_array($router->routeros_version, ['v6', 'v7'], true)) {
+            $resolved['version'] = $router->routeros_version;
+        }
+
+        if ($resolved['connection_mode'] === 'vpn' && empty($resolved['vpn_protocol'])) {
+            $resolved['vpn_protocol'] = 'openvpn';
+        }
+
+        if ($resolved['connection_mode'] === 'vpn' && empty($resolved['vpn_ip'])) {
+            if (!empty($router->vpn_ip)) {
+                $resolved['vpn_ip'] = $router->vpn_ip;
+            } elseif (str_starts_with((string) ($router->ip_address ?? ''), '10.200.')) {
+                $resolved['vpn_ip'] = $router->ip_address;
+            }
+        }
+
+        return $resolved;
+    }
+
+    public function consumeTokenAndGenerateScript(string $rawToken, string $uplinkInterface = 'ether1', array $options = []): string
     {
         $tokenHash = hash('sha256', $rawToken);
 
@@ -62,19 +94,22 @@ class RouterProvisioningService
         ]);
 
         $router = $session->router;
-        
-        return $this->scriptGenerator->generateScript($router, $uplinkInterface);
+        $resolvedOptions = $this->resolveOptions($router, $options);
+
+        return $this->scriptGenerator->generateScript($router, $uplinkInterface, $resolvedOptions);
     }
 
-    public function prepareProvisioningModalData(Router $router, int $userId, string $bootstrapUrl, string $uplinkInterface = 'ether1'): array
+    public function prepareProvisioningModalData(Router $router, int $userId, string $bootstrapUrl, string $uplinkInterface = 'ether1', array $options = []): array
     {
         $session = $this->generateSession($router, $userId);
+        $resolvedOptions = $this->resolveOptions($router, $options);
 
         return [
             'token' => $session->raw_token,
             'expires' => $session->expires_at->diffForHumans(),
-            'raw_script' => $this->scriptGenerator->generateScript($router, $uplinkInterface),
-            'one_liner' => RouterProvisioningScriptGenerator::buildOneLineFetchCommand($bootstrapUrl, $session->raw_token, $uplinkInterface),
+            'options' => $resolvedOptions,
+            'raw_script' => $this->scriptGenerator->generateScript($router, $uplinkInterface, $resolvedOptions),
+            'one_liner' => RouterProvisioningScriptGenerator::buildOneLineFetchCommand($bootstrapUrl, $session->raw_token, $uplinkInterface, $resolvedOptions),
         ];
     }
 }

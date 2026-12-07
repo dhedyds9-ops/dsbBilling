@@ -144,7 +144,7 @@ class SimpleTelnet
         if (!$this->socket) {
             throw new Exception("Cannot connect to $host:$port - $errstr ($errno)");
         }
-        stream_set_timeout($this->socket, $timeout);
+        stream_set_timeout($this->socket, max(1, min(1, $timeout)));
     }
 
     public function login(string $username, string $password): void
@@ -169,7 +169,10 @@ class SimpleTelnet
         usleep(150000);
         $this->write(trim($password) . "\r");
 
-        $this->read('/[>#]/');
+        $postLogin = $this->read('/[>#]|Authentication\s+fail|Login\s+failed|Invalid\s+(?:username|password)|Password\s+incorrect|Access\s+denied/i');
+        if (preg_match('/Authentication\s+fail|Login\s+failed|Invalid\s+(?:username|password)|Password\s+incorrect|Access\s+denied/i', $postLogin)) {
+            throw new Exception('Telnet authentication failed: invalid username or password');
+        }
     }
 
     public function write(string $buffer): void
@@ -189,7 +192,14 @@ class SimpleTelnet
         $lastDataTime = time();
         $lastWakeup = time();
 
+        $maxWallTime = max($this->timeout * 3, 30);
+
         while (!feof($this->socket)) {
+            if (time() - $start >= $maxWallTime) {
+                \Illuminate\Support\Facades\Log::warning("Telnet Timeout Debug", ["pattern" => $pattern, "buffer" => substr($result, -500)]);
+                throw new Exception("Timeout waiting for pattern: $pattern");
+            }
+
             // Jika 2 detik tidak ada respon/data sama sekali, kirim \r\n untuk wake-up OLT terminal
             if (time() - $lastDataTime >= 2 && time() - $lastWakeup >= 2 && !preg_match($pattern, $result)) {
                 $this->write("\r\n");
@@ -198,9 +208,9 @@ class SimpleTelnet
 
             $c = fgetc($this->socket);
             if ($c === false) {
-                // Timeout hanya berlaku jika socket berhenti mengirim data selama timeout detik
-                if (time() - $lastDataTime > $this->timeout) {
-                    \Illuminate\Support\Facades\Log::warning("Telnet Timeout Debug", ["pattern" => $pattern, "buffer" => substr($result, -500)]); 
+                // Timeout berlaku jika socket berhenti mengirim data selama timeout detik
+                if (time() - $lastDataTime >= $this->timeout) {
+                    \Illuminate\Support\Facades\Log::warning("Telnet Timeout Debug", ["pattern" => $pattern, "buffer" => substr($result, -500)]);
                     throw new Exception("Timeout waiting for pattern: $pattern");
                 }
                 usleep(10000);

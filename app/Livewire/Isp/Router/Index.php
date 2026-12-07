@@ -3,6 +3,7 @@
 namespace App\Livewire\Isp\Router;
 
 use App\Livewire\Isp\BaseNetworkComponent;
+use App\Livewire\Isp\Router\Concerns\HasProvisioningScriptModal;
 use App\Models\ISP\Router as RouterModel;
 use App\Exports\RouterExport;
 use App\Imports\RouterImport;
@@ -15,6 +16,7 @@ use Throwable;
 
 class Index extends BaseNetworkComponent
 {
+    use HasProvisioningScriptModal;
     use WithFileUploads;
 
     public bool $showTrashed = false;
@@ -167,22 +169,17 @@ class Index extends BaseNetworkComponent
         }
     }
 
+    protected function resolveProvisioningRouter(): ?RouterModel
+    {
+        return $this->scriptRouter;
+    }
+
     public function generateProvisioningToken($id)
     {
         try {
             $router = RouterModel::findOrFail($id);
-            $service = app(\App\Services\Provisioning\RouterProvisioningService::class);
-            $userId = auth()->id() ?? 1;
-            $data = $service->prepareProvisioningModalData($router, $userId, url('/api/v1/provision/router'));
-
             $this->scriptRouter = $router;
-            $this->provisioningToken = $data['token'];
-            $this->provisioningExpires = $data['expires'];
-            $this->provisioningRawScript = $data['raw_script'];
-            $this->provisioningOneLiner = $data['one_liner'];
-            $this->modalTab = 'oneline';
-
-            $this->showProvisioningModal = true;
+            $this->openModalWithOptions($router);
         } catch (Throwable $e) {
             Log::error('Generate Provisioning Token failed', ['id' => $id, 'error' => $e->getMessage()]);
             session()->flash('error', 'Gagal generate provisioning token: ' . $e->getMessage());

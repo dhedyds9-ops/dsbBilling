@@ -7,6 +7,7 @@ use App\Models\ISP\Router as RouterModel;
 use App\Models\ISP\Pop;
 use App\Models\ISP\Vendor;
 use App\Services\ISP\RouterService;
+use App\Services\Provisioning\RouterProvisioningScriptGenerator;
 use Illuminate\Support\Facades\Auth;
 
 class Edit extends AdminComponent
@@ -37,8 +38,10 @@ class Edit extends AdminComponent
     public $showScriptModal = false;
     public $scriptTab = 'radius'; // 'radius' or 'isolir'
     public $connectionMode = 'public'; // 'public' or 'vpn'
-    public $vpnAssignedIp = '10.200.0.10';
+    public $vpnProtocol = 'openvpn'; // 'openvpn' or 'pptp'
+    public $vpnAssignedIp = '10.200.0.6';
     public $scriptVersion = 'v7';
+    public $uplinkInterface = 'ether1';
     public $customRadiusIp = '';
     public $generatedScript = '';
     public $isolirScript = '';
@@ -61,6 +64,13 @@ class Edit extends AdminComponent
             $this->customRadiusIp = request()->getHost() === 'localhost' ? '127.0.0.1' : request()->getHost();
         }
 
+        if (str_starts_with((string) $this->ip_address, '10.200.') || !empty($this->router->vpn_ip)) {
+            $this->connectionMode = 'vpn';
+            $this->vpnAssignedIp = (string) ($this->router->vpn_ip ?: $this->ip_address);
+        } else {
+            $this->connectionMode = 'public';
+        }
+
         if (!empty($this->routeros_version) && in_array($this->routeros_version, ['v6', 'v7'])) {
             $this->scriptVersion = $this->routeros_version;
         }
@@ -79,7 +89,22 @@ class Edit extends AdminComponent
         $this->buildScript();
     }
 
+    public function updatedVpnProtocol()
+    {
+        $this->buildScript();
+    }
+
+    public function updatedVpnAssignedIp()
+    {
+        $this->buildScript();
+    }
+
     public function updatedScriptVersion()
+    {
+        $this->buildScript();
+    }
+
+    public function updatedUplinkInterface()
     {
         $this->buildScript();
     }
@@ -89,14 +114,41 @@ class Edit extends AdminComponent
         $this->buildScript();
     }
 
+    public function regenerateCredentials()
+    {
+        $creds = RouterProvisioningScriptGenerator::generateApiCredentials($this->name ?: $this->router);
+        $this->username = $creds['username'];
+        $this->password = $creds['password'];
+        $this->radius_secret = RouterProvisioningScriptGenerator::resolveRadiusSecret();
+        $this->router->username = $this->username;
+        $this->router->password = $this->password;
+        $this->router->radius_secret = $this->radius_secret;
+
+        if ($this->showScriptModal) {
+            $this->buildScript();
+        }
+        session()->flash('info', "Kredensial API baru ({$this->username}) telah dibuat di form. Simpan perubahan dan terapkan skrip ke MikroTik.");
+    }
+
     public function buildScript()
     {
-        $generator = app(\App\Services\Provisioning\RouterProvisioningScriptGenerator::class);
+        $tempRouter = clone $this->router;
+        $tempRouter->name = $this->name ?: $this->router->name;
+        $tempRouter->username = $this->username ?: RouterProvisioningScriptGenerator::generateApiCredentials($tempRouter)['username'];
+        $tempRouter->password = $this->password ?: $this->router->password;
+        $tempRouter->radius_secret = $this->radius_secret ?: RouterProvisioningScriptGenerator::resolveRadiusSecret();
+        $tempRouter->ip_address = $this->ip_address ?: $this->router->ip_address;
+
+        $generator = app(RouterProvisioningScriptGenerator::class);
         $options = [
             'connection_mode' => $this->connectionMode,
-            'host' => $this->connectionMode === 'vpn' ? '10.200.0.1' : (trim($this->customRadiusIp) ?: null),
+            'version' => $this->scriptVersion,
+            'vpn_protocol' => $this->connectionMode === 'vpn' ? $this->vpnProtocol : null,
+            'vpn_ip' => $this->connectionMode === 'vpn' ? (trim((string) $this->vpnAssignedIp) ?: null) : null,
+            'host' => trim((string) $this->customRadiusIp) ?: null,
         ];
-        $this->generatedScript = $generator->generateScript($this->router, 'ether1', $options);
+        $uplink = trim((string) $this->uplinkInterface) ?: 'ether1';
+        $this->generatedScript = $generator->generateScript($tempRouter, $uplink, $options);
         $this->isolirScript = $this->generatedScript;
     }
 

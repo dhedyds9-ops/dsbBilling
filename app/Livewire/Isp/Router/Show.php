@@ -3,12 +3,14 @@
 namespace App\Livewire\Isp\Router;
 
 use App\Livewire\Isp\BaseNetworkComponent;
+use App\Livewire\Isp\Router\Concerns\HasProvisioningScriptModal;
 use App\Models\ISP\Router;
 use App\Services\ISP\MonitoringService;
 use Illuminate\Support\Facades\App;
 
-class Show extends BaseNetworkComponent
-{
+class Show extends BaseNetworkComponent
+{
+    use HasProvisioningScriptModal;
     public $routerId;
     public Router $router;
     #[\Livewire\Attributes\Url(as: 'tab')]
@@ -236,21 +238,14 @@ class Show extends BaseNetworkComponent
         $this->dispatch('terminal-updated');
     }
 
+    protected function resolveProvisioningRouter(): ?Router
+    {
+        return $this->router;
+    }
+
     public function generateProvisioningToken()
     {
-        $service = \Illuminate\Support\Facades\App::make(\App\Services\Provisioning\RouterProvisioningService::class);
-        $data = $service->prepareProvisioningModalData(
-            $this->router,
-            auth()->id() ?? 1,
-            url('/api/v1/provision/router')
-        );
-
-        $this->provisioningToken = $data['token'];
-        $this->provisioningExpires = $data['expires'];
-        $this->provisioningRawScript = $data['raw_script'];
-        $this->provisioningOneLiner = $data['one_liner'];
-        $this->modalTab = 'oneline';
-        $this->showProvisioningModal = true;
+        $this->openModalWithOptions($this->router);
     }
 
     public function resetDhcpFilters(): void

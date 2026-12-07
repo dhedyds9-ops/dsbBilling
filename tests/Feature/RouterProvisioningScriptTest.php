@@ -47,8 +47,9 @@ class RouterProvisioningScriptTest extends TestCase
         $generator = app(RouterProvisioningScriptGenerator::class);
         $script = $generator->generateScript($router, 'sfp-sfpplus1', ['version' => 'v7']);
 
-        // Safe cleanup scoped strictly to managed-by=dsbilling
-        $this->assertStringContainsString('/ip firewall filter remove [find comment~"managed-by=dsbilling"]', $script);
+        // Safe cleanup scoped strictly to managed-by=dsbilling router rules (never delete OLT rules)
+        $this->assertStringContainsString('/ip firewall filter remove [find comment~"managed-by=dsbilling" && !(comment~"OLT")]', $script);
+        $this->assertStringContainsString('/ip firewall nat remove [find comment~"managed-by=dsbilling" && !(comment~"OLT")]', $script);
         $this->assertStringNotContainsString('remove [find comment~"dsBilling"]', $script);
 
         // Non-destructive PPP & Hotspot profile handling
@@ -63,10 +64,10 @@ class RouterProvisioningScriptTest extends TestCase
         // Full HTTPS redirect target for RouterOS v7
         $this->assertStringContainsString('action=redirect action-data="https://mstore.mstore.id/bayar-tagihan"', $script);
 
-        // Distinct DNS comments & clean bottom-up move ordering
+        // Distinct DNS comments & RouterOS v7 destination=0 move syntax
         $this->assertStringContainsString('Allow Isolir DNS UDP', $script);
         $this->assertStringContainsString('Allow Isolir DNS TCP', $script);
-        $this->assertStringContainsString('/ip firewall filter move [find comment="managed-by=dsbilling: Allow Isolir Whitelist"] 0', $script);
+        $this->assertStringContainsString('/ip firewall filter move [find comment="managed-by=dsbilling: Allow Isolir Whitelist"] destination=0', $script);
     }
 
     public function test_generator_supports_v6_syntax_and_vpn_tunnel_creation(): void
@@ -168,5 +169,70 @@ class RouterProvisioningScriptTest extends TestCase
         // Escaped special characters inside RouterOS double-quoted strings
         $this->assertStringContainsString('secret="Sec\$ret\\"123\\\\"', $script);
         $this->assertStringContainsString('password="Pass\$word\\"123"', $script);
+    }
+
+    public function test_generator_supports_openvpn_vpn_mode_src_address_and_dedicated_api_user(): void
+    {
+        config(['app.url' => 'https://winets.dsbill.web.id']);
+        config(['radius.secret' => 'RadiusSecretProd123!']);
+
+        $router = $this->createRouter([
+            'name' => 'PC_Dedy',
+            'ip_address' => '10.200.0.6',
+            'username' => 'ds',
+            'password' => '271015@#$Ds',
+            'routeros_version' => 'v7',
+        ]);
+
+        $script = app(RouterProvisioningScriptGenerator::class)->generateScript($router, 'ether1', [
+            'version' => 'v7',
+            'connection_mode' => 'vpn',
+            'vpn_protocol' => 'openvpn',
+            'vpn_ip' => '10.200.0.6',
+            'host' => '191.222.35.120',
+            'create_new_api_user' => true,
+        ]);
+
+        // OpenVPN client script + private RADIUS 10.200.0.1 with src-address=10.200.0.6
+        $this->assertStringContainsString('/interface ovpn-client add name="dsb-vpn-tunnel" connect-to="191.222.35.120" port=1194 protocol=tcp mode=ip', $script);
+        $this->assertStringContainsString('/radius add address=10.200.0.1 src-address=10.200.0.6', $script);
+
+        // Dedicated API credentials generated instead of overwriting personal admin user 'ds'
+        $this->assertStringContainsString('/user add name="api.dsb.pcdedy"', $script);
+        $this->assertStringNotContainsString('/user add name="ds"', $script);
+        $this->assertStringStartsWith('api.dsb.', $router->fresh()->username);
+    }
+
+    public function test_provisioning_service_auto_detects_vpn_and_passes_mode_in_one_liner(): void
+    {
+        config(['app.url' => 'https://winets.dsbill.web.id']);
+        config(['radius.secret' => 'RadiusSecretProd123!']);
+
+        $user = User::factory()->create();
+        $router = $this->createRouter([
+            'name' => 'ROUTER_CCR',
+            'ip_address' => '10.200.0.6',
+            'routeros_version' => 'v7',
+        ]);
+
+        $service = app(RouterProvisioningService::class);
+        $modalData = $service->prepareProvisioningModalData(
+            $router,
+            $user->id,
+            'https://winets.dsbill.web.id/api/v1/provision/router',
+            'ether1'
+        );
+
+        $this->assertStringContainsString('mode=vpn', $modalData['one_liner']);
+        $this->assertStringContainsString('vpn_protocol=openvpn', $modalData['one_liner']);
+        $this->assertStringContainsString('/interface ovpn-client add', $modalData['raw_script']);
+        $this->assertStringContainsString('address=10.200.0.1 src-address=10.200.0.6', $modalData['raw_script']);
+
+        $res = $this->withHeaders([
+            'Authorization' => 'Bearer ' . $modalData['token'],
+        ])->get('/api/v1/provision/router?uplink=ether1&mode=vpn&vpn_protocol=openvpn&version=v7');
+
+        $res->assertStatus(200);
+        $this->assertStringContainsString('/radius add address=10.200.0.1', $res->getContent());
     }
 }

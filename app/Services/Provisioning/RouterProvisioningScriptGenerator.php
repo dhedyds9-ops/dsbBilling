@@ -30,14 +30,49 @@ class RouterProvisioningScriptGenerator
     }
 
     /**
+     * Generate dedicated least-privilege API credentials for MikroTik without colliding with admin users.
+     *
+     * @return array{username: string, password: string}
+     */
+    public static function generateApiCredentials(Router|string|null $router = null): array
+    {
+        $rawName = $router instanceof Router ? ($router->name ?: 'router') : ((string) ($router ?: 'router'));
+        $slug = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $rawName) ?: 'router');
+        $slug = substr($slug, 0, 20) ?: 'router';
+
+        return [
+            'username' => 'api.dsb.' . $slug,
+            'password' => Str::random(16),
+        ];
+    }
+
+    /**
      * Build a valid RouterOS one-liner fetch & import command (always double-quoted).
      */
-    public static function buildOneLineFetchCommand(string $url, string $token, string $uplinkInterface = 'ether1'): string
+    public static function buildOneLineFetchCommand(string $url, string $token, string $uplinkInterface = 'ether1', array $options = []): string
     {
         $cleanUrl = trim($url);
         $uplink = trim($uplinkInterface) !== '' ? trim($uplinkInterface) : 'ether1';
+        $query = ['uplink' => $uplink];
+
+        if (!empty($options['connection_mode']) && in_array($options['connection_mode'], ['public', 'vpn'], true)) {
+            $query['mode'] = $options['connection_mode'];
+        }
+        if (!empty($options['version']) && in_array($options['version'], ['v6', 'v7'], true)) {
+            $query['version'] = $options['version'];
+        }
+        if (!empty($options['vpn_protocol']) && in_array($options['vpn_protocol'], ['openvpn', 'pptp'], true)) {
+            $query['vpn_protocol'] = $options['vpn_protocol'];
+        }
+        if (!empty($options['host'])) {
+            $query['host'] = trim((string) $options['host']);
+        }
+        if (!empty($options['vpn_ip'])) {
+            $query['vpn_ip'] = trim((string) $options['vpn_ip']);
+        }
+
         $separator = str_contains($cleanUrl, '?') ? '&' : '?';
-        $fullUrl = $cleanUrl . $separator . 'uplink=' . rawurlencode($uplink);
+        $fullUrl = $cleanUrl . $separator . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
         $certFlag = str_starts_with(strtolower($fullUrl), 'https://') ? ' check-certificate=no' : '';
 
         return sprintf(
@@ -94,32 +129,54 @@ class RouterProvisioningScriptGenerator
         $lines[] = "# =================================================================";
         $lines[] = "";
 
-        // 0. Anti-duplikasi pembersihan aturan lama (hanya yang dikelola dsBilling)
+        // 0. Anti-duplikasi pembersihan aturan lama (hanya yang dikelola dsBilling untuk Router, jangan hapus rule OLT)
         $lines[] = ":do { /radius remove [find comment~\"managed-by=dsbilling\"] } on-error={}";
-        $lines[] = ":do { /ip firewall filter remove [find comment~\"managed-by=dsbilling\"] } on-error={}";
-        $lines[] = ":do { /ip firewall nat remove [find comment~\"managed-by=dsbilling\"] } on-error={}";
+        $lines[] = ":do { /ip firewall filter remove [find comment~\"managed-by=dsbilling\" && !(comment~\"OLT\")] } on-error={}";
+        $lines[] = ":do { /ip firewall nat remove [find comment~\"managed-by=dsbilling\" && !(comment~\"OLT\")] } on-error={}";
         $lines[] = ":do { /ip firewall address-list remove [find list=\"ISOLIR_LIST\"] } on-error={}";
         $lines[] = ":do { /ip firewall address-list remove [find list=\"ISOLIR_WHITELIST\"] } on-error={}";
         $lines[] = ":do { /ip proxy access remove [find comment~\"managed-by=dsbilling\"] } on-error={}";
         $lines[] = "";
 
         // 0.5 VPN Tunnel Client (when router sits behind NAT without public IP)
+        $vpnProtocol = strtolower((string) ($options['vpn_protocol'] ?? 'pptp'));
         if ($isVpn) {
-            $vpnUser = 'dsb-vpn-' . (strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $router->name ?: 'router')) ?: 'router');
-            $vpnPass = !empty($options['vpn_password']) ? (string) $options['vpn_password'] : Str::random(16);
+            $vpnSlug = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $router->name ?: 'router')) ?: 'router';
+            $vpnUser = !empty($options['vpn_username']) ? (string) $options['vpn_username'] : $vpnSlug;
+            $vpnPass = !empty($options['vpn_password']) ? (string) $options['vpn_password'] : Str::random(14);
             $safeVpnUser = self::escapeRouterOsString($vpnUser);
             $safeVpnPass = self::escapeRouterOsString($vpnPass);
             $safeVpnEndpoint = self::escapeRouterOsString($vpnServerEndpoint);
-            $lines[] = "# 0. Tunnel VPN Client ke VPS dsBilling (Pastikan akun ini didaftarkan di /etc/ppp/chap-secrets VPS)";
-            $lines[] = "# Format di VPS: \"{$vpnUser} * {$vpnPass} *\"";
-            $lines[] = ":do { /interface pptp-client remove [find comment~\"managed-by=dsbilling\"] } on-error={}";
-            $lines[] = ":do { /interface pptp-client add name=\"dsb-vpn-tunnel\" connect-to=\"{$safeVpnEndpoint}\" user=\"{$safeVpnUser}\" password=\"{$safeVpnPass}\" allow=mschap2 disabled=no comment=\"managed-by=dsbilling: VPN Tunnel\" } on-error={ :put \"VPN tunnel gagal dibuat, periksa versi/paket PPP.\" }";
+
+            if ($vpnProtocol === 'openvpn') {
+                $lines[] = "# 0. OpenVPN Client ke VPS dsBilling (TCP 1194 -> Pastikan di VPS sudah menjalankan: dsb-vpn-add \"{$safeVpnUser}\" \"{$safeVpnPass}\")";
+                $lines[] = ":do { /interface ovpn-client remove [find name=\"dsb-vpn-tunnel\"] } on-error={}";
+                if ($isRosV6) {
+                    $lines[] = ":do { /interface ovpn-client add name=\"dsb-vpn-tunnel\" connect-to=\"{$safeVpnEndpoint}\" port=1194 mode=ip user=\"{$safeVpnUser}\" password=\"{$safeVpnPass}\" certificate=none auth=sha1 cipher=aes256 disabled=no comment=\"managed-by=dsbilling: OpenVPN Tunnel\" } on-error={ :put \"OpenVPN tunnel gagal dibuat.\" }";
+                } else {
+                    $lines[] = ":do { /interface ovpn-client add name=\"dsb-vpn-tunnel\" connect-to=\"{$safeVpnEndpoint}\" port=1194 protocol=tcp mode=ip user=\"{$safeVpnUser}\" password=\"{$safeVpnPass}\" certificate=none auth=sha1 cipher=aes256-cbc verify-server-certificate=no disabled=no comment=\"managed-by=dsbilling: OpenVPN Tunnel\" } on-error={ :put \"OpenVPN tunnel gagal dibuat.\" }";
+                }
+            } else {
+                $pptpUser = str_starts_with($vpnUser, 'dsb-vpn-') ? $vpnUser : 'dsb-vpn-' . $vpnUser;
+                $safePptpUser = self::escapeRouterOsString($pptpUser);
+                $lines[] = "# 0. Tunnel VPN Client (PPTP) ke VPS dsBilling (Pastikan akun ini didaftarkan di /etc/ppp/chap-secrets VPS)";
+                $lines[] = "# Format di VPS: \"{$pptpUser} * {$vpnPass} *\"";
+                $lines[] = ":do { /interface pptp-client remove [find comment~\"managed-by=dsbilling\"] } on-error={}";
+                $lines[] = ":do { /interface pptp-client add name=\"dsb-vpn-tunnel\" connect-to=\"{$safeVpnEndpoint}\" user=\"{$safePptpUser}\" password=\"{$safeVpnPass}\" allow=mschap2 disabled=no comment=\"managed-by=dsbilling: VPN Tunnel\" } on-error={ :put \"VPN tunnel gagal dibuat, periksa versi/paket PPP.\" }";
+            }
             $lines[] = "";
         }
 
-        // 1. API User Creation (non-destructive: update jika sudah ada)
-        $apiUsername = $router->username ?: 'api.dsb.' . (strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $router->name ?: 'router')) ?: 'router');
-        $apiPassword = $router->password ?: Str::random(16);
+        // 1. API User Creation (non-destructive: buat atau perbarui akun API khusus dsBilling)
+        if (!empty($options['create_new_api_user'])) {
+            $generatedApi = self::generateApiCredentials($router);
+            $apiUsername = $generatedApi['username'];
+            $apiPassword = $generatedApi['password'];
+        } else {
+            $generatedApi = self::generateApiCredentials($router);
+            $apiUsername = $router->username ?: $generatedApi['username'];
+            $apiPassword = $router->password ?: $generatedApi['password'];
+        }
 
         if ($router->exists && ($router->username !== $apiUsername || $router->password !== $apiPassword)) {
             $router->update([
@@ -162,8 +219,14 @@ class RouterProvisioningScriptGenerator
         }
 
         $safeRadiusSecret = self::escapeRouterOsString($radiusSecret);
+        $vpnSrcAddr = trim((string) ($options['vpn_ip'] ?? ($router->vpn_ip ?? '')));
+        if ($vpnSrcAddr === '' && str_starts_with((string) ($router->ip_address ?? ''), '10.200.')) {
+            $vpnSrcAddr = (string) $router->ip_address;
+        }
+        $radiusSrcSegment = ($isVpn && filter_var($vpnSrcAddr, FILTER_VALIDATE_IP)) ? " src-address={$vpnSrcAddr}" : '';
+
         $lines[] = "# 2. RADIUS Client, CoA, & PPP/Hotspot AAA";
-        $lines[] = ":do { /radius add address={$radiusHost} secret=\"{$safeRadiusSecret}\" service=ppp,hotspot,login authentication-port=1812 accounting-port=1813 timeout=3000ms comment=\"managed-by=dsbilling\" } on-error={ :do { /radius set [find comment~\"managed-by=dsbilling\"] address={$radiusHost} secret=\"{$safeRadiusSecret}\" service=ppp,hotspot,login authentication-port=1812 accounting-port=1813 timeout=3000ms } on-error={} }";
+        $lines[] = ":do { /radius add address={$radiusHost}{$radiusSrcSegment} secret=\"{$safeRadiusSecret}\" service=ppp,hotspot,login authentication-port=1812 accounting-port=1813 timeout=3000ms comment=\"managed-by=dsbilling\" } on-error={ :do { /radius set [find comment~\"managed-by=dsbilling\"] address={$radiusHost}{$radiusSrcSegment} secret=\"{$safeRadiusSecret}\" service=ppp,hotspot,login authentication-port=1812 accounting-port=1813 timeout=3000ms } on-error={} }";
         $lines[] = ":do { /radius incoming set accept=yes port=3799 } on-error={ :put \"Radius incoming configured\" }";
         $lines[] = ":do { /ip pool add name=pool-pppoe ranges=10.20.20.2-10.20.20.254 comment=\"managed-by=dsbilling\" } on-error={}";
         $lines[] = ":do { /ppp profile add name=\"dsb-pppoe\" local-address=10.20.20.1 remote-address=pool-pppoe dns-server=8.8.8.8,1.1.1.1 comment=\"managed-by=dsbilling: PPPoE Profile\" } on-error={ /ppp profile set [find name=\"dsb-pppoe\"] local-address=10.20.20.1 remote-address=pool-pppoe dns-server=8.8.8.8,1.1.1.1 }";
@@ -249,13 +312,14 @@ class RouterProvisioningScriptGenerator
         $lines[] = ":do { /ip hotspot walled-garden add dst-host=\"*{$billingDomain}*\" comment=\"managed-by=dsbilling: Walled Garden Domain\" } on-error={}";
         $lines[] = ":do { /ip hotspot walled-garden ip add dst-address-list=ISOLIR_WHITELIST comment=\"managed-by=dsbilling: Walled Garden Whitelist\" } on-error={}";
         $lines[] = "";
+        $moveTarget = $isRosV6 ? '0' : 'destination=0';
         $lines[] = "# 4.7 Prioritas Filter & NAT: Pindahkan dari bawah ke index 0 agar urutan tepat 0..4";
-        $lines[] = ":do { /ip firewall filter move [find comment=\"managed-by=dsbilling: Drop other Isolir Traffic\"] 0 } on-error={}";
-        $lines[] = ":do { /ip firewall filter move [find comment=\"managed-by=dsbilling: Fast Reject HTTPS Isolir\"] 0 } on-error={}";
-        $lines[] = ":do { /ip firewall filter move [find comment=\"managed-by=dsbilling: Allow Isolir DNS TCP\"] 0 } on-error={}";
-        $lines[] = ":do { /ip firewall filter move [find comment=\"managed-by=dsbilling: Allow Isolir DNS UDP\"] 0 } on-error={}";
-        $lines[] = ":do { /ip firewall filter move [find comment=\"managed-by=dsbilling: Allow Isolir Whitelist\"] 0 } on-error={}";
-        $lines[] = ":do { /ip firewall nat move [find comment=\"managed-by=dsbilling: Redirect Isolir HTTP to Proxy\"] 0 } on-error={}";
+        $lines[] = ":do { /ip firewall filter move [find comment=\"managed-by=dsbilling: Drop other Isolir Traffic\"] {$moveTarget} } on-error={}";
+        $lines[] = ":do { /ip firewall filter move [find comment=\"managed-by=dsbilling: Fast Reject HTTPS Isolir\"] {$moveTarget} } on-error={}";
+        $lines[] = ":do { /ip firewall filter move [find comment=\"managed-by=dsbilling: Allow Isolir DNS TCP\"] {$moveTarget} } on-error={}";
+        $lines[] = ":do { /ip firewall filter move [find comment=\"managed-by=dsbilling: Allow Isolir DNS UDP\"] {$moveTarget} } on-error={}";
+        $lines[] = ":do { /ip firewall filter move [find comment=\"managed-by=dsbilling: Allow Isolir Whitelist\"] {$moveTarget} } on-error={}";
+        $lines[] = ":do { /ip firewall nat move [find comment=\"managed-by=dsbilling: Redirect Isolir HTTP to Proxy\"] {$moveTarget} } on-error={}";
         $lines[] = "";
 
         $lines[] = ":put \"==================================================\";";

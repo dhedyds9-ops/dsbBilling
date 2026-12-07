@@ -72,15 +72,24 @@
 
                     {{-- API Username --}}
                     <div>
-                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">API Username</label>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300">API Username</label>
+                            <button type="button" wire:click="regenerateCredentials" class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 cursor-pointer font-semibold">
+                                <span class="material-symbols-outlined notranslate" style="font-size:14px">vpn_key</span> Buat Akun API Baru
+                            </button>
+                        </div>
                         <input type="text" wire:model="username" placeholder="Tetap sama jika kosong" class="w-full px-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-slate-100">
+                        <span class="text-[11px] text-slate-400 mt-1 block">Disarankan pakai akun API khusus (<code>api.dsb.*</code>), jangan user admin WinBox utama.</span>
                         @error('username') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
                     </div>
 
                     {{-- API Password --}}
-                    <div>
-                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">API Password</label>
-                        <input type="password" wire:model="password" placeholder="Biarkan kosong jika tidak diubah" class="w-full px-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-slate-100">
+                    <div x-data="{ showApiPass: false }">
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300">API Password</label>
+                            <button type="button" @click="showApiPass = !showApiPass" class="text-xs text-slate-500 hover:text-indigo-600 cursor-pointer" x-text="showApiPass ? 'Sembunyikan' : 'Lihat Password'"></button>
+                        </div>
+                        <input :type="showApiPass ? 'text' : 'password'" wire:model="password" placeholder="Biarkan kosong jika tidak diubah" class="w-full px-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-slate-100">
                         @error('password') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
                     </div>
 
@@ -311,7 +320,7 @@
                                 </div>
                             </div>
 
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2.5 border-t border-slate-200 dark:border-slate-700">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2.5 border-t border-slate-200 dark:border-slate-700">
                                 <div>
                                     <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Versi RouterOS MikroTik</label>
                                     <select wire:model.live="scriptVersion" class="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-900 dark:text-slate-100">
@@ -320,10 +329,29 @@
                                     </select>
                                 </div>
                                 <div>
+                                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Interface Uplink / WAN</label>
+                                    <input type="text" wire:model.live="uplinkInterface" placeholder="ether1" class="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono text-slate-900 dark:text-slate-100">
+                                </div>
+                                <div>
                                     <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ $connectionMode === 'vpn' ? 'Host/IP VPS dsBilling' : 'IP Server dsBilling / RADIUS' }}</label>
                                     <input type="text" wire:model.live="customRadiusIp" placeholder="157.20.128.232 atau domain VPS" class="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono text-slate-900 dark:text-slate-100">
                                 </div>
                             </div>
+                            @if($connectionMode === 'vpn')
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200 dark:border-slate-700">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Protokol VPN</label>
+                                    <select wire:model.live="vpnProtocol" class="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                        <option value="openvpn">OpenVPN TCP 1194 (Direkomendasikan)</option>
+                                        <option value="pptp">PPTP (Legacy)</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">IP Tunnel Router (RADIUS src-address)</label>
+                                    <input type="text" wire:model.live="vpnAssignedIp" placeholder="10.200.0.6" class="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono text-slate-900 dark:text-slate-100">
+                                </div>
+                            </div>
+                            @endif
                         </div>
                         @else
                         <div class="p-3 bg-indigo-50/70 dark:bg-indigo-900/30 rounded-xl border border-indigo-100 dark:border-indigo-800 text-xs text-indigo-800 dark:text-indigo-300">
@@ -335,6 +363,12 @@
                         <div class="relative bg-slate-950 rounded-xl p-4 border border-slate-800 shadow-inner group">
                             <div class="flex items-center justify-between text-[11px] text-slate-400 border-b border-slate-800 pb-2 mb-2">
                                 <span>Perintah Terminal WinBox ({{ $scriptTab === 'radius' ? 'Setup Utama' : 'Walled Garden & Isolir' }}):</span>
+                                @if($scriptTab === 'radius')
+                                <button type="button" wire:click="regenerateCredentials" class="text-indigo-400 hover:text-indigo-300 flex items-center gap-1 font-semibold cursor-pointer">
+                                    <span class="material-symbols-outlined notranslate text-[14px]" translate="no">refresh</span>
+                                    Buat Akun API Baru
+                                </button>
+                                @endif
                             </div>
                             <pre id="scriptCodeEdit" class="text-emerald-400 text-xs font-mono whitespace-pre-wrap select-all overflow-x-auto max-h-56 leading-relaxed">{{ $scriptTab === 'radius' ? $generatedScript : $isolirScript }}</pre>
                             

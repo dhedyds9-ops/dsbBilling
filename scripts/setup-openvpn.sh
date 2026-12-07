@@ -35,7 +35,7 @@ if [ ! -f "$OVPN_DIR/server.crt" ] || [ ! -f "$OVPN_DIR/ca.crt" ] || [ ! -f "$OV
   pushd "$EASYRSA_DIR" >/dev/null
   EASYRSA_BATCH=1 ./easyrsa init-pki
   EASYRSA_BATCH=1 EASYRSA_REQ_CN="dsBilling-VPN-CA" ./easyrsa build-ca nopass
-  EASYRSA_BATCH=1 EASYRSA_REQ_CN="dsbilling-server" ./easyrsa build-server-full server nopass
+  EASYRSA_BATCH=1 ./easyrsa build-server-full server nopass
   ./easyrsa gen-dh
   popd >/dev/null
 
@@ -58,6 +58,12 @@ cat <<'EOF' > "$OVPN_DIR/checkpsw.sh"
 set -euo pipefail
 USERS_FILE="/etc/openvpn/server/users.txt"
 [ -f "$USERS_FILE" ] || exit 1
+
+if [ -n "${1:-}" ] && [ -f "$1" ]; then
+  username=$(sed -n '1p' "$1" | tr -d '\r\n')
+  password=$(sed -n '2p' "$1" | tr -d '\r\n')
+fi
+
 [ -n "${username:-}" ] && [ -n "${password:-}" ] || exit 1
 
 while IFS=' ' read -r u p _; do
@@ -97,7 +103,7 @@ client-config-dir /etc/openvpn/ccd
 verify-client-cert none
 username-as-common-name
 script-security 2
-auth-user-pass-verify /etc/openvpn/server/checkpsw.sh via-env
+auth-user-pass-verify /etc/openvpn/server/checkpsw.sh via-file
 
 # Parameter kripto yang didukung bersama oleh MikroTik RouterOS v6 dan v7
 data-ciphers AES-256-CBC:AES-128-CBC

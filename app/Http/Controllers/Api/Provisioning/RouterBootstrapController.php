@@ -13,6 +13,13 @@ class RouterBootstrapController extends Controller
     {
         $token = $request->bearerToken() ?: $request->input('token') ?: $request->query('token');
         $uplink = $request->input('uplink') ?: $request->query('uplink', 'ether1');
+        $options = array_filter([
+            'connection_mode' => $request->input('mode') ?: $request->query('mode'),
+            'version' => $request->input('version') ?: $request->query('version'),
+            'vpn_protocol' => $request->input('vpn_protocol') ?: $request->query('vpn_protocol'),
+            'host' => $request->input('host') ?: $request->query('host'),
+            'vpn_ip' => $request->input('vpn_ip') ?: $request->query('vpn_ip'),
+        ], static fn ($v) => $v !== null && $v !== '');
 
         if (!$token) {
             return response('Missing token', 400);
@@ -21,7 +28,7 @@ class RouterBootstrapController extends Controller
         try {
             Log::info('ROUTER_PROVISIONING_STARTED', ['ip' => $request->ip()]);
             
-            $script = $service->consumeTokenAndGenerateScript($token, $uplink);
+            $script = $service->consumeTokenAndGenerateScript($token, $uplink, $options);
             
             Log::info('ROUTER_CONFIGURATION_APPLIED', ['ip' => $request->ip()]);
             
