@@ -166,13 +166,13 @@
                                     @foreach($searchResults as $res)
                                         <div wire:click="selectCustomer({{ $res['id'] }})"
                                              class="p-3 hover:bg-teal-50 dark:hover:bg-teal-950/40 cursor-pointer transition-colors space-y-1">
-                                            <div class="flex items-center justify-between">
-                                                <span class="font-bold text-sm text-slate-900 dark:text-white">{{ $res['name'] }}</span>
-                                                <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">{{ $res['code'] }}</span>
+                                            <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                                <span class="font-bold text-sm text-slate-900 dark:text-white break-words">{{ $res['name'] }}</span>
+                                                <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 shrink-0">{{ $res['code'] }}</span>
                                             </div>
-                                            <div class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-3">
-                                                <span>PPPoE: <strong class="text-teal-600 dark:text-teal-400">{{ $res['pppoe_username'] }}</strong></span>
-                                                <span>SN: <strong class="font-mono text-indigo-600 dark:text-indigo-400">{{ $res['onu_sn'] }}</strong></span>
+                                            <div class="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                                <span>PPPoE: <strong class="text-teal-600 dark:text-teal-400 break-all">{{ $res['pppoe_username'] }}</strong></span>
+                                                <span>SN: <strong class="font-mono text-indigo-600 dark:text-indigo-400 break-all">{{ $res['onu_sn'] }}</strong></span>
                                             </div>
                                         </div>
                                     @endforeach
@@ -211,13 +211,13 @@
 
                 {{-- KARTU 2: DETAIL ONT LAMA (YANG DIGANTI) --}}
                 @if($oldOnu)
-                    <div class="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-200 dark:border-slate-700/60 shadow-sm space-y-3">
-                        <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-700/50">
-                            <h3 class="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2">
-                                <span class="material-symbols-outlined text-rose-500 text-base">device_reset</span>
+                    <div class="bg-white dark:bg-slate-800 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-700/60 shadow-sm space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-700/50">
+                            <h3 class="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2 min-w-0">
+                                <span class="material-symbols-outlined text-rose-500 text-base shrink-0">device_reset</span>
                                 <span>Informasi Modem Lama (Akan Diganti)</span>
                             </h3>
-                            <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400 font-bold">Status: Replaced</span>
+                            <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400 font-bold shrink-0">Status: Replaced</span>
                         </div>
 
                         <div class="grid grid-cols-2 gap-3 text-xs">

@@ -270,13 +270,13 @@
                             </div>
 
                             {{-- Row: Service List & NAT Toggle --}}
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0">
                                 {{-- Service List --}}
-                                <div>
+                                <div class="min-w-0">
                                     <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
                                         Service List
                                     </label>
-                                    <select wire:model.live="formServiceList" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 dark:text-slate-100 font-semibold">
+                                    <select wire:model.live="formServiceList" class="w-full max-w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 dark:text-slate-100 font-semibold">
                                         <option value="INTERNET">INTERNET (Standar Umum)</option>
                                         <option value="TR069,INTERNET">TR069,INTERNET (Wajib FiberHome)</option>
                                         <option value="OTHER">OTHER (Bridge / Hotspot)</option>
@@ -289,7 +289,7 @@
                                 </div>
 
                                 {{-- NAT Toggle --}}
-                                <div class="flex flex-col justify-center p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30">
+                                <div class="min-w-0 flex flex-col justify-center p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30">
                                     <label class="flex items-center gap-2 cursor-pointer">
                                         <input type="checkbox" wire:model="formNat" class="w-4 h-4 text-purple-600 border-slate-300 rounded focus:ring-purple-500 dark:bg-slate-900 dark:border-slate-700">
                                         <span class="text-xs font-bold text-slate-700 dark:text-slate-300">Aktifkan NAT (Internet Routing)</span>

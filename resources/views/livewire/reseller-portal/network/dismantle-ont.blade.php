@@ -128,21 +128,21 @@
                     {{-- Perangkat Terpilih --}}
                     @if($onu)
                         <div class="p-4 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-xl space-y-2.5 text-xs animate-fadeIn">
-                            <div class="flex items-center justify-between pb-2 border-b border-rose-200 dark:border-rose-800/60">
+                            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-rose-200 dark:border-rose-800/60">
                                 <span class="font-bold text-rose-900 dark:text-rose-200">Perangkat Siap Ditarik</span>
-                                <span class="px-2 py-0.5 rounded-full bg-rose-600 text-white font-bold text-[10px] uppercase">Terpilih</span>
+                                <span class="px-2 py-0.5 rounded-full bg-rose-600 text-white font-bold text-[10px] uppercase shrink-0">Terpilih</span>
                             </div>
-                            <div class="flex justify-between">
-                                <span class="text-slate-500">SN Modem:</span>
-                                <span class="font-mono font-bold text-slate-900 dark:text-white">{{ $onu->serial_number }}</span>
+                            <div class="flex justify-between gap-2">
+                                <span class="text-slate-500 shrink-0">SN Modem:</span>
+                                <span class="font-mono font-bold text-slate-900 dark:text-white text-right break-all">{{ $onu->serial_number }}</span>
                             </div>
-                            <div class="flex justify-between">
-                                <span class="text-slate-500">Model:</span>
-                                <span class="font-semibold text-slate-800 dark:text-slate-200">{{ $onu->model ?: 'ONT GPON' }}</span>
+                            <div class="flex justify-between gap-2">
+                                <span class="text-slate-500 shrink-0">Model:</span>
+                                <span class="font-semibold text-slate-800 dark:text-slate-200 text-right">{{ $onu->model ?: 'ONT GPON' }}</span>
                             </div>
-                            <div class="flex justify-between">
-                                <span class="text-slate-500">Pelanggan:</span>
-                                <span class="font-bold text-slate-900 dark:text-white">{{ $customer?->name ?: '-' }}</span>
+                            <div class="flex justify-between gap-2">
+                                <span class="text-slate-500 shrink-0">Pelanggan:</span>
+                                <span class="font-bold text-slate-900 dark:text-white text-right break-words">{{ $customer?->name ?: '-' }}</span>
                             </div>
                             @if($onu->odp)
                                 <div class="flex justify-between">

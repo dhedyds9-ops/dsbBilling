@@ -526,12 +526,12 @@
 
                     {{-- Koordinat GPS --}}
                     <div class="p-3.5 bg-slate-950/60 border border-slate-800 rounded-xl space-y-3">
-                        <div class="flex items-center justify-between">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <span class="text-xs font-bold text-cyan-400 uppercase tracking-wider flex items-center gap-1.5">
                                 <i class="fa fa-map-marker-alt text-rose-500"></i> Koordinat Titik Peta
                             </span>
                             <button type="button" onclick="window.fetchMyLocation()" 
-                                    class="px-2.5 py-1 text-xs font-semibold bg-cyan-900/50 hover:bg-cyan-800 text-cyan-200 border border-cyan-700 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer">
+                                    class="w-full sm:w-auto px-2.5 py-1.5 text-xs font-semibold bg-cyan-900/50 hover:bg-cyan-800 text-cyan-200 border border-cyan-700 rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer">
                                 <i class="fa fa-crosshairs"></i> Ambil Lokasi GPS Saya
                             </button>
                         </div>
@@ -561,7 +561,7 @@
 
                     {{-- Upload Foto Lokasi / Perangkat --}}
                     <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center justify-between">
+                        <label class="block text-xs font-semibold text-slate-300 mb-1.5 flex flex-wrap items-center justify-between gap-1">
                             <span>Foto Dokumentasi Titik</span>
                             <span class="text-[10px] text-slate-400">Maks. 10MB (JPG, PNG, WEBP)</span>
                         </label>
