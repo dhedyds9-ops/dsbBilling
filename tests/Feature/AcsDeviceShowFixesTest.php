@@ -463,4 +463,96 @@ class AcsDeviceShowFixesTest extends TestCase
         $paramMap = collect($lastTask['parameterValues'] ?? [])->mapWithKeys(fn ($row) => [$row[0] => $row[1]])->all();
         $this->assertSame(false, $paramMap['InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.Enable'] ?? null);
     }
+
+    public function test_reseller_acs_show_falls_back_to_virtual_parameters_and_masks_password(): void
+    {
+        $payload = [
+            '_id' => $this->device->uuid,
+            '_lastInform' => now()->toIso8601String(),
+            '_deviceId' => [
+                '_Manufacturer' => 'FiberHome',
+                '_OUI' => '001122',
+                '_ProductClass' => 'HG6145D2',
+                '_SerialNumber' => $this->device->serial_number,
+            ],
+            'VirtualParameters' => [
+                'pppoeUsername' => ['_value' => 'ida'],
+                'pppoePassword' => ['_value' => 'rahasia123'],
+            ],
+            'InternetGatewayDevice' => [
+                'DeviceInfo' => [
+                    'Manufacturer' => ['_value' => 'FiberHome'],
+                    'ModelName' => ['_value' => 'HG6145D2'],
+                ],
+            ],
+        ];
+
+        Http::fake([
+            '*/devices*' => fn () => Http::response([$payload], 200),
+        ]);
+
+        Livewire::actingAs($this->reseller)
+            ->test(ResellerAcsDeviceShow::class, ['id' => $this->device->id])
+            ->assertStatus(200)
+            ->assertSet('deviceStatus.pppoe_username', 'ida')
+            ->assertSet('deviceStatus.pppoe_password', 'rahasia123')
+            ->assertSee('••••••••')
+            ->assertSee('visibility');
+    }
+
+    public function test_reseller_acs_show_falls_back_to_database_pppoe_when_genieacs_fails(): void
+    {
+        $customer = \App\Models\CRM\Customer::create([
+            'name' => 'Ida Pasar DB',
+            'code' => 'CUST-IDA-01',
+            'phone' => '0815000001',
+            'reseller_id' => $this->reseller->id,
+            'status' => 'active',
+        ]);
+
+        $profileType = \App\Models\ISP\ServiceProfileType::firstOrCreate(
+            ['code' => 'PPPOE'],
+            ['name' => 'PPPoE Profile', 'status' => 'active']
+        );
+
+        $profile = \App\Models\ISP\ServiceProfile::create([
+            'code' => 'PKG-IDA-LITE',
+            'name' => 'Home Lite',
+            'service_profile_type_id' => $profileType->id,
+            'service_type' => 'pppoe',
+            'base_price' => 100000,
+            'price' => 100000,
+            'status' => 'active',
+        ]);
+
+        $cs = \App\Models\Customer\CustomerService::create([
+            'customer_id' => $customer->id,
+            'service_profile_id' => $profile->id,
+            'status' => 'active',
+            'username' => 'ida',
+            'password' => 'dbpass123',
+        ]);
+
+        \App\Models\ISP\PPPoEUser::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_service_id' => $cs->id,
+            'service_profile_id' => $profile->id,
+            'username' => 'ida',
+            'password' => 'dbpass123',
+            'status' => 'active',
+            'reseller_id' => $this->reseller->id,
+        ]);
+
+        $this->device->update(['customer_service_id' => $cs->id]);
+
+        Http::fake([
+            '*/devices*' => fn () => Http::response('GenieACS timeout', 504),
+        ]);
+
+        Livewire::actingAs($this->reseller)
+            ->test(ResellerAcsDeviceShow::class, ['id' => $this->device->id])
+            ->assertStatus(200)
+            ->assertSet('deviceStatus.pppoe_username', 'ida')
+            ->assertSet('deviceStatus.pppoe_password', 'dbpass123');
+    }
 }

@@ -82,14 +82,26 @@
         </div>
 
         {{-- PPPoE User --}}
-        <div class="rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-sm bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/40 dark:to-slate-800 p-3.5 sm:p-4">
+        <div class="rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-sm bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/40 dark:to-slate-800 p-3.5 sm:p-4" x-data="{ showPppoePass: false }">
             <h3 class="text-[11px] sm:text-xs font-bold text-emerald-500 dark:text-emerald-400 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
                 <span class="material-symbols-outlined notranslate text-[16px]" translate="no">account_circle</span> PPPoE
             </h3>
             <div class="text-base sm:text-xl font-bold text-emerald-700 dark:text-emerald-300 mb-0.5 truncate" title="{{ $deviceStatus['pppoe_username'] ?? '-' }}">
                 {{ $deviceStatus['pppoe_username'] ?? '-' }}
             </div>
-            <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">Pass: {{ $deviceStatus['pppoe_password'] ?? '***' }}</div>
+            <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono flex items-center justify-between gap-1 min-w-0">
+                <span class="shrink-0">Pass:</span>
+                @if(!empty($deviceStatus['pppoe_password']) && $deviceStatus['pppoe_password'] !== '-')
+                    <div class="flex items-center gap-1 min-w-0">
+                        <span x-text="showPppoePass ? @js($deviceStatus['pppoe_password']) : '••••••••'" class="font-bold text-slate-700 dark:text-slate-300 truncate"></span>
+                        <button type="button" @click="showPppoePass = !showPppoePass" class="text-emerald-600 hover:text-emerald-800 shrink-0" title="Tampilkan / Sembunyikan Password">
+                            <span class="material-symbols-outlined text-[13px]" x-text="showPppoePass ? 'visibility_off' : 'visibility'">visibility</span>
+                        </button>
+                    </div>
+                @else
+                    <span class="font-bold text-slate-700 dark:text-slate-300">-</span>
+                @endif
+            </div>
         </div>
 
         {{-- WiFi SSID --}}

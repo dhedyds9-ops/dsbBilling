@@ -4,6 +4,7 @@ namespace App\Livewire\ResellerPortal\Network\AcsDevice;
 
 use App\Livewire\AdminComponent;
 use App\Models\ACS\ACSDevice;
+use App\Services\ACS\AcsTelemetryParser;
 use App\Services\Adapters\Monitoring\GenieACSDriver;
 
 class Show extends AdminComponent
@@ -31,12 +32,14 @@ class Show extends AdminComponent
         $this->activePage = 'network-acs';
 
         $relations = [
-            'customerService', 
-            'asset', 
-            'onu', 
-            'olt', 
-            'pop', 
-            'odp', 
+            'customerService.pppoeUser',
+            'customerService.serviceProfile',
+            'asset',
+            'onu.customerService.pppoeUser',
+            'onu.customerService.serviceProfile',
+            'olt',
+            'pop',
+            'odp',
             'vendor',
             'tasks' => function ($query) {
                 $query->latest()->take(10);
@@ -89,6 +92,36 @@ class Show extends AdminComponent
 
     public function loadDeviceStatus(): void
     {
+        $resolvedOnu = $this->device->resolved_onu ?? $this->device->onu;
+        $firstNonEmpty = static function (...$candidates): ?string {
+            foreach ($candidates as $cand) {
+                if (is_scalar($cand)) {
+                    $cand = trim((string) $cand);
+                    if ($cand !== '' && $cand !== '-' && strtolower($cand) !== 'null' && strtolower($cand) !== 'undefined') {
+                        return $cand;
+                    }
+                }
+            }
+
+            return null;
+        };
+
+        $this->deviceStatus = [
+            'rx_power' => '-',
+            'tx_power' => '-',
+            'pppoe_username' => '-',
+            'pppoe_password' => '-',
+            'ssid_1' => '-',
+            'ssid_2' => '-',
+            'wan_ip' => '-',
+            'wan_mac' => '-',
+        ];
+
+        $pppoeUser = null;
+        $pppoePass = null;
+        $wanIp = null;
+        $wanMac = null;
+
         try {
             $driver = app(GenieACSDriver::class);
             $targetId = $this->device->uuid ?: $this->device->serial_number;
@@ -97,27 +130,10 @@ class Show extends AdminComponent
             if (!empty($params)) {
                 app(\App\Services\ACS\MonitoringService::class)->syncSingleDeviceStatusFromParams($this->device, $params);
             }
-            
-            $extract = function($path) use ($params) {
-                $parts = explode('.', $path);
-                $node = $params;
-                foreach ($parts as $p) {
-                    if (!is_array($node) || !array_key_exists($p, $node)) return null;
-                    $node = $node[$p];
-                }
-                return isset($node['_value']) ? $node['_value'] : null;
-            };
-
-            // PPPoE & WAN details
-            $pppoeUser = null;
-            $pppoePass = null;
-            $wanIp = null;
-            $wanMac = null;
 
             // PON RX/TX Power using unified AcsTelemetryParser (ZTE swap anomaly detection & OLT fallback)
-            $flat = \App\Services\ACS\AcsTelemetryParser::flatten($params);
-            $resolvedOnu = $this->device->resolved_onu ?? $this->device->onu;
-            $optical = \App\Services\ACS\AcsTelemetryParser::parseOptical($flat, $resolvedOnu, $this->device);
+            $flat = AcsTelemetryParser::flatten($params);
+            $optical = AcsTelemetryParser::parseOptical($flat, $resolvedOnu, $this->device);
             $rxPower = $optical['rx_power'];
             $txPower = $optical['tx_power'];
 
@@ -135,7 +151,26 @@ class Show extends AdminComponent
                 } catch (\Throwable) {}
             }
 
-            // Find WAN IP, MAC, PPPoE, and PON stats dynamically
+            // Parse WAN tree using unified parser (same primary PPPoE selection as Admin portal)
+            $hardwareMetrics = AcsTelemetryParser::parseHardwareMetrics($flat, $this->device);
+            $detectedVendor = $hardwareMetrics['vendor'] ?? ($this->device->manufacturer ?? 'generic');
+            $csForDesired = $this->device->customerService ?? $resolvedOnu?->customerService;
+            $desiredState = $csForDesired ? [
+                'username' => $csForDesired->username ?? $csForDesired->pppoeUser?->username,
+                'vlan_id' => $csForDesired->serviceProfile?->vlan_id,
+            ] : null;
+            $wanConnections = AcsTelemetryParser::parseWanTree($params, $detectedVendor, $desiredState);
+            $activePppWan = $this->resolvePrimaryPppoeWan($wanConnections);
+            $activePppPath = $activePppWan['fullPath'] ?? null;
+            $routedPppoeUsername = collect($wanConnections)
+                ->filter(fn ($wan) => ($wan['type'] ?? '') === 'PPPoE'
+                    && !str_contains(strtoupper((string) ($wan['connection_type'] ?? '')), 'BRIDGED'))
+                ->pluck('username')
+                ->first(fn ($username) => is_scalar($username)
+                    && trim((string) $username) !== ''
+                    && trim((string) $username) !== '-');
+
+            // Find WAN IP, MAC, PPPoE stats dynamically
             $wanDevices = $params['InternetGatewayDevice']['WANDevice'] ?? $params['Device']['WANDevice'] ?? [];
             $bestPppScore = -1;
             if (is_array($wanDevices)) {
@@ -146,7 +181,7 @@ class Show extends AdminComponent
                     if (!is_array($connDevices)) continue;
                     foreach ($connDevices as $cdIndex => $cdNode) {
                         if (!is_numeric($cdIndex) || !is_array($cdNode)) continue;
-                        
+
                         // Check PPPoE (prioritaskan WAN PPP yang aktif & connected agar username lama tidak menimpa yang baru)
                         $ppp = $cdNode['WANPPPConnection'] ?? [];
                         if (is_array($ppp)) {
@@ -176,7 +211,7 @@ class Show extends AdminComponent
                                 }
                             }
                         }
-                        
+
                         // Check IPoE
                         $ip = $cdNode['WANIPConnection'] ?? [];
                         if (is_array($ip)) {
@@ -194,7 +229,61 @@ class Show extends AdminComponent
                 }
             }
 
+            $scanPppoeUser = collect($flat)->first(function ($v, $k) {
+                return (str_contains($k, 'WANPPPConnection') || str_contains($k, 'PPP.Interface'))
+                    && str_ends_with($k, 'Username')
+                    && is_scalar($v)
+                    && trim((string) $v) !== '';
+            });
 
+            $pppoeUser = $firstNonEmpty(
+                $activePppWan['username'] ?? null,
+                $routedPppoeUsername,
+                $activePppPath ? ($flat[$activePppPath . '.Username'] ?? null) : null,
+                $pppoeUser,
+                $flat['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Username'] ?? null,
+                $flat['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANPPPConnection.1.Username'] ?? null,
+                $flat['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.3.WANPPPConnection.1.Username'] ?? null,
+                $flat['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.4.WANPPPConnection.1.Username'] ?? null,
+                $flat['Device.PPP.Interface.1.Username'] ?? null,
+                $flat['Device.PPP.Interface.2.Username'] ?? null,
+                $scanPppoeUser,
+                $flat['VirtualParameters.pppoeUsername'] ?? null,
+                $flat['VirtualParameters.pppoeUsername2'] ?? null,
+                $flat['VirtualParameters.pppUsername'] ?? null,
+                $flat['VirtualParameters.pppoe_username'] ?? null,
+                $flat['VirtualParameters.Username'] ?? null,
+                $flat['VirtualParameters.getpppoeuser'] ?? null,
+            );
+
+            $scanPppoePass = collect($flat)->first(function ($v, $k) {
+                return (str_contains($k, 'WANPPPConnection') || str_contains($k, 'PPP.Interface'))
+                    && str_ends_with($k, 'Password')
+                    && is_scalar($v)
+                    && trim((string) $v) !== '';
+            });
+
+            $pppoePass = $firstNonEmpty(
+                $activePppPath ? ($flat[$activePppPath . '.Password'] ?? null) : null,
+                $pppoePass,
+                $flat['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Password'] ?? null,
+                $flat['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANPPPConnection.1.Password'] ?? null,
+                $flat['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.3.WANPPPConnection.1.Password'] ?? null,
+                $flat['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.4.WANPPPConnection.1.Password'] ?? null,
+                $flat['Device.PPP.Interface.1.Password'] ?? null,
+                $flat['Device.PPP.Interface.2.Password'] ?? null,
+                $scanPppoePass,
+                $flat['VirtualParameters.pppoePassword'] ?? null,
+                $flat['VirtualParameters.pppoePassword2'] ?? null,
+                $flat['VirtualParameters.pppPassword'] ?? null,
+                $flat['VirtualParameters.pppoe_password'] ?? null,
+            );
+
+            $wanIp = $firstNonEmpty(
+                $wanIp,
+                $activePppWan['ip'] ?? null,
+                $this->device->ip_address,
+            );
 
             // SSIDs (Dynamic search)
             $ssid1 = null;
@@ -217,16 +306,107 @@ class Show extends AdminComponent
             $this->deviceStatus = [
                 'rx_power' => $rxPower !== null ? round((float) $rxPower, 2) . ' dBm' : '-',
                 'tx_power' => $txPower !== null ? round((float) $txPower, 2) . ' dBm' : '-',
-                'pppoe_username' => is_scalar($pppoeUser) && $pppoeUser ? (string) $pppoeUser : '-',
-                'pppoe_password' => is_scalar($pppoePass) && $pppoePass ? (string) $pppoePass : '-',
+                'pppoe_username' => $pppoeUser ?? '-',
+                'pppoe_password' => $pppoePass ?? '-',
                 'ssid_1' => is_scalar($ssid1) && $ssid1 ? (string) $ssid1 : '-',
                 'ssid_2' => is_scalar($ssid2) && $ssid2 ? (string) $ssid2 : '-',
-                'wan_ip' => is_scalar($wanIp) && $wanIp ? (string) $wanIp : '-',
+                'wan_ip' => $wanIp ?? '-',
                 'wan_mac' => is_scalar($wanMac) && $wanMac ? (string) $wanMac : '-',
             ];
         } catch (\Throwable $e) {
-            $this->deviceStatus = [];
+            // Preserve defaults and fall back to dsBilling database credentials below.
         }
+
+        // Database fallback guarantees PPPoE credentials still show even when GenieACS TR-069 params are sparse or unreachable.
+        if ($this->deviceStatus['pppoe_username'] === '-' || $this->deviceStatus['pppoe_password'] === '-') {
+            $dbCreds = $this->resolveDatabasePppoeCredentials($resolvedOnu);
+            if ($this->deviceStatus['pppoe_username'] === '-') {
+                $this->deviceStatus['pppoe_username'] = $firstNonEmpty($dbCreds['username'] ?? null) ?? '-';
+            }
+            if ($this->deviceStatus['pppoe_password'] === '-') {
+                $this->deviceStatus['pppoe_password'] = $firstNonEmpty($dbCreds['password'] ?? null) ?? '-';
+            }
+        }
+    }
+
+    private function resolvePrimaryPppoeWan(array $wanConnections): ?array
+    {
+        $bestWan = null;
+        $bestScore = -1;
+
+        foreach ($wanConnections as $wan) {
+            if (($wan['type'] ?? '') !== 'PPPoE' || empty($wan['fullPath'])) {
+                continue;
+            }
+
+            $statusStr = strtolower((string) ($wan['status'] ?? ''));
+            $isConnected = str_contains($statusStr, 'connected') && !str_contains($statusStr, 'disconnected');
+            $hasUsername = !empty($wan['username']) && $wan['username'] !== '-';
+            $isBridged = str_contains(strtoupper((string) ($wan['connection_type'] ?? '')), 'BRIDGED');
+
+            $score = (!empty($wan['enable']) ? 100 : 0)
+                + ($isConnected ? 50 : 0)
+                + ($hasUsername ? 20 : 0)
+                + (!$isBridged ? 10 : 0);
+
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $bestWan = $wan;
+            }
+        }
+
+        return $bestWan;
+    }
+
+    private function resolveDatabasePppoeCredentials($resolvedOnu = null): array
+    {
+        $dbUsername = $this->device->customerService?->username
+            ?? $this->device->customerService?->pppoeUser?->username
+            ?? $this->device->onu?->customerService?->username
+            ?? $this->device->onu?->customerService?->pppoeUser?->username
+            ?? $resolvedOnu?->customerService?->username
+            ?? $resolvedOnu?->customerService?->pppoeUser?->username
+            ?? null;
+
+        $dbPassword = $this->device->customerService?->pppoeUser?->cleartext_password
+            ?? $this->device->customerService?->pppoeUser?->password
+            ?? $this->device->customerService?->password
+            ?? $this->device->onu?->customerService?->pppoeUser?->cleartext_password
+            ?? $this->device->onu?->customerService?->pppoeUser?->password
+            ?? $resolvedOnu?->customerService?->pppoeUser?->cleartext_password
+            ?? $resolvedOnu?->customerService?->pppoeUser?->password
+            ?? null;
+
+        if ((!$dbUsername || !$dbPassword) && !empty($this->device->customer_service_id)) {
+            $cs = \App\Models\Customer\CustomerService::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+                ->with(['pppoeUser' => fn ($q) => $q->withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])])
+                ->find($this->device->customer_service_id);
+            $dbUsername = $dbUsername ?: ($cs?->username ?? $cs?->pppoeUser?->username);
+            $dbPassword = $dbPassword ?: ($cs?->pppoeUser?->cleartext_password ?? $cs?->pppoeUser?->password ?? $cs?->password);
+        }
+
+        if ((!$dbUsername || !$dbPassword) && !empty($this->device->serial_number)) {
+            $onu = \App\Models\ISP\Onu::forReseller()
+                ->with(['customerService' => fn ($q) => $q->withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+                    ->with(['pppoeUser' => fn ($pq) => $pq->withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])])])
+                ->where('serial_number', $this->device->serial_number)
+                ->first();
+            $dbUsername = $dbUsername ?: ($onu?->customerService?->username ?? $onu?->customerService?->pppoeUser?->username);
+            $dbPassword = $dbPassword ?: ($onu?->customerService?->pppoeUser?->cleartext_password ?? $onu?->customerService?->pppoeUser?->password ?? $onu?->customerService?->password);
+        }
+
+        if ((!$dbUsername || !$dbPassword) && !empty($this->device->mac_address)) {
+            $pppoeByMac = \App\Models\ISP\PPPoEUser::forReseller()
+                ->where('mac_address', $this->device->mac_address)
+                ->first();
+            $dbUsername = $dbUsername ?: $pppoeByMac?->username;
+            $dbPassword = $dbPassword ?: ($pppoeByMac?->cleartext_password ?? $pppoeByMac?->password);
+        }
+
+        return [
+            'username' => $dbUsername,
+            'password' => $dbPassword,
+        ];
     }
 
     public function loadConnectedDevices(): void

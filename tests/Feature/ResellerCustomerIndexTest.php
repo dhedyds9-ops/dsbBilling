@@ -195,4 +195,81 @@ class ResellerCustomerIndexTest extends TestCase
         $this->assertEquals('active', $cs->status);
         $this->assertNull($cs->suspended_at);
     }
+
+    public function test_reseller_customer_list_displays_active_pppoe_session_ip_instead_of_dynamic(): void
+    {
+        $resellerRole = Role::firstOrCreate(['name' => 'reseller'], ['label' => 'Reseller']);
+        $resellerUser = User::factory()->create(['email' => 'reseller4@test.local', 'is_active' => true]);
+        $resellerUser->roles()->attach($resellerRole->id);
+
+        $customer = Customer::create([
+            'name' => 'Ida_pasar',
+            'code' => '2026120709',
+            'phone' => '081563160129',
+            'reseller_id' => $resellerUser->id,
+            'status' => 'active',
+        ]);
+
+        $profileType = \App\Models\ISP\ServiceProfileType::firstOrCreate(
+            ['code' => 'PPPOE'],
+            ['name' => 'PPPoE Profile', 'status' => 'active']
+        );
+
+        $profile = ServiceProfile::create([
+            'code' => 'PKG-LITE',
+            'name' => 'Home Lite',
+            'service_profile_type_id' => $profileType->id,
+            'service_type' => 'pppoe',
+            'base_price' => 100000,
+            'price' => 100000,
+            'status' => 'active',
+        ]);
+
+        $router = \App\Models\ISP\Router::create([
+            'code' => 'RTR-TEST-01',
+            'name' => 'Router Test',
+            'ip_address' => '10.20.20.1',
+            'api_port' => 8728,
+            'username' => 'admin',
+            'password' => 'secret',
+            'status' => 'online',
+        ]);
+
+        $cs = CustomerService::create([
+            'customer_id' => $customer->id,
+            'service_profile_id' => $profile->id,
+            'status' => 'active',
+            'username' => 'ida',
+            'password' => 'secret123',
+        ]);
+
+        PPPoEUser::create([
+            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'customer_service_id' => $cs->id,
+            'service_profile_id' => $profile->id,
+            'router_id' => $router->id,
+            'username' => 'ida',
+            'password' => 'secret123',
+            'status' => 'active',
+            'static_ip' => null,
+            'reseller_id' => $resellerUser->id,
+        ]);
+
+        \App\Models\ISP\PppActiveSession::create([
+            'router_id' => $router->id,
+            'name' => 'ida',
+            'service' => 'pppoe',
+            'address' => '10.20.20.239',
+            'uptime' => '1h10m',
+            'session_started_at' => now(),
+        ]);
+
+        Livewire::actingAs($resellerUser)
+            ->test(\App\Livewire\ResellerPortal\Customer\Index::class)
+            ->assertSee('Ida_pasar')
+            ->assertSee('10.20.20.239')
+            ->assertDontSeeHtml('>Dynamic<')
+            ->assertDontSeeHtml("ip_address: 'Dynamic'")
+            ->assertDontSeeHtml('ip_address: "Dynamic"');
+    }
 }
