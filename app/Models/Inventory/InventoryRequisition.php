@@ -7,6 +7,7 @@ use App\Models\CRM\Installation;
 use App\Models\Master\Branch;
 use App\Models\Support\Ticket;
 use App\Models\User;
+use App\Traits\AutoAssignsResellerFromOwner;
 use App\Traits\HasBranchScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,7 +17,9 @@ use Illuminate\Support\Str;
 
 class InventoryRequisition extends Model
 {
-    use HasBranchScope, SoftDeletes;
+    use HasBranchScope, SoftDeletes, AutoAssignsResellerFromOwner;
+
+    protected string $resellerOwnerColumn = 'requester_id';
 
     protected $fillable = [
         'uuid',
@@ -27,6 +30,7 @@ class InventoryRequisition extends Model
         'requester_type',
         'warehouse_id',
         'branch_id',
+        'reseller_id',
         'distribution_method',
         'customer_id',
         'work_order_type',

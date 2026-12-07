@@ -7,6 +7,7 @@ use App\Models\CRM\Installation;
 use App\Models\Master\Branch;
 use App\Models\Support\Ticket;
 use App\Models\User;
+use App\Traits\AutoAssignsResellerFromOwner;
 use App\Traits\HasBranchScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -16,7 +17,9 @@ use Illuminate\Support\Str;
 
 class InventoryCustody extends Model
 {
-    use HasBranchScope;
+    use HasBranchScope, AutoAssignsResellerFromOwner;
+
+    protected string $resellerOwnerColumn = 'holder_id';
 
     protected $fillable = [
         'uuid',
@@ -35,6 +38,7 @@ class InventoryCustody extends Model
         'returned_quantity',
         'status',
         'branch_id',
+        'reseller_id',
         'notes',
         'acknowledged_at',
         'acknowledged_by',

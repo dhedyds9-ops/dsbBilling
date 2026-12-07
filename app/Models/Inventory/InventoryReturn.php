@@ -4,6 +4,7 @@ namespace App\Models\Inventory;
 
 use App\Models\Master\Branch;
 use App\Models\User;
+use App\Traits\AutoAssignsResellerFromOwner;
 use App\Traits\HasBranchScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,7 +14,9 @@ use Illuminate\Support\Str;
 
 class InventoryReturn extends Model
 {
-    use HasBranchScope, SoftDeletes;
+    use HasBranchScope, SoftDeletes, AutoAssignsResellerFromOwner;
+
+    protected string $resellerOwnerColumn = 'returner_id';
 
     protected $fillable = [
         'uuid',
@@ -27,6 +30,7 @@ class InventoryReturn extends Model
         'notes',
         'work_order_id',
         'branch_id',
+        'reseller_id',
     ];
 
     protected $casts = [

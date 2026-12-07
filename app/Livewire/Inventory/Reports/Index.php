@@ -254,7 +254,7 @@ class Index extends Component
         ];
 
         if ($this->activeTab === 'network_reconciliation') {
-            $items = Item::withoutGlobalScopes()
+            $items = Item::query()
                 ->where(function ($q) {
                     $q->whereIn('category', ['ODC', 'ODP', 'Joint Closure', 'Splitter'])
                       ->orWhere('name', 'like', '%ODC%')
@@ -268,11 +268,11 @@ class Index extends Component
                 ->orderBy('name')
                 ->get();
 
-            $odcCount = \App\Models\ISP\Odc::withoutGlobalScopes()->where('status', 'active')->count();
-            $odpCount = \App\Models\ISP\Odp::withoutGlobalScopes()->where('status', 'active')->count();
-            $closureCount = \App\Models\ISP\JointClosure::withoutGlobalScopes()->where('status', 'active')->count();
-            $splitterCount = \App\Models\ISP\Splitter::withoutGlobalScopes()->where('status', 'active')->count();
-            $onuCount = \App\Models\ISP\Onu::withoutGlobalScopes()->count();
+            $odcCount = \App\Models\ISP\Odc::query()->where('status', 'active')->count();
+            $odpCount = \App\Models\ISP\Odp::query()->where('status', 'active')->count();
+            $closureCount = \App\Models\ISP\JointClosure::query()->where('status', 'active')->count();
+            $splitterCount = \App\Models\ISP\Splitter::query()->where('status', 'active')->count();
+            $onuCount = \App\Models\ISP\Onu::query()->count();
 
             $reconciliationSummary['network_totals'] = [
                 'odc' => $odcCount,
@@ -284,38 +284,39 @@ class Index extends Component
 
             foreach ($items as $item) {
                 // 1. Inbound (pengadaan)
-                $inbound = (float) \App\Models\Inventory\InventoryStockMutation::withoutGlobalScopes()
+                $inbound = (float) \App\Models\Inventory\InventoryStockMutation::query()
                     ->where('item_id', $item->id)
                     ->whereIn('type', ['inbound_supplier', 'inbound_initial', 'inbound_transfer', 'inbound_return'])
                     ->sum('qty_in');
 
                 // 2. Stok di gudang
-                $warehouseStock = (float) InventoryStock::withoutGlobalScopes()
+                $warehouseStock = (float) InventoryStock::query()
                     ->where('item_id', $item->id)
                     ->sum('quantity');
 
                 // 3. Custody di tangan teknisi / tim
-                $custodyStock = (float) (InventoryCustody::withoutGlobalScopes()
+                $custodyStock = (float) (InventoryCustody::query()
                     ->where('item_id', $item->id)
                     ->whereIn('status', ['in_custody', 'accepted', 'in_transit'])
                     ->selectRaw('SUM(quantity - used_quantity - returned_quantity) as remaining')
                     ->value('remaining') ?? 0.0);
 
                 // 4. Terpasang di jaringan/pelanggan via usage
-                $usageQty = (float) \App\Models\Inventory\InventoryUsageItem::withoutGlobalScopes()
+                $usageQty = (float) \App\Models\Inventory\InventoryUsageItem::query()
+                    ->whereHas('usage')
                     ->where('item_id', $item->id)
                     ->sum('quantity');
 
                 $activeNodes = 0;
                 $cat = strtoupper($item->category ?? '');
                 if (str_contains($cat, 'ODC') || str_contains(strtoupper($item->name), 'ODC')) {
-                    $activeNodes = \App\Models\ISP\Odc::withoutGlobalScopes()->where('item_id', $item->id)->count();
+                    $activeNodes = \App\Models\ISP\Odc::query()->where('item_id', $item->id)->count();
                 } elseif (str_contains($cat, 'ODP') || str_contains(strtoupper($item->name), 'ODP')) {
-                    $activeNodes = \App\Models\ISP\Odp::withoutGlobalScopes()->where('item_id', $item->id)->count();
+                    $activeNodes = \App\Models\ISP\Odp::query()->where('item_id', $item->id)->count();
                 } elseif (str_contains($cat, 'CLOSURE') || str_contains(strtoupper($item->name), 'CLOSURE')) {
-                    $activeNodes = \App\Models\ISP\JointClosure::withoutGlobalScopes()->where('item_id', $item->id)->count();
+                    $activeNodes = \App\Models\ISP\JointClosure::query()->where('item_id', $item->id)->count();
                 } elseif (str_contains($cat, 'SPLITTER') || str_contains(strtoupper($item->name), 'SPLITTER')) {
-                    $activeNodes = \App\Models\ISP\Splitter::withoutGlobalScopes()->where('item_id', $item->id)->count();
+                    $activeNodes = \App\Models\ISP\Splitter::query()->where('item_id', $item->id)->count();
                 }
 
                 $deployedQty = max($usageQty, $activeNodes);

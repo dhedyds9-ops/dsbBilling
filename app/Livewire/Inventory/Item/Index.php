@@ -8,6 +8,7 @@ use App\Models\Inventory\Warehouse;
 use App\Models\Inventory\InventoryStock;
 use App\Models\Inventory\InventoryStockMutation;
 use App\Models\Master\Branch;
+use App\Services\Inventory\StockMutationService;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -617,13 +618,18 @@ class Index extends Component
                 ]);
 
                 // 2. Sinkronkan saldo stok gudang jika unit sebelumnya berstatus in_warehouse
+                //    SSOT: route melalui StockMutationService agar tercatat di ledger InventoryStockMutation
                 if ($oldWarehouseId && $serial->item_id && $oldStatus === 'in_warehouse') {
-                    $stock = \App\Models\Inventory\InventoryStock::where('warehouse_id', $oldWarehouseId)
-                        ->where('item_id', $serial->item_id)
-                        ->first();
-                    if ($stock && $stock->quantity > 0) {
-                        $stock->decrement('quantity', 1);
-                    }
+                    app(StockMutationService::class)->recordOutbound(
+                        warehouseId: $oldWarehouseId,
+                        itemId: $serial->item_id,
+                        quantity: 1,
+                        referenceType: 'serial_assignment',
+                        referenceId: $serial->id,
+                        notes: "Pemasangan langsung SN {$serial->serial_number} ke pelanggan {$customer->name}",
+                        serialIds: [$serial->id],
+                        actorId: auth()->id()
+                    );
                 }
 
                 // 3. Jika serial ini berasal dari custody teknisi/reseller, update catatan custody-nya

@@ -52,61 +52,7 @@ class Index extends Component
 
     public function mount()
     {
-        $this->ensureOpnameTablesExist();
         $this->opnameDate = date('Y-m-d');
-    }
-
-    protected function ensureOpnameTablesExist(): void
-    {
-        try {
-            if (!\Illuminate\Support\Facades\Schema::hasTable('inventory_stock_opnames')) {
-                \Illuminate\Support\Facades\Schema::create('inventory_stock_opnames', function (\Illuminate\Database\Schema\Blueprint $table) {
-                    $table->id();
-                    $table->uuid('uuid')->nullable()->unique();
-                    $table->string('opname_number', 50)->unique()->index();
-                    $table->unsignedBigInteger('warehouse_id')->index();
-                    $table->unsignedBigInteger('branch_id')->nullable()->index();
-                    $table->string('status', 30)->default('draft')->index();
-                    $table->date('opname_date')->index();
-                    $table->text('notes')->nullable();
-                    $table->unsignedBigInteger('created_by')->nullable()->index();
-                    $table->unsignedBigInteger('approved_by')->nullable()->index();
-                    $table->timestamp('approved_at')->nullable();
-                    $table->timestamps();
-                });
-            } else {
-                \Illuminate\Support\Facades\Schema::table('inventory_stock_opnames', function (\Illuminate\Database\Schema\Blueprint $table) {
-                    if (!\Illuminate\Support\Facades\Schema::hasColumn('inventory_stock_opnames', 'uuid')) {
-                        $table->uuid('uuid')->nullable();
-                    }
-                    if (!\Illuminate\Support\Facades\Schema::hasColumn('inventory_stock_opnames', 'branch_id')) {
-                        $table->unsignedBigInteger('branch_id')->nullable()->index();
-                    }
-                    if (!\Illuminate\Support\Facades\Schema::hasColumn('inventory_stock_opnames', 'status')) {
-                        $table->string('status', 30)->default('draft')->index();
-                    }
-                    if (!\Illuminate\Support\Facades\Schema::hasColumn('inventory_stock_opnames', 'opname_date')) {
-                        $table->date('opname_date')->nullable()->index();
-                    }
-                });
-            }
-
-            if (!\Illuminate\Support\Facades\Schema::hasTable('inventory_stock_opname_items')) {
-                \Illuminate\Support\Facades\Schema::create('inventory_stock_opname_items', function (\Illuminate\Database\Schema\Blueprint $table) {
-                    $table->id();
-                    $table->unsignedBigInteger('opname_id')->index();
-                    $table->unsignedBigInteger('item_id')->index();
-                    $table->decimal('system_quantity', 12, 2)->default(0);
-                    $table->decimal('physical_quantity', 12, 2)->default(0);
-                    $table->decimal('difference_quantity', 12, 2)->default(0);
-                    $table->string('adjustment_reason', 100)->nullable();
-                    $table->text('notes')->nullable();
-                    $table->timestamps();
-                });
-            }
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Auto-create inventory_stock_opnames error: ' . $e->getMessage());
-        }
     }
 
     public function exportExcel()
@@ -255,8 +201,6 @@ class Index extends Component
 
     public function render()
     {
-        $this->ensureOpnameTablesExist();
-
         try {
             $query = InventoryStockOpname::with(['warehouse', 'creator', 'items'])
                 ->latest('id');
@@ -286,11 +230,10 @@ class Index extends Component
 
         $warehouses = collect();
         try {
-            $whQuery = Warehouse::query();
-            if (\Illuminate\Support\Facades\Schema::hasColumn('warehouses', 'is_active')) {
-                $whQuery->where('is_active', true);
-            }
-            $warehouses = $whQuery->orderBy('name')->get();
+            $warehouses = Warehouse::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get();
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('Opname warehouses load error: ' . $e->getMessage());
         }

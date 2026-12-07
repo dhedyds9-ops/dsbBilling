@@ -4,6 +4,7 @@ namespace App\Models\Inventory;
 
 use App\Models\Master\Branch;
 use App\Models\User;
+use App\Traits\AutoAssignsResellerFromOwner;
 use App\Traits\HasBranchScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,7 +12,9 @@ use Illuminate\Support\Str;
 
 class InventoryCustodyTransfer extends Model
 {
-    use HasBranchScope;
+    use HasBranchScope, AutoAssignsResellerFromOwner;
+
+    protected array $resellerOwnerColumns = ['from_user_id', 'to_user_id'];
 
     protected $fillable = [
         'uuid',
@@ -28,6 +31,7 @@ class InventoryCustodyTransfer extends Model
         'notes',
         'accepted_at',
         'branch_id',
+        'reseller_id',
     ];
 
     protected $casts = [
