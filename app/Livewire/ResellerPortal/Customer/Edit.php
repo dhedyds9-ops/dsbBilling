@@ -163,14 +163,16 @@ class Edit extends AdminComponent
             $q->where('reseller_id', $ownerId)->orWhere('created_by', $ownerId);
         })->findOrFail($this->customerId);
 
-        if ($this->phone) {
-            try {
+        try {
+            \App\Services\CRM\CustomerValidationService::validateName($this->name, $customer->id);
+            if ($this->phone) {
                 \App\Services\CRM\CustomerValidationService::validatePhone($this->phone, $customer->id, $customer->user_id);
-            } catch (\InvalidArgumentException $e) {
-                $this->addError('phone', $e->getMessage());
-                session()->flash('error', $e->getMessage());
-                return;
             }
+        } catch (\InvalidArgumentException $e) {
+            $field = str_contains($e->getMessage(), 'Nama pelanggan') ? 'name' : 'phone';
+            $this->addError($field, $e->getMessage());
+            session()->flash('error', $e->getMessage());
+            return;
         }
 
         // 1. Update Customer Profile

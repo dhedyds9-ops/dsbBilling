@@ -2110,8 +2110,8 @@ class CustomerApiController extends Controller
             'success' => true,
             'data' => [
                 'public_ip' => $request->ip(),
-                'isp_name' => Setting::getValue('company.name', 'dsBilling High-Speed Fiber'),
-                'server_name' => 'Local ISP Edge Server',
+                'isp_name' => Setting::getValue('company.name', config('app.name', 'dsBilling')),
+                'server_name' => Setting::getValue('company.name', config('app.name', 'dsBilling')),
                 'ping_url' => url('/speedtest/ping'),
                 'download_url' => url('/speedtest/download'),
                 'upload_url' => url('/speedtest/upload'),

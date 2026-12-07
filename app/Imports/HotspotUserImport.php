@@ -216,9 +216,13 @@ class HotspotUserImport implements ToCollection, WithHeadingRow
                 ) {
                     $customerServiceId = null;
 
+                    // Cek terlebih dahulu apakah username sudah terdaftar (mode re-import/upsert)
+                    $existingHotspotUser = HotspotUser::withoutGlobalScopes()->withTrashed()->where('username', $username)->first();
+                    $cs = CustomerService::withoutGlobalScopes()->withTrashed()->where('username', $username)->first();
+
                     // 8. Penanganan Pelanggan & Nomor HP
-                    $existingCustomer = null;
-                    if (!empty($rawPhone) && !in_array($rawPhone, ['0', '0000', '0000000000'], true)) {
+                    $existingCustomer = $existingHotspotUser?->real_customer ?? $cs?->customer;
+                    if (!$existingCustomer && !empty($rawPhone) && !in_array($rawPhone, ['0', '0000', '0000000000'], true)) {
                         $cleanPhone = preg_replace('/[^0-9]/', '', $rawPhone);
                         if (strlen($cleanPhone) >= 8) {
                             $p0 = str_starts_with($cleanPhone, '62') ? ('0' . substr($cleanPhone, 2)) : $cleanPhone;
@@ -247,6 +251,7 @@ class HotspotUserImport implements ToCollection, WithHeadingRow
 
                     $customer = $existingCustomer;
                     if (!$customer) {
+                        \App\Services\CRM\CustomerValidationService::validateName($customerName);
                         $customer = Customer::create([
                             'code' => \App\Services\CRM\CustomerCodeGenerator::generate(),
                             'name' => $customerName,
@@ -260,7 +265,6 @@ class HotspotUserImport implements ToCollection, WithHeadingRow
                             ->createOrAttachPortalUser($customer, $password ?: null);
                     }
 
-                    $cs = CustomerService::withoutGlobalScopes()->withTrashed()->where('username', $username)->first();
                     if ($cs) {
                         if ($cs->trashed()) {
                             $cs->restore();

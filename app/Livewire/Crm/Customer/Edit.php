@@ -68,9 +68,11 @@ class Edit extends AdminComponent
         $customer = Customer::findOrFail($this->customerId);
 
         try {
+            \App\Services\CRM\CustomerValidationService::validateName($this->name, $customer->id);
             \App\Services\CRM\CustomerValidationService::validatePhone($this->phone, $customer->id, $customer->user_id);
         } catch (\InvalidArgumentException $e) {
-            $this->addError('phone', $e->getMessage());
+            $field = str_contains($e->getMessage(), 'Nama pelanggan') ? 'name' : 'phone';
+            $this->addError($field, $e->getMessage());
             session()->flash('error', $e->getMessage());
             return;
         }

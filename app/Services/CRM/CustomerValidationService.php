@@ -36,6 +36,46 @@ class CustomerValidationService
     }
 
     /**
+     * Validasi nama pelanggan agar tidak ada dua pelanggan berbeda dengan nama yang sama.
+     */
+    public static function validateName(?string $name, ?int $excludeCustomerId = null): void
+    {
+        if (empty($name)) {
+            return;
+        }
+
+        $trimmed = trim(preg_replace('/\s+/', ' ', (string) $name));
+        if ($trimmed === '') {
+            return;
+        }
+
+        $lower = mb_strtolower($trimmed);
+        if (str_starts_with($lower, 'guest ')) {
+            return;
+        }
+
+        $custQ = Customer::withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where(function ($q) {
+                $q->whereNull('code')->orWhere('code', 'not like', 'GST-%');
+            })
+            ->whereRaw('LOWER(TRIM(name)) = ?', [$lower]);
+
+        if ($excludeCustomerId) {
+            $custQ->where('id', '!=', $excludeCustomerId);
+        }
+
+        $existingCust = $custQ->first();
+        if ($existingCust) {
+            $code = $existingCust->display_id ?? $existingCust->code ?? 'ID-' . $existingCust->id;
+            throw new \InvalidArgumentException(
+                "Nama pelanggan '{$existingCust->name}' sudah terdaftar di database (ID: {$code}). " .
+                "Satu nama hanya boleh untuk satu pelanggan."
+            );
+        }
+    }
+
+    /**
      * Validasi nomor HP sebelum create atau update.
      * Lempar exception jika nomor HP sudah terdaftar.
      */
@@ -141,10 +181,14 @@ class CustomerValidationService
      */
     public static function validateBeforeCreate(array $data, ?int $excludeCustomerId = null, ?int $excludeUserId = null): void
     {
+        $name     = $data['name'] ?? null;
         $phone    = $data['phone'] ?? null;
         $username = $data['username'] ?? ($data['pppoe_username'] ?? ($data['hotspot_username'] ?? null));
         $email    = $data['email'] ?? null;
         $code     = $data['customer_code'] ?? null;
+
+        // 0. Validasi Nama Pelanggan
+        self::validateName($name, $excludeCustomerId);
 
         // 1. Validasi Nomor HP
         self::validatePhone($phone, $excludeCustomerId, $excludeUserId);

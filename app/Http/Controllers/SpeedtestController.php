@@ -191,7 +191,7 @@ class SpeedtestController extends Controller
             'client_isp' => $clientIsp,
             'client_asn' => $clientAsn,
             'client_city' => $clientCity,
-            'server_name' => $companyName . ' Edge Node',
+            'server_name' => $companyName,
             'server_location' => $companyCity,
             'server_partner' => $partnerName,
             'timestamp' => microtime(true),

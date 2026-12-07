@@ -70,6 +70,7 @@ class Create extends AdminComponent
 
         try {
             \App\Services\CRM\CustomerValidationService::validateBeforeCreate([
+                'name'          => $this->name,
                 'phone'         => $this->phone,
                 'email'         => $this->email,
                 'username'      => $this->pppoe_username,
@@ -77,7 +78,9 @@ class Create extends AdminComponent
             ]);
         } catch (\InvalidArgumentException $e) {
             $msg = $e->getMessage();
-            if (str_contains($msg, 'Nomor HP')) {
+            if (str_contains($msg, 'Nama pelanggan')) {
+                $this->addError('name', $msg);
+            } elseif (str_contains($msg, 'Nomor HP')) {
                 $this->addError('phone', $msg);
             } elseif (str_contains($msg, 'Username')) {
                 $this->addError('pppoe_username', $msg);

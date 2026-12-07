@@ -95,7 +95,7 @@
                     <div class="text-slate-400 dark:text-on-surface-variant text-[9px] font-bold uppercase tracking-wider">Server Pengujian</div>
                     <div class="font-bold text-slate-800 dark:text-on-surface truncate flex items-center gap-1">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
-                        <span class="truncate" x-text="serverName">dsBilling Edge</span>
+                        <span class="truncate" x-text="serverName">{{ \App\Models\Setting::getValue('company.name') ?: config('app.name', 'dsBilling') }}</span>
                     </div>
                     <div class="text-[10px] text-slate-400 dark:text-on-surface-variant/70 truncate" x-show="serverLocation" x-text="serverLocation"></div>
                 </div>
@@ -393,8 +393,8 @@ function speedtestEngine() {
         clientAsn: '',
         clientLocation: '',
         isPrivateIp: false,
-        serverName: 'dsBilling Edge Node',
-        serverLocation: 'Indonesia',
+        serverName: @js(\App\Models\Setting::getValue('company.name') ?: config('app.name', 'dsBilling')),
+        serverLocation: @js(\App\Models\Setting::getValue('company.city') ?: 'Indonesia'),
         serverPartner: '',
         abortController: null,
 

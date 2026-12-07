@@ -940,6 +940,11 @@ class Wizard extends Component
                                 "Gunakan opsi Pelanggan Lama jika ingin menambah layanan untuk pelanggan yang sama, atau pakai Nomor HP lain."
                             );
                         }
+                        try {
+                            \App\Services\CRM\CustomerValidationService::validateName($this->new_customer_name, $existing->id);
+                        } catch (\InvalidArgumentException $e) {
+                            throw new \DomainException($e->getMessage());
+                        }
                         $customer = $existing;
                         $customer->update([
                             'name' => $this->new_customer_name ?: $customer->name,
@@ -952,6 +957,11 @@ class Wizard extends Component
                         ]);
                         $customer->refresh();
                     } else {
+                        try {
+                            \App\Services\CRM\CustomerValidationService::validateName($this->new_customer_name);
+                        } catch (\InvalidArgumentException $e) {
+                            throw new \DomainException($e->getMessage());
+                        }
                         $customerCode = \App\Services\CRM\CustomerCodeGenerator::generate();
                         $customer = Customer::create([
                             'code' => $customerCode,

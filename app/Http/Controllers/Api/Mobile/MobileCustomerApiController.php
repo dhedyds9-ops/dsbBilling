@@ -445,6 +445,11 @@ class MobileCustomerApiController extends Controller
                 'message' => 'Pelanggan berhasil didaftarkan dan layanan PPPoE aktif.',
                 'data' => $result,
             ], 201);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
         } catch (\Throwable $e) {
             // Fallback manual creation if activation service encounters external dependency failure
             $customer = DB::transaction(function () use ($data, $user, $validated) {

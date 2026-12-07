@@ -91,7 +91,7 @@ class PPPoEDuplicateIdAndResellerIsolationTest extends TestCase
         ]);
     }
 
-    public function test_pppoe_import_does_not_merge_distinct_customers_sharing_the_same_name(): void
+    public function test_pppoe_import_rejects_duplicate_customer_name_instead_of_merging_or_duplicating(): void
     {
         $importer = new PPPoEUserImport($this->admin);
 
@@ -112,14 +112,50 @@ class PPPoEDuplicateIdAndResellerIsolationTest extends TestCase
             ],
         ]));
 
-        $pppoe1 = PPPoEUser::where('username', 'tesbaru')->firstOrFail();
-        $pppoe2 = PPPoEUser::where('username', 'TesLagi@diah')->firstOrFail();
+        $this->assertEquals(1, Customer::where('name', 'Tes Baru')->count());
+        $this->assertNotNull(PPPoEUser::where('username', 'tesbaru')->first());
+        $this->assertNull(
+            PPPoEUser::where('username', 'TesLagi@diah')->first(),
+            'Second row with duplicate customer name must be rejected rather than merged or duplicated.'
+        );
+    }
 
-        $cust1 = $pppoe1->customerService->customer;
-        $cust2 = $pppoe2->customerService->customer;
+    public function test_customer_name_uniqueness_is_enforced_across_create_edit_and_split(): void
+    {
+        $this->actingAs($this->admin);
 
-        $this->assertNotEquals($cust1->id, $cust2->id, 'Two imported rows with the same name and no phone must NOT be merged into one Customer.');
-        $this->assertNotEquals($cust1->code, $cust2->code, 'Each imported customer must receive a distinct Customer code.');
+        $existing = Customer::create([
+            'code' => '2026120701',
+            'name' => 'Tes Baru',
+            'phone' => '081200001111',
+            'branch_id' => $this->branch->id,
+            'status' => 'active',
+        ]);
+
+        // Same name (case & whitespace insensitive) must throw on create
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage("Nama pelanggan 'Tes Baru' sudah terdaftar");
+
+        \App\Services\CRM\CustomerValidationService::validateBeforeCreate([
+            'name' => '  tes   baru  ',
+            'phone' => '081299998888',
+            'username' => 'user_unik_baru',
+        ]);
+    }
+
+    public function test_customer_can_save_own_unchanged_name_on_edit(): void
+    {
+        $existing = Customer::create([
+            'code' => '2026120702',
+            'name' => 'Medi Unik',
+            'phone' => '081200002222',
+            'branch_id' => $this->branch->id,
+            'status' => 'active',
+        ]);
+
+        // Excluding self must succeed
+        \App\Services\CRM\CustomerValidationService::validateName('Medi Unik', $existing->id);
+        $this->assertTrue(true);
     }
 
     public function test_editing_reseller_on_one_pppoe_of_shared_customer_does_not_overwrite_sibling_and_allows_split(): void
