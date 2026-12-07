@@ -41,9 +41,9 @@ final class InvoicePaidListener
         }
 
         /** @var Invoice|null $invoice */
-        $invoice = Invoice::query()->where('uuid', $invoiceUuid)->first();
+        $invoice = Invoice::withoutGlobalScopes()->where('uuid', $invoiceUuid)->first();
         if (!$invoice && $customerId > 0) {
-            $invoice = Invoice::query()
+            $invoice = Invoice::withoutGlobalScopes()
                 ->where('customer_id', $customerId)
                 ->orderBy('due_date', 'desc')
                 ->first();
@@ -53,13 +53,13 @@ final class InvoicePaidListener
             return;
         }
 
-        $customer = Customer::query()->find((int)$invoice->customer_id);
+        $customer = Customer::withoutGlobalScopes()->find((int)$invoice->customer_id);
         if (!$customer) {
             Log::warning('[InvoicePaidListener] Customer tidak ditemukan', ['customer_id' => $invoice->customer_id]);
         } else {
             // Pastikan Customer dan CustomerServices terupdate aktif
             $customer->update(['status' => 'active']);
-            \App\Models\Customer\CustomerService::where('customer_id', $customer->id)->update([
+            \App\Models\Customer\CustomerService::withoutGlobalScopes()->where('customer_id', $customer->id)->update([
                 'status' => 'active',
                 'suspended_at' => null,
                 'reactivation_status' => 'success',
@@ -67,9 +67,9 @@ final class InvoicePaidListener
         }
 
         // 1. Temukan PPPoEUsers aktif / suspended dari subscription milik customer
-        $pppoeUsers = PPPoEUser::query()
-            ->whereHas('customerService', function ($q) use ($customer) {
-                $q->where('customer_id', (int)($customer?->id ?? $invoice->customer_id));
+        $pppoeUsers = PPPoEUser::withoutGlobalScopes()
+            ->whereHas('customerService', function ($q) use ($customer, $invoice) {
+                $q->withoutGlobalScopes()->where('customer_id', (int)($customer?->id ?? $invoice->customer_id));
             })
             ->whereIn('status', ['suspended', 'active'])
             ->get();

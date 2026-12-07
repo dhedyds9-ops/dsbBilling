@@ -18,7 +18,10 @@ class Show extends AdminComponent
         $isReseller = $user && ($user->hasRole('reseller') || !empty($user->getEffectiveResellerId()));
 
         $this->invoiceId = $id;
-        $this->invoice = Invoice::withoutGlobalScopes()->withTrashed()->with(['customer', 'items', 'payments'])->find($id);
+        $this->invoice = Invoice::withoutGlobalScopes()
+            ->withTrashed()
+            ->with(['customer' => fn($q) => $q->withoutGlobalScopes(), 'items', 'payments'])
+            ->find($id);
 
         if (!$this->invoice) {
             session()->flash('error', "Invoice #{$id} tidak ditemukan atau telah dihapus.");
@@ -194,7 +197,10 @@ class Show extends AdminComponent
             session()->flash('success', 'Pembayaran berhasil ditambahkan!');
             $this->showPaymentModal = false;
 
-            $this->invoice = Invoice::withTrashed()->with(['customer', 'items', 'payments'])->find($this->invoiceId);
+            $this->invoice = Invoice::withoutGlobalScopes()
+                ->withTrashed()
+                ->with(['customer' => fn($q) => $q->withoutGlobalScopes(), 'items', 'payments'])
+                ->find($this->invoiceId);
         } catch (\Exception $e) {
             session()->flash('error', 'Gagal memproses pembayaran: ' . $e->getMessage());
         }

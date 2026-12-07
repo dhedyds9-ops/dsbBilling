@@ -180,15 +180,17 @@ class Index extends BaseBillingComponent
     
     public function openPaymentModal($id)
     {
-        $invoice = Invoice::withoutGlobalScopes()->find($id);
+        $invoice = Invoice::withoutGlobalScopes()
+            ->with(['customer' => fn($q) => $q->withoutGlobalScopes()])
+            ->find($id);
         if (!$invoice) {
             session()->flash('error', "Invoice #{$id} tidak ditemukan.");
             return;
         }
-        $this->authorize('view', $invoice);
+        $this->authorize('update', $invoice);
         
         $this->paymentInvoiceId = $invoice->id;
-        $this->paymentInvoiceTotal = $invoice->total_amount - $invoice->paid_amount;
+        $this->paymentInvoiceTotal = max(0, (float) $invoice->total_amount - (float) $invoice->paid_amount);
         $this->paymentAmount = $this->paymentInvoiceTotal;
         $this->paymentMethod = 'cash';
         $this->paymentReference = 'MANUAL-' . now()->format('YmdHi');
@@ -206,7 +208,8 @@ class Index extends BaseBillingComponent
     {
         if (empty($this->selected)) return;
         
-        $invoices = Invoice::whereIn('id', array_map('intval', $this->selected))
+        $invoices = $this->buildScopedQuery()
+            ->whereIn('invoices.id', array_map('intval', $this->selected))
             ->whereIn('status', ['unpaid', 'pending', 'partial', 'overdue'])
             ->get();
             
@@ -236,9 +239,17 @@ class Index extends BaseBillingComponent
             
             if ($this->paymentInvoiceId) {
                 // Single Payment
-                $invoice = Invoice::withoutGlobalScopes()->find($this->paymentInvoiceId);
+                $invoice = Invoice::withoutGlobalScopes()
+                    ->with(['customer' => fn($q) => $q->withoutGlobalScopes()])
+                    ->find($this->paymentInvoiceId);
                 if (!$invoice) {
                     session()->flash('error', "Invoice #{$this->paymentInvoiceId} tidak ditemukan.");
+                    $this->closePaymentModal();
+                    return;
+                }
+                $this->authorize('update', $invoice);
+                if ($invoice->status === 'paid') {
+                    session()->flash('warning', "Invoice {$invoice->invoice_number} sudah lunas.");
                     $this->closePaymentModal();
                     return;
                 }
@@ -259,9 +270,13 @@ class Index extends BaseBillingComponent
                 return redirect()->route($redirectRoute, $this->paymentInvoiceId);
             } else {
                 // Bulk Payment
-                $invoices = Invoice::whereIn('id', array_map('intval', $this->selected))
+                $invoices = $this->buildScopedQuery()
+                    ->whereIn('invoices.id', array_map('intval', $this->selected))
                     ->whereIn('status', ['unpaid', 'pending', 'partial', 'overdue'])
                     ->get();
+                foreach ($invoices as $bulkInv) {
+                    $this->authorize('update', $bulkInv);
+                }
                 
                 if ($invoices->isEmpty()) {
                     session()->flash('warning', 'Tidak ada tagihan yang bisa dibayar.');

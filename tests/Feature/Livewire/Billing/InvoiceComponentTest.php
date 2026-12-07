@@ -61,4 +61,56 @@ class InvoiceComponentTest extends TestCase
             ->set('search', 'SEARCHME')
             ->assertSee('INV-2026-SEARCHME');
     }
+
+    public function test_reseller_can_open_and_submit_cash_payment_and_modal_calls_wire_before_clearing_active_item()
+    {
+        $resellerRole = \App\Models\Role::firstOrCreate(
+            ['name' => 'reseller'],
+            ['display_name' => 'Reseller', 'description' => 'Reseller Role']
+        );
+        $reseller = User::factory()->create(['is_active' => true]);
+        $reseller->roles()->attach($resellerRole);
+
+        $customer = Customer::create([
+            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'code' => 'CUST-RES-CASH',
+            'name' => 'Dedi Surya Cash',
+            'phone' => '081234567891',
+            'email' => 'dedi-cash@example.com',
+            'status' => 'active',
+            'reseller_id' => $reseller->id,
+        ]);
+
+        // Invoice with reseller_id omitted/null on invoice row, owned via customer->reseller_id
+        $invoice = Invoice::create([
+            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'customer_id' => $customer->id,
+            'invoice_number' => 'INV-20261207-CASH',
+            'status' => 'unpaid',
+            'billing_period' => '2026-12',
+            'issue_date' => now(),
+            'due_date' => now()->addDays(7),
+            'total_amount' => 150000,
+            'paid_amount' => 0,
+        ]);
+
+        // Ensure quick modal Blade button evaluates $wire.openPaymentModal(activeItem.id) BEFORE closeQuickModal()
+        $bladeSource = file_get_contents(resource_path('views/livewire/billing/invoice/index.blade.php'));
+        $this->assertStringContainsString('$wire.openPaymentModal(activeItem.id); closeQuickModal();', $bladeSource);
+        $this->assertStringNotContainsString('closeQuickModal(); $wire.openPaymentModal(activeItem.id)', $bladeSource);
+
+        Livewire::actingAs($reseller)
+            ->test(InvoiceIndex::class)
+            ->call('openPaymentModal', $invoice->id)
+            ->assertSet('showPaymentModal', true)
+            ->assertSet('paymentInvoiceId', $invoice->id)
+            ->assertSet('paymentMethod', 'cash')
+            ->assertSet('paymentAmount', 150000)
+            ->call('submitPayment')
+            ->assertRedirect(route('reseller-portal.billing.invoices.show', $invoice->id));
+
+        $fresh = $invoice->fresh();
+        $this->assertEquals('paid', $fresh->status);
+        $this->assertEquals(150000.0, (float) $fresh->paid_amount);
+    }
 }

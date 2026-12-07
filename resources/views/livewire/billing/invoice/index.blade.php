@@ -17,6 +17,25 @@
     @endsection
 
     <div class="space-y-4">
+        @if(session()->has('success'))
+            <div class="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-sm flex items-center gap-2">
+                <span class="material-symbols-outlined notranslate text-base" translate="no">check_circle</span>
+                <span>{{ session('success') }}</span>
+            </div>
+        @endif
+        @if(session()->has('error'))
+            <div class="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-sm flex items-center gap-2">
+                <span class="material-symbols-outlined notranslate text-base" translate="no">error</span>
+                <span>{{ session('error') }}</span>
+            </div>
+        @endif
+        @if(session()->has('warning'))
+            <div class="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-sm flex items-center gap-2">
+                <span class="material-symbols-outlined notranslate text-base" translate="no">warning</span>
+                <span>{{ session('warning') }}</span>
+            </div>
+        @endif
+
         {{-- KPI CARDS --}}
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
             {{-- Outstanding / Belum Lunas --}}
@@ -348,7 +367,7 @@
     <x-quick-action-modal>
         <div class="space-y-3">
             <template x-if="activeItem.can_pay">
-                <button type="button" @click="closeQuickModal(); $wire.openPaymentModal(activeItem.id)" class="w-full flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition shadow-sm cursor-pointer">
+                <button type="button" @click="$wire.openPaymentModal(activeItem.id); closeQuickModal();" class="w-full flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition shadow-sm cursor-pointer">
                     <span class="material-symbols-outlined notranslate text-base" translate="no">payments</span>
                     <span>💵 Tandai Lunas / Bayar</span>
                 </button>
