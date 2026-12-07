@@ -2,12 +2,12 @@
 
 return [
     'staff' => [
-        'latest_version_code' => 10141,
-        'latest_version_name' => '1.1.41',
+        'latest_version_code' => 10142,
+        'latest_version_name' => '1.1.42',
         'minimum_supported_code' => 1,
         'apk_filename' => 'dsbilling-staff.apk',
         'download_url' => env('APP_URL', 'https://winets.mstore.id') . '/download-app/staff.apk',
-        'release_notes' => "dsBilling Staff & Reseller v1.1.41:\n- Struk Digital Gaya DANA: Tampilan bukti pembayaran lunas modern lengkap dengan info metode bayar, kasir, pelanggan, dan paket.\n- Kirim Struk via WhatsApp: Ekspor struk ke gambar PNG dan kirim langsung ke WhatsApp pelanggan setelah pembayaran tunai maupun dari daftar tagihan lunas.",
+        'release_notes' => "dsBilling Staff & Reseller v1.1.42:\n- Logo Struk Lebih Jelas: Menampilkan logo perusahaan berukuran besar tanpa teks nama company ganda.\n- Pesan WhatsApp Ringkas: Caption pengiriman struk WA disederhanakan menjadi 'Bukti pembayaran Lunas'.",
     ],
     'customer' => [
         'latest_version_code' => 10114,
