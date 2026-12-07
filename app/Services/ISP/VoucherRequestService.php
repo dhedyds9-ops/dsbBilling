@@ -5,6 +5,7 @@ namespace App\Services\ISP;
 use App\Models\ISP\ServiceProfile;
 use App\Models\ISP\VoucherRequest;
 use App\Models\User;
+use App\Services\Keuangan\ResellerCommissionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Src\Domain\Voucher\Actions\GenerateVoucherAction;
@@ -24,9 +25,10 @@ class VoucherRequestService
             $serviceProfile = ServiceProfile::withoutGlobalScope('reseller_isolation')->findOrFail($data['service_profile_id']);
             $quantity = (int) ($data['quantity'] ?? 50);
 
-            // Calculate unit price (retail) and cost price (reseller modal)
+            // Calculate unit price (retail) and cost price (reseller modal via SSOT commission resolver)
             $unitPrice = (float) ($serviceProfile->promo_price ?: ($serviceProfile->base_price ?: ($serviceProfile->price ?: 0)));
-            $costPrice = (float) ($serviceProfile->reseller_price ?: ($serviceProfile->cost_price ?: $unitPrice));
+            $explicitResellerPrice = (float) ($serviceProfile->reseller_price ?: ($serviceProfile->cost_price ?: 0));
+            $costPrice = app(ResellerCommissionService::class)->resolveResellerSettlementPrice($unitPrice, $explicitResellerPrice, $reseller);
             $totalAmount = $costPrice * $quantity;
 
             // Generate unique request number VR-YYYYMMDD-XXXX
@@ -75,6 +77,15 @@ class VoucherRequestService
                 throw new \DomainException("Hanya permintaan berstatus 'pending' yang dapat disetujui.");
             }
 
+            $resellerMargin = max(0.0, round((float) $request->unit_price - (float) $request->cost_price, 2));
+            if ($resellerMargin <= 0 && (float) $request->unit_price > 0) {
+                $resellerMargin = app(ResellerCommissionService::class)->calculateCommission(
+                    (float) $request->unit_price,
+                    (float) $request->cost_price,
+                    $request->reseller
+                );
+            }
+
             $attrs = [
                 'type' => 'hotspot',
                 'service_profile_id' => $request->service_profile_id,
@@ -84,7 +95,7 @@ class VoucherRequestService
                 'code_combination' => $options['code_combination'] ?? 'uppercase_alphanumeric',
                 'length' => (int) ($options['length'] ?? 6),
                 'prefix' => $options['prefix'] ?? '',
-                'fee_seller' => (float) $request->cost_price,
+                'fee_seller' => $resellerMargin,
                 'notes' => "Request #{$request->request_no} Reseller #{$request->reseller_id}",
             ];
 

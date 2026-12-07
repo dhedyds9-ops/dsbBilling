@@ -29,6 +29,7 @@ class Create extends AdminComponent
     public $notes;
     public $branch_id = null;
     public $wilayah = '';
+    public $commission_percent = null;
     public $selectedRoles = '';
     
     public bool $custom_permissions = false;
@@ -242,6 +243,7 @@ class Create extends AdminComponent
             'is_active' => 'required|boolean',
             'password' => 'required|min:8|confirmed',
             'notes' => 'nullable|string',
+            'commission_percent' => 'nullable|numeric|min:0|max:100',
             'selectedRoles' => 'required|exists:roles,id',
         ]);
 
@@ -306,6 +308,7 @@ class Create extends AdminComponent
             'notes' => $this->notes,
             'branch_id' => $this->branch_id ?: null,
             'wilayah' => $this->wilayah ? trim($this->wilayah) : null,
+            'commission_percent' => ($this->commission_percent !== '' && $this->commission_percent !== null) ? round((float) $this->commission_percent, 2) : null,
             'avatar' => $avatarPath,
             'balance' => 0,
             'is_balance_active' => 1,

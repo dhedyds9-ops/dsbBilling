@@ -35,6 +35,7 @@ class Edit extends AdminComponent
     public $selectedRoles = '';
     
     public $balance;
+    public $commission_percent;
     public $is_balance_active;
     public $is_topup_enabled;
     public $ubah_saldo;
@@ -164,6 +165,7 @@ class Edit extends AdminComponent
         $this->wilayah = $this->user->wilayah;
         
         $this->balance = $this->user->balance;
+        $this->commission_percent = $this->user->commission_percent;
         $this->is_balance_active = $this->user->is_balance_active;
         $this->is_topup_enabled = $this->user->is_topup_enabled;
         
@@ -299,6 +301,7 @@ class Edit extends AdminComponent
             'is_balance_active' => 'boolean',
             'is_topup_enabled' => 'boolean',
             'ubah_saldo' => 'nullable|numeric',
+            'commission_percent' => 'nullable|numeric|min:0|max:100',
         ];
 
         if ($this->password) {
@@ -376,6 +379,7 @@ class Edit extends AdminComponent
             'notes' => $this->notes,
             'branch_id' => $this->branch_id ?: null,
             'wilayah' => $this->wilayah ? trim($this->wilayah) : null,
+            'commission_percent' => ($this->commission_percent !== '' && $this->commission_percent !== null) ? round((float) $this->commission_percent, 2) : null,
             'is_balance_active' => $this->is_balance_active,
             'is_topup_enabled' => $this->is_topup_enabled,
         ];

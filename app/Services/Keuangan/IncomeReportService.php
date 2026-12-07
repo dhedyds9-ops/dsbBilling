@@ -59,6 +59,7 @@ class IncomeReportService
 
             $invoices = $query->latest('updated_at')->get();
             $calc = new \App\Services\Keuangan\SettlementCalculator();
+            $commissionSvc = app(\App\Services\Keuangan\ResellerCommissionService::class);
 
             foreach ($invoices as $invoice) {
                 $payment = $invoice->payments->sortByDesc('paid_at')->first();
@@ -67,13 +68,19 @@ class IncomeReportService
                 $hargaPpn = (float)$invoice->total_amount;
                 $feeSeller = 0;
                 $hasReseller = !empty($invoice->customer?->reseller_id) || !empty($invoice->reseller_id) || !empty($invoice->customer?->created_by);
+                $resellerUser = $hasReseller
+                    ? ($invoice->customer?->reseller ?? $invoice->reseller ?? $invoice->customer?->createdBy)
+                    : null;
                 
                 foreach ($invoice->items as $item) {
                     $qty = max(1, (int) $item->quantity);
                     $unitPrice = (float) $item->unit_price;
                     $ownerPrice = (float) $item->owner_settlement_price;
                     $branchPrice = (float) $item->branch_settlement_price;
-                    $resellerPrice = $hasReseller ? (float) $item->reseller_settlement_price : $unitPrice;
+                    $rawResellerPrice = (float) $item->reseller_settlement_price;
+                    $resellerPrice = $hasReseller
+                        ? $commissionSvc->resolveResellerSettlementPrice($unitPrice, $rawResellerPrice, $resellerUser)
+                        : $rawResellerPrice;
 
                     $allocation = $calc->calculateItem(
                         $unitPrice,
@@ -217,8 +224,12 @@ class IncomeReportService
                 if ($hasReseller) {
                     if (!empty($voucher->fee_seller) && (float)$voucher->fee_seller > 0) {
                         $feeSeller = (float)$voucher->fee_seller;
-                    } elseif ($resellerPrice > 0 && $resellerPrice < $basePrice) {
-                        $feeSeller = max(0, $basePrice - $resellerPrice);
+                    } else {
+                        $feeSeller = app(\App\Services\Keuangan\ResellerCommissionService::class)->calculateCommission(
+                            $basePrice,
+                            $resellerPrice,
+                            $resellerUser
+                        );
                     }
                 }
                 $profit = max(0, $basePrice - $feeSeller);

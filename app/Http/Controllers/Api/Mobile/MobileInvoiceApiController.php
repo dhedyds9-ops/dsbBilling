@@ -49,11 +49,17 @@ class MobileInvoiceApiController extends Controller
                           }
                       ]);
                 },
+                'customerService' => function ($q) {
+                    $q->withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+                      ->with(['serviceProfile', 'pppoeUser', 'hotspotUser']);
+                },
                 'items',
                 'payments' => function ($q) {
                     $q->withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
-                      ->whereIn('status', ['paid', 'success', 'approved']);
-                }
+                      ->whereIn('status', ['paid', 'success', 'approved'])
+                      ->with('createdBy');
+                },
+                'reseller',
             ]);
 
         // Reseller or Branch scoping
@@ -127,7 +133,7 @@ class MobileInvoiceApiController extends Controller
 
         $items = collect($paginator->items())->map(function (Invoice $inv) {
             $cust = $inv->customer;
-            $primaryService = $cust?->customerServices?->first();
+            $primaryService = $inv->customerService ?? $cust?->customerServices?->first();
             $username = $primaryService?->username
                 ?? $primaryService?->pppoeUser?->username
                 ?? $primaryService?->hotspotUser?->username;
@@ -139,6 +145,10 @@ class MobileInvoiceApiController extends Controller
             $paidAtStr = $latestPayment?->paid_at
                 ? Carbon::parse($latestPayment->paid_at)->format('d/m/Y H:i')
                 : ($latestPayment?->created_at ? Carbon::parse($latestPayment->created_at)->format('d/m/Y H:i') : null);
+            $paymentMethod = $latestPayment?->method
+                ?: ($latestPayment?->gateway ?: (strtolower((string) $inv->status) === 'paid' ? 'cash' : null));
+            $cashierName = $latestPayment?->createdBy?->name
+                ?: ($inv->reseller?->name ?? null);
 
             $periodStr = $inv->issue_date
                 ? $inv->issue_date->translatedFormat('F Y')
@@ -155,6 +165,7 @@ class MobileInvoiceApiController extends Controller
                 'customer_id' => $inv->customer_id,
                 'customer_name' => $cust?->name ?: 'Pelanggan',
                 'customer_code' => $cust?->code ?: '-',
+                'customer_phone' => $cust?->phone ?: null,
                 'pppoe_username' => $username,
                 'service_profile_name' => $packageName,
                 'period' => $periodStr,
@@ -164,6 +175,8 @@ class MobileInvoiceApiController extends Controller
                 'status' => $statusLabel,
                 'due_date' => $inv->due_date ? $inv->due_date->translatedFormat('d F Y') : '-',
                 'paid_at' => $paidAtStr,
+                'payment_method' => $paymentMethod,
+                'cashier_name' => $cashierName,
                 'description' => "Tagihan {$packageName} - {$cust?->name}",
                 'notes' => $inv->notes ?? null,
             ];
@@ -259,6 +272,8 @@ class MobileInvoiceApiController extends Controller
                         'paid_amount' => (float) ($inv?->paid_amount ?? $existingPayment->amount),
                         'payment_id' => $existingPayment->id,
                         'paid_at' => ($existingPayment->paid_at ?? now())->format('d/m/Y H:i'),
+                        'payment_method' => $existingPayment->method ?: ($existingPayment->gateway ?: 'cash'),
+                        'cashier_name' => $existingPayment->createdBy?->name ?: ($user?->name ?? 'Kasir'),
                     ],
                 ]);
             }
@@ -309,6 +324,8 @@ class MobileInvoiceApiController extends Controller
                                 'paid_amount' => (float) $invoice->paid_amount,
                                 'payment_id' => $existingPayment->id,
                                 'paid_at' => ($existingPayment->paid_at ?? now())->format('d/m/Y H:i'),
+                                'payment_method' => $existingPayment->method ?: ($existingPayment->gateway ?: 'cash'),
+                                'cashier_name' => $existingPayment->createdBy?->name ?: ($user?->name ?? 'Kasir'),
                             ],
                         ]);
                     }
@@ -340,6 +357,8 @@ class MobileInvoiceApiController extends Controller
                         'paid_amount' => (float) $invoice->paid_amount,
                         'payment_id' => $payment->id ?? null,
                         'paid_at' => Carbon::now()->format('d/m/Y H:i'),
+                        'payment_method' => $payment->method ?: 'cash',
+                        'cashier_name' => $user?->name ?? 'Kasir',
                     ],
                 ]);
             });

@@ -138,7 +138,7 @@ class VoucherRequestTest extends TestCase
         $sampleVoucher = Voucher::find($updated->generated_voucher_ids[0]);
         $this->assertStringStartsWith('TEST', $sampleVoucher->code);
         $this->assertEquals($this->reseller->id, $sampleVoucher->reseller_id);
-        $this->assertEquals(7000, (float) $sampleVoucher->fee_seller);
+        $this->assertEquals(3000, (float) $sampleVoucher->fee_seller);
     }
 
     public function test_admin_approves_digital_voucher_request_marks_completed(): void

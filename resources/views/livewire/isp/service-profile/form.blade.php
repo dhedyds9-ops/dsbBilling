@@ -254,14 +254,28 @@
                         </label>
                     </div>
 
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="grid grid-cols-1 {{ $isAdministrator ? 'md:grid-cols-3' : 'md:grid-cols-1' }} gap-6">
                         @if($isAdministrator)
                             <!-- Harga Owner dihapus dari UI (dibuat 0 di background) -->
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Persentase Komisi Reseller (%)</label>
+                                <div class="relative">
+                                    <input type="number" wire:model.live.debounce.300ms="commission_percent" min="0" max="100" step="0.1" @disabled($is_free) placeholder="15"
+                                           class="w-full pl-4 pr-10 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 dark:bg-slate-800 dark:disabled:bg-slate-800 disabled:cursor-not-allowed transition-all dark:bg-slate-900 dark:text-slate-100">
+                                    <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-emerald-600 dark:text-emerald-400 font-bold text-sm">%</span>
+                                </div>
+                                <p class="text-[10px] text-slate-500 mt-1.5 leading-relaxed">
+                                    Ubah % untuk menghitung otomatis Harga Beli Reseller.<br>
+                                    <span class="font-semibold text-emerald-600 dark:text-emerald-400">
+                                        Estimasi Komisi: Rp {{ number_format(max(0, (float)($base_price ?? 0) - (float)($reseller_price ?? 0)), 0, ',', '.') }}
+                                    </span>
+                                </p>
+                            </div>
                             <div>
                                 <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Harga Beli Reseller <span class="text-red-500">*</span></label>
                                 <div class="relative">
                                     <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500 dark:text-slate-400 font-medium">Rp</span>
-                                    <input type="number" wire:model="reseller_price" min="0" @disabled($is_free) placeholder="120000" 
+                                    <input type="number" wire:model.live.debounce.300ms="reseller_price" min="0" @disabled($is_free) placeholder="120000" 
                                            class="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 dark:bg-slate-800 dark:disabled:bg-slate-800 disabled:cursor-not-allowed transition-all dark:bg-slate-900 dark:text-slate-100">
                                 </div>
                                 <p class="text-[10px] text-slate-500 mt-1.5 leading-relaxed">Harga modal ke Reseller.<br><span class="font-semibold text-emerald-600 dark:text-emerald-400">Komisi = Harga Jual - Harga Beli Reseller</span>.</p>
@@ -272,7 +286,7 @@
                             <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Harga Jual (User) <span class="text-red-500">*</span></label>
                             <div class="relative">
                                 <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500 dark:text-slate-400 font-medium">Rp</span>
-                                <input type="number" wire:model="base_price" min="0" @disabled($is_free) placeholder="150000" 
+                                <input type="number" wire:model.live.debounce.300ms="base_price" min="0" @disabled($is_free) placeholder="150000" 
                                        class="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 dark:bg-slate-800 dark:disabled:bg-slate-800 disabled:cursor-not-allowed transition-all dark:bg-slate-900 dark:text-slate-100">
                             </div>
                             <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">Harga akhir tagihan yang dibayarkan pelanggan.</p>

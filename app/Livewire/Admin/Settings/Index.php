@@ -21,6 +21,7 @@ class Index extends AdminComponent
     public $invoice_due_days;
     public $tax_percent;
     public $late_fee_percent;
+    public $reseller_commission_percent;
     public $currency;
 
     // Notification
@@ -50,6 +51,7 @@ class Index extends AdminComponent
         $this->invoice_due_days = Setting::getValue('billing.due_days', 7);
         $this->tax_percent = Setting::getValue('tax_percent', 0);
         $this->late_fee_percent = Setting::getValue('late_fee_percent', 0);
+        $this->reseller_commission_percent = Setting::getValue('reseller_commission_percent', 0);
         $this->currency = Setting::getValue('currency', 'IDR');
 
         // Notification
@@ -70,6 +72,7 @@ class Index extends AdminComponent
             'invoice_due_days' => 'nullable|integer|min:1|max:365',
             'tax_percent' => 'nullable|numeric|min:0|max:100',
             'late_fee_percent' => 'nullable|numeric|min:0|max:100',
+            'reseller_commission_percent' => 'nullable|numeric|min:0|max:100',
             'currency' => 'nullable|string|max:10',
             'notif_invoice_before_days' => 'nullable|integer|min:0|max:30',
             'notif_isolir_before_days' => 'nullable|integer|min:0|max:30',
@@ -108,6 +111,7 @@ class Index extends AdminComponent
             'invoice_due_days' => 'nullable|integer|min:1',
             'tax_percent' => 'nullable|numeric|min:0|max:100',
             'late_fee_percent' => 'nullable|numeric|min:0|max:100',
+            'reseller_commission_percent' => 'nullable|numeric|min:0|max:100',
             'currency' => 'nullable|string|max:10',
         ]);
 
@@ -116,6 +120,7 @@ class Index extends AdminComponent
             'billing.due_days' => $this->invoice_due_days,
             'tax_percent' => $this->tax_percent,
             'late_fee_percent' => $this->late_fee_percent,
+            'reseller_commission_percent' => ($this->reseller_commission_percent !== '' && $this->reseller_commission_percent !== null) ? (float) $this->reseller_commission_percent : 0,
             'currency' => $this->currency,
         ], 'billing');
 

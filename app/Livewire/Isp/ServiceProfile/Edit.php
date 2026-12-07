@@ -46,6 +46,7 @@ class Edit extends AdminComponent
     public $base_price = 0;
     public $owner_price = 0;
     public $reseller_price = 0;
+    public $commission_percent = 0;
     public $is_free = false;
     
     // Validity
@@ -90,6 +91,9 @@ class Edit extends AdminComponent
         $this->owner_price = $this->profile->owner_price ?? 0;
         $this->reseller_price = $this->profile->reseller_price ?? 0;
         $this->is_free = $this->profile->is_free ?? false;
+        $this->commission_percent = $this->is_free
+            ? 0
+            : app(\App\Services\Keuangan\ResellerCommissionService::class)->inferPercentFromPrices((float) $this->base_price, (float) $this->reseller_price);
         
         // Package type
         $this->package_type = $this->profile->package_type ?? 'unlimited';
@@ -143,6 +147,7 @@ class Edit extends AdminComponent
             $this->base_price = 0;
             $this->owner_price = 0;
             $this->reseller_price = 0;
+            $this->commission_percent = 0;
         }
     }
 
@@ -152,6 +157,15 @@ class Edit extends AdminComponent
             $this->base_price = 0;
             $this->owner_price = 0;
             $this->reseller_price = 0;
+            $this->commission_percent = 0;
+            return;
+        }
+
+        $commissionSvc = app(\App\Services\Keuangan\ResellerCommissionService::class);
+        if ($property === 'commission_percent' || ($property === 'base_price' && (float) $this->commission_percent > 0)) {
+            $this->reseller_price = $commissionSvc->calculateResellerBuyPriceFromPercent((float) $this->base_price, (float) $this->commission_percent);
+        } elseif ($property === 'reseller_price') {
+            $this->commission_percent = $commissionSvc->inferPercentFromPrices((float) $this->base_price, (float) $this->reseller_price);
         }
 
         if ($property === 'enable_burst' && $this->enable_burst) {

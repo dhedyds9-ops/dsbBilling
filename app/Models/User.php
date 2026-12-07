@@ -39,6 +39,7 @@ class User extends Authenticatable
         'identity_number',
         'address',
         'balance',
+        'commission_percent',
         'is_balance_active',
         'is_topup_enabled',
         'notes',
@@ -87,7 +88,16 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password_changed_at' => 'datetime',
             'password' => 'hashed',
+            'commission_percent' => 'float',
         ];
+    }
+
+    /**
+     * Effective commission percentage for this user/reseller (override or global default).
+     */
+    public function getEffectiveCommissionPercent(): float
+    {
+        return app(\App\Services\Keuangan\ResellerCommissionService::class)->resolveEffectivePercent($this);
     }
 
     public function employee()

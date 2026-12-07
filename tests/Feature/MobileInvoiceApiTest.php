@@ -50,6 +50,7 @@ class MobileInvoiceApiTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.0.invoice_number', 'INV-TEST-0001')
+            ->assertJsonPath('data.0.customer_phone', '081234567890')
             ->assertJsonPath('data.0.status', 'unpaid');
 
         // 2. Customer specific invoices endpoint
@@ -58,7 +59,8 @@ class MobileInvoiceApiTest extends TestCase
 
         $custResponse->assertStatus(200)
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.0.invoice_number', 'INV-TEST-0001');
+            ->assertJsonPath('data.0.invoice_number', 'INV-TEST-0001')
+            ->assertJsonPath('data.0.customer_phone', '081234567890');
 
         // 3. Pay cash
         $payResponse = $this->actingAs($reseller, 'sanctum')
@@ -67,9 +69,23 @@ class MobileInvoiceApiTest extends TestCase
             ]);
 
         $payResponse->assertStatus(200)
-            ->assertJsonPath('success', true);
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.payment_method', 'cash')
+            ->assertJsonPath('data.cashier_name', $reseller->name);
 
         $this->assertEquals('paid', $invoice->fresh()->status);
+
+        // 4. Paid invoice list includes payment receipt metadata
+        $paidListResponse = $this->actingAs($reseller, 'sanctum')
+            ->getJson('/api/mobile/invoices?status=paid');
+
+        $paidListResponse->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.0.invoice_number', 'INV-TEST-0001')
+            ->assertJsonPath('data.0.status', 'paid')
+            ->assertJsonPath('data.0.customer_phone', '081234567890')
+            ->assertJsonPath('data.0.payment_method', 'cash')
+            ->assertJsonPath('data.0.cashier_name', $reseller->name);
     }
 
     public function test_technician_cannot_list_or_pay_invoices(): void

@@ -43,6 +43,7 @@ class Create extends AdminComponent
     public $base_price = 0;
     public $owner_price = 0;
     public $reseller_price = 0;
+    public $commission_percent = 0;
     public $is_free = false;
     
     // Validity
@@ -75,6 +76,7 @@ class Create extends AdminComponent
 
         $this->activeModule = 'isp';
         $this->activePage = 'service-profiles';
+        $this->commission_percent = app(\App\Services\Keuangan\ResellerCommissionService::class)->getGlobalCommissionPercent();
         $this->breadcrumbs = [
             ['label' => 'Dashboard', 'url' => route('dashboard')],
             ['label' => 'Paket Internet', 'url' => route('isp.service-profiles.index')],
@@ -88,6 +90,7 @@ class Create extends AdminComponent
             $this->base_price = 0;
             $this->owner_price = 0;
             $this->reseller_price = 0;
+            $this->commission_percent = 0;
         }
     }
 
@@ -97,6 +100,15 @@ class Create extends AdminComponent
             $this->base_price = 0;
             $this->owner_price = 0;
             $this->reseller_price = 0;
+            $this->commission_percent = 0;
+            return;
+        }
+
+        $commissionSvc = app(\App\Services\Keuangan\ResellerCommissionService::class);
+        if ($property === 'commission_percent' || ($property === 'base_price' && (float) $this->commission_percent > 0)) {
+            $this->reseller_price = $commissionSvc->calculateResellerBuyPriceFromPercent((float) $this->base_price, (float) $this->commission_percent);
+        } elseif ($property === 'reseller_price') {
+            $this->commission_percent = $commissionSvc->inferPercentFromPrices((float) $this->base_price, (float) $this->reseller_price);
         }
 
         if ($property === 'enable_burst' && $this->enable_burst) {

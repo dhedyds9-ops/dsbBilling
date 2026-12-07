@@ -119,32 +119,8 @@ class InvoiceService
             ]);
             $sp = $customerService?->serviceProfile
                 ?? ($customer && $customer->customerServices->isNotEmpty() ? $customer->customerServices->first()->serviceProfile : null);
-            
-            $defOwner = $sp ? ($sp->owner_settlement_price ?: $sp->owner_price) : 0;
-            $defBranch = $sp ? $sp->branch_settlement_price : 0;
-            $defReseller = $sp ? ($sp->reseller_settlement_price ?: $sp->reseller_price) : 0;
 
-            $insertData = [];
-            $now = now();
-            foreach ($items as $itemData) {
-                $subtotal = round(($itemData['quantity'] ?? 1) * ($itemData['unit_price'] ?? 0), 2);
-
-                $insertData[] = [
-                    'uuid' => (string) Str::uuid(),
-                    'invoice_id' => $invoice->id,
-                    'description' => $itemData['description'],
-                    'quantity' => $itemData['quantity'] ?? 1,
-                    'unit_price' => $itemData['unit_price'] ?? 0,
-                    'owner_settlement_price' => $itemData['owner_settlement_price'] ?? $defOwner,
-                    'branch_settlement_price' => $itemData['branch_settlement_price'] ?? $defBranch,
-                    'reseller_settlement_price' => $itemData['reseller_settlement_price'] ?? $defReseller,
-                    'subtotal' => $subtotal,
-                    'created_by' => $userId,
-                    'updated_by' => $userId,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ];
-            }
+            $insertData = $this->buildInvoiceItemRows($invoice, $items, $userId, $sp);
             if (!empty($insertData)) {
                 \App\Models\Billing\InvoiceItem::insert($insertData);
             }
@@ -202,41 +178,59 @@ class InvoiceService
 
             // Fetch customer profile to get settlement prices if missing
             $customer = \App\Models\CRM\Customer::with('customerServices.serviceProfile')->find($customerId);
-            $sp = $customer && $customer->customerServices->isNotEmpty() 
-                ? $customer->customerServices->first()->serviceProfile 
+            $sp = $customer && $customer->customerServices->isNotEmpty()
+                ? $customer->customerServices->first()->serviceProfile
                 : null;
-            
-            $defOwner = $sp ? ($sp->owner_settlement_price ?: $sp->owner_price) : 0;
-            $defBranch = $sp ? $sp->branch_settlement_price : 0;
-            $defReseller = $sp ? ($sp->reseller_settlement_price ?: $sp->reseller_price) : 0;
 
-            $insertData = [];
-            $now = now();
-            foreach ($items as $itemData) {
-                $subtotal = round(($itemData['quantity'] ?? 1) * ($itemData['unit_price'] ?? 0), 2);
-
-                $insertData[] = [
-                    'uuid' => (string) Str::uuid(),
-                    'invoice_id' => $invoice->id,
-                    'description' => $itemData['description'],
-                    'quantity' => $itemData['quantity'] ?? 1,
-                    'unit_price' => $itemData['unit_price'] ?? 0,
-                    'owner_settlement_price' => $itemData['owner_settlement_price'] ?? $defOwner,
-                    'branch_settlement_price' => $itemData['branch_settlement_price'] ?? $defBranch,
-                    'reseller_settlement_price' => $itemData['reseller_settlement_price'] ?? $defReseller,
-                    'subtotal' => $subtotal,
-                    'created_by' => $userId,
-                    'updated_by' => $userId,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ];
-            }
+            $insertData = $this->buildInvoiceItemRows($invoice, $items, $userId, $sp);
             if (!empty($insertData)) {
                 \App\Models\Billing\InvoiceItem::insert($insertData);
             }
 
             return $invoice->load('items');
         });
+    }
+
+    /**
+     * Build invoice_items insert rows with SSOT reseller commission settlement pricing.
+     */
+    private function buildInvoiceItemRows(Invoice $invoice, array $items, int $userId, $sp): array
+    {
+        $defOwner = $sp ? ($sp->owner_settlement_price ?: $sp->owner_price) : 0;
+        $defBranch = $sp ? $sp->branch_settlement_price : 0;
+        $rawReseller = $sp ? ($sp->reseller_settlement_price ?: $sp->reseller_price) : 0;
+        $resellerUser = $invoice->reseller_id ? \App\Models\User::find($invoice->reseller_id) : null;
+        $commissionSvc = app(\App\Services\Keuangan\ResellerCommissionService::class);
+
+        $insertData = [];
+        $now = now();
+        foreach ($items as $itemData) {
+            $unitPrice = (float) ($itemData['unit_price'] ?? 0);
+            $subtotal = round(($itemData['quantity'] ?? 1) * $unitPrice, 2);
+            $resolvedResellerPrice = $itemData['reseller_settlement_price'] ?? (
+                $invoice->reseller_id
+                    ? $commissionSvc->resolveResellerSettlementPrice($unitPrice, (float) $rawReseller, $resellerUser)
+                    : (float) $rawReseller
+            );
+
+            $insertData[] = [
+                'uuid' => (string) Str::uuid(),
+                'invoice_id' => $invoice->id,
+                'description' => $itemData['description'],
+                'quantity' => $itemData['quantity'] ?? 1,
+                'unit_price' => $unitPrice,
+                'owner_settlement_price' => $itemData['owner_settlement_price'] ?? $defOwner,
+                'branch_settlement_price' => $itemData['branch_settlement_price'] ?? $defBranch,
+                'reseller_settlement_price' => $resolvedResellerPrice,
+                'subtotal' => $subtotal,
+                'created_by' => $userId,
+                'updated_by' => $userId,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+
+        return $insertData;
     }
 
     public function applyPayment(int $invoiceId, float $amount, int $userId): Invoice

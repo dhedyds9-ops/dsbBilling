@@ -172,6 +172,27 @@
                     <label for="is_active" class="text-sm font-medium text-slate-700 dark:text-slate-300">Akun Aktif</label>
                 </div>
 
+                @if($activeRoleName === 'reseller')
+                <div class="mt-5 p-4 bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 rounded-xl">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+                        <div>
+                            <label class="block text-sm font-semibold text-emerald-900 dark:text-emerald-200 mb-1">Komisi Khusus Reseller (%)</label>
+                            <div class="relative">
+                                <input type="number" wire:model="commission_percent" min="0" max="100" step="0.1"
+                                    placeholder="Kosongkan = ikuti default ({{ \App\Models\Setting::getValue('reseller_commission_percent', 0) }}%)"
+                                    class="w-full pl-4 pr-10 py-2.5 border border-emerald-200 dark:border-emerald-700 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-slate-900 dark:text-slate-100 placeholder-slate-400">
+                                <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-emerald-600 dark:text-emerald-400 font-bold text-sm">%</span>
+                            </div>
+                            @error('commission_percent') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
+                        </div>
+                        <p class="text-xs text-emerald-800 dark:text-emerald-300 leading-relaxed">
+                            Jika diisi (misal <strong>15%</strong>), komisi reseller ini dihitung dari persentase harga jual paket &amp; menimpa harga default. Jika dikosongkan, mengikuti harga beli paket atau pengaturan global
+                            (<strong>{{ \App\Models\Setting::getValue('reseller_commission_percent', 0) }}%</strong>).
+                        </p>
+                    </div>
+                </div>
+                @endif
+
                 <!-- Matriks Kustomisasi Granular Hak Akses (Permissions) -->
                 <div class="mt-6 p-4 sm:p-6 bg-slate-50/80 dark:bg-slate-800/40 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 space-y-5">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-700">

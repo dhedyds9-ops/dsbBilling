@@ -63,7 +63,11 @@ class MobileVoucherApiController extends Controller
             ->map(function ($v) {
                 $profileName = $v->serviceProfile?->name ?? 'Paket Voucher';
                 $price = (float) ($v->serviceProfile?->promo_price ?: ($v->serviceProfile?->base_price ?: 5000));
-                $feeSeller = (float) ($v->fee_seller ?? ($price * 0.15));
+                $feeSeller = (float) ($v->fee_seller ?: app(\App\Services\Keuangan\ResellerCommissionService::class)->calculateCommission(
+                    $price,
+                    (float) ($v->serviceProfile?->reseller_price ?? 0),
+                    $v->reseller
+                ));
 
                 return [
                     'id' => $v->id,
