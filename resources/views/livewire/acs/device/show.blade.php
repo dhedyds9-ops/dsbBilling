@@ -39,25 +39,25 @@
                 </div>
             </div>
         </div>
-        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full lg:w-auto">
-            <button wire:click="summonDevice" wire:loading.attr="disabled" class="inline-flex items-center justify-center px-2.5 py-1.5 sm:px-3 sm:py-2 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-50" title="Kirim Connection Request agar modem sinkron instan">
+        <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-1.5 sm:gap-2 w-full lg:w-auto">
+            <button wire:click="summonDevice" wire:loading.attr="disabled" class="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center px-2.5 py-2 sm:px-3 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-50" title="Kirim Connection Request agar modem sinkron instan">
                 <span wire:loading.remove wire:target="summonDevice" class="material-symbols-outlined notranslate mr-1 text-[16px]" translate="no">connect_without_contact</span>
                 <span wire:loading wire:target="summonDevice" class="material-symbols-outlined notranslate animate-spin mr-1 text-[16px]" translate="no">refresh</span>
                 <span>Summon</span>
             </button>
-            <button wire:click="openWifiModal" class="inline-flex items-center justify-center px-2.5 py-1.5 sm:px-3 sm:py-2 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap">
+            <button wire:click="openWifiModal" class="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center px-2.5 py-2 sm:px-3 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap">
                 <span class="material-symbols-outlined notranslate mr-1 text-[16px]" translate="no">wifi</span>
                 <span>WiFi</span>
             </button>
-            <button wire:click="openCreateWanModal" class="inline-flex items-center justify-center px-2.5 py-1.5 sm:px-3 sm:py-2 bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/50 border border-purple-200 dark:border-purple-800 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap">
+            <button wire:click="openCreateWanModal" class="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center px-2.5 py-2 sm:px-3 bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/50 border border-purple-200 dark:border-purple-800 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap">
                 <span class="material-symbols-outlined notranslate mr-1 text-[16px]" translate="no">settings_ethernet</span>
                 <span>WAN</span>
             </button>
-            <button wire:click="rebootDevice" wire:confirm="Yakin ingin merestart modem ini dari jarak jauh?" class="inline-flex items-center justify-center px-2.5 py-1.5 sm:px-3 sm:py-2 bg-amber-50 dark:bg-amber-900/30 text-amber-700 hover:bg-amber-100 dark:bg-amber-900/50 border border-amber-200 dark:border-amber-800 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap">
+            <button wire:click="rebootDevice" wire:confirm="Yakin ingin merestart modem ini dari jarak jauh?" class="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center px-2.5 py-2 sm:px-3 bg-amber-50 dark:bg-amber-900/30 text-amber-700 hover:bg-amber-100 dark:bg-amber-900/50 border border-amber-200 dark:border-amber-800 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap">
                 <span class="material-symbols-outlined notranslate mr-1 text-[16px]" translate="no">restart_alt</span>
                 <span>Reboot</span>
             </button>
-            <button wire:click="factoryResetDevice" wire:confirm="PERINGATAN! Yakin ingin FACTORY RESET modem ini? Semua konfigurasi akan hilang!" class="inline-flex items-center justify-center px-2.5 py-1.5 sm:px-3 sm:py-2 bg-rose-50 dark:bg-rose-900/30 text-rose-700 hover:bg-rose-100 dark:bg-rose-900/50 border border-rose-200 dark:border-rose-800 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap">
+            <button wire:click="factoryResetDevice" wire:confirm="PERINGATAN! Yakin ingin FACTORY RESET modem ini? Semua konfigurasi akan hilang!" class="col-span-2 sm:col-span-1 w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center px-2.5 py-2 sm:px-3 bg-rose-50 dark:bg-rose-900/30 text-rose-700 hover:bg-rose-100 dark:bg-rose-900/50 border border-rose-200 dark:border-rose-800 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap">
                 <span class="material-symbols-outlined notranslate mr-1 text-[16px]" translate="no">warning</span>
                 <span>Reset</span>
             </button>
@@ -1072,35 +1072,35 @@
 
     {{-- MODAL WAN CREATE & EDIT --}}
     @if($showWanModal)
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden border border-slate-200 dark:border-slate-700 my-auto">
-            <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between bg-slate-50 dark:bg-slate-900/50">
-                <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-purple-600 text-[22px]">{{ $isCreatingWan ? 'add_box' : 'edit_square' }}</span>
-                    <h3 class="text-base font-bold text-slate-900 dark:text-slate-100">
+    <div class="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[calc(100dvh-1rem)] sm:max-h-[92vh] min-h-0 flex flex-col overflow-hidden border border-slate-200 dark:border-slate-700 my-auto">
+            <div class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-900/50 shrink-0">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="material-symbols-outlined text-purple-600 text-[22px] shrink-0">{{ $isCreatingWan ? 'add_box' : 'edit_square' }}</span>
+                    <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
                         {{ $isCreatingWan ? 'Tambah Koneksi WAN Baru' : 'Edit Koneksi WAN: ' . $wanFormName }}
                     </h3>
                 </div>
-                <button wire:click="closeWanModal" class="text-slate-400 hover:text-slate-600 dark:text-slate-400">
+                <button wire:click="closeWanModal" class="shrink-0 text-slate-400 hover:text-slate-600 dark:text-slate-400">
                     <span class="material-symbols-outlined" translate="no">close</span>
                 </button>
             </div>
 
             @if(session('error'))
-            <div x-data="{ showErr: true }" x-show="showErr" class="mx-6 mt-4 p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-start gap-3 text-xs text-rose-700 dark:text-rose-300 font-medium shadow-sm">
+            <div x-data="{ showErr: true }" x-show="showErr" class="mx-4 sm:mx-6 mt-3 sm:mt-4 p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-start gap-3 text-xs text-rose-700 dark:text-rose-300 font-medium shadow-sm shrink-0">
                 <span class="material-symbols-outlined text-rose-600 dark:text-rose-400 text-lg shrink-0 notranslate" translate="no">error</span>
-                <div class="flex-1 leading-relaxed">
+                <div class="flex-1 leading-relaxed min-w-0 break-words">
                     <span class="font-bold block text-rose-800 dark:text-rose-200 mb-0.5">Operasi WAN Gagal:</span>
                     {{ session('error') }}
                 </div>
-                <button type="button" @click="showErr = false" class="text-rose-400 hover:text-rose-600 dark:hover:text-rose-200 transition-colors">
+                <button type="button" @click="showErr = false" class="text-rose-400 hover:text-rose-600 dark:hover:text-rose-200 transition-colors shrink-0">
                     <span class="material-symbols-outlined text-base notranslate" translate="no">close</span>
                 </button>
             </div>
             @endif
 
-            <form wire:submit.prevent="saveWan">
-                <div class="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+            <form wire:submit.prevent="saveWan" class="flex flex-col flex-1 min-h-0 overflow-hidden">
+                <div class="p-4 sm:p-6 space-y-4 min-h-0 flex-1 overflow-y-auto">
                     {{-- Mode Selection --}}
                     <div>
                         <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2">
@@ -1108,44 +1108,44 @@
                         </label>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <label class="flex items-start p-3 rounded-xl border cursor-pointer {{ $wanFormMode === 'pppoe_route' ? 'border-purple-500 bg-purple-50/60 dark:bg-purple-950/40 ring-1 ring-purple-500' : 'border-slate-200 dark:border-slate-700' }}">
-                                <input type="radio" wire:model.live="wanFormMode" value="pppoe_route" class="mt-1 text-purple-600">
-                                <div class="ml-2.5">
+                                <input type="radio" wire:model.live="wanFormMode" value="pppoe_route" class="mt-1 shrink-0 text-purple-600">
+                                <div class="ml-2.5 min-w-0 flex-1">
                                     <span class="block text-xs font-bold text-slate-900 dark:text-slate-100">PPPoE Dial-up (Route)</span>
-                                    <span class="block text-[11px] text-slate-500 mt-0.5">Modem mendial PPPoE sendiri. Wajib mengisi Username & Password PPPoE.</span>
+                                    <span class="block text-[11px] text-slate-500 mt-0.5 break-words">Modem mendial PPPoE sendiri. Wajib mengisi Username & Password PPPoE.</span>
                                 </div>
                             </label>
                             <label class="flex items-start p-3 rounded-xl border cursor-pointer {{ $wanFormMode === 'bridge_ppp' ? 'border-amber-500 bg-amber-50/60 dark:bg-amber-950/40 ring-1 ring-amber-500' : 'border-slate-200 dark:border-slate-700' }}">
-                                <input type="radio" wire:model.live="wanFormMode" value="bridge_ppp" class="mt-1 text-amber-600">
-                                <div class="ml-2.5">
+                                <input type="radio" wire:model.live="wanFormMode" value="bridge_ppp" class="mt-1 shrink-0 text-amber-600">
+                                <div class="ml-2.5 min-w-0 flex-1">
                                     <span class="block text-xs font-bold text-slate-900 dark:text-slate-100">WAN Bridge (Slot PPP)</span>
-                                    <span class="block text-[11px] text-slate-500 mt-0.5">Mode: PPPoE_Bridged. Dial PPPoE diteruskan ke router MikroTik.</span>
+                                    <span class="block text-[11px] text-slate-500 mt-0.5 break-words">Mode: PPPoE_Bridged. Dial PPPoE diteruskan ke router MikroTik.</span>
                                 </div>
                             </label>
                             <label class="flex items-start p-3 rounded-xl border cursor-pointer {{ $wanFormMode === 'bridge_ip' ? 'border-amber-500 bg-amber-50/60 dark:bg-amber-950/40 ring-1 ring-amber-500' : 'border-slate-200 dark:border-slate-700' }}">
-                                <input type="radio" wire:model.live="wanFormMode" value="bridge_ip" class="mt-1 text-amber-600">
-                                <div class="ml-2.5">
+                                <input type="radio" wire:model.live="wanFormMode" value="bridge_ip" class="mt-1 shrink-0 text-amber-600">
+                                <div class="ml-2.5 min-w-0 flex-1">
                                     <span class="block text-xs font-bold text-slate-900 dark:text-slate-100">WAN Bridge (Slot IP)</span>
-                                    <span class="block text-[11px] text-slate-500 mt-0.5">Mode: IP_Bridged. Untuk hotspot, trunk LAN, atau bridge IP.</span>
+                                    <span class="block text-[11px] text-slate-500 mt-0.5 break-words">Mode: IP_Bridged. Untuk hotspot, trunk LAN, atau bridge IP.</span>
                                 </div>
                             </label>
                             <label class="flex items-start p-3 rounded-xl border cursor-pointer {{ $wanFormMode === 'dhcp_route' ? 'border-purple-500 bg-purple-50/60 dark:bg-purple-950/40 ring-1 ring-purple-500' : 'border-slate-200 dark:border-slate-700' }}">
-                                <input type="radio" wire:model.live="wanFormMode" value="dhcp_route" class="mt-1 text-purple-600">
-                                <div class="ml-2.5">
+                                <input type="radio" wire:model.live="wanFormMode" value="dhcp_route" class="mt-1 shrink-0 text-purple-600">
+                                <div class="ml-2.5 min-w-0 flex-1">
                                     <span class="block text-xs font-bold text-slate-900 dark:text-slate-100">DHCP / IPoE (IP Route)</span>
-                                    <span class="block text-[11px] text-slate-500 mt-0.5">Mode: IP_Routed. Menerima IP dinamis via DHCP client.</span>
+                                    <span class="block text-[11px] text-slate-500 mt-0.5 break-words">Mode: IP_Routed. Menerima IP dinamis via DHCP client.</span>
                                 </div>
                             </label>
                         </div>
                     </div>
 
                     {{-- VLAN Configuration Card --}}
-                    <div class="p-4 rounded-xl border {{ $wanFormVlanEnabled ? 'bg-purple-50/40 border-purple-200 dark:bg-purple-950/20 dark:border-purple-800/50' : 'bg-slate-50 border-slate-200 dark:bg-slate-900/40 dark:border-slate-700' }}">
-                        <div class="flex items-center justify-between">
-                            <label class="flex items-center gap-2 cursor-pointer select-none">
-                                <input type="checkbox" wire:model.live="wanFormVlanEnabled" class="w-4 h-4 text-purple-600 rounded">
-                                <span class="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider">Aktifkan VLAN Tagging (802.1Q)</span>
+                    <div class="p-3.5 sm:p-4 rounded-xl border overflow-hidden {{ $wanFormVlanEnabled ? 'bg-purple-50/40 border-purple-200 dark:bg-purple-950/20 dark:border-purple-800/50' : 'bg-slate-50 border-slate-200 dark:bg-slate-900/40 dark:border-slate-700' }}">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <label class="flex items-start sm:items-center gap-2 cursor-pointer select-none min-w-0 flex-1">
+                                <input type="checkbox" wire:model.live="wanFormVlanEnabled" class="mt-0.5 sm:mt-0 w-4 h-4 shrink-0 text-purple-600 rounded">
+                                <span class="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider leading-snug">Aktifkan VLAN Tagging (802.1Q)</span>
                             </label>
-                            <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded {{ $wanFormVlanEnabled ? 'bg-purple-100 text-purple-700' : 'bg-slate-200 text-slate-600' }}">
+                            <span class="self-start sm:self-center shrink-0 max-w-full text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full text-center leading-tight {{ $wanFormVlanEnabled ? 'bg-purple-100 text-purple-700' : 'bg-slate-200 text-slate-600' }}">
                                 {{ $wanFormVlanEnabled ? 'VLAN ENABLED (TAGGED)' : 'UNTAGGED' }}
                             </span>
                         </div>
@@ -1210,17 +1210,17 @@
                     </div>
 
                     {{-- Port Binding LAN & WLAN --}}
-                    <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
-                        <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-                            <div>
+                    <div class="p-3.5 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+                            <div class="min-w-0">
                                 <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Port & WLAN Binding</span>
                                 <p class="text-[11px] text-slate-400">Arahkan port LAN dan SSID Wi-Fi ke profil WAN ini.</p>
                             </div>
-                            <div class="flex items-center gap-2">
-                                <button type="button" wire:click="applyPresetFiberhome" class="px-2.5 py-1 text-[11px] font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 dark:text-purple-300 rounded-lg transition-colors border border-purple-200 dark:border-purple-800">
+                            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+                                <button type="button" wire:click="applyPresetFiberhome" class="px-2.5 py-1.5 text-[11px] font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 dark:text-purple-300 rounded-lg transition-colors border border-purple-200 dark:border-purple-800 text-left leading-tight">
                                     Preset FiberHome (LAN1 + SSID1 + SSID5)
                                 </button>
-                                <button type="button" wire:click="applyPresetAllPorts" class="px-2.5 py-1 text-[11px] font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 rounded-lg transition-colors">
+                                <button type="button" wire:click="applyPresetAllPorts" class="px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 rounded-lg transition-colors whitespace-nowrap">
                                     Pilih Semua
                                 </button>
                             </div>
@@ -1283,13 +1283,13 @@
                     </div>
                 </div>
 
-                <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-700 flex items-center justify-end gap-3 bg-slate-50 dark:bg-slate-900/50">
-                    <button type="button" wire:click="closeWanModal" class="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50">
+                <div class="px-4 sm:px-6 py-3 sm:py-4 border-t border-slate-100 dark:border-slate-700 grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2 sm:gap-3 bg-slate-50 dark:bg-slate-900/50 shrink-0">
+                    <button type="button" wire:click="closeWanModal" class="min-h-11 px-3 sm:px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 text-center">
                         Batal
                     </button>
-                    <button type="submit" wire:loading.attr="disabled" class="px-5 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-sm flex items-center gap-2">
-                        <span wire:loading wire:target="saveWan" class="material-symbols-outlined text-[16px] animate-spin">autorenew</span>
-                        <span>{{ $isCreatingWan ? 'Buat & Terapkan WAN' : 'Simpan Perubahan WAN' }}</span>
+                    <button type="submit" wire:loading.attr="disabled" class="min-h-11 px-3 sm:px-5 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-sm flex items-center justify-center gap-1.5 leading-tight text-center">
+                        <span wire:loading wire:target="saveWan" class="material-symbols-outlined text-[16px] animate-spin shrink-0">autorenew</span>
+                        <span>{{ $isCreatingWan ? 'Buat & Terapkan' : 'Simpan WAN' }}</span>
                     </button>
                 </div>
             </form>
@@ -1299,33 +1299,33 @@
 
     {{-- MODAL GANTI WIFI --}}
     @if($showWifiModal)
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-        <div class="{{ $isNocLayout ? 'noc-panel-bg noc-border' : 'bg-white dark:bg-slate-800' }} rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden transform transition-all border border-slate-200 dark:border-slate-700">
-            <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between bg-slate-50 dark:bg-slate-900/50">
-                <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-indigo-600 dark:text-indigo-400 text-[22px]">wifi_settings</span>
-                    <h3 class="text-base font-bold text-slate-900 dark:text-slate-100">Pengaturan WiFi & Sandi Modem</h3>
+    <div class="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto p-2 sm:p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="my-auto {{ $isNocLayout ? 'noc-panel-bg noc-border' : 'bg-white dark:bg-slate-800' }} rounded-2xl shadow-2xl w-full max-w-lg max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex flex-col overflow-hidden transform transition-all border border-slate-200 dark:border-slate-700">
+            <div class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-900/50 shrink-0">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="material-symbols-outlined text-indigo-600 dark:text-indigo-400 text-[22px] shrink-0">wifi_settings</span>
+                    <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">Pengaturan WiFi & Sandi Modem</h3>
                 </div>
-                <button wire:click="$set('showWifiModal', false)" class="text-slate-400 hover:text-slate-600 dark:text-slate-400">
+                <button wire:click="$set('showWifiModal', false)" class="shrink-0 text-slate-400 hover:text-slate-600 dark:text-slate-400">
                     <span class="material-symbols-outlined notranslate" translate="no">close</span>
                 </button>
             </div>
             
             @if(session('error'))
-            <div x-data="{ showErr: true }" x-show="showErr" class="mx-6 mt-4 p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-start gap-3 text-xs text-rose-700 dark:text-rose-300 font-medium shadow-sm">
+            <div x-data="{ showErr: true }" x-show="showErr" class="mx-4 sm:mx-6 mt-3 sm:mt-4 p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-start gap-3 text-xs text-rose-700 dark:text-rose-300 font-medium shadow-sm shrink-0">
                 <span class="material-symbols-outlined text-rose-600 dark:text-rose-400 text-lg shrink-0 notranslate" translate="no">error</span>
-                <div class="flex-1 leading-relaxed">
+                <div class="flex-1 leading-relaxed min-w-0 break-words">
                     <span class="font-bold block text-rose-800 dark:text-rose-200 mb-0.5">Operasi WiFi Gagal:</span>
                     {{ session('error') }}
                 </div>
-                <button type="button" @click="showErr = false" class="text-rose-400 hover:text-rose-600 dark:hover:text-rose-200 transition-colors">
+                <button type="button" @click="showErr = false" class="text-rose-400 hover:text-rose-600 dark:hover:text-rose-200 transition-colors shrink-0">
                     <span class="material-symbols-outlined text-base notranslate" translate="no">close</span>
                 </button>
             </div>
             @endif
 
-            <form wire:submit.prevent="saveWifi">
-                <div x-data="{ enabled: @entangle('wifiEnabled') }" class="p-6 space-y-4">
+            <form wire:submit.prevent="saveWifi" class="flex flex-col flex-1 min-h-0 overflow-hidden">
+                <div x-data="{ enabled: @entangle('wifiEnabled') }" class="p-4 sm:p-6 space-y-4 min-h-0 flex-1 overflow-y-auto">
                     <div>
                         <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Pilih Pita Frekuensi (SSID)</label>
                         <select wire:model.live="wlanTarget" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100">
@@ -1340,12 +1340,12 @@
                         </select>
                     </div>
 
-                    <div class="flex items-center justify-between p-3.5 {{ $isNocLayout ? 'noc-panel-bg noc-text' : 'bg-slate-50 dark:bg-slate-900/50' }} rounded-xl border border-slate-200 dark:border-slate-700">
-                        <div>
+                    <div class="flex items-center justify-between gap-3 p-3.5 {{ $isNocLayout ? 'noc-panel-bg noc-text' : 'bg-slate-50 dark:bg-slate-900/50' }} rounded-xl border border-slate-200 dark:border-slate-700">
+                        <div class="min-w-0 flex-1">
                             <label class="block text-xs font-bold text-slate-800 dark:text-slate-200">Pancaran Radio WiFi (Enable)</label>
                             <p class="text-[11px] text-slate-500 dark:text-slate-400">Aktifkan atau matikan sinyal frekuensi WiFi ini.</p>
                         </div>
-                        <label class="relative inline-flex items-center cursor-pointer">
+                        <label class="relative inline-flex items-center cursor-pointer shrink-0">
                             <input type="checkbox" wire:model="wifiEnabled" class="sr-only peer">
                             <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
                         </label>
@@ -1390,11 +1390,11 @@
                     </div>
                 </div>
 
-                <div class="px-6 py-4 {{ $isNocLayout ? 'noc-panel-bg noc-text' : 'bg-slate-50 dark:bg-slate-900/50' }} border-t border-slate-100 dark:border-slate-700 flex items-center justify-end gap-3">
-                    <button type="button" wire:click="$set('showWifiModal', false)" class="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 rounded-xl">Batal</button>
-                    <button type="submit" wire:loading.attr="disabled" class="px-5 py-2 text-xs font-bold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 shadow-sm flex items-center gap-2">
-                        <span wire:loading.remove wire:target="saveWifi" class="material-symbols-outlined notranslate text-sm" translate="no">send</span>
-                        <span wire:loading wire:target="saveWifi" class="animate-spin material-symbols-outlined notranslate text-sm" translate="no">refresh</span>
+                <div class="px-4 sm:px-6 py-3 sm:py-4 {{ $isNocLayout ? 'noc-panel-bg noc-text' : 'bg-slate-50 dark:bg-slate-900/50' }} border-t border-slate-100 dark:border-slate-700 grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2 sm:gap-3 shrink-0">
+                    <button type="button" wire:click="$set('showWifiModal', false)" class="min-h-11 px-3 sm:px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 rounded-xl text-center">Batal</button>
+                    <button type="submit" wire:loading.attr="disabled" class="min-h-11 px-3 sm:px-5 py-2 text-xs font-bold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 shadow-sm flex items-center justify-center gap-1.5 leading-tight text-center">
+                        <span wire:loading.remove wire:target="saveWifi" class="material-symbols-outlined notranslate text-sm shrink-0" translate="no">send</span>
+                        <span wire:loading wire:target="saveWifi" class="animate-spin material-symbols-outlined notranslate text-sm shrink-0" translate="no">refresh</span>
                         <span>Simpan ke Modem</span>
                     </button>
                 </div>
@@ -1405,33 +1405,33 @@
 
     {{-- MODAL UBAH PPPOE WAN --}}
     @if($showPppoeModal)
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-        <div class="{{ $isNocLayout ? 'noc-panel-bg noc-border' : 'bg-white dark:bg-slate-800' }} rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200 dark:border-slate-700">
-            <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between bg-slate-50 dark:bg-slate-900/50">
-                <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-emerald-600 dark:text-emerald-400 text-[22px]">account_circle</span>
-                    <h3 class="text-base font-bold text-slate-900 dark:text-slate-100">Ubah Akun PPPoE WAN</h3>
+    <div class="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto p-2 sm:p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="my-auto {{ $isNocLayout ? 'noc-panel-bg noc-border' : 'bg-white dark:bg-slate-800' }} rounded-2xl shadow-2xl w-full max-w-md max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex flex-col overflow-hidden border border-slate-200 dark:border-slate-700">
+            <div class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-900/50 shrink-0">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="material-symbols-outlined text-emerald-600 dark:text-emerald-400 text-[22px] shrink-0">account_circle</span>
+                    <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">Ubah Akun PPPoE WAN</h3>
                 </div>
-                <button wire:click="$set('showPppoeModal', false)" class="text-slate-400 hover:text-slate-600 dark:text-slate-400">
+                <button wire:click="$set('showPppoeModal', false)" class="shrink-0 text-slate-400 hover:text-slate-600 dark:text-slate-400">
                     <span class="material-symbols-outlined notranslate" translate="no">close</span>
                 </button>
             </div>
             
             @if(session('error'))
-            <div x-data="{ showErr: true }" x-show="showErr" class="mx-6 mt-4 p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-start gap-3 text-xs text-rose-700 dark:text-rose-300 font-medium shadow-sm">
+            <div x-data="{ showErr: true }" x-show="showErr" class="mx-4 sm:mx-6 mt-3 sm:mt-4 p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-start gap-3 text-xs text-rose-700 dark:text-rose-300 font-medium shadow-sm shrink-0">
                 <span class="material-symbols-outlined text-rose-600 dark:text-rose-400 text-lg shrink-0 notranslate" translate="no">error</span>
-                <div class="flex-1 leading-relaxed">
+                <div class="flex-1 leading-relaxed min-w-0 break-words">
                     <span class="font-bold block text-rose-800 dark:text-rose-200 mb-0.5">Operasi PPPoE Gagal:</span>
                     {{ session('error') }}
                 </div>
-                <button type="button" @click="showErr = false" class="text-rose-400 hover:text-rose-600 dark:hover:text-rose-200 transition-colors">
+                <button type="button" @click="showErr = false" class="text-rose-400 hover:text-rose-600 dark:hover:text-rose-200 transition-colors shrink-0">
                     <span class="material-symbols-outlined text-base notranslate" translate="no">close</span>
                 </button>
             </div>
             @endif
 
-            <form wire:submit.prevent="savePppoe">
-                <div class="p-6 space-y-4">
+            <form wire:submit.prevent="savePppoe" class="flex flex-col flex-1 min-h-0 overflow-hidden">
+                <div class="p-4 sm:p-6 space-y-4 min-h-0 flex-1 overflow-y-auto">
                     <div>
                         <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Username PPPoE *</label>
                         <input type="text" wire:model="pppoeEditUsername" placeholder="username@isp" required
@@ -1452,11 +1452,11 @@
                     </div>
                 </div>
 
-                <div class="px-6 py-4 {{ $isNocLayout ? 'noc-panel-bg noc-text' : 'bg-slate-50 dark:bg-slate-900/50' }} border-t border-slate-100 dark:border-slate-700 flex items-center justify-end gap-3">
-                    <button type="button" wire:click="$set('showPppoeModal', false)" class="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 rounded-xl">Batal</button>
-                    <button type="submit" wire:loading.attr="disabled" class="px-5 py-2 text-xs font-bold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 shadow-sm flex items-center gap-2">
-                        <span wire:loading.remove wire:target="savePppoe" class="material-symbols-outlined notranslate text-sm" translate="no">send</span>
-                        <span wire:loading wire:target="savePppoe" class="animate-spin material-symbols-outlined notranslate text-sm" translate="no">refresh</span>
+                <div class="px-4 sm:px-6 py-3 sm:py-4 {{ $isNocLayout ? 'noc-panel-bg noc-text' : 'bg-slate-50 dark:bg-slate-900/50' }} border-t border-slate-100 dark:border-slate-700 grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2 sm:gap-3 shrink-0">
+                    <button type="button" wire:click="$set('showPppoeModal', false)" class="min-h-11 px-3 sm:px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 rounded-xl text-center">Batal</button>
+                    <button type="submit" wire:loading.attr="disabled" class="min-h-11 px-3 sm:px-5 py-2 text-xs font-bold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 shadow-sm flex items-center justify-center gap-1.5 leading-tight text-center">
+                        <span wire:loading.remove wire:target="savePppoe" class="material-symbols-outlined notranslate text-sm shrink-0" translate="no">send</span>
+                        <span wire:loading wire:target="savePppoe" class="animate-spin material-symbols-outlined notranslate text-sm shrink-0" translate="no">refresh</span>
                         <span>Simpan ke Modem</span>
                     </button>
                 </div>
@@ -1467,33 +1467,33 @@
 
     {{-- MODAL UBAH SUPERADMIN WEB GUI --}}
     @if($showSuperadminModal)
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-        <div class="{{ $isNocLayout ? 'noc-panel-bg noc-border' : 'bg-white dark:bg-slate-800' }} rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200 dark:border-slate-700">
-            <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between bg-slate-50 dark:bg-slate-900/50">
-                <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-amber-600 dark:text-amber-400 text-[22px]">admin_panel_settings</span>
-                    <h3 class="text-base font-bold text-slate-900 dark:text-slate-100">Ubah Akun SuperAdmin Web</h3>
+    <div class="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto p-2 sm:p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="my-auto {{ $isNocLayout ? 'noc-panel-bg noc-border' : 'bg-white dark:bg-slate-800' }} rounded-2xl shadow-2xl w-full max-w-md max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex flex-col overflow-hidden border border-slate-200 dark:border-slate-700">
+            <div class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-900/50 shrink-0">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="material-symbols-outlined text-amber-600 dark:text-amber-400 text-[22px] shrink-0">admin_panel_settings</span>
+                    <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">Ubah Akun SuperAdmin Web</h3>
                 </div>
-                <button wire:click="$set('showSuperadminModal', false)" class="text-slate-400 hover:text-slate-600 dark:text-slate-400">
+                <button wire:click="$set('showSuperadminModal', false)" class="shrink-0 text-slate-400 hover:text-slate-600 dark:text-slate-400">
                     <span class="material-symbols-outlined notranslate" translate="no">close</span>
                 </button>
             </div>
             
             @if(session('error'))
-            <div x-data="{ showErr: true }" x-show="showErr" class="mx-6 mt-4 p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-start gap-3 text-xs text-rose-700 dark:text-rose-300 font-medium shadow-sm">
+            <div x-data="{ showErr: true }" x-show="showErr" class="mx-4 sm:mx-6 mt-3 sm:mt-4 p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-start gap-3 text-xs text-rose-700 dark:text-rose-300 font-medium shadow-sm shrink-0">
                 <span class="material-symbols-outlined text-rose-600 dark:text-rose-400 text-lg shrink-0 notranslate" translate="no">error</span>
-                <div class="flex-1 leading-relaxed">
+                <div class="flex-1 leading-relaxed min-w-0 break-words">
                     <span class="font-bold block text-rose-800 dark:text-rose-200 mb-0.5">Operasi SuperAdmin Gagal:</span>
                     {{ session('error') }}
                 </div>
-                <button type="button" @click="showErr = false" class="text-rose-400 hover:text-rose-600 dark:hover:text-rose-200 transition-colors">
+                <button type="button" @click="showErr = false" class="text-rose-400 hover:text-rose-600 dark:hover:text-rose-200 transition-colors shrink-0">
                     <span class="material-symbols-outlined text-base notranslate" translate="no">close</span>
                 </button>
             </div>
             @endif
 
-            <form wire:submit.prevent="saveSuperadmin">
-                <div class="p-6 space-y-4">
+            <form wire:submit.prevent="saveSuperadmin" class="flex flex-col flex-1 min-h-0 overflow-hidden">
+                <div class="p-4 sm:p-6 space-y-4 min-h-0 flex-1 overflow-y-auto">
                     <div>
                         <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Username SuperAdmin</label>
                         <input type="text" wire:model="superadminEditUser" placeholder="admin"
@@ -1514,11 +1514,11 @@
                     </div>
                 </div>
 
-                <div class="px-6 py-4 {{ $isNocLayout ? 'noc-panel-bg noc-text' : 'bg-slate-50 dark:bg-slate-900/50' }} border-t border-slate-100 dark:border-slate-700 flex items-center justify-end gap-3">
-                    <button type="button" wire:click="$set('showSuperadminModal', false)" class="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 rounded-xl">Batal</button>
-                    <button type="submit" wire:loading.attr="disabled" class="px-5 py-2 text-xs font-bold text-white bg-amber-600 rounded-xl hover:bg-amber-700 shadow-sm flex items-center gap-2">
-                        <span wire:loading.remove wire:target="saveSuperadmin" class="material-symbols-outlined notranslate text-sm" translate="no">send</span>
-                        <span wire:loading wire:target="saveSuperadmin" class="animate-spin material-symbols-outlined notranslate text-sm" translate="no">refresh</span>
+                <div class="px-4 sm:px-6 py-3 sm:py-4 {{ $isNocLayout ? 'noc-panel-bg noc-text' : 'bg-slate-50 dark:bg-slate-900/50' }} border-t border-slate-100 dark:border-slate-700 grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2 sm:gap-3 shrink-0">
+                    <button type="button" wire:click="$set('showSuperadminModal', false)" class="min-h-11 px-3 sm:px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 rounded-xl text-center">Batal</button>
+                    <button type="submit" wire:loading.attr="disabled" class="min-h-11 px-3 sm:px-5 py-2 text-xs font-bold text-white bg-amber-600 rounded-xl hover:bg-amber-700 shadow-sm flex items-center justify-center gap-1.5 leading-tight text-center">
+                        <span wire:loading.remove wire:target="saveSuperadmin" class="material-symbols-outlined notranslate text-sm shrink-0" translate="no">send</span>
+                        <span wire:loading wire:target="saveSuperadmin" class="animate-spin material-symbols-outlined notranslate text-sm shrink-0" translate="no">refresh</span>
                         <span>Simpan ke Modem</span>
                     </button>
                 </div>

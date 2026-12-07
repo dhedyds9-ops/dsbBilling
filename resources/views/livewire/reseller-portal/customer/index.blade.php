@@ -405,36 +405,36 @@
         <div class="my-auto bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] flex flex-col overflow-hidden animate-scale-up">
             {{-- Modal Header --}}
             <div class="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-slate-100 dark:border-slate-700/60 bg-slate-50/50 dark:bg-slate-900/50 shrink-0">
-                <div class="flex items-center gap-2 min-w-0">
-                    <span class="w-8 h-8 rounded-lg bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-8 h-8 shrink-0 rounded-lg bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center">
                         <span class="material-symbols-outlined notranslate" style="font-size:20px">event_busy</span>
                     </span>
-                    <div>
-                        <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">Atur Tanggal Isolir & Dispensasi</h3>
-                        <p class="text-xs text-slate-500 dark:text-slate-400">{{ $selectedCustomerName }} ({{ $selectedCustomerUsername }})</p>
+                    <div class="min-w-0">
+                        <h3 class="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100 truncate">Atur Tanggal Isolir & Dispensasi</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 truncate">{{ $selectedCustomerName }} ({{ $selectedCustomerUsername }})</p>
                     </div>
                 </div>
-                <button type="button" wire:click="closeEditIsolirModal" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors">
+                <button type="button" wire:click="closeEditIsolirModal" class="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors">
                     <span class="material-symbols-outlined notranslate">close</span>
                 </button>
             </div>
 
             {{-- Tabs --}}
-            <div class="flex border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40 text-sm font-medium">
+            <div class="flex border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40 text-xs sm:text-sm font-medium shrink-0">
                 <button type="button" 
                         wire:click="$set('isolirModalTab', 'date')" 
-                        class="flex-1 py-2.5 text-center border-b-2 transition-all {{ $isolirModalTab === 'date' ? 'border-rose-600 text-rose-600 dark:text-rose-400 font-bold bg-white dark:bg-slate-800' : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400' }}">
+                        class="flex-1 px-2 py-2.5 text-center leading-tight border-b-2 transition-all {{ $isolirModalTab === 'date' ? 'border-rose-600 text-rose-600 dark:text-rose-400 font-bold bg-white dark:bg-slate-800' : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400' }}">
                     Ubah Tanggal Isolir
                 </button>
                 <button type="button" 
                         wire:click="$set('isolirModalTab', 'grace')" 
-                        class="flex-1 py-2.5 text-center border-b-2 transition-all {{ $isolirModalTab === 'grace' ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 font-bold bg-white dark:bg-slate-800' : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400' }}">
-                    Beri Janji Bayar (Dispensasi)
+                        class="flex-1 px-2 py-2.5 text-center leading-tight border-b-2 transition-all {{ $isolirModalTab === 'grace' ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 font-bold bg-white dark:bg-slate-800' : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400' }}">
+                    Janji Bayar (Dispensasi)
                 </button>
             </div>
 
             {{-- Modal Body --}}
-            <div class="p-4 sm:p-6 min-h-0 overflow-y-auto">
+            <div class="p-4 sm:p-6 min-h-0 flex-1 overflow-y-auto">
                 @if($isolirModalTab === 'date')
                     <div class="space-y-4">
                         <p class="text-xs text-slate-600 dark:text-slate-400">
@@ -448,12 +448,12 @@
                                    class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500">
                             @error('editIsolirDate') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
                         </div>
-                        <div class="pt-2 flex justify-end gap-2">
-                            <button type="button" wire:click="closeEditIsolirModal" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors">
+                        <div class="pt-2 grid grid-cols-2 sm:flex sm:justify-end gap-2">
+                            <button type="button" wire:click="closeEditIsolirModal" class="min-h-11 px-3 sm:px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors text-center">
                                 Batal
                             </button>
-                            <button type="button" wire:click="saveIsolirDate" class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-200 dark:shadow-none transition-all">
-                                Simpan Tanggal Isolir
+                            <button type="button" wire:click="saveIsolirDate" class="min-h-11 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-200 dark:shadow-none transition-all text-center leading-tight">
+                                Simpan Tanggal
                             </button>
                         </div>
                     </div>
@@ -480,12 +480,12 @@
                                    placeholder="Jumlah hari custom (1 - 30)">
                             @error('graceDays') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
                         </div>
-                        <div class="pt-2 flex justify-end gap-2">
-                            <button type="button" wire:click="closeEditIsolirModal" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors">
+                        <div class="pt-2 grid grid-cols-2 sm:flex sm:justify-end gap-2">
+                            <button type="button" wire:click="closeEditIsolirModal" class="min-h-11 px-3 sm:px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors text-center">
                                 Batal
                             </button>
-                            <button type="button" wire:click="applyJanjiBayar" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-200 dark:shadow-none transition-all">
-                                Berikan Janji Bayar & Aktifkan
+                            <button type="button" wire:click="applyJanjiBayar" class="min-h-11 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-200 dark:shadow-none transition-all text-center leading-tight">
+                                Aktifkan Janji Bayar
                             </button>
                         </div>
                     </div>

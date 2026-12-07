@@ -411,11 +411,11 @@
                                 </div>
 
                                 {{-- TOMBOL SUBMIT AKSESORIS --}}
-                                <div class="pt-4 border-t border-slate-100 dark:border-slate-700/50 flex items-center justify-between">
-                                    <span class="text-xs text-slate-400">Modem: <code class="font-mono text-teal-600 dark:text-teal-400 font-bold">{{ $oldSerialNumber ?: '-' }}</code></span>
+                                <div class="pt-4 border-t border-slate-100 dark:border-slate-700/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <span class="text-xs text-slate-400 break-all">Modem: <code class="font-mono text-teal-600 dark:text-teal-400 font-bold">{{ $oldSerialNumber ?: '-' }}</code></span>
                                     <button type="submit"
                                             wire:loading.attr="disabled"
-                                            class="px-6 py-3 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-xl text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer">
+                                            class="w-full sm:w-auto min-h-11 px-5 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer text-center">
                                         <span wire:loading.remove class="material-symbols-outlined text-lg">power</span>
                                         <span wire:loading class="material-symbols-outlined text-lg animate-spin">progress_activity</span>
                                         <span wire:loading.remove>Simpan Penggantian Aksesoris</span>
@@ -526,11 +526,11 @@
                             </div>
 
                             {{-- TOMBOL SUBMIT EKSEKUSI --}}
-                            <div class="pt-4 border-t border-slate-100 dark:border-slate-700/50 flex items-center justify-between">
-                                <span class="text-xs text-slate-400">Idempotent TX: <code class="font-mono text-[10px]">{{ substr($transaction_id, 0, 15) }}...</code></span>
+                            <div class="pt-4 border-t border-slate-100 dark:border-slate-700/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <span class="text-xs text-slate-400 break-all">Idempotent TX: <code class="font-mono text-[10px]">{{ substr($transaction_id, 0, 15) }}...</code></span>
                                 <button type="submit"
                                         wire:loading.attr="disabled"
-                                        class="px-6 py-3 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white rounded-xl text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer">
+                                        class="w-full sm:w-auto min-h-11 px-5 py-2.5 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer text-center">
                                     <span wire:loading.remove class="material-symbols-outlined text-lg">sync_alt</span>
                                     <span wire:loading class="material-symbols-outlined text-lg animate-spin">progress_activity</span>
                                     <span wire:loading.remove>Eksekusi Ganti ONT</span>

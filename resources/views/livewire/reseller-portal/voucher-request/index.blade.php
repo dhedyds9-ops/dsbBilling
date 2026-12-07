@@ -306,22 +306,22 @@
 
                     {{-- Live Calculation Box --}}
                     <div class="p-3.5 rounded-xl bg-gradient-to-br from-indigo-50/70 to-slate-50 dark:from-indigo-950/40 dark:to-slate-800 border border-indigo-100 dark:border-indigo-900/50 space-y-1.5 text-xs">
-                        <div class="flex justify-between text-slate-600 dark:text-slate-400">
-                            <span>Harga Jual Satuan ke Pelanggan:</span>
-                            <span class="font-bold text-slate-800 dark:text-slate-200">Rp {{ number_format($calc_unit_price) }}</span>
+                        <div class="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-400">
+                            <span class="min-w-0">Harga Jual Satuan:</span>
+                            <span class="font-bold text-slate-800 dark:text-slate-200 shrink-0">Rp {{ number_format($calc_unit_price) }}</span>
                         </div>
-                        <div class="flex justify-between text-slate-600 dark:text-slate-400">
-                            <span>Harga Modal Satuan Reseller:</span>
-                            <span class="font-bold text-slate-800 dark:text-slate-200">Rp {{ number_format($calc_cost_price) }}</span>
+                        <div class="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-400">
+                            <span class="min-w-0">Harga Modal Reseller:</span>
+                            <span class="font-bold text-slate-800 dark:text-slate-200 shrink-0">Rp {{ number_format($calc_cost_price) }}</span>
                         </div>
                         <div class="h-px bg-slate-200 dark:bg-slate-700 my-1"></div>
-                        <div class="flex justify-between text-sm font-bold">
-                            <span class="text-indigo-900 dark:text-indigo-200">Total Modal (Wajib Bayar):</span>
-                            <span class="text-indigo-700 dark:text-indigo-300">Rp {{ number_format($calc_total_amount) }}</span>
+                        <div class="flex items-center justify-between gap-2 text-xs sm:text-sm font-bold">
+                            <span class="text-indigo-900 dark:text-indigo-200 min-w-0">Total Modal:</span>
+                            <span class="text-indigo-700 dark:text-indigo-300 shrink-0">Rp {{ number_format($calc_total_amount) }}</span>
                         </div>
-                        <div class="flex justify-between text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
-                            <span>Estimasi Keuntungan Anda:</span>
-                            <span>+ Rp {{ number_format($calc_estimated_profit) }}</span>
+                        <div class="flex items-center justify-between gap-2 text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
+                            <span class="min-w-0">Estimasi Keuntungan:</span>
+                            <span class="shrink-0">+ Rp {{ number_format($calc_estimated_profit) }}</span>
                         </div>
                     </div>
 
@@ -364,14 +364,14 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-2 px-4 sm:px-6 py-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 shrink-0">
-                    <button wire:click="closeCreateModal" class="min-h-11 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                <div class="grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2 px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 shrink-0">
+                    <button wire:click="closeCreateModal" class="min-h-11 px-3 sm:px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-center">
                         Batal
                     </button>
-                    <button wire:click="submitRequest" wire:loading.attr="disabled" class="min-h-11 inline-flex items-center justify-center px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm">
-                        <span wire:loading.remove wire:target="submitRequest" class="material-symbols-outlined notranslate mr-1.5" translate="no" style="font-size:16px">send</span>
-                        <span wire:loading wire:target="submitRequest" class="material-symbols-outlined notranslate mr-1.5 animate-spin" translate="no" style="font-size:16px">sync</span>
-                        <span>Kirim Permintaan ke Admin</span>
+                    <button wire:click="submitRequest" wire:loading.attr="disabled" class="min-h-11 inline-flex items-center justify-center px-3 sm:px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm leading-tight text-center">
+                        <span wire:loading.remove wire:target="submitRequest" class="material-symbols-outlined notranslate mr-1.5 shrink-0" translate="no" style="font-size:16px">send</span>
+                        <span wire:loading wire:target="submitRequest" class="material-symbols-outlined notranslate mr-1.5 animate-spin shrink-0" translate="no" style="font-size:16px">sync</span>
+                        <span>Kirim Permintaan</span>
                     </button>
                 </div>
             </div>

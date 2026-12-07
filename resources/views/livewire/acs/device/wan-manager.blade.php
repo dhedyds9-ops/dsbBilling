@@ -1,12 +1,12 @@
 <div>
-    <button wire:click="openModal" class="w-full sm:w-auto inline-flex items-center justify-center px-3 py-2 bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/50 border border-purple-200 dark:border-purple-800 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap">
-        <span class="material-symbols-outlined notranslate mr-1.5 text-base sm:text-lg" translate="no">settings_ethernet</span>
+    <button wire:click="openModal" class="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center px-2.5 sm:px-3 py-2 bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/50 border border-purple-200 dark:border-purple-800 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap">
+        <span class="material-symbols-outlined notranslate mr-1 text-base sm:text-lg" translate="no">settings_ethernet</span>
         <span>Atur WAN</span>
     </button>
 
     @if($showWanModal)
-    <div class="fixed inset-0 z-[60] overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4" x-data="{ init() { $wire.loadWans() } }">
-        <div class="{{ $isNocLayout ? 'noc-panel-bg noc-border' : 'bg-white dark:bg-slate-800' }} rounded-2xl shadow-2xl w-full max-w-5xl overflow-hidden flex flex-col max-h-[92vh] border border-slate-200 dark:border-slate-700 my-auto">
+    <div class="fixed inset-0 z-[60] overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-start sm:items-center justify-center p-2 sm:p-4" x-data="{ init() { $wire.loadWans() } }">
+        <div class="{{ $isNocLayout ? 'noc-panel-bg noc-border' : 'bg-white dark:bg-slate-800' }} rounded-2xl shadow-2xl w-full max-w-5xl overflow-hidden flex flex-col max-h-[calc(100dvh-1rem)] sm:max-h-[92vh] min-h-0 border border-slate-200 dark:border-slate-700 my-auto">
             
             {{-- Header --}}
             <div class="px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between shrink-0 bg-slate-50 dark:bg-slate-900/50 gap-2">
@@ -26,7 +26,7 @@
             </div>
             
             {{-- Body --}}
-            <div class="p-3.5 sm:p-6 overflow-y-auto flex-1 space-y-4 sm:space-y-5">
+            <div class="p-3.5 sm:p-6 min-h-0 flex-1 overflow-y-auto space-y-4 sm:space-y-5">
                 @if(session()->has('error'))
                     <div class="p-3 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 flex items-center gap-2">
                         <span class="material-symbols-outlined text-[18px]">error</span>
@@ -164,13 +164,13 @@
 
                     {{-- Form Tambah / Edit WAN --}}
                     @if($isEditing || $isCreating)
-                    <div class="border border-purple-200 dark:border-purple-800/60 rounded-2xl p-5 {{ $isNocLayout ? 'noc-panel-bg noc-border' : 'bg-purple-50/30 dark:bg-purple-950/20' }} space-y-4">
-                        <div class="flex items-center justify-between pb-3 border-b border-purple-100 dark:border-purple-800/40">
-                            <h4 class="font-bold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                                <span class="material-symbols-outlined text-purple-600 text-[20px]">{{ $isCreating ? 'add_box' : 'edit_square' }}</span>
-                                <span>{{ $isCreating ? 'Tambah Koneksi WAN Baru' : 'Edit Koneksi: ' . $formName }}</span>
+                    <div class="border border-purple-200 dark:border-purple-800/60 rounded-2xl p-3.5 sm:p-5 {{ $isNocLayout ? 'noc-panel-bg noc-border' : 'bg-purple-50/30 dark:bg-purple-950/20' }} space-y-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-purple-100 dark:border-purple-800/40">
+                            <h4 class="font-bold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2 min-w-0">
+                                <span class="material-symbols-outlined text-purple-600 text-[20px] shrink-0">{{ $isCreating ? 'add_box' : 'edit_square' }}</span>
+                                <span class="break-words">{{ $isCreating ? 'Tambah Koneksi WAN Baru' : 'Edit Koneksi: ' . $formName }}</span>
                             </h4>
-                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300">
+                            <span class="self-start sm:self-center shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300">
                                 {{ $isCreating ? 'Mode Pembuatan Otomatis' : 'Mode Edit Parameter' }}
                             </span>
                         </div>
@@ -185,10 +185,10 @@
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     {{-- PPPoE Route --}}
                                     <label class="relative flex items-start p-3 rounded-xl border cursor-pointer transition-colors {{ $formMode === 'pppoe_route' ? 'border-purple-500 bg-purple-50/60 dark:bg-purple-950/40 ring-1 ring-purple-500' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900' }}">
-                                        <input type="radio" wire:model.live="formMode" value="pppoe_route" class="mt-1 text-purple-600 focus:ring-purple-500">
-                                        <div class="ml-2.5">
+                                        <input type="radio" wire:model.live="formMode" value="pppoe_route" class="mt-1 shrink-0 text-purple-600 focus:ring-purple-500">
+                                        <div class="ml-2.5 min-w-0 flex-1">
                                             <span class="block text-xs font-bold text-slate-900 dark:text-slate-100">PPPoE Dial-up (Route)</span>
-                                            <span class="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                            <span class="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 break-words">
                                                 Modem dial PPPoE sendiri. Wajib mengisi Username & Password PPPoE di bawah.
                                             </span>
                                         </div>
@@ -196,10 +196,10 @@
 
                                     {{-- WAN Bridge - Slot PPP --}}
                                     <label class="relative flex items-start p-3 rounded-xl border cursor-pointer transition-colors {{ $formMode === 'bridge_ppp' ? 'border-amber-500 bg-amber-50/60 dark:bg-amber-950/40 ring-1 ring-amber-500' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900' }}">
-                                        <input type="radio" wire:model.live="formMode" value="bridge_ppp" class="mt-1 text-amber-600 focus:ring-amber-500">
-                                        <div class="ml-2.5">
+                                        <input type="radio" wire:model.live="formMode" value="bridge_ppp" class="mt-1 shrink-0 text-amber-600 focus:ring-amber-500">
+                                        <div class="ml-2.5 min-w-0 flex-1">
                                             <span class="block text-xs font-bold text-slate-900 dark:text-slate-100">WAN Bridge (Slot WAN PPP)</span>
-                                            <span class="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                            <span class="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 break-words">
                                                 Conn Mode: <code class="text-amber-600">PPPoE_Bridged</code>. Dial PPPoE / Bridge Hotspot diteruskan ke Mikrotik.
                                             </span>
                                         </div>
@@ -207,10 +207,10 @@
 
                                     {{-- WAN Bridge - Slot IP --}}
                                     <label class="relative flex items-start p-3 rounded-xl border cursor-pointer transition-colors {{ $formMode === 'bridge_ip' ? 'border-amber-500 bg-amber-50/60 dark:bg-amber-950/40 ring-1 ring-amber-500' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900' }}">
-                                        <input type="radio" wire:model.live="formMode" value="bridge_ip" class="mt-1 text-amber-600 focus:ring-amber-500">
-                                        <div class="ml-2.5">
+                                        <input type="radio" wire:model.live="formMode" value="bridge_ip" class="mt-1 shrink-0 text-amber-600 focus:ring-amber-500">
+                                        <div class="ml-2.5 min-w-0 flex-1">
                                             <span class="block text-xs font-bold text-slate-900 dark:text-slate-100">WAN Bridge (Slot WAN IP)</span>
-                                            <span class="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                            <span class="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 break-words">
                                                 Conn Mode: <code class="text-amber-600">IP_Bridged</code>. Untuk Hotspot, Trunk LAN, atau Bridge IP.
                                             </span>
                                         </div>
@@ -218,10 +218,10 @@
 
                                     {{-- IP Route (DHCP) --}}
                                     <label class="relative flex items-start p-3 rounded-xl border cursor-pointer transition-colors {{ $formMode === 'dhcp_route' ? 'border-purple-500 bg-purple-50/60 dark:bg-purple-950/40 ring-1 ring-purple-500' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900' }}">
-                                        <input type="radio" wire:model.live="formMode" value="dhcp_route" class="mt-1 text-purple-600 focus:ring-purple-500">
-                                        <div class="ml-2.5">
+                                        <input type="radio" wire:model.live="formMode" value="dhcp_route" class="mt-1 shrink-0 text-purple-600 focus:ring-purple-500">
+                                        <div class="ml-2.5 min-w-0 flex-1">
                                             <span class="block text-xs font-bold text-slate-900 dark:text-slate-100">DHCP / Hotspot (IP Route)</span>
-                                            <span class="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                            <span class="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 break-words">
                                                 Conn Mode: <code class="text-purple-600">IP_Routed</code>. Menerima IP dinamis via DHCP Client.
                                             </span>
                                         </div>
@@ -230,20 +230,20 @@
                             </div>
 
                             {{-- VLAN Tagging Configuration Card --}}
-                            <div class="p-3.5 rounded-2xl border {{ $formVlanEnabled ? 'bg-purple-50/50 dark:bg-purple-950/20 border-purple-200 dark:border-purple-800/50' : 'bg-slate-50/70 dark:bg-slate-900/40 border-slate-200 dark:border-slate-700' }} transition-colors">
-                                <div class="flex items-center justify-between">
-                                    <label class="flex items-center gap-2.5 cursor-pointer select-none">
-                                        <input type="checkbox" wire:model.live="formVlanEnabled" class="w-4 h-4 text-purple-600 rounded border-slate-300 focus:ring-purple-500 dark:bg-slate-900 dark:border-slate-700">
-                                        <div>
-                                            <span class="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider flex items-center gap-1.5">
+                            <div class="p-3.5 rounded-2xl border {{ $formVlanEnabled ? 'bg-purple-50/50 dark:bg-purple-950/20 border-purple-200 dark:border-purple-800/50' : 'bg-slate-50/70 dark:bg-slate-900/40 border-slate-200 dark:border-slate-700' }} transition-colors overflow-hidden">
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                    <label class="flex items-start sm:items-center gap-2.5 cursor-pointer select-none min-w-0 flex-1">
+                                        <input type="checkbox" wire:model.live="formVlanEnabled" class="mt-0.5 sm:mt-0 w-4 h-4 shrink-0 text-purple-600 rounded border-slate-300 focus:ring-purple-500 dark:bg-slate-900 dark:border-slate-700">
+                                        <div class="min-w-0 flex-1">
+                                            <span class="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider flex items-center gap-1.5 leading-snug">
                                                 <span>Aktifkan VLAN Tagging (802.1Q)</span>
                                             </span>
-                                            <span class="block text-[11px] text-slate-500 dark:text-slate-400">
+                                            <span class="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed break-words">
                                                 Aktifkan jika jalur koneksi WAN di OLT / Mikrotik menggunakan VLAN ID tertentu.
                                             </span>
                                         </div>
                                     </label>
-                                    <span class="shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider {{ $formVlanEnabled ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800' : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300 dark:border-slate-700' }}">
+                                    <span class="self-start sm:self-center shrink-0 max-w-full px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider text-center leading-tight whitespace-normal sm:whitespace-nowrap {{ $formVlanEnabled ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800' : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300 dark:border-slate-700' }}">
                                         {{ $formVlanEnabled ? 'VLAN ENABLED (TAGGED)' : 'VLAN DISABLED (UNTAGGED)' }}
                                     </span>
                                 </div>
@@ -331,20 +331,20 @@
                             @endif
 
                             {{-- Port Binding (LAN & WLAN) --}}
-                            <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-3">
+                            <div class="p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-3">
                                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
-                                    <div>
+                                    <div class="min-w-0">
                                         <h5 class="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                                            <span class="material-symbols-outlined text-[16px] text-purple-600">hub</span>
+                                            <span class="material-symbols-outlined text-[16px] text-purple-600 shrink-0">hub</span>
                                             <span>Bind / Tag Interface LAN & WLAN</span>
                                         </h5>
                                         <p class="text-[11px] text-slate-400">Pilih port LAN dan SSID Wi-Fi yang diarahkan ke profil WAN ini.</p>
                                     </div>
-                                    <div class="flex items-center gap-2">
-                                        <button type="button" wire:click="applyPresetFiberhome" class="px-2.5 py-1 text-[11px] font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 dark:text-purple-300 rounded-lg transition-colors border border-purple-200 dark:border-purple-800">
+                                    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+                                        <button type="button" wire:click="applyPresetFiberhome" class="px-2.5 py-1.5 text-[11px] font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 dark:text-purple-300 rounded-lg transition-colors border border-purple-200 dark:border-purple-800 text-left leading-tight">
                                             Preset FiberHome (LAN1 + SSID1 + SSID5)
                                         </button>
-                                        <button type="button" wire:click="applyPresetAllPorts" class="px-2.5 py-1 text-[11px] font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 rounded-lg transition-colors">
+                                        <button type="button" wire:click="applyPresetAllPorts" class="px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 rounded-lg transition-colors whitespace-nowrap">
                                             Pilih Semua
                                         </button>
                                     </div>
@@ -381,7 +381,7 @@
 
                                     {{-- 5 GHz SSIDs --}}
                                     <div>
-                                        <div class="flex items-center justify-between">
+                                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-2">
                                             <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase">Wi-Fi 5 GHz Dual-Band (SSID 5 - 8):</span>
                                             <span class="text-[10px] text-slate-400 italic">5G biasanya di SSID 5 (FH) atau SSID 6+ (ZTE)</span>
                                         </div>
@@ -399,11 +399,11 @@
 
                                 {{-- Manual Parameter View / Edit --}}
                                 <div class="pt-2">
-                                    <div class="flex items-center justify-between mb-1.5">
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-1.5">
                                         <label class="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
                                             <span>Parameter TR-069 Interface String:</span>
                                         </label>
-                                        <button type="button" wire:click="$toggle('useManualBinding')" class="text-[11px] text-purple-600 dark:text-purple-400 font-semibold hover:underline">
+                                        <button type="button" wire:click="$toggle('useManualBinding')" class="self-start sm:self-auto text-[11px] text-purple-600 dark:text-purple-400 font-semibold hover:underline">
                                             {{ $useManualBinding ? 'Kembali ke Pilihan Checkbox' : 'Edit / Ketik Parameter Manual' }}
                                         </button>
                                     </div>
@@ -429,15 +429,15 @@
                             </div>
 
                             {{-- Submit / Cancel Actions --}}
-                            <div class="flex justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-700">
+                            <div class="grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2 sm:gap-3 pt-3 border-t border-slate-200 dark:border-slate-700">
                                 <button type="button" wire:click="{{ $isCreating ? 'cancelCreate' : 'cancelEdit' }}"
-                                    class="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">
+                                    class="min-h-11 px-3 sm:px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-center">
                                     Batal
                                 </button>
                                 <button type="submit" wire:loading.attr="disabled"
-                                    class="px-5 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-sm transition-colors flex items-center gap-2 disabled:opacity-50">
-                                    <span wire:loading wire:target="{{ $isCreating ? 'saveNewWan' : 'saveWan' }}" class="material-symbols-outlined text-[16px] animate-spin">autorenew</span>
-                                    <span>{{ $isCreating ? 'Buat & Kirim Task ke ACS' : 'Simpan Perubahan & Kirim ke ACS' }}</span>
+                                    class="min-h-11 px-3 sm:px-5 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5 leading-tight text-center disabled:opacity-50">
+                                    <span wire:loading wire:target="{{ $isCreating ? 'saveNewWan' : 'saveWan' }}" class="material-symbols-outlined text-[16px] animate-spin shrink-0">autorenew</span>
+                                    <span>{{ $isCreating ? 'Buat & Kirim ACS' : 'Simpan & Kirim ACS' }}</span>
                                 </button>
                             </div>
                         </form>

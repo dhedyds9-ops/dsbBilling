@@ -555,4 +555,21 @@ class AcsDeviceShowFixesTest extends TestCase
             ->assertSet('deviceStatus.pppoe_username', 'ida')
             ->assertSet('deviceStatus.pppoe_password', 'dbpass123');
     }
+
+    public function test_acs_and_wan_popups_enforce_mobile_safe_wrapping_and_uniform_actions(): void
+    {
+        $wanBlade = file_get_contents(resource_path('views/livewire/acs/device/wan-manager.blade.php'));
+        $resellerAcsBlade = file_get_contents(resource_path('views/livewire/reseller-portal/network/acs-device/show.blade.php'));
+        $adminAcsBlade = file_get_contents(resource_path('views/livewire/acs/device/show.blade.php'));
+
+        $this->assertStringContainsString('flex-col sm:flex-row sm:items-center justify-between gap-2.5', $wanBlade);
+        $this->assertStringContainsString('max-h-[calc(100dvh-1rem)] sm:max-h-[92vh]', $wanBlade);
+        $this->assertStringContainsString('min-h-[38px]', $wanBlade);
+
+        $this->assertStringContainsString('min-h-[38px]', $resellerAcsBlade);
+        $this->assertStringContainsString('max-h-[calc(100dvh-1rem)] sm:max-h-[90vh]', $resellerAcsBlade);
+
+        $this->assertStringContainsString('max-h-[calc(100dvh-1rem)] sm:max-h-[92vh]', $adminAcsBlade);
+        $this->assertStringContainsString('grid grid-cols-2 sm:flex sm:items-center sm:justify-end', $adminAcsBlade);
+    }
 }

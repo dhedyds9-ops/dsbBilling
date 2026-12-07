@@ -37,19 +37,19 @@
             </div>
         </div>
         <div class="grid grid-cols-2 sm:flex sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
-            <button wire:click="summonDevice" wire:loading.attr="disabled" class="w-full sm:w-auto inline-flex items-center justify-center px-3 py-1.5 sm:py-2 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors">
+            <button wire:click="summonDevice" wire:loading.attr="disabled" class="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center px-2.5 sm:px-3 py-2 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors">
                 <span wire:loading.remove wire:target="summonDevice" class="material-symbols-outlined notranslate mr-1 text-base sm:text-lg" translate="no">sensors</span>
                 <span wire:loading wire:target="summonDevice" class="material-symbols-outlined notranslate mr-1 text-base sm:text-lg animate-spin" translate="no">hourglass_empty</span>
                 <span>Summon</span>
             </button>
-            <button wire:click="openWifiModal" class="w-full sm:w-auto inline-flex items-center justify-center px-3 py-1.5 sm:py-2 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors">
+            <button wire:click="openWifiModal" class="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center px-2.5 sm:px-3 py-2 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors">
                 <span class="material-symbols-outlined notranslate mr-1 text-base sm:text-lg" translate="no">wifi</span>
                 <span>WiFi</span>
             </button>
             <div class="w-full sm:w-auto">
                 @livewire(\App\Livewire\ACS\Device\WanManager::class, ['device' => $device])
             </div>
-            <button wire:click="rebootDevice" wire:confirm="Yakin ingin me-reboot modem {{ $device->serial_number }} ini dari jarak jauh via TR-069?" wire:loading.attr="disabled" class="w-full sm:w-auto inline-flex items-center justify-center px-3 py-1.5 sm:py-2 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors">
+            <button wire:click="rebootDevice" wire:confirm="Yakin ingin me-reboot modem {{ $device->serial_number }} ini dari jarak jauh via TR-069?" wire:loading.attr="disabled" class="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center px-2.5 sm:px-3 py-2 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors">
                 <span wire:loading.remove wire:target="rebootDevice" class="material-symbols-outlined notranslate mr-1 text-base sm:text-lg" translate="no">restart_alt</span>
                 <span wire:loading wire:target="rebootDevice" class="material-symbols-outlined notranslate mr-1 text-base sm:text-lg animate-spin" translate="no">hourglass_empty</span>
                 <span>Reboot</span>
@@ -164,12 +164,12 @@
         {{-- Connected Devices (Hosts) --}}
         <div class="xl:col-span-2 space-y-6">
             <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm overflow-hidden flex flex-col h-full">
-                <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 font-semibold text-slate-800 dark:text-slate-200 flex items-center justify-between">
-                    <div class="flex items-center gap-2">
-                        <span class="material-symbols-outlined notranslate text-emerald-500 dark:text-emerald-400" translate="no" style="font-size:18px">devices</span>
-                        Perangkat yang Terhubung ke Modem
+                <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 font-semibold text-slate-800 dark:text-slate-200 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="material-symbols-outlined notranslate text-emerald-500 dark:text-emerald-400 shrink-0" translate="no" style="font-size:18px">devices</span>
+                        <span class="truncate text-xs sm:text-sm">Perangkat Terhubung</span>
                     </div>
-                    <button wire:click="loadConnectedDevices" class="text-xs font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 flex items-center gap-1 cursor-pointer">
+                    <button wire:click="loadConnectedDevices" class="shrink-0 text-xs font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 flex items-center gap-1 cursor-pointer whitespace-nowrap">
                         <span class="material-symbols-outlined notranslate" translate="no" style="font-size:14px">refresh</span> Refresh
                     </button>
                 </div>
@@ -214,17 +214,17 @@
     
     {{-- MODAL GANTI WIFI --}}
     @if($showWifiModal)
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm">
-        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden transform transition-all border border-slate-200 dark:border-slate-700">
-            <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between shrink-0">
-                <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">Ganti Nama/Pass WiFi</h3>
-                <button wire:click="$set('showWifiModal', false)" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+    <div class="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto p-2 sm:p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="my-auto bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-md max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex flex-col overflow-hidden transform transition-all border border-slate-200 dark:border-slate-700">
+            <div class="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between gap-3 shrink-0">
+                <h3 class="min-w-0 truncate text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">Ganti Nama/Pass WiFi</h3>
+                <button wire:click="$set('showWifiModal', false)" class="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
                     <span class="material-symbols-outlined notranslate" translate="no">close</span>
                 </button>
             </div>
             
-            <form wire:submit="saveWifi" class="flex flex-col flex-1 overflow-hidden">
-                <div x-data="{ enabled: @entangle('wifiEnabled') }" class="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+            <form wire:submit="saveWifi" class="flex flex-col flex-1 min-h-0 overflow-hidden">
+                <div x-data="{ enabled: @entangle('wifiEnabled') }" class="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
                     <div>
                         <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Target WLAN</label>
                         <select wire:model.live="wlanTarget" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100">
@@ -239,12 +239,12 @@
                         </select>
                     </div>
 
-                    <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-700">
-                        <div>
+                    <div class="flex items-center justify-between gap-3 p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-700">
+                        <div class="min-w-0 flex-1">
                             <label class="block text-sm font-medium text-slate-700 dark:text-slate-300">Status WiFi (SSID)</label>
                             <p class="text-xs text-slate-500 dark:text-slate-400">Aktifkan atau matikan pancaran sinyal WiFi ini.</p>
                         </div>
-                        <label class="relative inline-flex items-center cursor-pointer">
+                        <label class="relative inline-flex items-center cursor-pointer shrink-0">
                             <input type="checkbox" wire:model="wifiEnabled" class="sr-only peer">
                             <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 dark:peer-focus:ring-indigo-800 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-slate-600 peer-checked:bg-indigo-600"></div>
                         </label>
@@ -274,10 +274,11 @@
                         </div>
                     </div>
                 </div>
-                <div class="px-5 py-3 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-700 flex items-center justify-end gap-3">
-                    <button type="button" wire:click="$set('showWifiModal', false)" class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg">Batal</button>
-                    <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 flex items-center gap-2">
-                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">send</span> Kirim ke Modem
+                <div class="px-4 sm:px-5 py-3 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-700 grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2 sm:gap-3 shrink-0">
+                    <button type="button" wire:click="$set('showWifiModal', false)" class="min-h-11 px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-center">Batal</button>
+                    <button type="submit" class="min-h-11 px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 flex items-center justify-center gap-1.5 leading-tight text-center">
+                        <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:18px">send</span>
+                        <span>Kirim ke Modem</span>
                     </button>
                 </div>
             </form>

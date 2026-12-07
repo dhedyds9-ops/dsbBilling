@@ -36,8 +36,8 @@
         <!-- 1. Header Dinamis -->
         <div class="flex items-start justify-between gap-3 px-4 sm:px-5 py-3 sm:py-4 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-700">
             <div class="min-w-0">
-                <div class="flex items-center gap-2">
-                    <span x-text="activeItem.code || '-'" class="text-xs font-mono font-semibold text-blue-600 dark:text-blue-400"></span>
+                <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <span x-text="activeItem.code || '-'" class="text-xs font-mono font-semibold text-blue-600 dark:text-blue-400 break-all"></span>
                     <span :class="activeItem.status_badge_class || activeItem.status_class || 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200'" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold rounded-full uppercase tracking-wider">
                         <span x-show="activeItem.status_dot_class" :class="activeItem.status_dot_class" class="w-1.5 h-1.5 rounded-full inline-block"></span>
                         <span x-text="activeItem.status_label || activeItem.status || '-'"></span>
@@ -71,9 +71,9 @@
         </div>
 
         <!-- 4. Footer Standar -->
-        <div class="flex items-center justify-end gap-2 px-5 py-3 bg-slate-50 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-700">
+        <div class="flex items-center justify-end gap-2 px-4 sm:px-5 py-3 bg-slate-50 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-700 shrink-0">
             {{ $footer ?? '' }}
-            <button type="button" @click="{{ $closeExpr }}" class="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/60 rounded-lg transition-colors cursor-pointer">
+            <button type="button" @click="{{ $closeExpr }}" class="min-h-10 sm:min-h-9 px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/60 rounded-lg transition-colors cursor-pointer">
                 Tutup
             </button>
         </div>

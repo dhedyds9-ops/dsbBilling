@@ -162,7 +162,7 @@
                                 <p class="font-bold text-slate-800 dark:text-slate-200">{{ $selectedInvoice->customer->name ?? '-' }}</p>
                                 <p class="text-sm text-slate-600 dark:text-slate-400">{{ $selectedInvoice->customer->username ?? '-' }}</p>
                             </div>
-                            <div class="text-right">
+                            <div class="text-left sm:text-right">
                                 <p class="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold mb-1">Status</p>
                                 @if($selectedInvoice->status === 'paid')
                                     <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400">Lunas</span>
