@@ -10,19 +10,19 @@
     lng: @entangle($lngModel)
 })" class="w-full">
     {{-- Header with action buttons --}}
-    <div class="flex items-center justify-between gap-2 mb-2">
-        <label class="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-2">
+        <label class="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 min-w-0">
             <span class="material-symbols-outlined text-indigo-500 text-[18px]">pin_drop</span>
             <span>Titik Koordinat Lokasi</span>
         </label>
-        <div class="flex items-center gap-1.5">
+        <div class="grid grid-cols-3 gap-1.5 w-full sm:flex sm:w-auto">
             <button type="button" 
                     @click="useCurrentLocation()" 
                     :disabled="isLoadingGps"
-                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors cursor-pointer shadow-2xs"
+                    class="inline-flex min-w-0 min-h-10 items-center justify-center gap-1 px-2 py-1.5 sm:px-2.5 sm:py-1 rounded-lg text-[11px] sm:text-xs leading-tight text-center font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors cursor-pointer shadow-2xs"
                     title="Deteksi Titik Koordinat Menggunakan GPS HP / Browser">
                 <template x-if="!isLoadingGps">
-                    <span class="material-symbols-outlined notranslate text-[15px]">my_location</span>
+                    <span class="material-symbols-outlined notranslate text-[15px] shrink-0">my_location</span>
                 </template>
                 <template x-if="isLoadingGps">
                     <svg class="animate-spin h-3.5 w-3.5 text-amber-600 dark:text-amber-400" viewBox="0 0 24 24" fill="none">
@@ -34,17 +34,17 @@
             </button>
             <a href="{{ url('/network/map') }}" 
                target="_blank" 
-               class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition-colors shadow-2xs"
+               class="inline-flex min-w-0 min-h-10 items-center justify-center gap-1 px-2 py-1.5 sm:px-2.5 sm:py-1 rounded-lg text-[11px] sm:text-xs leading-tight text-center font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition-colors shadow-2xs"
                title="Buka Peta Topologi Jaringan di Tab Baru">
-                <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/>
                 </svg>
                 <span>Peta Jaringan</span>
             </a>
             <button type="button" 
                     @click="openMapModal()" 
-                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 transition-colors cursor-pointer shadow-2xs">
-                <svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    class="inline-flex min-w-0 min-h-10 items-center justify-center gap-1 px-2 py-1.5 sm:px-2.5 sm:py-1 rounded-lg text-[11px] sm:text-xs leading-tight text-center font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 transition-colors cursor-pointer shadow-2xs">
+                <svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
                 </svg>
@@ -159,25 +159,25 @@
              x-transition:leave="transition ease-in duration-150"
              x-transition:leave-start="opacity-100"
              x-transition:leave-end="opacity-0"
-             class="fixed inset-0 z-[9999] overflow-y-auto bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+             class="fixed inset-0 z-[9999] min-h-[100dvh] overflow-y-auto bg-slate-900/70 backdrop-blur-xs flex items-start sm:items-center justify-center p-2 sm:p-4"
              @click.self="closeMapModal()"
              style="display: none;">
             
             <div @click.stop
-                 class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-4xl overflow-hidden flex flex-col max-h-[90vh]">
+                 class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-4xl overflow-hidden flex flex-col min-h-0 max-h-[calc(100dvh-1rem)] sm:max-h-[90vh]">
             
             {{-- Modal Header --}}
-            <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/40">
-                <div class="flex items-center gap-2">
+            <div class="px-3.5 py-3 sm:px-6 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-800/40">
+                <div class="flex items-center gap-2 min-w-0">
                     <div class="p-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
                         </svg>
                     </div>
-                    <div>
-                        <h3 class="text-base font-semibold text-slate-900 dark:text-slate-100">Pilih Titik Lokasi Pada Peta</h3>
-                        <p class="text-xs text-slate-500 dark:text-slate-400">Klik pada peta atau geser pin marker untuk menentukan koordinat.</p>
+                    <div class="min-w-0">
+                        <h3 class="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100">Pilih Titik Lokasi Pada Peta</h3>
+                        <p class="text-xs leading-4 text-slate-500 dark:text-slate-400">Klik pada peta atau geser pin marker untuk menentukan koordinat.</p>
                     </div>
                 </div>
 
@@ -200,7 +200,7 @@
             </div>
 
             {{-- Modal Search & Toolbar --}}
-            <div class="p-3 sm:p-4 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <div class="p-2.5 sm:p-4 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                 {{-- Search Input Group (Tombol Cari tertanam rapi di dalam container input) --}}
                 <div class="relative flex-1 flex items-center bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1 focus-within:ring-2 focus-within:ring-indigo-500 focus-within:border-indigo-500 focus-within:bg-white dark:focus-within:bg-slate-900 transition-all shadow-2xs">
                     <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -267,8 +267,8 @@
             </div>
 
             {{-- Map Canvas Container with fixed fallback height --}}
-            <div class="relative w-full bg-slate-100 dark:bg-slate-950 overflow-hidden" style="height: 480px; min-height: 420px;">
-                <div :id="mapId" class="w-full h-full z-10" style="height: 480px; min-height: 420px;"></div>
+            <div class="relative w-full flex-1 min-h-[220px] max-h-[52dvh] bg-slate-100 dark:bg-slate-950 overflow-hidden">
+                <div :id="mapId" class="w-full h-full min-h-[220px] z-10" style="height: 100%; min-height: 220px;"></div>
                 
                 {{-- Loading Indicator --}}
                 <div x-show="isLoading" class="absolute inset-0 bg-white/70 dark:bg-slate-900/70 z-20 flex items-center justify-center">
@@ -283,8 +283,8 @@
             </div>
 
             {{-- Modal Footer --}}
-            <div class="px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-center gap-4 text-xs font-mono">
+            <div class="px-3 py-3 sm:px-6 sm:py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="w-full sm:w-auto flex flex-wrap items-center justify-between sm:justify-start gap-x-4 gap-y-1 text-[11px] sm:text-xs font-mono">
                     <div>
                         <span class="text-slate-400">Lat:</span> 
                         <strong class="text-slate-800 dark:text-slate-200" x-text="tempLat || '-'"></strong>
@@ -295,15 +295,15 @@
                     </div>
                 </div>
 
-                <div class="flex items-center gap-2">
+                <div class="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
                     <button type="button" 
                             @click="closeMapModal()" 
-                            class="px-4 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">
+                            class="min-h-11 w-full sm:w-auto px-3 sm:px-4 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">
                         Batal
                     </button>
                     <button type="button" 
                             @click="applyLocation()" 
-                            class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm inline-flex items-center gap-1.5 cursor-pointer">
+                            class="min-h-11 w-full sm:w-auto px-3 sm:px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
                         </svg>
@@ -317,4 +317,3 @@
 </div>
 
 @include('components.forms.coordinate-picker-script')
-

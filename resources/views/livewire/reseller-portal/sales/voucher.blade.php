@@ -294,17 +294,17 @@
 <!-- Modal Generate Voucher -->
     <div x-data="{ show: @entangle('showGenerateModal') }" x-show="show" class="relative z-50" aria-labelledby="modal-title" role="dialog" aria-modal="true" style="display: none;">
         <div x-show="show" x-transition.opacity class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm transition-opacity"></div>
-        <div class="fixed inset-0 z-10 w-screen overflow-y-auto">
-            <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
-                <div x-show="show" x-transition.scale.origin.bottom sm.origin.center class="relative transform overflow-x-auto rounded-xl bg-white dark:bg-slate-800 text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-2xl border border-slate-200 dark:border-slate-700">
-                    <form wire:submit.prevent="generate">
-                        <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 flex justify-between items-center">
-                            <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100" id="modal-title">Generate Voucher</h3>
+        <div class="fixed inset-0 z-10 w-screen overflow-y-auto p-2 sm:p-4">
+            <div class="flex min-h-full items-center justify-center">
+                <div x-show="show" x-transition.scale.origin.bottom sm.origin.center class="relative w-full max-w-2xl max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex flex-col overflow-hidden rounded-xl bg-white dark:bg-slate-800 text-left shadow-xl transition-all border border-slate-200 dark:border-slate-700">
+                    <form wire:submit.prevent="generate" class="min-h-0 flex flex-col">
+                        <div class="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 flex justify-between items-center gap-3 shrink-0">
+                            <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100" id="modal-title">Generate Voucher</h3>
                             <button type="button" x-on:click="show = false" class="text-slate-400 hover:text-slate-500 dark:text-slate-400 dark:hover:text-slate-300">
                                 <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 24px">close</span>
                             </button>
                         </div>
-                        <div class="px-6 py-6 space-y-4">
+                        <div class="px-4 sm:px-6 py-5 sm:py-6 space-y-4 min-h-0 flex-1 overflow-y-auto">
                             <!-- Paket -->
                             <div>
                                 <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Paket Internet</label>
@@ -365,9 +365,9 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="bg-slate-50 dark:bg-slate-900/50 px-6 py-4 border-t border-slate-200 dark:border-slate-700 flex justify-end gap-2 rounded-b-xl">
-                            <button type="button" x-on:click="show = false" class="px-4 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 rounded-lg hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-700 font-medium transition-colors">Batal</button>
-                            <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium transition-colors flex items-center gap-1.5">
+                        <div class="bg-slate-50 dark:bg-slate-900/50 px-4 sm:px-6 py-4 border-t border-slate-200 dark:border-slate-700 grid grid-cols-2 gap-2 rounded-b-xl shrink-0">
+                            <button type="button" x-on:click="show = false" class="min-h-11 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 rounded-lg hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-700 font-medium transition-colors">Batal</button>
+                            <button type="submit" class="min-h-11 px-3 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium transition-colors flex items-center justify-center gap-1.5">
                                 <span class="material-symbols-outlined notranslate text-sm" translate="no">magic_button</span> Generate
                             </button>
                         </div>
@@ -379,8 +379,8 @@
 
     {{-- IMPORT MODAL --}}
     @if($showImportModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm transition-opacity">
-            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-md overflow-hidden transform transition-all">
+        <div class="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto p-2 sm:p-4 bg-slate-900/50 backdrop-blur-sm transition-opacity">
+            <div class="my-auto bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-md max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] overflow-y-auto transform transition-all">
                 <div class="p-4 sm:p-5">
                     <div class="flex items-center justify-between mb-3">
                         <h3 class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -445,7 +445,7 @@
             const isDark = document.documentElement.classList.contains('dark');
             Swal.fire({
                 title: 'Berhasil!',
-                width: '25rem',
+                width: 'min(25rem, calc(100vw - 2rem))',
                 background: isDark ? '#1e293b' : '#fff',
                 color: isDark ? '#f8fafc' : '#0f172a',
                 text: count + ' voucher berhasil dibuat. Apakah Anda ingin langsung mencetaknya?',
@@ -478,7 +478,7 @@
             const isDark = document.documentElement.classList.contains('dark');
             Swal.fire({
                 title: 'Cetak Voucher',
-                width: '25rem',
+                width: 'min(25rem, calc(100vw - 2rem))',
                 background: isDark ? '#1e293b' : '#fff',
                 color: isDark ? '#f8fafc' : '#0f172a',
                 html: `

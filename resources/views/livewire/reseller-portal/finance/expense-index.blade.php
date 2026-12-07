@@ -1,4 +1,4 @@
-<div class="p-4 bg-slate-50 dark:bg-slate-900/30 min-h-screen" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
+<div class="p-0 sm:p-4 bg-slate-50 dark:bg-slate-900/30 min-w-0 max-w-full overflow-x-hidden" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
 
     <!-- Page Header -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
@@ -275,15 +275,14 @@
     <!-- Create / Edit Modal -->
     @if($showModal)
     <div class="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
-        <div class="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
+        <div class="flex min-h-[100dvh] items-center justify-center p-2 sm:min-h-screen sm:p-4">
             <div wire:click="closeModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity"></div>
-            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
 
-            <div class="inline-block align-bottom bg-white dark:bg-slate-800 rounded-2xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full border border-slate-200 dark:border-slate-700">
-                <form wire:submit.prevent="save">
+            <div class="relative z-10 flex w-full max-w-lg max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex-col overflow-hidden bg-white dark:bg-slate-800 rounded-2xl text-left shadow-xl transform transition-all border border-slate-200 dark:border-slate-700">
+                <form wire:submit.prevent="save" class="min-h-0 flex flex-col">
                     <!-- Modal Header -->
-                    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
-                        <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <div class="px-4 sm:px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between gap-3 shrink-0">
+                        <h3 class="min-w-0 text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                             <span class="material-symbols-outlined notranslate text-primary-600" translate="no">
                                 {{ $isEditing ? 'edit_note' : 'add_circle' }}
                             </span>
@@ -295,7 +294,7 @@
                     </div>
 
                     <!-- Modal Body -->
-                    <div class="p-4 space-y-4">
+                    <div class="p-4 space-y-4 min-h-0 flex-1 overflow-y-auto">
                         <!-- Tanggal & Kategori -->
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
@@ -396,11 +395,11 @@
                     </div>
 
                     <!-- Modal Footer -->
-                    <div class="px-6 py-4 bg-slate-50 dark:bg-slate-700/40 border-t border-slate-100 dark:border-slate-700 flex items-center justify-end gap-3">
-                        <button type="button" wire:click="closeModal" class="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+                    <div class="px-4 sm:px-6 py-4 bg-slate-50 dark:bg-slate-700/40 border-t border-slate-100 dark:border-slate-700 grid grid-cols-2 gap-2 shrink-0">
+                        <button type="button" wire:click="closeModal" class="min-h-11 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
                             Batal
                         </button>
-                        <button type="submit" wire:loading.attr="disabled" class="px-4 py-2 rounded-lg bg-primary-600 hover:bg-primary-700 text-xs font-semibold text-white shadow-sm transition-colors flex items-center gap-1.5">
+                        <button type="submit" wire:loading.attr="disabled" class="min-h-11 px-3 py-2 rounded-lg bg-primary-600 hover:bg-primary-700 text-xs font-semibold text-white shadow-sm transition-colors flex items-center justify-center gap-1.5">
                             <span wire:loading.remove wire:target="save" class="material-symbols-outlined notranslate text-base" translate="no">save</span>
                             <span wire:loading wire:target="save" class="material-symbols-outlined notranslate text-base animate-spin" translate="no">progress_activity</span>
                             {{ $isEditing ? 'Perbarui Pengeluaran' : 'Simpan Pengeluaran' }}
@@ -415,11 +414,10 @@
     <!-- Delete Confirmation Modal -->
     @if($showDeleteModal)
     <div class="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
-        <div class="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
+        <div class="flex min-h-[100dvh] items-center justify-center p-2 sm:min-h-screen sm:p-4">
             <div wire:click="cancelDelete" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity"></div>
-            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
 
-            <div class="inline-block align-bottom bg-white dark:bg-slate-800 rounded-2xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-md sm:w-full border border-slate-200 dark:border-slate-700 p-4">
+            <div class="relative z-10 w-full max-w-md bg-white dark:bg-slate-800 rounded-2xl text-left overflow-hidden shadow-xl transform transition-all border border-slate-200 dark:border-slate-700 p-4">
                 <div class="flex items-start gap-4">
                     <div class="w-10 h-10 rounded-full bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined notranslate text-xl" translate="no">warning</span>
@@ -432,11 +430,11 @@
                     </div>
                 </div>
 
-                <div class="mt-6 flex items-center justify-end gap-3">
-                    <button type="button" wire:click="cancelDelete" class="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+                <div class="mt-6 grid grid-cols-2 gap-2">
+                    <button type="button" wire:click="cancelDelete" class="min-h-11 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
                         Batal
                     </button>
-                    <button type="button" wire:click="deleteExpense" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-semibold text-white shadow-sm transition-colors">
+                    <button type="button" wire:click="deleteExpense" class="min-h-11 px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-semibold text-white shadow-sm transition-colors">
                         Hapus Sekarang
                     </button>
                 </div>

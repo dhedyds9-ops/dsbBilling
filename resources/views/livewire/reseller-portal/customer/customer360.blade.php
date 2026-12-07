@@ -1346,9 +1346,9 @@
 
     {{-- EDIT MODAL --}}
     @if($showEditModal)
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" wire:click.self="$set('showEditModal', false)">
-        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-lg" @click.stop>
-            <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+    <div class="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto p-2 sm:p-4 bg-slate-900/60 backdrop-blur-sm" wire:click.self="$set('showEditModal', false)">
+        <div class="my-auto flex w-full max-w-lg max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex-col overflow-hidden bg-white dark:bg-slate-800 rounded-2xl shadow-2xl" @click.stop>
+            <div class="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 shrink-0">
                 <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                     <span class="material-symbols-outlined notranslate text-indigo-500" translate="no" style="font-size:20px">edit</span>
                     Edit Profil Pelanggan
@@ -1357,13 +1357,13 @@
                     <span class="material-symbols-outlined notranslate" translate="no" style="font-size:22px">close</span>
                 </button>
             </div>
-            <div class="px-6 py-4 space-y-4 max-h-[70vh] overflow-y-auto">
+            <div class="px-4 sm:px-6 py-4 space-y-4 min-h-0 flex-1 overflow-y-auto">
                 <div>
                     <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Nama <span class="text-red-500">*</span></label>
                     <input wire:model="edit_name" type="text" class="w-full px-4 py-2.5 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100" placeholder="Nama lengkap">
                     @error('edit_name') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
                 </div>
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Telepon / WhatsApp</label>
                         <input wire:model="edit_phone" type="text" class="w-full px-4 py-2.5 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100" placeholder="08xx...">
@@ -1394,7 +1394,7 @@
                     <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Alamat</label>
                     <textarea wire:model="edit_address" rows="3" class="w-full px-4 py-2.5 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100 resize-none dark:bg-slate-900 dark:text-slate-100" placeholder="Alamat lengkap..."></textarea>
                 </div>
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Latitude</label>
                         <input wire:model="edit_latitude" type="text" class="w-full px-4 py-2.5 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100 font-mono dark:bg-slate-900 dark:text-slate-100" placeholder="-7.xxx">
@@ -1404,7 +1404,7 @@
                         <input wire:model="edit_longitude" type="text" class="w-full px-4 py-2.5 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100 font-mono dark:bg-slate-900 dark:text-slate-100" placeholder="110.xxx">
                     </div>
                 </div>
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Reseller / Owner</label>
                         <select wire:model="edit_reseller_id" class="w-full px-4 py-2.5 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100">
@@ -1429,11 +1429,11 @@
                     <textarea wire:model="edit_notes" rows="2" class="w-full px-4 py-2.5 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100 resize-none dark:bg-slate-900 dark:text-slate-100" placeholder="Catatan tambahan..."></textarea>
                 </div>
             </div>
-            <div class="px-6 py-4 border-t border-slate-200 dark:border-slate-700 flex items-center justify-end gap-3">
-                <button wire:click="$set('showEditModal', false)" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-700 transition-colors cursor-pointer">
+            <div class="px-4 sm:px-6 py-4 border-t border-slate-200 dark:border-slate-700 grid grid-cols-2 gap-2 shrink-0">
+                <button wire:click="$set('showEditModal', false)" class="min-h-11 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-700 transition-colors cursor-pointer">
                     Batal
                 </button>
-                <button wire:click="updateCustomer" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow transition-colors cursor-pointer">
+                <button wire:click="updateCustomer" class="min-h-11 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow transition-colors cursor-pointer">
                     Simpan Perubahan
                 </button>
             </div>
@@ -1443,9 +1443,9 @@
 
     {{-- EDIT SERVICE MODAL --}}
     @if($showEditServiceModal)
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" wire:click.self="$set('showEditServiceModal', false)">
-        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-lg" @click.stop>
-            <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+    <div class="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto p-2 sm:p-4 bg-slate-900/60 backdrop-blur-sm" wire:click.self="$set('showEditServiceModal', false)">
+        <div class="my-auto flex w-full max-w-lg max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex-col overflow-hidden bg-white dark:bg-slate-800 rounded-2xl shadow-2xl" @click.stop>
+            <div class="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 shrink-0">
                 <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                     <span class="material-symbols-outlined notranslate text-indigo-500" translate="no" style="font-size:20px">wifi_protected_setup</span>
                     Ganti Layanan / Paket
@@ -1454,10 +1454,10 @@
                     <span class="material-symbols-outlined notranslate" translate="no" style="font-size:22px">close</span>
                 </button>
             </div>
-            <div class="px-6 py-4 space-y-4 max-h-[70vh] overflow-y-auto">
+            <div class="px-4 sm:px-6 py-4 space-y-4 min-h-0 flex-1 overflow-y-auto">
                 <div>
                     <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Jenis Layanan</label>
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <label class="cursor-pointer">
                             <input type="radio" wire:model.live="edit_service_type" value="pppoe" class="peer sr-only dark:bg-slate-900 dark:text-slate-100">
                             <div class="px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 text-center peer-checked:bg-indigo-50 dark:bg-indigo-900/30 peer-checked:border-indigo-500 peer-checked:text-indigo-700 dark:peer-checked:bg-indigo-900/30 dark:peer-checked:text-indigo-400 transition-all">
@@ -1491,7 +1491,7 @@
                         <option value="same">Username = Password</option>
                     </select>
                 </div>
-                <div class="grid {{ $edit_service_password_mode === 'same' ? 'grid-cols-1' : 'grid-cols-2' }} gap-4" x-data="{ copyToClipboard(text) { window.copyToClipboard(text, 'Tersalin ke clipboard!'); } }">
+                <div class="grid {{ $edit_service_password_mode === 'same' ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2' }} gap-4" x-data="{ copyToClipboard(text) { window.copyToClipboard(text, 'Tersalin ke clipboard!'); } }">
                     <div>
                         <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Username</label>
                         <div class="relative">
@@ -1520,11 +1520,11 @@
                     <strong>Penting:</strong> Jika Anda mengubah jenis layanan (misal PPPoE ke Hotspot), akun lama di RADIUS akan otomatis dihapus dan diganti dengan yang baru.
                 </div>
             </div>
-            <div class="px-6 py-4 border-t border-slate-200 dark:border-slate-700 flex items-center justify-end gap-3">
-                <button wire:click="$set('showEditServiceModal', false)" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-700 transition-colors cursor-pointer">
+            <div class="px-4 sm:px-6 py-4 border-t border-slate-200 dark:border-slate-700 grid grid-cols-2 gap-2 shrink-0">
+                <button wire:click="$set('showEditServiceModal', false)" class="min-h-11 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-700 transition-colors cursor-pointer">
                     Batal
                 </button>
-                <button wire:click="updateService" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow transition-colors cursor-pointer">
+                <button wire:click="updateService" class="min-h-11 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow transition-colors cursor-pointer">
                     Simpan Layanan
                 </button>
             </div>
@@ -1535,17 +1535,17 @@
 
     {{-- MODAL GANTI WIFI --}}
     @if($showWifiModal)
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-xl w-full max-w-md overflow-hidden transform transition-all">
-            <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
+    <div class="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto p-2 sm:p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="my-auto flex w-full max-w-md max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex-col overflow-hidden bg-white dark:bg-slate-800 rounded-xl shadow-xl transform transition-all">
+            <div class="px-4 sm:px-5 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between gap-3 shrink-0">
                 <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100">Ganti Nama/Pass WiFi</h3>
                 <button wire:click="$set('showWifiModal', false)" class="text-slate-400 hover:text-slate-600 dark:text-slate-400">
                     <span class="material-symbols-outlined notranslate" translate="no">close</span>
                 </button>
             </div>
             
-            <form wire:submit.prevent="saveWifi">
-                <div class="p-5 space-y-4">
+            <form wire:submit.prevent="saveWifi" class="min-h-0 flex flex-col">
+                <div class="p-4 sm:p-5 space-y-4 min-h-0 flex-1 overflow-y-auto">
                     <div>
                         <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Target WLAN</label>
                         <select wire:model.live="wlanTarget" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100">
@@ -1565,9 +1565,9 @@
                         @error('wifiPassword') <span class="text-xs text-red-500">{{ $message }}</span> @enderror
                     </div>
                 </div>
-                <div class="px-5 py-3 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-700 flex items-center justify-end gap-3">
-                    <button type="button" wire:click="$set('showWifiModal', false)" class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg hover:bg-slate-50 dark:bg-slate-900/50">Batal</button>
-                    <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 flex items-center gap-2">
+                <div class="px-4 sm:px-5 py-3 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-700 grid grid-cols-2 gap-2 shrink-0">
+                    <button type="button" wire:click="$set('showWifiModal', false)" class="min-h-11 px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg hover:bg-slate-50 dark:bg-slate-900/50">Batal</button>
+                    <button type="submit" class="min-h-11 px-3 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 flex items-center justify-center gap-2">
                         <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">send</span> Kirim ke Modem
                     </button>
                 </div>
@@ -1701,5 +1701,4 @@ document.addEventListener('livewire:initialized', () => {
 });
 </script>
 </div>
-
 

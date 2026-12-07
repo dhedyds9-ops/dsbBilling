@@ -5,14 +5,14 @@
 
 <div class="space-y-6 pb-12 max-w-5xl mx-auto">
     {{-- Header & Back Button --}}
-    <div class="flex items-center justify-between">
-        <div class="flex items-center gap-3">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex items-start gap-3 min-w-0">
             <a href="{{ route('reseller-portal.customers.index') }}" 
                class="p-2 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm transition-all hover:scale-105">
                 <span class="material-symbols-outlined notranslate" translate="no" style="font-size:20px">arrow_back</span>
             </a>
             <div>
-                <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <h1 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100 flex flex-wrap items-center gap-x-2 min-w-0">
                     Edit Pelanggan: <span class="text-indigo-600 dark:text-indigo-400">{{ $name ?: 'Pelanggan' }}</span>
                 </h1>
                 <p class="text-xs text-slate-500 dark:text-slate-400">
@@ -58,7 +58,7 @@
     {{-- Main Form Container --}}
     <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
         <form wire:submit.prevent="save">
-            <div class="p-6 md:p-8 space-y-8">
+            <div class="p-4 sm:p-6 md:p-8 space-y-8">
                 
                 {{-- SECTION 1: Identitas Pelanggan --}}
                 <div>
@@ -376,18 +376,18 @@
             </div>
 
             {{-- Form Footer Actions --}}
-            <div class="bg-slate-50 dark:bg-slate-900/60 px-6 py-4 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between gap-4">
+            <div class="bg-slate-50 dark:bg-slate-900/60 px-4 sm:px-6 py-4 border-t border-slate-200 dark:border-slate-700 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3">
                 <a href="{{ route('reseller-portal.customers.index') }}" 
-                   class="inline-flex items-center px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-medium rounded-xl transition-colors shadow-sm">
+                   class="inline-flex w-full sm:w-auto justify-center items-center px-4 py-2.5 min-h-11 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-medium rounded-xl transition-colors shadow-sm">
                     <span class="material-symbols-outlined notranslate mr-1.5" translate="no" style="font-size:18px">arrow_back</span>
                     Batal
                 </a>
 
-                <div class="flex items-center gap-3">
+                <div class="w-full sm:w-auto flex items-center gap-3">
                     <button type="submit" 
                             wire:loading.attr="disabled" 
                             wire:target="save,update" 
-                            class="inline-flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl shadow-md shadow-indigo-200 dark:shadow-none transition-all cursor-pointer">
+                            class="inline-flex w-full justify-center items-center gap-2 px-6 py-2.5 min-h-11 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl shadow-md shadow-indigo-200 dark:shadow-none transition-all cursor-pointer">
                         <span wire:loading.remove wire:target="save,update" class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">save</span>
                         <span wire:loading wire:target="save,update" class="material-symbols-outlined notranslate animate-spin" translate="no" style="font-size:18px">autorenew</span>
                         <span wire:loading.remove wire:target="save,update">Simpan Perubahan</span>

@@ -261,17 +261,17 @@
 
     {{-- MODAL BUAT PERMINTAAN VOUCHER --}}
     @if($showCreateModal)
-        <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div class="relative w-full max-w-lg bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-                <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
-                    <div class="flex items-center gap-2">
+        <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-start sm:items-center justify-center p-2 sm:p-4">
+            <div class="relative my-auto w-full max-w-lg max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex flex-col bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                <div class="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 shrink-0">
+                    <div class="flex items-center gap-2 min-w-0">
                         <span class="material-symbols-outlined notranslate text-indigo-600" translate="no">add_circle</span>
-                        <h3 class="font-bold text-slate-900 dark:text-slate-100">Buat Permintaan Voucher ke Admin</h3>
+                        <h3 class="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-base">Buat Permintaan Voucher ke Admin</h3>
                     </div>
                     <button wire:click="closeCreateModal" class="text-slate-400 hover:text-slate-600">✕</button>
                 </div>
 
-                <div class="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+                <div class="p-4 sm:p-6 space-y-4 min-h-0 flex-1 overflow-y-auto">
                     {{-- Paket Selection --}}
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Pilih Paket Hotspot / Voucher *</label>
@@ -293,7 +293,7 @@
                     {{-- Quantity & Presets --}}
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Jumlah Voucher (Pcs / Lembar) *</label>
-                        <div class="flex items-center gap-1.5 mb-2">
+                        <div class="grid grid-cols-2 sm:grid-cols-4 items-center gap-1.5 mb-2">
                             @foreach([50, 100, 200, 500] as $preset)
                                 <button type="button" wire:click="setQuantityPreset({{ $preset }})" class="flex-1 py-1 px-2 rounded-lg text-xs font-semibold border transition-all {{ $quantity === $preset ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 dark:bg-slate-700 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-100' }}">
                                     {{ $preset }} Pcs
@@ -326,7 +326,7 @@
                     </div>
 
                     {{-- Delivery Type & Payment Method --}}
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Jenis Penyerahan</label>
                             <select wire:model="delivery_type" class="w-full text-xs rounded-lg border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100">
@@ -364,11 +364,11 @@
                     </div>
                 </div>
 
-                <div class="flex items-center justify-end gap-2 px-6 py-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
-                    <button wire:click="closeCreateModal" class="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                <div class="grid grid-cols-2 gap-2 px-4 sm:px-6 py-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 shrink-0">
+                    <button wire:click="closeCreateModal" class="min-h-11 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
                         Batal
                     </button>
-                    <button wire:click="submitRequest" wire:loading.attr="disabled" class="inline-flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm">
+                    <button wire:click="submitRequest" wire:loading.attr="disabled" class="min-h-11 inline-flex items-center justify-center px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm">
                         <span wire:loading.remove wire:target="submitRequest" class="material-symbols-outlined notranslate mr-1.5" translate="no" style="font-size:16px">send</span>
                         <span wire:loading wire:target="submitRequest" class="material-symbols-outlined notranslate mr-1.5 animate-spin" translate="no" style="font-size:16px">sync</span>
                         <span>Kirim Permintaan ke Admin</span>

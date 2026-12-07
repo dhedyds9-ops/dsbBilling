@@ -144,19 +144,19 @@
     <!-- Modal Detail Invoice -->
     <div x-data="{ show: @entangle('showDetailModal') }" x-show="show" class="relative z-50" aria-labelledby="modal-title" role="dialog" aria-modal="true" style="display: none;">
         <div x-show="show" x-transition.opacity class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm transition-opacity"></div>
-        <div class="fixed inset-0 z-10 w-screen overflow-y-auto">
-            <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
-                <div x-show="show" x-transition.scale.origin.bottom sm.origin.center class="relative transform overflow-x-auto rounded-xl bg-white dark:bg-slate-800 text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-2xl border border-slate-200 dark:border-slate-700">
+        <div class="fixed inset-0 z-10 w-screen overflow-y-auto p-2 sm:p-4">
+            <div class="flex min-h-full items-center justify-center">
+                <div x-show="show" x-transition.scale.origin.bottom sm.origin.center class="relative flex w-full max-w-2xl max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex-col overflow-hidden rounded-xl bg-white dark:bg-slate-800 text-left shadow-xl transition-all border border-slate-200 dark:border-slate-700">
                     
                     @if($selectedInvoice)
-                    <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 flex justify-between items-center">
-                        <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100" id="modal-title">Detail Tagihan: {{ $selectedInvoice->invoice_number }}</h3>
+                    <div class="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 flex justify-between items-start gap-3 shrink-0">
+                        <h3 class="min-w-0 text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 break-words" id="modal-title">Detail Tagihan: {{ $selectedInvoice->invoice_number }}</h3>
                         <button type="button" x-on:click="show = false" class="text-slate-400 hover:text-slate-500 dark:text-slate-400 dark:hover:text-slate-300">
                             <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 24px">close</span>
                         </button>
                     </div>
-                    <div class="px-6 py-6">
-                        <div class="flex justify-between mb-6">
+                    <div class="px-4 sm:px-6 py-4 sm:py-6 min-h-0 flex-1 overflow-y-auto">
+                        <div class="flex flex-col sm:flex-row sm:justify-between gap-4 mb-6">
                             <div>
                                 <p class="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold mb-1">Kepada</p>
                                 <p class="font-bold text-slate-800 dark:text-slate-200">{{ $selectedInvoice->customer->name ?? '-' }}</p>
@@ -175,7 +175,8 @@
                             </div>
                         </div>
 
-                        <table class="w-full text-sm mb-4">
+                        <div class="w-full overflow-x-auto">
+                        <table class="w-full min-w-[420px] text-sm mb-4">
                             <thead>
                                 <tr class="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
                                     <th class="py-2 text-left font-semibold">Deskripsi Layanan</th>
@@ -203,11 +204,12 @@
                                 </tr>
                             </tfoot>
                         </table>
+                        </div>
                     </div>
-                    <div class="px-6 py-4 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-700 flex justify-end gap-3">
-                        <button type="button" x-on:click="show = false" class="px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-600 transition-colors">Tutup</button>
+                    <div class="px-4 sm:px-6 py-4 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-700 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 shrink-0">
+                        <button type="button" x-on:click="show = false" class="min-h-11 px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-600 transition-colors">Tutup</button>
                         @if(in_array($selectedInvoice->status, ['unpaid', 'partial', 'overdue', 'pending']))
-                            <button type="button" wire:click="openPaymentModal({{ $selectedInvoice->id }})" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5">
+                            <button type="button" wire:click="openPaymentModal({{ $selectedInvoice->id }})" class="min-h-11 justify-center px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5">
                                 <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">payments</span> Proses Bayar
                             </button>
                         @endif
@@ -219,16 +221,16 @@
     </div>
     {{-- PAYMENT MODAL --}}
     @if($showPaymentModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overflow-x-hidden bg-slate-900/50 backdrop-blur-sm">
-            <div class="relative w-full max-w-md p-4">
-                <div class="relative bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-                    <div class="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
-                        <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100">Proses Pembayaran Cepat</h3>
+        <div class="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto overflow-x-hidden bg-slate-900/50 backdrop-blur-sm p-2 sm:p-4">
+            <div class="relative my-auto w-full max-w-md max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0">
+                <div class="relative flex max-h-full min-h-0 flex-col bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                    <div class="flex items-center justify-between gap-3 px-4 sm:px-5 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 shrink-0">
+                        <h3 class="min-w-0 text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">Proses Pembayaran Cepat</h3>
                         <button wire:click="closePaymentModal" class="text-slate-400 hover:text-slate-500 dark:text-slate-400 dark:hover:text-slate-300">
                             <span class="material-symbols-outlined notranslate" translate="no">close</span>
                         </button>
                     </div>
-                    <div class="p-5 space-y-4">
+                    <div class="p-4 sm:p-5 space-y-4 min-h-0 flex-1 overflow-y-auto">
                         <div class="bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 p-3 rounded-lg text-sm border border-blue-100 dark:border-blue-800">
                             Sisa tagihan yang harus dibayar: <strong>Rp {{ number_format($paymentInvoiceTotal, 0, ',', '.') }}</strong>
                         </div>
@@ -246,9 +248,9 @@
                             </select>
                         </div>
                     </div>
-                    <div class="px-5 py-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 flex justify-end gap-2">
-                        <button wire:click="closePaymentModal" class="px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-600 transition-colors">Batal</button>
-                        <button wire:click="submitPayment" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium transition-colors">Perpanjang</button>
+                    <div class="px-4 sm:px-5 py-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 grid grid-cols-2 gap-2 shrink-0">
+                        <button wire:click="closePaymentModal" class="min-h-11 px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-600 transition-colors">Batal</button>
+                        <button wire:click="submitPayment" class="min-h-11 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium transition-colors">Perpanjang</button>
                     </div>
                 </div>
             </div>

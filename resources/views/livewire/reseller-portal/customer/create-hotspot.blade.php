@@ -3,7 +3,7 @@
     <span class="text-lg">Tambah Hotspot User</span>
 @endsection
 
-<div class="space-y-5 pb-10 max-w-4xl">
+<div class="space-y-5 pb-10 w-full min-w-0 max-w-4xl">
     {{-- SESSION FLASH --}}
     @if(session('success'))
         <div class="flex items-center gap-3 px-4 py-3 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 rounded-xl text-emerald-700 dark:text-emerald-400 text-sm font-medium">
@@ -142,7 +142,7 @@
                             <h4 class="text-sm font-semibold text-slate-800 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 pb-2 mb-4">Pengaturan Lanjutan Jaringan (Opsional)</h4>
                         </div>
                         <div>
-                            <div class="flex items-center justify-between mb-1.5">
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-1.5">
                                 <label class="block text-sm font-medium text-slate-700 dark:text-slate-300">IP Address Khusus (Static IP)</label>
                                 <button type="button" wire:click="showUsedIps" class="inline-flex items-center px-2 py-1 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 text-xs font-medium rounded-md hover:bg-indigo-100 dark:bg-indigo-900/50 dark:hover:bg-indigo-900/50 transition-colors">
                                     <span class="material-symbols-outlined notranslate mr-1" translate="no" style="font-size:14px">search</span>
@@ -232,12 +232,12 @@
                 </div>
             </div>
 
-            <div class="bg-slate-50 dark:bg-slate-900/50 p-4 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
-                <a href="{{ route('reseller-portal.customers.hotspot') }}" class="inline-flex items-center px-4 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-sm font-medium rounded-lg transition-colors cursor-pointer">
+            <div class="bg-slate-50 dark:bg-slate-900/50 p-4 border-t border-slate-200 dark:border-slate-700 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2">
+                <a href="{{ route('reseller-portal.customers.hotspot') }}" class="inline-flex w-full sm:w-auto justify-center items-center px-4 py-2 min-h-11 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-sm font-medium rounded-lg transition-colors cursor-pointer">
                     <span class="material-symbols-outlined notranslate mr-1.5" translate="no" style="font-size:18px">arrow_back</span>
                     Batal
                 </a>
-                <button type="submit" wire:loading.attr="disabled" wire:target="save" class="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl shadow-sm transition-all cursor-pointer">
+                <button type="submit" wire:loading.attr="disabled" wire:target="save" class="inline-flex w-full sm:w-auto justify-center items-center gap-2 px-5 py-2.5 min-h-11 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl shadow-sm transition-all cursor-pointer">
                     <span wire:loading.remove wire:target="save" class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">save</span>
                     <span wire:loading wire:target="save" class="material-symbols-outlined notranslate animate-spin" translate="no" style="font-size:18px">autorenew</span>
                     <span wire:loading.remove wire:target="save">Simpan Data</span>
@@ -260,7 +260,7 @@
                     title: 'Berhasil!',
                     html: detail.message,
                     icon: 'success',
-                    width: '25em',
+                    width: 'min(25em, calc(100vw - 2rem))',
                     customClass: { popup: 'rounded-xl shadow-xl' },
                     showCancelButton: true,
                     confirmButtonColor: '#4f46e5',
@@ -279,7 +279,7 @@
                     title: 'Perhatian!',
                     html: detail.message,
                     icon: 'warning',
-                    width: '24em',
+                    width: 'min(24em, calc(100vw - 2rem))',
                     customClass: { popup: 'rounded-xl shadow-xl' },
                     confirmButtonColor: '#eab308'
                 });

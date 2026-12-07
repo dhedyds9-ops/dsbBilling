@@ -400,12 +400,12 @@
 
     {{-- MODAL UBAH TANGGAL ISOLIR & JANJI BAYAR --}}
     @if($showEditIsolirModal)
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
+    <div class="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto p-2 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
          wire:keydown.escape="closeEditIsolirModal">
-        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md overflow-hidden animate-scale-up">
+        <div class="my-auto bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] flex flex-col overflow-hidden animate-scale-up">
             {{-- Modal Header --}}
-            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-700/60 bg-slate-50/50 dark:bg-slate-900/50">
-                <div class="flex items-center gap-2">
+            <div class="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-slate-100 dark:border-slate-700/60 bg-slate-50/50 dark:bg-slate-900/50 shrink-0">
+                <div class="flex items-center gap-2 min-w-0">
                     <span class="w-8 h-8 rounded-lg bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center">
                         <span class="material-symbols-outlined notranslate" style="font-size:20px">event_busy</span>
                     </span>
@@ -434,7 +434,7 @@
             </div>
 
             {{-- Modal Body --}}
-            <div class="p-6">
+            <div class="p-4 sm:p-6 min-h-0 overflow-y-auto">
                 @if($isolirModalTab === 'date')
                     <div class="space-y-4">
                         <p class="text-xs text-slate-600 dark:text-slate-400">
@@ -572,4 +572,3 @@
         </x-slot:destructive>
     </x-quick-action-modal>
 </div>
-

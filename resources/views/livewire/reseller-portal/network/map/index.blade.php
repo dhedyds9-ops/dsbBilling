@@ -3,7 +3,7 @@
     <span class="text-lg text-[#00e5ff] font-bold">Peta Jaringan</span>
 @endsection
 
-<div class="h-[calc(100vh-100px)] w-full flex flex-col relative" style="min-height:600px;" x-data="{ clickToAddMode: false, clickAddType: 'odp' }">
+<div class="reseller-map-page h-[calc(100dvh-7rem)] min-h-[360px] sm:h-[calc(100vh-100px)] sm:min-h-[600px] w-full flex flex-col relative" x-data="{ clickToAddMode: false, clickAddType: 'odp' }">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/leaflet-ant-path@1.3.0/dist/leaflet-ant-path.min.js"></script>
 
@@ -257,6 +257,38 @@
             pointer-events: none; 
         }
 
+        @media (max-width: 639px) {
+            .reseller-map-page {
+                min-height: 0;
+            }
+            .reseller-map-frame {
+                min-height: 0;
+            }
+            .reseller-map-header {
+                flex-wrap: wrap;
+                gap: 8px;
+                padding: 8px 10px;
+            }
+            .reseller-map-header-main,
+            .reseller-map-header-actions {
+                width: 100%;
+                min-width: 0;
+            }
+            .reseller-map-header-main {
+                justify-content: space-between;
+            }
+            .reseller-map-header-actions {
+                overflow-x: auto;
+                padding-bottom: 2px;
+            }
+            .reseller-map-header-spacer {
+                display: none;
+            }
+            .reseller-map-canvas {
+                min-height: 0 !important;
+            }
+        }
+
         .icon-olt .icon-badge { 
             background: radial-gradient(circle, #3b82f6 0%, #1e3a8a 100%);
             border: 2px solid #93c5fd; 
@@ -316,10 +348,10 @@
         }
     </style>
     
-    <div class="bg-[#111827] border border-[#00e5ff]/30 rounded-lg shadow-lg flex-1 flex flex-col overflow-hidden">
+    <div class="reseller-map-frame bg-[#111827] border border-[#00e5ff]/30 rounded-lg shadow-lg flex-1 min-h-0 flex flex-col overflow-hidden">
         {{-- Header Bar --}}
-        <div class="px-4 py-2.5 border-b border-gray-800 flex justify-between items-center bg-[#0a0e1a]/80">
-            <div class="flex items-center gap-3">
+        <div class="reseller-map-header px-4 py-2.5 border-b border-gray-800 flex justify-between items-center bg-[#0a0e1a]/80">
+            <div class="reseller-map-header-main flex items-center gap-3">
                 <h5 class="text-[#00e5ff] font-bold m-0 flex items-center text-sm sm:text-base">
                     <i class="fa fa-map mr-2"></i> Peta Jaringan Satelit
                 </h5>
@@ -338,7 +370,7 @@
 
         {{-- Toolbar --}}
         <div class="map-smart-toolbar">
-            <div class="toolbar-group">
+            <div class="reseller-map-header-actions toolbar-group">
                 <button type="button" class="tb-btn tb-olt cursor-default" title="Jumlah OLT Terhubung">
                     <i class="fa fa-server"></i> OLT ({{ count($olts) }})
                 </button>
@@ -372,7 +404,7 @@
                 </button>
             </div>
 
-            <div style="flex:1;"></div>
+            <div class="reseller-map-header-spacer" style="flex:1;"></div>
 
             {{-- Utilities --}}
             <div class="toolbar-group">
@@ -382,16 +414,16 @@
         </div>
 
         {{-- Map Canvas --}}
-        <div id="reseller-map" class="flex-1 w-full bg-[#0a0e1a]" style="min-height:550px; height:100%; width:100%;" wire:ignore></div>
+        <div id="reseller-map" class="reseller-map-canvas flex-1 min-h-0 w-full bg-[#0a0e1a]" style="height:100%; width:100%;" wire:ignore></div>
     </div>
 
     {{-- MODAL TAMBAH & EDIT ODP / ODC --}}
     @if($showModal)
-        <div class="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm overflow-y-auto">
-            <div class="relative w-full max-w-xl bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
+        <div class="fixed inset-0 z-[9999] flex items-start sm:items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-sm overflow-y-auto">
+            <div class="relative my-auto flex w-full max-w-xl max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex-col bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
                 {{-- Modal Header --}}
-                <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between {{ $nodeType === 'odc' ? 'bg-gradient-to-r from-amber-950/40 to-slate-900' : 'bg-gradient-to-r from-emerald-950/40 to-slate-900' }}">
-                    <div class="flex items-center gap-3">
+                <div class="px-4 sm:px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0 {{ $nodeType === 'odc' ? 'bg-gradient-to-r from-amber-950/40 to-slate-900' : 'bg-gradient-to-r from-emerald-950/40 to-slate-900' }}">
+                    <div class="flex items-center gap-3 min-w-0">
                         <div class="w-10 h-10 rounded-xl flex items-center justify-center {{ $nodeType === 'odc' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' }}">
                             <i class="fa {{ $nodeType === 'odc' ? 'fa-hdd' : 'fa-box' }} text-lg"></i>
                         </div>
@@ -410,7 +442,7 @@
                 </div>
 
                 {{-- Modal Form Body --}}
-                <form wire:submit.prevent="save" class="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-slate-200">
+                <form wire:submit.prevent="save" class="p-4 sm:p-5 space-y-4 min-h-0 flex-1 overflow-y-auto text-slate-200">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {{-- Nama Node --}}
                         <div class="sm:col-span-2">
@@ -566,13 +598,13 @@
                     </div>
 
                     {{-- Modal Footer --}}
-                    <div class="pt-3 border-t border-slate-800 flex items-center justify-end gap-2.5">
+                    <div class="pt-3 border-t border-slate-800 grid grid-cols-2 gap-2 shrink-0">
                         <button type="button" wire:click="closeModal" 
-                                class="px-4 py-2.5 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 text-sm font-semibold transition-colors">
+                                class="min-h-11 px-3 py-2.5 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 text-sm font-semibold transition-colors">
                             Batal
                         </button>
                         <button type="submit" 
-                                class="px-5 py-2.5 rounded-xl bg-gradient-to-r {{ $nodeType === 'odc' ? 'from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400' : 'from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400' }} text-white text-sm font-bold shadow-lg transition-all flex items-center gap-2">
+                                class="min-h-11 px-3 py-2.5 rounded-xl bg-gradient-to-r {{ $nodeType === 'odc' ? 'from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400' : 'from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400' }} text-white text-sm font-bold shadow-lg transition-all flex items-center justify-center gap-2">
                             <span wire:loading.remove wire:target="save"><i class="fa fa-save"></i> Simpan Data</span>
                             <span wire:loading wire:target="save"><i class="fa fa-spinner fa-spin"></i> Menyimpan...</span>
                         </button>
