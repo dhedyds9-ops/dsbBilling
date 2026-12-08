@@ -5,9 +5,13 @@ namespace App\Livewire\Crm\Customer;
 use App\Livewire\Crm\BaseCrmComponent;
 use App\Models\CRM\Customer;
 use App\Services\ISP\ISPProvisioningService;
+use App\Traits\ManagesCustomerPortalInList;
 
 class Index extends BaseCrmComponent
 {
+    use ManagesCustomerPortalInList;
+
+    protected string $portalServiceType = 'customer';
     public $statusFilter = '';
     public $resellerFilter = '';
     public $packageFilter = '';
@@ -189,6 +193,7 @@ class Index extends BaseCrmComponent
     public function getCustomersQuery()
     {
         $query = Customer::withoutGuests()->with([
+            'user',
             'customerServices.serviceProfile',
             'customerServices.service',
             'customerServices.pppoeUser',

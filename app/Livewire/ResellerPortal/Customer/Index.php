@@ -5,11 +5,16 @@ namespace App\Livewire\ResellerPortal\Customer;
 use App\Livewire\AdminComponent;
 use App\Models\CRM\Customer;
 use App\Services\ISP\ISPProvisioningService;
+use App\Traits\ManagesCustomerPortalInList;
 use Livewire\WithPagination;
 
 class Index extends AdminComponent
 {
     use WithPagination;
+    use ManagesCustomerPortalInList;
+
+    protected string $portalServiceType = 'customer';
+    protected bool $portalResellerScoped = true;
 
     public $search = '';
     public $statusFilter = '';
@@ -231,6 +236,7 @@ class Index extends AdminComponent
         $ownerId = auth()->user()->getEffectiveResellerId();
 
         $query = Customer::withoutGuests()->with([
+            'user',
             'customerServices' => function ($query) {
                 $query->withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
                       ->with([

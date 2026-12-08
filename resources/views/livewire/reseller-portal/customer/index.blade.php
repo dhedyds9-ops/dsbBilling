@@ -3,7 +3,10 @@
     <span class="text-lg">Data Pelanggan</span>
 @endsection
 
-<div class="space-y-5 pb-10 min-w-0 max-w-full overflow-x-hidden" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
+<div class="space-y-5 pb-10 min-w-0 max-w-full overflow-x-hidden"
+     x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }"
+     @open-wa-url.window="if ($event.detail?.url) window.open($event.detail.url, '_blank')"
+     @portal-password-updated.window="if (activeItem && Number(activeItem.id) === Number($event.detail?.id)) { activeItem.portal_password = $event.detail.portal_password ?? activeItem.portal_password; activeItem.portal_username = $event.detail.portal_username ?? activeItem.portal_username; }">
 
     {{-- SESSION FLASH --}}
     @if(session('success'))
@@ -232,6 +235,9 @@
                                     $onuUrl = route('acs.devices.show', $deviceId);
                                 }
                             }
+                            $custUser = $customer->user;
+                            $portalUsername = $custUser?->username ?: ($customer->code ?: ($dynamicId ?: $username));
+                            $portalPassword = \App\Services\CustomerPortal\CustomerCredentialService::getPlainPortalPassword($custUser, $customer, $svc) ?? '';
                             $quickStatusBadge = $isSuspended
                                 ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400'
                                 : ($isOnline ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300');
@@ -251,6 +257,9 @@
                                 'ip_address' => $ipAddress,
                                 'owner' => $reseller !== 'Default' ? $reseller : 'Pusat (HQ)',
                                 'whatsapp' => $customer->phone ?? '-',
+                                'phone' => (string) ($customer->phone ?? ''),
+                                'portal_username' => (string) $portalUsername,
+                                'portal_password' => (string) $portalPassword,
                                 'tgl_register' => $tglRegister ?? '-',
                                 'tgl_isolir' => $tglIsolir,
                                 'onu_url' => $onuUrl,
@@ -540,6 +549,8 @@
                     <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.tgl_isolir || '-'"></div>
                 </div>
             </div>
+
+            @include('livewire.isp.partials.quick-modal-portal-actions')
         </div>
 
         <x-slot:utility>

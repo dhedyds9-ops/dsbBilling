@@ -14,7 +14,9 @@
          closeQuickModal() {
              this.quickModalOpen = false;
          }
-     }">
+     }"
+     @open-wa-url.window="if ($event.detail?.url) window.open($event.detail.url, '_blank')"
+     @portal-password-updated.window="if (activeItem && Number(activeItem.id) === Number($event.detail?.id)) { activeItem.portal_password = $event.detail.portal_password ?? activeItem.portal_password; activeItem.portal_username = $event.detail.portal_username ?? activeItem.portal_username; }">
 
     {{-- SESSION FLASH --}}
     @if(session('success'))
@@ -224,6 +226,9 @@
                                 ?? ($svc?->reseller?->name ?? 'Default');
                             $dynamicId = $customer->display_id;
                             $onuDevice = $customer->onu_device;
+                            $custUser = $customer->user;
+                            $portalUsername = $custUser?->username ?: ($customer->code ?: ($dynamicId ?: $username));
+                            $portalPassword = \App\Services\CustomerPortal\CustomerCredentialService::getPlainPortalPassword($custUser, $customer, $svc) ?? '';
 
                             $isSuspended = in_array($customer->status, ['suspend', 'suspended'])
                                 || ($svc && ($svc->status === 'suspended' || $svc->suspended_at !== null))
@@ -264,6 +269,9 @@
                                             layanan: '{{ $layanan }}',
                                             paket: '{{ addslashes($paket) }}',
                                             username: '{{ addslashes($username) }}',
+                                            phone: '{{ addslashes((string) ($customer->phone ?? '')) }}',
+                                            portal_username: '{{ addslashes((string) $portalUsername) }}',
+                                            portal_password: '{{ addslashes((string) $portalPassword) }}',
                                             ip_address: '{{ $ipAddress }}',
                                             reseller: '{{ addslashes($reseller) }}',
                                             is_suspended: {{ $isSuspended ? 'true' : 'false' }},
@@ -502,6 +510,8 @@
                     <span class="font-medium text-slate-800 dark:text-slate-200" x-text="activeItem.reseller"></span>
                 </div>
             </div>
+
+            @include('livewire.isp.partials.quick-modal-portal-actions')
 
             <div class="space-y-2">
                 <button type="button" 

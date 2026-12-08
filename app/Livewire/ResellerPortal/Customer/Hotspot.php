@@ -4,6 +4,7 @@ namespace App\Livewire\ResellerPortal\Customer;
 use App\Livewire\AdminComponent;
 use App\Models\ISP\HotspotUser;
 use App\Services\ISP\HotspotService;
+use App\Traits\ManagesCustomerPortalInList;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Livewire\WithPagination;
@@ -12,6 +13,10 @@ use Throwable;
 class Hotspot extends AdminComponent
 {
     use WithPagination;
+    use ManagesCustomerPortalInList;
+
+    protected string $portalServiceType = 'hotspot';
+    protected bool $portalResellerScoped = true;
 
     public $search = '';
     public $sortField = 'created_at';
@@ -166,8 +171,9 @@ class Hotspot extends AdminComponent
     public function render()
     {
         $query = $this->baseQuery()->with([
-            'customer' => fn($q) => $q->withoutGlobalScopes(['branch_isolation', 'reseller_isolation']),
-            'customerService.customer' => fn($q) => $q->withoutGlobalScopes(['branch_isolation', 'reseller_isolation']),
+            'customer' => fn($q) => $q->withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])->with('user'),
+            'customerService' => fn($q) => $q->withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+                ->with(['customer' => fn($cq) => $cq->withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])->with('user')]),
             'serviceProfile' => fn($q) => $q->withoutGlobalScopes(['branch_isolation', 'reseller_isolation']),
             'activeSession',
             'latestAccounting',

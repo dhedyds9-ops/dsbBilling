@@ -3,7 +3,10 @@
     <span class="text-lg">Daftar PPPoE</span>
 @endsection
 
-<div class="space-y-4 pb-10 min-w-0 max-w-full overflow-x-hidden" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
+<div class="space-y-4 pb-10 min-w-0 max-w-full overflow-x-hidden"
+     x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }"
+     @open-wa-url.window="if ($event.detail?.url) window.open($event.detail.url, '_blank')"
+     @portal-password-updated.window="if (activeItem && Number(activeItem.id) === Number($event.detail?.id)) { activeItem.portal_password = $event.detail.portal_password ?? activeItem.portal_password; activeItem.portal_username = $event.detail.portal_username ?? activeItem.portal_username; }">
     {{-- SESSION FLASH --}}
     @if(session('success'))
         <div class="flex items-center gap-2.5 px-3.5 py-2.5 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 rounded-xl text-emerald-700 dark:text-emerald-400 text-xs sm:text-sm font-medium">
@@ -185,7 +188,11 @@
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50">
                     @forelse($pppoeUsers as $user)
                         @php
-                            $cust = $user->real_customer;
+                            $cust = $user->real_customer ?? $user->customer;
+                            $cs = $user->customerService;
+                            $custUser = $cust?->user;
+                            $portalUsername = $custUser?->username ?: ($cust?->code ?: $user->username);
+                            $portalPassword = \App\Services\CustomerPortal\CustomerCredentialService::getPlainPortalPassword($custUser, $cust, $cs) ?? '';
                             $isOnline = $user->is_online ?? false;
                             $isSuspend = in_array($user->status, ['suspended', 'suspend']) || $user->suspended_at !== null;
                             $dynamicId = $cust ? $cust->display_id : '-';
@@ -238,7 +245,10 @@
                                 'paket' => $user->serviceProfile->name ?? '-',
                                 'ip_address' => $ipValue,
                                 'owner' => $ownerNamePayload,
-                                'whatsapp' => $user->customer->phone ?? '-',
+                                'whatsapp' => $cust?->phone ?? ($user->customer->phone ?? '-'),
+                                'phone' => (string) ($cust?->phone ?? ($user->customer->phone ?? '')),
+                                'portal_username' => (string) $portalUsername,
+                                'portal_password' => (string) $portalPassword,
                                 'tgl_login' => $tglLogin,
                                 'tgl_logout' => $tglLogout,
                                 'tgl_isolir' => ($user->due_date ?: ($user->subscription?->next_billing_date ? \Carbon\Carbon::parse($user->subscription->next_billing_date)->format('Y-m-d') : null)) ? \Carbon\Carbon::parse($user->due_date ?: $user->subscription->next_billing_date)->format('d-m-Y') : '-',
@@ -416,6 +426,8 @@
                     <div class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5" x-text="activeItem.tgl_isolir || '-'"></div>
                 </div>
             </div>
+
+            @include('livewire.isp.partials.quick-modal-portal-actions')
         </div>
 
         <x-slot:utility>

@@ -2,30 +2,127 @@
 
 namespace App\Traits;
 
+use App\Models\CRM\Customer;
 use App\Models\ISP\HotspotUser;
 use App\Models\ISP\PPPoEUser;
 use App\Services\CustomerPortal\CustomerCredentialService;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Auth;
 
 trait ManagesCustomerPortalInList
 {
     /**
-     * Resolve network user, CRM Customer, CustomerService, and template context for PPPoE / Hotspot list modals.
+     * Resolve network user, CRM Customer, CustomerService, and template context for Customer / PPPoE / Hotspot list modals.
      *
-     * @return array{networkUser: PPPoEUser|HotspotUser, customer: ?\App\Models\CRM\Customer, cs: ?\App\Models\Customer\CustomerService, serviceType: string, packageName: string, dueDate: string, extraCredentials: array<string, mixed>}
+     * @return array{networkUser: PPPoEUser|HotspotUser|null, customer: ?Customer, cs: ?\App\Models\Customer\CustomerService, serviceType: string, packageName: string, dueDate: string, extraCredentials: array<string, mixed>}
      */
     protected function resolvePortalModalContext(int $id): array
     {
         $serviceType = property_exists($this, 'portalServiceType') ? (string) $this->portalServiceType : 'pppoe';
-        $relations = ['customerService.customer.user', 'customer.user', 'serviceProfile'];
+        $isResellerScoped = (property_exists($this, 'portalResellerScoped') && $this->portalResellerScoped)
+            || str_contains(static::class, 'ResellerPortal\\');
+        $ownerId = $isResellerScoped ? Auth::user()?->getEffectiveResellerId() : null;
 
-        $networkUser = $serviceType === 'hotspot'
-            ? HotspotUser::with($relations)->findOrFail($id)
-            : PPPoEUser::with($relations)->findOrFail($id);
+        if ($serviceType === 'customer') {
+            $query = Customer::withoutGuests()->with([
+                'user',
+                'customerServices' => fn ($q) => $q->withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+                    ->with([
+                        'serviceProfile' => fn ($pq) => $pq->withoutGlobalScopes(['branch_isolation', 'reseller_isolation']),
+                        'pppoeUser' => fn ($pq) => $pq->withoutGlobalScopes(['branch_isolation', 'reseller_isolation']),
+                        'hotspotUser' => fn ($hq) => $hq->withoutGlobalScopes(['branch_isolation', 'reseller_isolation']),
+                    ]),
+            ]);
+            if ($isResellerScoped) {
+                $query->withoutGlobalScopes(['branch_isolation', 'reseller_isolation']);
+            }
+            $customer = $query->findOrFail($id);
 
+            if ($isResellerScoped && (
+                !$ownerId || ((int) ($customer->reseller_id ?? 0) !== (int) $ownerId && (int) ($customer->created_by ?? 0) !== (int) $ownerId)
+            )) {
+                abort(403, 'Anda tidak memiliki akses ke akun portal pelanggan ini.');
+            }
+
+            $cs = $customer->customerServices->first();
+            $networkUser = $cs?->pppoeUser ?? $cs?->hotspotUser;
+            $resolvedType = ($cs?->hotspotUser || strtolower((string) ($cs?->service_type ?? '')) === 'hotspot')
+                ? 'hotspot'
+                : 'pppoe';
+            $packageName = $cs?->serviceProfile?->name
+                ?? $networkUser?->serviceProfile?->name
+                ?? ($resolvedType === 'hotspot' ? 'Internet Hotspot' : 'Internet PPPoE');
+
+            $dueRaw = $cs?->due_date;
+            $dueDate = '-';
+            if (!empty($dueRaw)) {
+                try {
+                    $dueDate = Carbon::parse($dueRaw)->format('d M Y');
+                } catch (\Throwable) {
+                    $dueDate = (string) $dueRaw;
+                }
+            }
+
+            $extraCredentials = [];
+            if ($resolvedType === 'hotspot' && $cs?->hotspotUser) {
+                $extraCredentials = [
+                    'hotspot_username' => $cs->hotspotUser->username,
+                    'hotspot_password' => $cs->hotspotUser->password,
+                ];
+            }
+
+            return [
+                'networkUser' => $networkUser,
+                'customer' => $customer,
+                'cs' => $cs,
+                'serviceType' => $resolvedType,
+                'packageName' => $packageName,
+                'dueDate' => $dueDate,
+                'extraCredentials' => $extraCredentials,
+            ];
+        }
+
+        $relations = [
+            'customerService.customer.user',
+            'customer.user',
+            'serviceProfile',
+        ];
+
+        if ($isResellerScoped) {
+            $relations = [
+                'customerService' => fn ($q) => $q->withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+                    ->with(['customer' => fn ($cq) => $cq->withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])->with('user')]),
+                'customer' => fn ($q) => $q->withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])->with('user'),
+                'serviceProfile' => fn ($q) => $q->withoutGlobalScopes(['branch_isolation', 'reseller_isolation']),
+            ];
+        }
+
+        $query = $serviceType === 'hotspot'
+            ? HotspotUser::with($relations)
+            : PPPoEUser::with($relations);
+
+        if ($isResellerScoped) {
+            $query->withoutGlobalScopes(['branch_isolation', 'reseller_isolation']);
+        }
+
+        $networkUser = $query->findOrFail($id);
         $cs = $networkUser->customerService;
         $customer = $networkUser->real_customer ?? $cs?->customer;
+
+        if ($isResellerScoped) {
+            $ownsRecord = $ownerId && (
+                (int) ($networkUser->reseller_id ?? 0) === (int) $ownerId ||
+                (int) ($networkUser->created_by ?? 0) === (int) $ownerId ||
+                (int) ($customer?->reseller_id ?? 0) === (int) $ownerId ||
+                (int) ($customer?->created_by ?? 0) === (int) $ownerId ||
+                (int) ($cs?->reseller_id ?? 0) === (int) $ownerId ||
+                (int) ($cs?->created_by ?? 0) === (int) $ownerId
+            );
+            if (!$ownsRecord) {
+                abort(403, 'Anda tidak memiliki akses ke akun portal pelanggan ini.');
+            }
+        }
+
         $packageName = $networkUser->serviceProfile?->name
             ?? $cs?->serviceProfile?->name
             ?? ($serviceType === 'hotspot' ? 'Internet Hotspot' : 'Internet PPPoE');
@@ -86,7 +183,7 @@ trait ManagesCustomerPortalInList
         $synced = app(CustomerCredentialService::class)->syncPortalAccountForCustomer(
             $customer,
             [
-                'pppoe_username' => $ctx['networkUser']->username,
+                'pppoe_username' => $ctx['networkUser']?->username,
             ],
             $trimmed,
             $ctx['cs']
@@ -115,7 +212,7 @@ trait ManagesCustomerPortalInList
         $synced = app(CustomerCredentialService::class)->syncPortalAccountForCustomer(
             $customer,
             [
-                'pppoe_username' => $ctx['networkUser']->username,
+                'pppoe_username' => $ctx['networkUser']?->username,
             ],
             $trimmed,
             $ctx['cs']
@@ -168,7 +265,7 @@ trait ManagesCustomerPortalInList
         $synced = $credService->syncPortalAccountForCustomer(
             $customer,
             [
-                'pppoe_username' => $ctx['networkUser']->username,
+                'pppoe_username' => $ctx['networkUser']?->username,
             ],
             $trimmed,
             $ctx['cs']
