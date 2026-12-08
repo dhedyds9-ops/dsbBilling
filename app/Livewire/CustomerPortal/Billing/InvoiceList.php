@@ -20,7 +20,7 @@ class InvoiceList extends Component
             $gateways = app(\App\Services\Pengaturan\PaymentGatewaySettingsService::class)->getAll();
             $this->activeGateways = [];
             foreach ($gateways as $k => $g) {
-                if (($g['enabled'] ?? false) && !in_array($k, ['manual_transfer', 'bca_va', 'ewallet'])) {
+                if (($g['enabled'] ?? false) && !in_array($k, ['manual_transfer', 'manual_ewallet', 'bca_va', 'ewallet'])) {
                     $this->activeGateways[$k] = $g;
                 }
             }
@@ -63,7 +63,11 @@ class InvoiceList extends Component
             );
 
             if ($result['gateway_response']->success) {
-                return redirect()->away($result['gateway_response']->redirectUrl);
+                $redirectUrl = $result['gateway_response']->redirectUrl;
+                if ($redirectUrl !== '') {
+                    return redirect()->away($redirectUrl);
+                }
+                return redirect()->route('customer-portal.billing.invoice-show', ['id' => $invoice->id]);
             } else {
                 $this->dispatch('notify', ['type' => 'error', 'message' => 'Gagal: ' . $result['gateway_response']->errorMessage]);
             }

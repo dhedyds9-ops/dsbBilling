@@ -147,6 +147,70 @@
                             </div>
                         @endif
 
+                        @if($pendingPaymentInfo)
+                            <div class="border-2 border-teal-500/60 bg-teal-50/70 dark:bg-teal-950/30 rounded-xl p-4 space-y-3">
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="material-symbols-outlined text-teal-600 dark:text-teal-400">qr_code_2</span>
+                                        <h4 class="font-bold text-sm text-teal-900 dark:text-teal-200">Instruksi Pembayaran ({{ $pendingPaymentInfo['gateway'] }})</h4>
+                                    </div>
+                                    @if(!empty($pendingPaymentInfo['expiry_at']))
+                                        <span class="text-[11px] font-medium text-teal-700 dark:text-teal-300">Batas: {{ $pendingPaymentInfo['expiry_at'] }}</span>
+                                    @endif
+                                </div>
+
+                                @if(!empty($pendingPaymentInfo['va_number']))
+                                    <div class="bg-white dark:bg-slate-900 border border-teal-200 dark:border-teal-800 rounded-lg p-3 flex items-center justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">{{ $pendingPaymentInfo['bank_code'] ?: 'Virtual Account' }}</p>
+                                            <p class="text-lg font-mono font-bold text-slate-900 dark:text-white select-all break-all">{{ $pendingPaymentInfo['va_number'] }}</p>
+                                        </div>
+                                        <button type="button"
+                                                onclick="navigator.clipboard && navigator.clipboard.writeText('{{ $pendingPaymentInfo['va_number'] }}')"
+                                                class="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold">
+                                            <span class="material-symbols-outlined text-[15px]">content_copy</span>
+                                            Salin VA
+                                        </button>
+                                    </div>
+                                @endif
+
+                                @if(!empty($pendingPaymentInfo['retail_code']))
+                                    <div class="bg-white dark:bg-slate-900 border border-teal-200 dark:border-teal-800 rounded-lg p-3 flex items-center justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">Kode Pembayaran {{ $pendingPaymentInfo['retail_outlet'] ?: 'Retail' }}</p>
+                                            <p class="text-lg font-mono font-bold text-slate-900 dark:text-white select-all break-all">{{ $pendingPaymentInfo['retail_code'] }}</p>
+                                        </div>
+                                        <button type="button"
+                                                onclick="navigator.clipboard && navigator.clipboard.writeText('{{ $pendingPaymentInfo['retail_code'] }}')"
+                                                class="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold">
+                                            <span class="material-symbols-outlined text-[15px]">content_copy</span>
+                                            Salin Kode
+                                        </button>
+                                    </div>
+                                @endif
+
+                                @if(!empty($pendingPaymentInfo['qr_content']))
+                                    <div class="bg-white dark:bg-slate-900 border border-teal-200 dark:border-teal-800 rounded-lg p-3 text-center space-y-2">
+                                        <p class="text-xs font-semibold text-slate-600 dark:text-slate-300">Scan QRIS untuk membayar</p>
+                                        @if(str_starts_with($pendingPaymentInfo['qr_content'], 'http'))
+                                            <img src="{{ $pendingPaymentInfo['qr_content'] }}" alt="QRIS" class="mx-auto w-48 h-48 rounded-lg border border-slate-200 bg-white p-1 object-contain">
+                                        @else
+                                            <img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data={{ urlencode($pendingPaymentInfo['qr_content']) }}" alt="QRIS" class="mx-auto w-48 h-48 rounded-lg border border-slate-200 bg-white p-1 object-contain">
+                                        @endif
+                                        <p class="text-[11px] text-slate-500 dark:text-slate-400">Status tagihan otomatis menjadi <b>Lunas</b> setelah pembayaran terkonfirmasi.</p>
+                                    </div>
+                                @endif
+
+                                @if(!empty($pendingPaymentInfo['ewallet_deeplink']))
+                                    <a href="{{ $pendingPaymentInfo['ewallet_deeplink'] }}" target="_blank" rel="noopener"
+                                       class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold">
+                                        <span class="material-symbols-outlined text-[18px]">open_in_new</span>
+                                        Buka Aplikasi e-Wallet
+                                    </a>
+                                @endif
+                            </div>
+                        @endif
+
                                                 <button type="button"
                                 wire:click="proceedPay"
                                 wire:loading.attr="disabled"

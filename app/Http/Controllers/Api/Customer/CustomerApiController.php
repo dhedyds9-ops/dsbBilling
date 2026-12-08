@@ -818,16 +818,21 @@ class CustomerApiController extends Controller
         try {
             $gateways = app(PaymentGatewaySettingsService::class)->getAll();
             foreach ($gateways as $k => $g) {
-                if (!empty($g['enabled'])) {
-                    $activeGateways[] = [
-                        'key' => $k,
-                        'name' => $g['name'] ?? $g['label'] ?? ucfirst($k),
-                        'category' => in_array($k, ['manual_transfer', 'manual_ewallet']) ? 'manual' : 'online',
-                        'bank_accounts' => $g['bank_accounts'] ?? [],
-                        'providers' => $g['providers'] ?? [],
-                        'channels' => $g['enabled_channels'] ?? [],
-                    ];
+                if (empty($g['enabled'])) {
+                    continue;
                 }
+                if (in_array($k, ['bca_va', 'ewallet'], true)) {
+                    continue;
+                }
+                $activeGateways[] = [
+                    'key' => $k,
+                    'name' => $g['name'] ?? $g['label'] ?? ucfirst($k),
+                    'category' => in_array($k, ['manual_transfer', 'manual_ewallet'], true) ? 'manual' : 'online',
+                    'bank_accounts' => $g['bank_accounts'] ?? [],
+                    'providers' => $g['providers'] ?? [],
+                    'channels' => $g['enabled_channels'] ?? [],
+                    'method_options' => \App\Livewire\CustomerPortal\Billing\InvoiceShow::methodOptionsForGateway($k, is_array($g) ? $g : []),
+                ];
             }
         } catch (\Throwable $e) {}
 
@@ -981,19 +986,53 @@ class CustomerApiController extends Controller
 
             $gatewayResp = $result['gateway_response'];
 
+            if (!$gatewayResp->success) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $gatewayResp->errorMessage !== ''
+                        ? $gatewayResp->errorMessage
+                        : 'Gateway gagal membuat transaksi pembayaran.',
+                ], 422);
+            }
+
+            $checkoutUrl = $gatewayResp->redirectUrl !== ''
+                ? $gatewayResp->redirectUrl
+                : ($gatewayResp->ewalletDeeplink !== '' ? $gatewayResp->ewalletDeeplink : null);
+            $qrContent = $gatewayResp->qrContent !== '' ? $gatewayResp->qrContent : null;
+            $qrImageUrl = ($qrContent !== null && str_starts_with($qrContent, 'http')) ? $qrContent : null;
+            $payCode = $gatewayResp->vaNumber !== ''
+                ? $gatewayResp->vaNumber
+                : ($gatewayResp->retailCode !== '' ? $gatewayResp->retailCode : null);
+
+            $instructions = [];
+            if ($payCode !== null) {
+                $channelName = $gatewayResp->bankCode !== ''
+                    ? strtoupper($gatewayResp->bankCode) . ' Virtual Account'
+                    : ($gatewayResp->retailOutlet !== '' ? strtoupper($gatewayResp->retailOutlet) : strtoupper($gatewayKey));
+                $instructions[] = "Lakukan pembayaran ke {$channelName} dengan kode bayar: {$payCode}.";
+                $instructions[] = 'Nominal pembayaran: Rp ' . number_format($amountIdr, 0, ',', '.') . '.';
+            } elseif ($qrContent !== null) {
+                $instructions[] = 'Scan kode QRIS untuk menyelesaikan pembayaran sebesar Rp ' . number_format($amountIdr, 0, ',', '.') . '.';
+            } elseif ($checkoutUrl !== null) {
+                $instructions[] = 'Buka halaman pembayaran untuk menyelesaikan tagihan.';
+            }
+
             return response()->json([
                 'success' => true,
                 'message' => 'Transaksi pembayaran berhasil dibuat.',
                 'data' => [
                     'gateway' => $gatewayKey,
-                    'payment_mode' => $gatewayResp->paymentMode ?? 'redirect',
-                    'checkout_url' => $gatewayResp->checkoutUrl ?? null,
-                    'qr_string' => $gatewayResp->qrString ?? null,
-                    'qr_image_url' => $gatewayResp->qrImageUrl ?? null,
-                    'pay_code' => $gatewayResp->payCode ?? null,
+                    'gateway_reference_id' => $gatewayResp->gatewayReferenceId !== '' ? $gatewayResp->gatewayReferenceId : null,
+                    'payment_mode' => $gatewayResp->paymentMode !== '' ? $gatewayResp->paymentMode : 'redirect',
+                    'checkout_url' => $checkoutUrl,
+                    'qr_string' => $qrContent,
+                    'qr_image_url' => $qrImageUrl,
+                    'pay_code' => $payCode,
+                    'bank_code' => $gatewayResp->bankCode !== '' ? $gatewayResp->bankCode : null,
+                    'retail_outlet' => $gatewayResp->retailOutlet !== '' ? $gatewayResp->retailOutlet : null,
                     'amount' => $amountIdr,
-                    'expired_at' => $gatewayResp->expiredAt ?? null,
-                    'instructions' => $gatewayResp->instructions ?? [],
+                    'expired_at' => $gatewayResp->expiryAtEpoch > 0 ? date('c', $gatewayResp->expiryAtEpoch) : null,
+                    'instructions' => $instructions,
                 ],
             ]);
         } catch (\Throwable $e) {

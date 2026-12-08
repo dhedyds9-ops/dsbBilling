@@ -18,6 +18,7 @@ class InvoiceShow extends Component
     public string $selectedGateway = '';
     public string $selectedPaymentMethod = '';
     public ?string $paymentErrorMessage = null;
+    public ?array $pendingPaymentInfo = null;
 
     public const GATEWAY_METHOD_OPTIONS = [
         'midtrans' => [
@@ -46,20 +47,23 @@ class InvoiceShow extends Component
             ['code' => 'indomaret', 'label' => 'Indomaret',         'category' => 'Retail'],
         ],
         'tripay' => [
-            ['code' => '',          'label' => 'QRIS (Default)',    'category' => 'Umum'],
-            ['code' => 'qris',      'label' => 'QRIS',              'category' => 'QRIS'],
-            ['code' => 'gopay',     'label' => 'GoPay',             'category' => 'E-Wallet'],
-            ['code' => 'ovo',       'label' => 'OVO',               'category' => 'E-Wallet'],
-            ['code' => 'dana',      'label' => 'DANA',              'category' => 'E-Wallet'],
-            ['code' => 'shopeepay', 'label' => 'ShopeePay',         'category' => 'E-Wallet'],
-            ['code' => 'bca_va',    'label' => 'BCA VA',            'category' => 'VA Bank'],
-            ['code' => 'mandiri_va','label' => 'Mandiri VA',        'category' => 'VA Bank'],
-            ['code' => 'bni_va',    'label' => 'BNI VA',            'category' => 'VA Bank'],
-            ['code' => 'bri_va',    'label' => 'BRI VA',            'category' => 'VA Bank'],
-            ['code' => 'permata_va','label' => 'Permata VA',        'category' => 'VA Bank'],
-            ['code' => 'alfamart',  'label' => 'Alfamart',          'category' => 'Retail'],
-            ['code' => 'indomaret', 'label' => 'Indomaret',         'category' => 'Retail'],
-            ['code' => 'cc',        'label' => 'Kartu Kredit',      'category' => 'Kartu'],
+            ['code' => '',            'label' => 'QRIS (Default)',      'category' => 'Umum'],
+            ['code' => 'qris',        'label' => 'QRIS',                'category' => 'QRIS'],
+            ['code' => 'gopay',       'label' => 'GoPay',               'category' => 'E-Wallet'],
+            ['code' => 'ovo',         'label' => 'OVO',                 'category' => 'E-Wallet'],
+            ['code' => 'dana',        'label' => 'DANA',                'category' => 'E-Wallet'],
+            ['code' => 'shopeepay',   'label' => 'ShopeePay',           'category' => 'E-Wallet'],
+            ['code' => 'bca_va',      'label' => 'BCA VA',              'category' => 'VA Bank'],
+            ['code' => 'mandiri_va',  'label' => 'Mandiri VA',          'category' => 'VA Bank'],
+            ['code' => 'bni_va',      'label' => 'BNI VA',              'category' => 'VA Bank'],
+            ['code' => 'bri_va',      'label' => 'BRI VA',              'category' => 'VA Bank'],
+            ['code' => 'permata_va',  'label' => 'Permata VA',          'category' => 'VA Bank'],
+            ['code' => 'cimb_va',     'label' => 'CIMB Niaga VA',       'category' => 'VA Bank'],
+            ['code' => 'muamalat_va', 'label' => 'Muamalat VA',         'category' => 'VA Bank'],
+            ['code' => 'alfamart',    'label' => 'Alfamart',            'category' => 'Retail'],
+            ['code' => 'indomaret',   'label' => 'Indomaret',           'category' => 'Retail'],
+            ['code' => 'alfamidi',    'label' => 'Alfamidi',            'category' => 'Retail'],
+            ['code' => 'cc',          'label' => 'Kartu Kredit',        'category' => 'Kartu'],
         ],
         'duitku' => [
             ['code' => '',          'label' => 'QRIS (Default)',    'category' => 'Umum'],
@@ -74,6 +78,17 @@ class InvoiceShow extends Component
             ['code' => 'bri_va',    'label' => 'BRI VA',            'category' => 'VA Bank'],
             ['code' => 'indomaret', 'label' => 'Indomaret',         'category' => 'Retail'],
             ['code' => 'alfamart',  'label' => 'Alfamart',          'category' => 'Retail'],
+        ],
+        'ipaymu' => [
+            ['code' => '',                 'label' => 'Semua Metode (iPaymu)', 'category' => 'Umum'],
+            ['code' => 'qris',             'label' => 'QRIS',                  'category' => 'QRIS'],
+            ['code' => 'va_bca',           'label' => 'BCA Virtual Account',   'category' => 'VA Bank'],
+            ['code' => 'va_mandiri',       'label' => 'Mandiri Virtual Account','category' => 'VA Bank'],
+            ['code' => 'va_bni',           'label' => 'BNI Virtual Account',   'category' => 'VA Bank'],
+            ['code' => 'va_bri',           'label' => 'BRI Virtual Account',   'category' => 'VA Bank'],
+            ['code' => 'va_cimb',          'label' => 'CIMB Niaga VA',         'category' => 'VA Bank'],
+            ['code' => 'cstore_alfamart',  'label' => 'Alfamart',              'category' => 'Retail'],
+            ['code' => 'cstore_indomaret', 'label' => 'Indomaret',             'category' => 'Retail'],
         ],
         'manual_ewallet' => [
             ['code' => 'manual_ewallet', 'label' => 'Manual Transfer e-Wallet', 'category' => 'Transfer'],
@@ -90,6 +105,7 @@ class InvoiceShow extends Component
     {
         $this->selectedPaymentMethod = '';
         $this->paymentErrorMessage = null;
+        $this->pendingPaymentInfo = null;
     }
 
     public function gatewayOptions(): array
@@ -101,11 +117,64 @@ class InvoiceShow extends Component
         return $out;
     }
 
+    /**
+     * Build method options for a gateway filtered by admin's enabled channels config.
+     *
+     * @return array<int, array{code:string,label:string,category:string}>
+     */
+    public static function methodOptionsForGateway(string $gatewayKey, array $gatewayConfig = []): array
+    {
+        $defs = self::GATEWAY_METHOD_OPTIONS[$gatewayKey] ?? [];
+        if (empty($defs)) {
+            return [];
+        }
+
+        $enabledChannels = $gatewayConfig['enabled_channels'] ?? ($gatewayConfig['channels'] ?? []);
+        if (!is_array($enabledChannels) || empty($enabledChannels)) {
+            return $defs;
+        }
+
+        $channelKeyMap = match ($gatewayKey) {
+            'tripay' => [
+                'qris' => 'QRIS', 'ovo' => 'OVO', 'dana' => 'DANA', 'shopeepay' => 'SHOPEEPAY',
+                'bca_va' => 'BCAVA', 'mandiri_va' => 'MANDIRIVA', 'bni_va' => 'BNIVA', 'bri_va' => 'BRIVA',
+                'permata_va' => 'PERMATAVA', 'cimb_va' => 'CIMBVA', 'muamalat_va' => 'MUAMALATVA',
+                'alfamart' => 'ALFAMART', 'indomaret' => 'INDOMARET', 'alfamidi' => 'ALFAMIDI',
+            ],
+            'ipaymu' => [
+                'qris' => 'qris', 'va_bca' => 'va_bca', 'va_mandiri' => 'va_mandiri', 'va_bni' => 'va_bni',
+                'va_bri' => 'va_bri', 'va_cimb' => 'va_cimb', 'cstore_alfamart' => 'cstore_alfamart',
+                'cstore_indomaret' => 'cstore_indomaret',
+            ],
+            'duitku' => [
+                'qris' => 'QR', 'ovo' => 'OV', 'dana' => 'DA', 'shopeepay' => 'SP',
+                'mandiri_va' => 'M2', 'bni_va' => 'I1', 'alfamart' => 'A1', 'cc' => 'VC',
+            ],
+            default => [],
+        };
+
+        if (empty($channelKeyMap)) {
+            return $defs;
+        }
+
+        return array_values(array_filter($defs, function (array $opt) use ($enabledChannels, $channelKeyMap) {
+            $code = (string)($opt['code'] ?? '');
+            if ($code === '') {
+                return true;
+            }
+            $mapped = $channelKeyMap[$code] ?? null;
+            if ($mapped !== null && array_key_exists($mapped, $enabledChannels)) {
+                return (bool)$enabledChannels[$mapped];
+            }
+            return true;
+        }));
+    }
+
     public function paymentMethodOptions(): array
     {
         if ($this->selectedGateway === '') return [];
-        $defs = self::GATEWAY_METHOD_OPTIONS[$this->selectedGateway] ?? [];
-        return $defs;
+        $cfg = $this->activeGateways[$this->selectedGateway] ?? [];
+        return self::methodOptionsForGateway($this->selectedGateway, is_array($cfg) ? $cfg : []);
     }
 
     public function groupedPaymentMethodOptions(): array
@@ -395,7 +464,26 @@ class InvoiceShow extends Component
                     // Fallback 2: Native Laravel RedirectResponse (Livewire official docs style)
                     return redirect()->away($redirectUrl);
                 }
-                $msg = 'Gateway tidak mengembalikan URL pembayaran.';
+
+                if ($gatewayResp->vaNumber !== '' || $gatewayResp->qrContent !== '' || $gatewayResp->retailCode !== '' || $gatewayResp->ewalletDeeplink !== '') {
+                    $this->pendingPaymentInfo = [
+                        'gateway' => strtoupper($gatewayKey),
+                        'payment_mode' => $gatewayResp->paymentMode,
+                        'gateway_reference_id' => $gatewayResp->gatewayReferenceId,
+                        'bank_code' => strtoupper($gatewayResp->bankCode),
+                        'va_number' => $gatewayResp->vaNumber,
+                        'retail_outlet' => strtoupper($gatewayResp->retailOutlet),
+                        'retail_code' => $gatewayResp->retailCode,
+                        'qr_content' => $gatewayResp->qrContent,
+                        'ewallet_deeplink' => $gatewayResp->ewalletDeeplink,
+                        'amount_idr' => $amountIdr,
+                        'expiry_at' => $gatewayResp->expiryAtEpoch > 0 ? date('d M Y H:i', $gatewayResp->expiryAtEpoch) : null,
+                    ];
+                    $this->dispatch('toast', ['type' => 'success', 'message' => 'Instruksi pembayaran berhasil dibuat. Silakan selesaikan pembayaran.']);
+                    return null;
+                }
+
+                $msg = 'Gateway tidak mengembalikan URL atau kode pembayaran.';
                 $this->paymentErrorMessage = $msg;
                 $this->dispatch('toast', ['type' => 'error', 'message' => $msg]);
             } else {
