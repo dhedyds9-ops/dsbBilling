@@ -27,11 +27,13 @@ class Index extends AdminComponent
     {
         $this->activeModule = 'noc';
         $this->activePage   = 'routers';
-        $latest = \App\Models\ISP\RouterMonitoringLog::latest()->first();
-        if (!$latest || $latest->created_at->lt(now()->subSeconds(90))) {
-            try {
-                app(\App\Services\Monitoring\Collectors\RouterCollector::class)->collect();
-            } catch (\Throwable $e) {}
+        if (config('queue.default', 'sync') !== 'sync') {
+            $latest = \App\Models\ISP\RouterMonitoringLog::latest()->first();
+            if (!$latest || $latest->created_at->lt(now()->subSeconds(90))) {
+                try {
+                    \App\Jobs\Monitoring\RunCollectorJob::dispatch('router');
+                } catch (\Throwable $e) {}
+            }
         }
     }
 

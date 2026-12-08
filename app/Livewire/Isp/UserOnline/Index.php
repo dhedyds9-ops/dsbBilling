@@ -42,21 +42,26 @@ class Index extends BaseNetworkComponent
             ['label' => 'ISP', 'url' => route('isp.service-profiles.index')],
             ['label' => 'User Online'],
         ];
-
-        // Otomatis sinkronkan dari router secara realtime saat halaman dibuka (throttle 10s)
-        $lockKey = 'user_online_auto_sync_lock';
-        if (!\Illuminate\Support\Facades\Cache::has($lockKey)) {
-            \Illuminate\Support\Facades\Cache::put($lockKey, true, 10);
-            $this->syncRouters(isAuto: true);
-        }
     }
 
     public function autoPollSync()
     {
+        // Jangan pernah memblokir HTTP request dengan TCP/RouterOS API sinkron saat poll UI.
+        // Jika queue worker aktif (non-sync), antrekan job refresh secara async dengan throttle 30 detik.
+        if (config('queue.default', 'sync') === 'sync') {
+            return;
+        }
+
         $lockKey = 'user_online_auto_sync_lock';
         if (!\Illuminate\Support\Facades\Cache::has($lockKey)) {
-            \Illuminate\Support\Facades\Cache::put($lockKey, true, 10);
-            $this->syncRouters(isAuto: true);
+            \Illuminate\Support\Facades\Cache::put($lockKey, true, 30);
+            $routersQuery = Router::query()->where('status', '!=', 'disabled');
+            if (!empty($this->selectedRouterId)) {
+                $routersQuery->where('id', $this->selectedRouterId);
+            }
+            foreach ($routersQuery->get(['id', 'name', 'ip_address', 'api_port', 'timeout', 'status']) as $router) {
+                PollSingleRouterJob::dispatch($router);
+            }
         }
     }
 
@@ -76,14 +81,15 @@ class Index extends BaseNetworkComponent
                 return;
             }
 
-            // Jalankan langsung sinkronisasi router agar sesi online selalu update seketika
             $successList = [];
             $failList = [];
             $driver = app(\App\Services\Adapters\Monitoring\MikroTikDriver::class);
 
             foreach ($routers as $router) {
                 try {
-                    $job = new PollSingleRouterJob($router);
+                    $probeRouter = clone $router;
+                    $probeRouter->timeout = min((int) ($router->timeout ?: 4), 4);
+                    $job = new PollSingleRouterJob($probeRouter);
                     $job->handle($driver);
                     $successList[] = $router->name;
                 } catch (\Throwable $th) {
@@ -262,29 +268,53 @@ class Index extends BaseNetworkComponent
         ];
         $stats['total'] = $stats['pppoe'] + $stats['hotspot'] + $stats['voucher'];
 
-        if ($this->search) {
-            $term = $this->search;
-            $filterPpp = function ($subQuery) use ($term) {
-                $subQuery->where('name', 'like', '%' . $term . '%')
-                    ->orWhere('address', 'like', '%' . $term . '%')
-                    ->orWhere('caller_id', 'like', '%' . $term . '%')
-                    ->orWhere('uptime', 'like', '%' . $term . '%')
-                    ->orWhereHas('router', function ($routerQuery) use ($term) {
-                        $routerQuery->where('name', 'like', '%' . $term . '%');
+        $term = trim((string) $this->search);
+        if ($term !== '') {
+            $like = '%' . $term . '%';
+            $filterPpp = function ($subQuery) use ($like) {
+                $subQuery->where('name', 'like', $like)
+                    ->orWhere('address', 'like', $like)
+                    ->orWhere('caller_id', 'like', $like)
+                    ->orWhere('uptime', 'like', $like)
+                    ->orWhereHas('router', function ($routerQuery) use ($like) {
+                        $routerQuery->where('name', 'like', $like);
                     })
-                    ->orWhereHas('pppoeUser', function ($puQuery) use ($term) {
-                        $puQuery->where('mac_address', 'like', '%' . $term . '%')
-                            ->orWhere('username', 'like', '%' . $term . '%');
+                    ->orWhereHas('pppoeUser', function ($puQuery) use ($like) {
+                        $puQuery->withoutGlobalScopes()
+                            ->where(function ($pu) use ($like) {
+                                $pu->where('mac_address', 'like', $like)
+                                    ->orWhere('username', 'like', $like)
+                                    ->orWhereHas('customer', fn ($cq) => $cq->withoutGlobalScopes()->where('name', 'like', $like))
+                                    ->orWhereHas('customerService.customer', fn ($cq) => $cq->withoutGlobalScopes()->where('name', 'like', $like));
+                            });
                     });
             };
 
-            $filterHs = function ($subQuery) use ($term) {
-                $subQuery->where('user', 'like', '%' . $term . '%')
-                    ->orWhere('address', 'like', '%' . $term . '%')
-                    ->orWhere('mac_address', 'like', '%' . $term . '%')
-                    ->orWhere('server', 'like', '%' . $term . '%')
-                    ->orWhereHas('router', function ($routerQuery) use ($term) {
-                        $routerQuery->where('name', 'like', '%' . $term . '%');
+            $filterHs = function ($subQuery) use ($like) {
+                $subQuery->where('user', 'like', $like)
+                    ->orWhere('address', 'like', $like)
+                    ->orWhere('mac_address', 'like', $like)
+                    ->orWhere('server', 'like', $like)
+                    ->orWhereHas('router', function ($routerQuery) use ($like) {
+                        $routerQuery->where('name', 'like', $like);
+                    })
+                    ->orWhereHas('hotspotUser', function ($huQuery) use ($like) {
+                        $huQuery->withoutGlobalScopes()
+                            ->where(function ($hu) use ($like) {
+                                $hu->where('mac_address', 'like', $like)
+                                    ->orWhere('username', 'like', $like)
+                                    ->orWhereHas('customer', fn ($cq) => $cq->withoutGlobalScopes()->where('name', 'like', $like))
+                                    ->orWhereHas('customerService.customer', fn ($cq) => $cq->withoutGlobalScopes()->where('name', 'like', $like));
+                            });
+                    })
+                    ->orWhereHas('voucher', function ($vq) use ($like) {
+                        $vq->withoutGlobalScopes()
+                            ->where('code', 'like', $like)
+                            ->orWhereHas('hotspotUser', function ($huQuery) use ($like) {
+                                $huQuery->withoutGlobalScopes()
+                                    ->whereHas('customer', fn ($cq) => $cq->withoutGlobalScopes()->where('name', 'like', $like))
+                                    ->orWhereHas('customerService.customer', fn ($cq) => $cq->withoutGlobalScopes()->where('name', 'like', $like));
+                            });
                     });
             };
 
@@ -310,26 +340,30 @@ class Index extends BaseNetworkComponent
         } elseif ($this->activeTab === 'voucher') {
             $results = $voucherQuery->orderBy('session_started_at', 'desc')->paginate($this->perPage);
         } else {
-            // Tab 'all': gabungkan semua sesi online (PPPoE, Hotspot & Voucher)
-            $pppItems = $pppoeQuery->get()->map(function ($item) {
+            // Tab 'all': gabungkan hanya top (page * perPage) dari tiap tabel agar tidak muat seluruh DB ke memori
+            $page = max(1, (int) $this->getPage());
+            $perPage = (int) $this->perPage;
+            $sliceLimit = $page * $perPage;
+
+            $total = $term !== ''
+                ? ((clone $pppoeQuery)->count() + (clone $hotspotQuery)->count() + (clone $voucherQuery)->count())
+                : $stats['total'];
+
+            $pppItems = (clone $pppoeQuery)->orderBy('session_started_at', 'desc')->limit($sliceLimit)->get()->map(function ($item) {
                 $item->session_type = 'pppoe';
                 return $item;
             });
-            $hsItems = $hotspotQuery->get()->map(function ($item) {
+            $hsItems = (clone $hotspotQuery)->orderBy('session_started_at', 'desc')->limit($sliceLimit)->get()->map(function ($item) {
                 $item->session_type = 'hotspot';
                 return $item;
             });
-            $vcItems = $voucherQuery->get()->map(function ($item) {
+            $vcItems = (clone $voucherQuery)->orderBy('session_started_at', 'desc')->limit($sliceLimit)->get()->map(function ($item) {
                 $item->session_type = 'voucher';
                 return $item;
             });
 
             $merged = $pppItems->concat($hsItems)->concat($vcItems);
             $sorted = $merged->sortByDesc(fn($s) => $s->session_started_at ?? $s->created_at ?? $s->id)->values();
-
-            $page = $this->getPage();
-            $perPage = (int)$this->perPage;
-            $total = $sorted->count();
             $items = $sorted->slice(($page - 1) * $perPage, $perPage)->values();
 
             $results = new \Illuminate\Pagination\LengthAwarePaginator(

@@ -11,7 +11,7 @@
         </div>
     @endsection
 
-    <div class="space-y-4" wire:poll.10s="autoPollSync">
+    <div class="space-y-4" wire:poll.15s="autoPollSync">
         {{-- ALERTS / NOTIFICATIONS --}}
         @if (session()->has('success'))
             <div class="p-3.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl text-emerald-800 dark:text-emerald-200 text-sm flex items-center gap-2.5 shadow-sm">
@@ -110,7 +110,7 @@
                         <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 20px">search</span>
                     </span>
                     <input type="search" name="online_table_search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore
-                           wire:model.live.debounce.300ms="search" placeholder="Cari User, IP, Router..." class="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all dark:bg-slate-900 dark:text-slate-100">
+                           wire:model.live.debounce.300ms="search" placeholder="Cari Nama Pelanggan, Username, IP, MAC..." class="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all dark:bg-slate-900 dark:text-slate-100">
                 </div>
 
                 {{-- Filter Router Dropdown --}}
@@ -130,7 +130,13 @@
                 <div class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
                     Menampilkan <span class="font-bold text-slate-700 dark:text-slate-300">{{ $activeTab === 'all' ? 'Semua Sesi' : ucfirst($activeTab) }}</span> online
                 </div>
-                <div class="inline-flex items-center gap-2 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-lg text-xs font-medium text-emerald-700 dark:text-emerald-400 shadow-sm" title="Data diperbarui otomatis secara realtime setiap 10 detik">
+                <button type="button" wire:click="syncRouters" wire:loading.attr="disabled" wire:target="syncRouters"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-800 rounded-lg text-xs font-semibold text-blue-700 dark:text-blue-300 shadow-sm cursor-pointer transition-colors disabled:opacity-60" title="Sinkronkan sesi langsung dari MikroTik sekarang">
+                    <span class="material-symbols-outlined notranslate text-[15px]" translate="no">sync</span>
+                    <span wire:loading.remove wire:target="syncRouters">Sinkronkan</span>
+                    <span wire:loading wire:target="syncRouters">Menyinkronkan...</span>
+                </button>
+                <div class="inline-flex items-center gap-2 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-lg text-xs font-medium text-emerald-700 dark:text-emerald-400 shadow-sm" title="Tampilan diperbarui otomatis tiap 15 detik">
                     <span class="relative flex h-2 w-2">
                         <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                         <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>

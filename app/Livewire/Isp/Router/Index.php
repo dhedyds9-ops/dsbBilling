@@ -374,13 +374,14 @@ class Index extends BaseNetworkComponent
 
     public function render()
     {
-        $query = RouterModel::with(['pop', 'vendor'])
+        $query = RouterModel::with(['pop', 'vendor', 'latestMonitoringLog'])
             ->when($this->showTrashed, fn($q) => $q->withTrashed())
             ->when($this->search, function($q) {
                 $q->where(function($sq) {
                     $sq->where('code', 'like', '%' . $this->search . '%')
                       ->orWhere('name', 'like', '%' . $this->search . '%')
-                      ->orWhere('model', 'like', '%' . $this->search . '%');
+                      ->orWhere('model', 'like', '%' . $this->search . '%')
+                      ->orWhere('ip_address', 'like', '%' . $this->search . '%');
                 });
             })
             ->when($this->filters['status'] ?? null, function($q) {
@@ -396,53 +397,59 @@ class Index extends BaseNetworkComponent
         $routers = $query->orderBy($this->sortField, $this->sortDirection)
                           ->paginate($this->perPage);
 
-        // Pre-compute online status dari cache — protected from any blocking/exception
-        $monitoringService = app(\App\Services\ISP\MonitoringService::class);
+        // Hitung status online & jumlah sesi aktif hanya dari Cache / DB tanpa TCP probe / blocking API di render()
+        // (Untuk uji koneksi & sync langsung per router tersedia tombol "Cek.." / "Test Koneksi & Live Sync")
+        $routerIds = $routers->pluck('id')->all();
+        $pppCounts = !empty($routerIds)
+            ? \App\Models\ISP\PppActiveSession::whereIn('router_id', $routerIds)
+                ->selectRaw('router_id, COUNT(*) as cnt')
+                ->groupBy('router_id')
+                ->pluck('cnt', 'router_id')
+                ->all()
+            : [];
+        $hotspotCounts = !empty($routerIds)
+            ? \App\Models\ISP\HotspotActiveSession::whereIn('router_id', $routerIds)
+                ->selectRaw('router_id, COUNT(*) as cnt')
+                ->groupBy('router_id')
+                ->pluck('cnt', 'router_id')
+                ->all()
+            : [];
+
         $onlineStatus = [];
         $activeUsers = [];
         foreach ($routers as $router) {
-            try {
-                $isLive = $monitoringService->ping($router);
-                $onlineStatus[$router->id] = $isLive;
-                
-                // Ambil jumlah user aktif dari cache (PPP + Hotspot)
-                $ppp = $monitoringService->getPPPActive($router);
-                $hotspot = $monitoringService->getHotspotActive($router);
-                $activeUsers[$router->id] = count($ppp) + count($hotspot);
+            $cache = \App\Services\ISP\MonitoringService::getCachedData($router);
+            $cacheFresh = !empty($cache['last_updated']) && (now()->timestamp - (int) $cache['last_updated'] <= 900);
+            $log = $router->latestMonitoringLog;
+            $logFresh = $log && $log->created_at && $log->created_at->diffInMinutes(now()) <= 15;
 
-                // Jika terhubung tapi data sesi kosong/dingin, lakukan sinkronisasi otomatis
-                if ($isLive && empty($ppp) && empty($hotspot)) {
-                    $cache = \App\Services\ISP\MonitoringService::getCachedData($router);
-                    if (empty($cache['last_updated']) || (now()->timestamp - $cache['last_updated'] > 300)) {
-                        try {
-                            \App\Jobs\Monitoring\PollSingleRouterJob::dispatchSync($router);
-                            $ppp = $monitoringService->getPPPActive($router);
-                            $hotspot = $monitoringService->getHotspotActive($router);
-                            $activeUsers[$router->id] = count($ppp) + count($hotspot);
-                        } catch (\Throwable $th) {}
-                    }
-                }
-            } catch (Throwable $e) {
-                $onlineStatus[$router->id] = false;
-                $activeUsers[$router->id] = 0;
-            }
-        }
-
-        // Summary KPI stats (mematuhi branch / tenant scope)
-        $allRouters = RouterModel::select('id', 'status', 'last_seen_at')->get();
-        $totalSessions = 0;
-        foreach ($allRouters as $r) {
-            if (isset($activeUsers[$r->id])) {
-                $totalSessions += $activeUsers[$r->id];
+            if ($cacheFresh) {
+                $onlineStatus[$router->id] = (bool) ($cache['is_online'] ?? false);
+            } elseif ($router->last_seen_at && $router->last_seen_at->diffInMinutes(now()) <= 15) {
+                $onlineStatus[$router->id] = true;
+            } elseif ($logFresh) {
+                $onlineStatus[$router->id] = (bool) $log->is_online;
             } else {
-                $cache = \App\Services\ISP\MonitoringService::getCachedData($r);
+                $onlineStatus[$router->id] = null;
+            }
+
+            $dbCount = (int) ($pppCounts[$router->id] ?? 0) + (int) ($hotspotCounts[$router->id] ?? 0);
+            if ($dbCount > 0) {
+                $activeUsers[$router->id] = $dbCount;
+            } else {
                 $pppData = $cache['ppp_sessions'] ?? $cache['ppp_active'] ?? [];
                 $hotspotData = $cache['hotspot_sessions'] ?? $cache['hotspot_active'] ?? [];
-                $pppCount = is_array($pppData) ? count($pppData) : 0;
-                $hotspotCount = is_array($hotspotData) ? count($hotspotData) : 0;
-                $totalSessions += ($pppCount + $hotspotCount);
+                $activeUsers[$router->id] = (is_array($pppData) ? count($pppData) : 0) + (is_array($hotspotData) ? count($hotspotData) : 0);
             }
         }
+
+        // Summary KPI stats cepat dari DB (tanpa loop pembacaan cache per router)
+        $allRouters = RouterModel::select('id', 'status')->get();
+        $activeRouterIds = $allRouters->pluck('id')->all();
+        $totalSessions = !empty($activeRouterIds)
+            ? (\App\Models\ISP\PppActiveSession::whereIn('router_id', $activeRouterIds)->count()
+                + \App\Models\ISP\HotspotActiveSession::whereIn('router_id', $activeRouterIds)->count())
+            : 0;
 
         $summary = [
             'total' => $allRouters->count(),

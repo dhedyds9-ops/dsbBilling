@@ -18,6 +18,11 @@ class UserOnline extends \App\Livewire\ISP\BaseNetworkComponent
     
     protected $listeners = ['echo:user-online,UserOnlineUpdated' => '$refresh', 'refresh-online' => '$refresh'];
 
+    public function updatedSearch()
+    {
+        $this->resetPage();
+    }
+
     public function mount()
     {
         parent::mount();
@@ -273,38 +278,64 @@ class UserOnline extends \App\Livewire\ISP\BaseNetworkComponent
         ];
         $stats['total'] = $stats['pppoe'] + $stats['hotspot'] + $stats['voucher'];
 
-        if ($this->search) {
+        $term = trim((string) $this->search);
+        if ($term !== '') {
+            $like = '%' . $term . '%';
             if ($this->activeTab === 'pppoe') {
-                $pppoeQuery->where(function ($subQuery) {
-                    $subQuery->where('name', 'like', '%' . $this->search . '%')
-                        ->orWhere('address', 'like', '%' . $this->search . '%')
-                        ->orWhere('caller_id', 'like', '%' . $this->search . '%')
-                        ->orWhere('uptime', 'like', '%' . $this->search . '%')
-                        ->orWhereHas('router', function ($routerQuery) {
-                            $routerQuery->where('name', 'like', '%' . $this->search . '%');
+                $pppoeQuery->where(function ($subQuery) use ($like) {
+                    $subQuery->where('name', 'like', $like)
+                        ->orWhere('address', 'like', $like)
+                        ->orWhere('caller_id', 'like', $like)
+                        ->orWhere('uptime', 'like', $like)
+                        ->orWhereHas('router', function ($routerQuery) use ($like) {
+                            $routerQuery->where('name', 'like', $like);
                         })
-                        ->orWhereHas('pppoeUser', function ($puQuery) {
-                            $puQuery->where('mac_address', 'like', '%' . $this->search . '%');
+                        ->orWhereHas('pppoeUser', function ($puQuery) use ($like) {
+                            $puQuery->withoutGlobalScopes()
+                                ->where(function ($pu) use ($like) {
+                                    $pu->where('mac_address', 'like', $like)
+                                        ->orWhere('username', 'like', $like)
+                                        ->orWhereHas('customer', fn ($cq) => $cq->withoutGlobalScopes()->where('name', 'like', $like))
+                                        ->orWhereHas('customerService.customer', fn ($cq) => $cq->withoutGlobalScopes()->where('name', 'like', $like));
+                                });
                         });
                 });
             } elseif ($this->activeTab === 'hotspot') {
-                $hotspotQuery->where(function ($subQuery) {
-                    $subQuery->where('user', 'like', '%' . $this->search . '%')
-                        ->orWhere('address', 'like', '%' . $this->search . '%')
-                        ->orWhere('mac_address', 'like', '%' . $this->search . '%')
-                        ->orWhere('server', 'like', '%' . $this->search . '%')
-                        ->orWhereHas('router', function ($routerQuery) {
-                            $routerQuery->where('name', 'like', '%' . $this->search . '%');
+                $hotspotQuery->where(function ($subQuery) use ($like) {
+                    $subQuery->where('user', 'like', $like)
+                        ->orWhere('address', 'like', $like)
+                        ->orWhere('mac_address', 'like', $like)
+                        ->orWhere('server', 'like', $like)
+                        ->orWhereHas('router', function ($routerQuery) use ($like) {
+                            $routerQuery->where('name', 'like', $like);
+                        })
+                        ->orWhereHas('hotspotUser', function ($huQuery) use ($like) {
+                            $huQuery->withoutGlobalScopes()
+                                ->where(function ($hu) use ($like) {
+                                    $hu->where('mac_address', 'like', $like)
+                                        ->orWhere('username', 'like', $like)
+                                        ->orWhereHas('customer', fn ($cq) => $cq->withoutGlobalScopes()->where('name', 'like', $like))
+                                        ->orWhereHas('customerService.customer', fn ($cq) => $cq->withoutGlobalScopes()->where('name', 'like', $like));
+                                });
                         });
                 });
             } elseif ($this->activeTab === 'voucher') {
-                $voucherQuery->where(function ($subQuery) {
-                    $subQuery->where('user', 'like', '%' . $this->search . '%')
-                        ->orWhere('address', 'like', '%' . $this->search . '%')
-                        ->orWhere('mac_address', 'like', '%' . $this->search . '%')
-                        ->orWhere('server', 'like', '%' . $this->search . '%')
-                        ->orWhereHas('router', function ($routerQuery) {
-                            $routerQuery->where('name', 'like', '%' . $this->search . '%');
+                $voucherQuery->where(function ($subQuery) use ($like) {
+                    $subQuery->where('user', 'like', $like)
+                        ->orWhere('address', 'like', $like)
+                        ->orWhere('mac_address', 'like', $like)
+                        ->orWhere('server', 'like', $like)
+                        ->orWhereHas('router', function ($routerQuery) use ($like) {
+                            $routerQuery->where('name', 'like', $like);
+                        })
+                        ->orWhereHas('voucher', function ($vq) use ($like) {
+                            $vq->withoutGlobalScopes()
+                                ->where('code', 'like', $like)
+                                ->orWhereHas('hotspotUser', function ($huQuery) use ($like) {
+                                    $huQuery->withoutGlobalScopes()
+                                        ->whereHas('customer', fn ($cq) => $cq->withoutGlobalScopes()->where('name', 'like', $like))
+                                        ->orWhereHas('customerService.customer', fn ($cq) => $cq->withoutGlobalScopes()->where('name', 'like', $like));
+                                });
                         });
                 });
             }
