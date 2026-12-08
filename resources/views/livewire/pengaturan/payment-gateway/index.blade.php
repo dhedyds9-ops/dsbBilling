@@ -355,6 +355,30 @@
             <div class="md:col-span-2"><label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">API Key Sandbox</label><input type="password" wire:key="tripay_sandbox_key_txt" wire:model="tripay.api_key_sandbox" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono"></div>
             <div class="md:col-span-2"><label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">API Key Production</label><input type="password" wire:key="tripay_prod_key_txt" wire:model="tripay.api_key_production" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono"></div>
             <div><label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Expiry Hours</label><input type="number" wire:key="tripay_expiry_txt" wire:model="tripay.expiry_hours" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono"></div>
+            @php
+              $tripayCallbackUrl = !empty($tripay['callback_url']) ? $tripay['callback_url'] : url('/api/payment/webhook/tripay/' . md5(config('app.key') . 'tripay'));
+            @endphp
+            <div class="md:col-span-2" x-data="{ copied: false }">
+              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Callback / Webhook URL</label>
+              <div class="flex items-stretch gap-2">
+                <input type="text"
+                       x-ref="tripayCallbackInput"
+                       wire:key="tripay_callback_txt"
+                       readonly
+                       value="{{ $tripayCallbackUrl }}"
+                       onclick="this.select()"
+                       class="flex-1 min-w-0 px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300 font-mono text-xs cursor-text select-all">
+                <button type="button"
+                        @click="navigator.clipboard && navigator.clipboard.writeText($refs.tripayCallbackInput.value); copied = true; setTimeout(() => copied = false, 2000)"
+                        class="shrink-0 px-3 py-2 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 transition-colors">
+                  <span class="material-symbols-outlined notranslate" translate="no" style="font-size:15px" x-text="copied ? 'check' : 'content_copy'">content_copy</span>
+                  <span x-text="copied ? 'Tersalin' : 'Salin URL'">Salin URL</span>
+                </button>
+              </div>
+              <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Salin URL ini ke <b>Dashboard Tripay &rarr; Merchant &rarr; URL Callback</b>. Endpoint memverifikasi <code class="font-mono">X-Callback-Event: payment_status</code>, <code class="font-mono">X-Callback-Signature</code> (HMAC-SHA256 dengan Private Key), dan mengembalikan <code class="font-mono">{"success": true}</code>.
+              </p>
+            </div>
             <div class="md:col-span-2">
               <div class="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Aktif Channels (Tripay Kode)</div>
               <div class="grid grid-cols-2 md:grid-cols-4 gap-1.5">

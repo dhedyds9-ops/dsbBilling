@@ -102,10 +102,15 @@ final class TripayPaymentDriver implements PaymentGatewayDriverInterface
             $payCode = (string)($t['pay_code'] ?? '');
             $payUrl = (string)($t['checkout_url'] ?? '');
             $qr = (string)($t['qr_string'] ?? ($t['qr_url'] ?? ''));
+            $methodLower = strtolower($method);
             $mode = 'redirect';
-            if ($qr !== '') $mode = 'qr_code';
-            elseif ($payCode !== '' && str_starts_with(strtolower($method), 'va')) $mode = 'va_number';
-            elseif ($payCode !== '' && str_contains(strtolower($method), 'alfamart')) $mode = 'retail_code';
+            if ($qr !== '') {
+                $mode = 'qr_code';
+            } elseif ($payCode !== '' && str_ends_with($methodLower, 'va')) {
+                $mode = 'va_number';
+            } elseif ($payCode !== '' && (str_contains($methodLower, 'alfamart') || str_contains($methodLower, 'indomaret') || str_contains($methodLower, 'alfamidi'))) {
+                $mode = 'retail_code';
+            }
 
             return new CreatePaymentResponse(
                 success: true,
@@ -161,39 +166,56 @@ final class TripayPaymentDriver implements PaymentGatewayDriverInterface
     public function verifyAndParseWebhook(string $rawBody, array $headers): WebhookEvent
     {
         $privateKey = (string)($this->config['webhook_secret'] ?? '');
-        $event = '';
-        foreach ($headers as $k => $v) {
-            if (strtolower((string)$k) === 'x-callback-event') {
-                $event = is_array($v) ? (string)($v[0] ?? '') : (string)$v;
-                break;
-            }
+        if ($privateKey === '') {
+            throw InvalidPaymentSignatureException::create(self::driverKey(), 'private_key not configured');
         }
-        $hmac = hash_hmac('sha256', $rawBody, $privateKey);
+
+        $event = '';
         $recvd = '';
         foreach ($headers as $k => $v) {
-            if (strtolower((string)$k) === 'x-callback-signature') {
-                $recvd = is_array($v) ? (string)($v[0] ?? '') : (string)$v;
-                break;
+            $headerName = strtolower((string)$k);
+            $headerVal = is_array($v) ? (string)($v[0] ?? '') : (string)$v;
+            if ($headerName === 'x-callback-event') {
+                $event = strtolower(trim($headerVal));
+            } elseif ($headerName === 'x-callback-signature') {
+                $recvd = strtolower(trim($headerVal));
             }
         }
-        if ($privateKey !== '' && !hash_equals($hmac, $recvd)) {
+
+        $hmac = hash_hmac('sha256', $rawBody, $privateKey);
+        if ($recvd === '' || !hash_equals($hmac, $recvd)) {
             throw InvalidPaymentSignatureException::create(self::driverKey(), 'hmac sha256 mismatch');
         }
 
-        $data = json_decode($rawBody, true) ?: [];
+        if ($event !== 'payment_status') {
+            throw new \InvalidArgumentException("Unrecognized Tripay callback event: {$event}");
+        }
+
+        $data = json_decode($rawBody, true);
+        if (!is_array($data)) {
+            throw new \InvalidArgumentException('Invalid Tripay webhook JSON payload');
+        }
+
         $ref = (string)($data['reference'] ?? '');
         $merchantRef = (string)($data['merchant_ref'] ?? '');
-        $amount = (int)($data['total_amount'] ?? 0);
+        $amount = (int)($data['total_amount'] ?? ($data['amount'] ?? 0));
 
         $status = strtolower((string)($data['status'] ?? 'UNPAID'));
         $eventType = match ($status) {
             'paid' => 'payment.paid',
             'expired' => 'payment.expired',
+            'failed' => 'payment.failed',
             'refund' => 'payment.refunded',
             default => 'payment.pending',
         };
-        if ($event === 'payment.status') {
-            // keep mapping from status
+
+        $rawPaidAt = $data['paid_at'] ?? null;
+        if (is_numeric($rawPaidAt) && (int)$rawPaidAt > 0) {
+            $paidAtIso = \Carbon\Carbon::createFromTimestamp((int)$rawPaidAt)->toIso8601String();
+        } elseif (is_string($rawPaidAt) && $rawPaidAt !== '') {
+            $paidAtIso = $rawPaidAt;
+        } else {
+            $paidAtIso = now()->toIso8601String();
         }
 
         return new WebhookEvent(
@@ -203,7 +225,7 @@ final class TripayPaymentDriver implements PaymentGatewayDriverInterface
             amountIdr: $amount,
             paidAmountIdr: $amount,
             paymentMethod: (string)($data['payment_method'] ?? ''),
-            paidAtIso: (string)($data['paid_at'] ?? now()->toIso8601String()),
+            paidAtIso: $paidAtIso,
             signatureVerifiedBy: 'tripay_hmac_sha256',
             rawBodyHash: hash('sha256', $rawBody),
             rawPayload: $data,
@@ -218,13 +240,16 @@ final class TripayPaymentDriver implements PaymentGatewayDriverInterface
             'ovo' => 'OVO',
             'dana' => 'DANA',
             'shopeepay' => 'SHOPEEPAY',
-            'bca_va', 'bca' => 'BCAVA',
-            'mandiri_va' => 'MANDIRIVA',
-            'bni_va' => 'BNIVA',
-            'bri_va' => 'BRIVA',
-            'permata_va' => 'PERMATAVA',
+            'bca_va', 'bca', 'bcava' => 'BCAVA',
+            'mandiri_va', 'mandiri', 'mandiriva' => 'MANDIRIVA',
+            'bni_va', 'bni', 'bniva' => 'BNIVA',
+            'bri_va', 'bri', 'briva' => 'BRIVA',
+            'permata_va', 'permata', 'permatava' => 'PERMATAVA',
+            'cimb_va', 'cimb', 'cimbva' => 'CIMBVA',
+            'muamalat_va', 'muamalat', 'muamalatva' => 'MUAMALATVA',
             'indomaret' => 'INDOMARET',
             'alfamart' => 'ALFAMART',
+            'alfamidi' => 'ALFAMIDI',
             'cc', 'credit_card' => 'CC',
             default => null,
         };
@@ -238,6 +263,8 @@ final class TripayPaymentDriver implements PaymentGatewayDriverInterface
             'bniva' => 'bni',
             'briva' => 'bri',
             'permatava' => 'permata',
+            'cimbva' => 'cimb',
+            'muamalatva' => 'muamalat',
             default => '',
         };
     }

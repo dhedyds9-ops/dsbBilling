@@ -145,6 +145,7 @@ class Index extends AdminComponent
         'api_key_sandbox'   => '',
         'api_key_production'=> '',
         'private_key'       => '',
+        'callback_url'      => '',
         'expiry_hours'      => 24,
         'enabled_channels'  => [
             'QRIS'       => true,

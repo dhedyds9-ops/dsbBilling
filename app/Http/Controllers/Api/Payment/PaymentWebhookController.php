@@ -44,7 +44,7 @@ final class PaymentWebhookController extends Controller
             $key = 'pay:wh:' . $driver . ':' . $request->ip();
             if (!RateLimiter::attempt($key, 60, fn() => true, 60)) {
                 Log::warning('[PaymentWebhook] rate limited', ['driver' => $driver, 'ip' => $request->ip()]);
-                return response()->json(['ok' => false, 'status' => 'rate_limited'], 429);
+                return response()->json(['success' => false, 'ok' => false, 'status' => 'rate_limited'], 429);
             }
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error("Swallowed exception caught: " . $e->getMessage());
@@ -52,14 +52,14 @@ final class PaymentWebhookController extends Controller
 
         // 1. Validate driver key known
         if (!in_array($driver, $this->registry->allDriverKeys(), true)) {
-            return response()->json(['ok' => false, 'status' => 'unknown_driver'], 404);
+            return response()->json(['success' => false, 'ok' => false, 'status' => 'unknown_driver'], 404);
         }
 
         // 2. Validate URL signature token (guard awal)
         $expectedToken = md5(config('app.key') . $driver);
         if (!hash_equals($expectedToken, $signatureToken)) {
             Log::warning('[PaymentWebhook] URL signature token mismatch', ['driver' => $driver]);
-            return response()->json(['ok' => false, 'status' => 'invalid_callback_token'], 401);
+            return response()->json(['success' => false, 'ok' => false, 'status' => 'invalid_callback_token'], 401);
         }
 
         // 3. Get raw body & parse headers (pertahankan case-insensitive)
@@ -79,6 +79,7 @@ final class PaymentWebhookController extends Controller
             if (Cache::has($dedupKey)) {
                 Log::info('[PaymentWebhook] DEDUP payload already processed', ['driver' => $driver]);
                 return response()->json([
+                    'success' => true,
                     'ok' => true,
                     'status' => 'duplicate_already_processed',
                     'duplicate' => true,
@@ -92,7 +93,7 @@ final class PaymentWebhookController extends Controller
         // dari transaksi lama ketika gateway masih enabled pada saat dibuat)
         $driverInst = $this->registry->get($driver);
         if (!$driverInst) {
-            return response()->json(['ok' => false, 'status' => 'driver_not_available'], 503);
+            return response()->json(['success' => false, 'ok' => false, 'status' => 'driver_not_available'], 503);
         }
 
         // 6. Verify + parse webhook (INI PUNYA signature check sendiri per driver)
@@ -100,10 +101,10 @@ final class PaymentWebhookController extends Controller
             $event = $driverInst->verifyAndParseWebhook($rawBody, $headers);
         } catch (InvalidPaymentSignatureException $e) {
             Log::critical('[PaymentWebhook] INVALID SIGNATURE', ['driver' => $driver, 'err' => $e->getMessage(), 'body' => $rawBody]);
-            return response()->json(['ok' => false, 'status' => 'invalid_signature', 'detail' => config('app.debug') ? $e->getMessage() : null], 401);
+            return response()->json(['success' => false, 'ok' => false, 'status' => 'invalid_signature', 'detail' => config('app.debug') ? $e->getMessage() : null], 401);
         } catch (Throwable $e) {
             Log::error('[PaymentWebhook] parse exception', ['driver' => $driver, 'err' => $e->getMessage()]);
-            return response()->json(['ok' => false, 'status' => 'parse_error'], 400);
+            return response()->json(['success' => false, 'ok' => false, 'status' => 'parse_error'], 400);
         }
 
         // 7. Business Logic: handle paid
@@ -119,6 +120,7 @@ final class PaymentWebhookController extends Controller
             ]);
             // Kembalikan HTTP 500 agar gateway melakukan retry, karena proses gagal
             return response()->json([
+                'success' => false,
                 'ok' => false,
                 'status' => 'internal_error_retry_please',
             ], 500);
@@ -150,6 +152,7 @@ final class PaymentWebhookController extends Controller
         ]);
 
         return response()->json([
+            'success' => true,
             'ok' => true,
             'status' => $status,
             'payment_id' => $result['payment_id'],
