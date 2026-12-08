@@ -28,78 +28,60 @@ apt-get install -y software-properties-common curl zip unzip git ca-certificates
 add-apt-repository multiverse -y || true
 add-apt-repository ppa:ondrej/php -y
 
-# Repositori Node.js 20 LTS (untuk Frontend Vite & GenieACS)
+# Repositori Node.js 20 LTS (untuk kompilasi aset Frontend Vite dsBilling)
 curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-
-# Repositori MongoDB sesuai versi Ubuntu (8.0 untuk noble/24.04, 7.0 untuk jammy/22.04)
-if [ "$CODENAME" = "noble" ]; then
-  MONGO_VER="8.0"
-  MONGO_CODENAME="noble"
-else
-  MONGO_VER="7.0"
-  MONGO_CODENAME="jammy"
-fi
-
-curl -fsSL "https://www.mongodb.org/static/pgp/server-${MONGO_VER}.asc" | gpg --yes -o "/usr/share/keyrings/mongodb-server-${MONGO_VER}.gpg" --dearmor
-echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-${MONGO_VER}.gpg ] https://repo.mongodb.org/apt/ubuntu ${MONGO_CODENAME}/mongodb-org/${MONGO_VER} multiverse" | tee "/etc/apt/sources.list.d/mongodb-org-${MONGO_VER}.list"
 
 apt-get update -y
 
-echo "[2/7] Menginstal Nginx, PHP 8.2, MariaDB, Redis, Supervisor, Node.js 20, & MongoDB ${MONGO_VER}..."
+echo "[2/7] Menginstal Nginx, PHP 8.2, MariaDB, Redis, Supervisor, Node.js 20, & Docker..."
 apt-get install -y \
   nginx supervisor sqlite3 redis-server mariadb-server \
   php8.2-fpm php8.2-cli php8.2-common \
   php8.2-mysql php8.2-sqlite3 php8.2-redis \
   php8.2-xml php8.2-mbstring php8.2-curl php8.2-zip php8.2-bcmath php8.2-gd php8.2-snmp \
-  snmp snmp-mibs-downloader nodejs mongodb-org
+  snmp snmp-mibs-downloader nodejs
 
 # Tuning upload & memory limit PHP-FPM
 sed -i 's/^upload_max_filesize = .*/upload_max_filesize = 25M/' /etc/php/8.2/fpm/php.ini
 sed -i 's/^post_max_size = .*/post_max_size = 30M/' /etc/php/8.2/fpm/php.ini
 sed -i 's/^memory_limit = .*/memory_limit = 512M/' /etc/php/8.2/fpm/php.ini
 
-systemctl enable --now mariadb redis-server nginx php8.2-fpm mongod supervisor
+systemctl enable --now mariadb redis-server nginx php8.2-fpm supervisor
 
-echo "[3/7] Menginstal dan Mengonfigurasi GenieACS..."
-npm install -g genieacs@1.2.13
+if ! command -v docker >/dev/null 2>&1; then
+  curl -fsSL https://get.docker.com | sh
+fi
+if ! docker compose version >/dev/null 2>&1; then
+  apt-get install -y docker-compose-plugin
+fi
+systemctl enable --now docker
 
-useradd --system --no-create-home --user-group genieacs || true
-mkdir -p /opt/genieacs/ext /var/log/genieacs
-chown -R genieacs:genieacs /opt/genieacs /var/log/genieacs
-
-for srv in cwmp nbi fs ui; do
-cat <<SYS > "/etc/systemd/system/genieacs-${srv}.service"
-[Unit]
-Description=GenieACS ${srv}
-After=network.target mongod.service
-
-[Service]
-User=genieacs
-EnvironmentFile=/opt/genieacs/genieacs.env
-ExecStart=/usr/bin/env genieacs-${srv}
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-SYS
+echo "[3/7] Menginstal GenieACS Multi-Vendor (Docker: dhedyds9-ops/genieacs)..."
+# Pastikan service native GenieACS/MongoDB host tidak bentrok dengan port Docker (3000,7547,7557,7567,27017)
+for svc in genieacs-cwmp genieacs-nbi genieacs-fs genieacs-ui mongod; do
+  systemctl stop "$svc" 2>/dev/null || true
+  systemctl disable "$svc" 2>/dev/null || true
 done
 
-if [ ! -f /opt/genieacs/genieacs.env ]; then
-  JWT_SECRET=$(openssl rand -hex 32)
-  cat <<ENV > /opt/genieacs/genieacs.env
-GENIEACS_CWMP_ACCESS_LOG_FILE=/var/log/genieacs/genieacs-cwmp-access.log
-GENIEACS_NBI_ACCESS_LOG_FILE=/var/log/genieacs/genieacs-nbi-access.log
-GENIEACS_FS_ACCESS_LOG_FILE=/var/log/genieacs/genieacs-fs-access.log
-GENIEACS_UI_ACCESS_LOG_FILE=/var/log/genieacs/genieacs-ui-access.log
-GENIEACS_DEBUG_FILE=/var/log/genieacs/genieacs-debug.yaml
-GENIEACS_EXT_DIR=/opt/genieacs/ext
-GENIEACS_UI_JWT_SECRET=${JWT_SECRET}
-ENV
+GENIEACS_REPO_URL="${GENIEACS_REPO_URL:-https://github.com/dhedyds9-ops/genieacs.git}"
+GENIEACS_DOCKER_DIR="${GENIEACS_DOCKER_DIR:-/opt/genieacs-docker}"
+GENIEACS_DOCKER_INSTALLED=0
+
+if [ -d "${GENIEACS_DOCKER_DIR}/.git" ]; then
+  git -C "$GENIEACS_DOCKER_DIR" pull origin main || true
+else
+  rm -rf "$GENIEACS_DOCKER_DIR"
+  git clone "$GENIEACS_REPO_URL" "$GENIEACS_DOCKER_DIR"
 fi
 
-systemctl daemon-reload
-systemctl enable --now genieacs-cwmp genieacs-nbi genieacs-fs genieacs-ui
+pushd "$GENIEACS_DOCKER_DIR" >/dev/null
+chmod +x *.sh
+./install.sh
+if [ -f ./update-config.sh ]; then
+  ./update-config.sh
+fi
+GENIEACS_DOCKER_INSTALLED=1
+popd >/dev/null
 
 echo "[4/7] Menginstal Dependensi dsBilling & Kompilasi Aset..."
 if ! command -v composer >/dev/null 2>&1; then
@@ -119,10 +101,12 @@ if grep -q "^APP_KEY=$" .env; then
 fi
 php artisan storage:link || true
 
-# Seed Virtual Parameters & Preset default GenieACS bila NBI port 7557 siap
+# Pastikan GenieACS NBI (port 7557) aktif; jika belum memakai paket multi-vendor Docker, baru seed default
 for _i in 1 2 3 4 5; do
   if curl -fsS http://127.0.0.1:7557/ >/dev/null 2>&1; then
-    php artisan genieacs:setup-default || true
+    if [ "${GENIEACS_DOCKER_INSTALLED}" -ne 1 ]; then
+      php artisan genieacs:setup-default || true
+    fi
     break
   fi
   sleep 2
@@ -196,11 +180,17 @@ CRON_LINE="* * * * * cd ${PROJECT_DIR} && php artisan schedule:run >> /dev/null 
 
 echo "[7/7] Selesai!"
 echo "====================================================================="
-echo " Instalasi dasar dsBilling + GenieACS selesai!                       "
+echo " Instalasi dasar dsBilling + GenieACS Docker Multi-Vendor selesai!  "
+echo "                                                                     "
+echo " Layanan GenieACS (Docker: ${GENIEACS_DOCKER_DIR}):                  "
+echo " - GenieACS Web UI : http://IP-SERVER:3000 (dsbilling / ds271015)    "
+echo " - Dashboard Tab   : http://IP-SERVER:8080                           "
+echo " - CWMP (TR-069)   : http://IP-SERVER:7547 | NBI: 127.0.0.1:7557     "
 echo "                                                                     "
 echo " Langkah lanjutan wajib:                                             "
 echo " 1. Buat database MariaDB & lengkapi kredensial di ${PROJECT_DIR}/.env"
 echo "    (APP_URL, DB_*, REDIS_PASSWORD, RADIUS_SECRET, TRUSTED_PROXIES)  "
+echo "    Pastikan GENIEACS_BASE_URL=http://localhost:7557 (atau 127.0.0.1)"
 echo " 2. Jalankan migrasi, seed & restart worker:                          "
 echo "    php artisan migrate --force && php artisan db:seed --force       "
 echo "    php artisan optimize:clear && php artisan optimize               "
