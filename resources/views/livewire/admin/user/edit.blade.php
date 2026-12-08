@@ -178,7 +178,7 @@
                         <div>
                             <label class="block text-sm font-semibold text-emerald-900 dark:text-emerald-200 mb-1">Komisi Khusus Reseller (%)</label>
                             <div class="relative">
-                                <input type="number" wire:model="commission_percent" min="0" max="100" step="0.1"
+                                <input type="number" wire:model="commission_percent" min="0" max="100" step="0.01"
                                     placeholder="Kosongkan = ikuti default ({{ \App\Models\Setting::getValue('reseller_commission_percent', 0) }}%)"
                                     class="w-full pl-4 pr-10 py-2.5 border border-emerald-200 dark:border-emerald-700 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-slate-900 dark:text-slate-100 placeholder-slate-400">
                                 <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-emerald-600 dark:text-emerald-400 font-bold text-sm">%</span>

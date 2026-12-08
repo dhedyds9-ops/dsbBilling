@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Livewire\Admin\Settings\Index as SettingsIndex;
 use App\Livewire\Admin\User\Edit as UserEdit;
 use App\Livewire\Isp\ServiceProfile\Create as ServiceProfileCreate;
+use App\Livewire\Isp\ServiceProfile\Edit as ServiceProfileEdit;
 use App\Models\CRM\Customer;
 use App\Models\ISP\ServiceProfile;
 use App\Models\ISP\ServiceProfileType;
@@ -200,5 +201,39 @@ class ResellerCommissionTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertNull($reseller->fresh()->commission_percent);
+    }
+
+    public function test_service_profile_edit_renders_two_decimal_step_for_inferred_percent_like_33_33(): void
+    {
+        $admin = $this->createUserWithRole('administrator');
+        $type = ServiceProfileType::firstOrCreate(['code' => 'hotspot'], ['name' => 'Hotspot', 'is_active' => true]);
+
+        $profile = ServiceProfile::create([
+            'service_profile_type_id' => $type->id,
+            'name' => 'Paket 7 Jam',
+            'code' => 'PKT-7J-TEST',
+            'service_type' => 'hotspot',
+            'status' => 'active',
+            'download_speed' => 5,
+            'upload_speed' => 5,
+            'base_price' => 3000,
+            'reseller_price' => 2000,
+            'owner_price' => 0,
+            'is_free' => false,
+            'validity_days' => 1,
+            'validity_hours' => 7,
+            'validity_unit' => 'hours',
+            'max_devices' => 1,
+        ]);
+
+        $this->actingAs($admin);
+
+        Livewire::test(ServiceProfileEdit::class, ['id' => $profile->id])
+            ->assertSet('commission_percent', 33.33)
+            ->assertSeeHtml('wire:model.live.debounce.300ms="commission_percent" min="0" max="100" step="0.01"')
+            ->assertSeeHtml('wire:model.live.debounce.300ms="reseller_price" min="0" step="any"')
+            ->assertSeeHtml('wire:model.live.debounce.300ms="base_price" min="0" step="any"')
+            ->call('save')
+            ->assertHasNoErrors();
     }
 }
