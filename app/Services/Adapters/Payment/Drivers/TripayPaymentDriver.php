@@ -41,11 +41,19 @@ final class TripayPaymentDriver implements PaymentGatewayDriverInterface
 
     public function createPayment(CreatePaymentRequest $req): CreatePaymentResponse
     {
-        $apiKey = (string)($this->config['server_key'] ?? '');
-        $privateKey = (string)($this->config['webhook_secret'] ?? '');
-        $merchantCode = (string)($this->config['merchant_id'] ?? '');
-        if ($apiKey === '' || $merchantCode === '') {
-            return new CreatePaymentResponse(success: false, errorMessage: 'Tripay api_key / merchant_code kosong');
+        $apiKey = trim((string)($this->config['server_key'] ?? ''));
+        $privateKey = trim((string)($this->config['webhook_secret'] ?? ''));
+        $merchantCode = trim((string)($this->config['merchant_id'] ?? ''));
+        $env = strtolower((string)($this->config['environment'] ?? 'sandbox'));
+        if ($apiKey === '' || $merchantCode === '' || $privateKey === '') {
+            $missing = [];
+            if ($merchantCode === '') $missing[] = 'Merchant Code';
+            if ($apiKey === '') $missing[] = 'API Key (' . strtoupper($env) . ')';
+            if ($privateKey === '') $missing[] = 'Private Key';
+            return new CreatePaymentResponse(
+                success: false,
+                errorMessage: 'Konfigurasi Tripay belum lengkap (' . implode(', ', $missing) . ' masih kosong di Pengaturan Payment Gateway).'
+            );
         }
 
         $method = $this->mapMethod($req->paymentMethodCode);
@@ -92,7 +100,26 @@ final class TripayPaymentDriver implements PaymentGatewayDriverInterface
                 ->post($this->baseUrl() . '/transaction/create', $payload);
             $raw = $resp->body();
             if (!$resp->successful()) {
-                return new CreatePaymentResponse(success: false, rawResponse: $raw, errorMessage: 'Tripay: ' . $resp->status() . ' - ' . mb_substr($raw, 0, 500));
+                $errJson = json_decode($raw, true) ?: [];
+                $errMsg = trim((string) ($errJson['message'] ?? ''));
+                if (stripos($errMsg, 'Invalid API Key') !== false) {
+                    $friendly = "Tripay: API Key {$env} tidak valid. Pastikan API Key "
+                        . ($env === 'sandbox' ? 'Sandbox (awalan DEV-)' : 'Production')
+                        . ' sudah benar sesuai mode aktif di Pengaturan Payment Gateway.';
+                    return new CreatePaymentResponse(success: false, rawResponse: $raw, errorMessage: $friendly);
+                }
+                if (stripos($errMsg, 'Invalid Signature') !== false) {
+                    return new CreatePaymentResponse(
+                        success: false,
+                        rawResponse: $raw,
+                        errorMessage: "Tripay: Signature {$env} tidak valid. Periksa kembali Merchant Code dan Private Key di Pengaturan Payment Gateway."
+                    );
+                }
+                return new CreatePaymentResponse(
+                    success: false,
+                    rawResponse: $raw,
+                    errorMessage: 'Tripay: ' . $resp->status() . ' - ' . ($errMsg !== '' ? $errMsg : mb_substr($raw, 0, 500))
+                );
             }
             $data = json_decode($raw, true) ?: [];
             if (($data['success'] ?? false) !== true) {

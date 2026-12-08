@@ -270,4 +270,38 @@ class PaymentWebhookTest extends TestCase
             ->assertSee('Callback / Webhook URL')
             ->assertSee($expectedUrl);
     }
+
+    public function test_tripay_connection_check_uses_payment_channel_endpoint_and_reports_active_channels(): void
+    {
+        $user = User::factory()->create();
+        $role = Role::firstOrCreate(
+            ['name' => 'administrator'],
+            ['display_name' => 'Administrator', 'description' => 'Administrator Role']
+        );
+        $user->roles()->attach($role);
+
+        \Illuminate\Support\Facades\Http::fake([
+            'https://tripay.co.id/api-sandbox/merchant/payment-channel' => \Illuminate\Support\Facades\Http::response([
+                'success' => true,
+                'message' => 'Success',
+                'data' => [
+                    ['code' => 'QRIS', 'name' => 'QRIS', 'active' => true],
+                    ['code' => 'BRIVA', 'name' => 'BRI VA', 'active' => true],
+                    ['code' => 'ALFAMART', 'name' => 'Alfamart', 'active' => false],
+                ],
+            ], 200),
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(PaymentGatewayIndex::class)
+            ->call('setActiveTab', 'tripay')
+            ->set('tripay.environment', 'sandbox')
+            ->set('tripay.merchant_code', 'T42476')
+            ->set('tripay.api_key_sandbox', 'DEV-TEST-KEY')
+            ->set('tripay.private_key', '')
+            ->call('testTripayBalance')
+            ->assertSee('Koneksi Tripay OK (Mode: SANDBOX)')
+            ->assertSee('2 channel aktif dari 3 channel')
+            ->assertSee('Private Key masih kosong');
+    }
 }

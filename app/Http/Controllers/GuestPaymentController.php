@@ -426,7 +426,11 @@ class GuestPaymentController extends Controller
             'gateway' => 'required|string'
         ]);
 
-        $invoice = Invoice::withoutGlobalScopes()->with('customer')->where('invoice_number', $validated['invoice_number'])->firstOrFail();
+        $invoice = Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+            ->whereNull('deleted_at')
+            ->with('customer')
+            ->where('invoice_number', $validated['invoice_number'])
+            ->firstOrFail();
         
         $amountIdr = (int) max(0, $invoice->total_amount - $invoice->paid_amount);
         if ($amountIdr <= 0) {

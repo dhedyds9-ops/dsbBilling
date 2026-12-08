@@ -186,19 +186,83 @@ class CustomerPaymentGatewayFlowTest extends TestCase
             ->assertSee('700199990000123');
     }
 
-    public function test_customer_app_ota_check_update_reports_v10115_for_existing_v10114(): void
+    public function test_customer_app_ota_check_update_reports_v10116_for_existing_v10115(): void
     {
-        $resp = $this->getJson('/api/customer/app/check-update?app=customer&version_code=10114&platform=android');
+        $resp = $this->getJson('/api/customer/app/check-update?app=customer&version_code=10115&platform=android');
 
         $resp->assertStatus(200)->assertJson([
             'success' => true,
             'data' => [
                 'app' => 'customer',
-                'current_version_code' => 10114,
-                'latest_version_code' => 10115,
-                'latest_version_name' => '1.1.15',
+                'current_version_code' => 10115,
+                'latest_version_code' => 10116,
+                'latest_version_name' => '1.1.16',
                 'update_available' => true,
             ],
         ]);
+    }
+
+    public function test_customer_dashboard_reports_offline_when_service_is_active_but_router_or_onu_is_not_connected(): void
+    {
+        [$user, $customer] = $this->createCustomerWithInvoice();
+
+        \App\Models\Customer\CustomerService::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'username' => 'offline_cust',
+            'password' => 'secret',
+            'status' => 'active',
+        ]);
+
+        Sanctum::actingAs($user);
+
+        $resp = $this->getJson('/api/customer/dashboard');
+        $resp->assertStatus(200)->assertJson([
+            'success' => true,
+            'data' => [
+                'connection' => [
+                    'status' => 'offline',
+                    'is_online' => false,
+                    'onu_model' => null,
+                ],
+            ],
+        ]);
+    }
+
+    public function test_tripay_invalid_api_key_returns_clear_diagnostic_and_sandbox_does_not_leak_production_key(): void
+    {
+        [$user, $customer, $invoice] = $this->createCustomerWithInvoice();
+
+        Setting::setValue('payment_gateway.tripay', [
+            'enabled' => true,
+            'environment' => 'sandbox',
+            'merchant_code' => 'T42476',
+            'private_key' => 'priv-123',
+            'api_key_sandbox' => 'WRONG-KEY',
+            'api_key_production' => 'PROD-ONLY-KEY',
+        ], 'json', 'payment_gateway');
+
+        Http::fake([
+            'https://tripay.co.id/api-sandbox/transaction/create' => Http::response([
+                'success' => false,
+                'message' => 'Invalid API Key',
+            ], 400),
+        ]);
+
+        Sanctum::actingAs($user);
+
+        $payResp = $this->postJson("/api/customer/invoices/{$invoice->id}/pay", [
+            'gateway' => 'tripay',
+            'payment_method_code' => 'qris',
+        ]);
+
+        $payResp->assertStatus(422);
+        $this->assertStringContainsString('API Key sandbox tidak valid', $payResp->json('message'));
+        $this->assertStringContainsString('Sandbox (awalan DEV-)', $payResp->json('message'));
+
+        Http::assertSent(function ($request) {
+            return $request->url() === 'https://tripay.co.id/api-sandbox/transaction/create'
+                && $request->hasHeader('Authorization', 'Bearer WRONG-KEY');
+        });
     }
 }

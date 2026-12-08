@@ -362,7 +362,7 @@ class RepairCustomerProvisioningCommand extends Command
                 }
 
                 // F. Subscription & First Invoice
-                $subscriptionService->createSubscription(
+                $subscription = $subscriptionService->createSubscription(
                     $customerService,
                     $existingContract,
                     (float) $serviceProfile->base_price,
@@ -370,7 +370,7 @@ class RepairCustomerProvisioningCommand extends Command
                 );
 
                 if ($existingInvoices->isEmpty() && (float) $serviceProfile->base_price > 0) {
-                    $invoiceService->createInvoice(
+                    $firstInvoice = $invoiceService->createInvoice(
                         $customer->id,
                         $systemUserId,
                         [
@@ -388,6 +388,12 @@ class RepairCustomerProvisioningCommand extends Command
                         'unpaid',
                         $customerService->id,
                     );
+
+                    if ($subscription && empty($subscription->last_billing_date)) {
+                        $subscription->update([
+                            'last_billing_date' => $firstInvoice->issue_date ?? now(),
+                        ]);
+                    }
                 }
 
                 // G. Enterprise Audit Trail

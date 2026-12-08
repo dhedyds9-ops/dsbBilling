@@ -28,8 +28,20 @@ class DeduplicateInvoicesCommand extends Command
             ->orderBy('id')
             ->get();
 
-        $groups = $invoices->groupBy(function (Invoice $inv) {
-            $scope = $inv->customer_service_id ? ('cs:' . $inv->customer_service_id) : ('cust:' . $inv->customer_id);
+        $singleServiceCustomerIds = \App\Models\Customer\CustomerService::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+            ->whereNull('deleted_at')
+            ->selectRaw('customer_id, COUNT(*) as cnt')
+            ->groupBy('customer_id')
+            ->having('cnt', '<=', 1)
+            ->pluck('customer_id')
+            ->flip();
+
+        $groups = $invoices->groupBy(function (Invoice $inv) use ($singleServiceCustomerIds) {
+            if ($inv->customer_service_id && !$singleServiceCustomerIds->has($inv->customer_id)) {
+                $scope = 'cs:' . $inv->customer_service_id;
+            } else {
+                $scope = 'cust:' . $inv->customer_id;
+            }
             $ym = $inv->issue_date ? $inv->issue_date->format('Y-m') : 'unknown';
             $amount = number_format((float) ($inv->total_amount ?? 0), 2, '.', '');
             return "{$scope}|{$ym}|{$amount}";

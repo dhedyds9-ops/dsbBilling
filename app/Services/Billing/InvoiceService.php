@@ -51,8 +51,9 @@ class InvoiceService
                 return $direct;
             }
 
-            // Fallback untuk invoice legacy (customer_service_id NULL) hanya jika customer memiliki <= 1 layanan
-            $serviceCount = \App\Models\Customer\CustomerService::withoutGlobalScopes()
+            // Fallback untuk invoice legacy (customer_service_id NULL) hanya jika customer memiliki <= 1 layanan aktif (tidak terhapus)
+            $serviceCount = \App\Models\Customer\CustomerService::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+                ->whereNull('deleted_at')
                 ->where('customer_id', $customerId)
                 ->count();
 

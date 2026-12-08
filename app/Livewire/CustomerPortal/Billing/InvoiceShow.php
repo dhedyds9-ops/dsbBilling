@@ -192,14 +192,19 @@ class InvoiceShow extends Component
     {
         $this->invoiceId = $id;
 
-        $customer = \App\Models\CRM\Customer::where('user_id', auth()->id())->first();
+        $customer = \App\Models\CRM\Customer::withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where('user_id', auth()->id())
+            ->first();
         if (!$customer) {
             abort(403, 'Profil pelanggan tidak ditemukan.');
         }
 
-        $this->invoice = Invoice::with(['items', 'payments', 'customer'])->where('customer_id', $customer->id)
-            ->where('id', $id)
-            ->firstOrFail();
+        $this->invoice = app(\App\Services\CustomerPortal\CustomerBillingService::class)
+            ->getInvoiceDetails($customer->id, (int) $id);
+        if (!$this->invoice) {
+            abort(404);
+        }
 
         // Auto-heal paket gratis:
         $sp = $this->invoice->service_profile;

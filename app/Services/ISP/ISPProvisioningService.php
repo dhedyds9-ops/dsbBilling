@@ -176,7 +176,8 @@ class ISPProvisioningService
 
                     // Otomatis kirim notifikasi WhatsApp Isolir beserta Direct Payment Link
                     try {
-                        $unpaidInvoice = \App\Models\Billing\Invoice::withoutGlobalScopes()
+                        $unpaidInvoice = \App\Models\Billing\Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+                            ->whereNull('deleted_at')
                             ->where('customer_id', $customerService->customer_id)
                             ->whereIn('status', ['unpaid', 'overdue', 'partial'])
                             ->orderBy('due_date', 'asc')

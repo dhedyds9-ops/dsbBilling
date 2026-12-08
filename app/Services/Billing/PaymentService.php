@@ -125,7 +125,8 @@ class PaymentService
     {
         $remainingAmount = $payment->amount;
 
-        $invoices = Invoice::withoutGlobalScopes()
+        $invoices = Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+            ->whereNull('deleted_at')
             ->whereIn('id', $invoiceIds)
             ->orderBy('due_date', 'asc')
             ->get();
@@ -179,7 +180,8 @@ class PaymentService
         }
 
         // Cek apakah masih ada invoice lain milik customer ini yang overdue & belum dibayar
-        $hasRemainingOverdue = Invoice::withoutGlobalScopes()
+        $hasRemainingOverdue = Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+            ->whereNull('deleted_at')
             ->where('customer_id', $customerId)
             ->where('id', '!=', $invoice->id)
             ->whereIn('status', ['unpaid', 'overdue'])

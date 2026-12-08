@@ -10,20 +10,33 @@ use Illuminate\Support\Facades\Auth;
 
 class CustomerBillingService
 {
+    public const EXCLUDED_STATUSES = ['draft', 'cancelled', 'void'];
+
+    protected function baseCustomerInvoiceQuery(int $customerId)
+    {
+        return Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+            ->whereNull('deleted_at')
+            ->where('customer_id', $customerId)
+            ->whereNotIn('status', self::EXCLUDED_STATUSES);
+    }
+
     public function getPaginatedInvoices(int $customerId, int $perPage = 10): LengthAwarePaginator
     {
-        return Invoice::withoutGlobalScopes()
+        return $this->baseCustomerInvoiceQuery($customerId)
             ->with('items')
-            ->where('customer_id', $customerId)
             ->latest('due_date')
+            ->latest('id')
             ->paginate($perPage);
     }
 
     public function getInvoiceDetails(int $customerId, int $invoiceId): ?Invoice
     {
-        return Invoice::withoutGlobalScopes()
-            ->with(['items', 'payments'])
-            ->where('customer_id', $customerId)
+        return $this->baseCustomerInvoiceQuery($customerId)
+            ->with([
+                'items',
+                'payments',
+                'customer' => fn ($q) => $q->withoutGlobalScopes(),
+            ])
             ->where('id', $invoiceId)
             ->first();
     }
@@ -31,7 +44,10 @@ class CustomerBillingService
     public function getPaymentHistory(int $customerId, int $perPage = 10): LengthAwarePaginator
     {
         return Payment::with('invoice')
-            ->whereHas('invoice', fn($q) => $q->where('customer_id', $customerId))
+            ->whereHas('invoice', fn ($q) => $q
+                ->withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+                ->whereNull('deleted_at')
+                ->where('customer_id', $customerId))
             ->latest('payment_date')
             ->paginate($perPage);
     }

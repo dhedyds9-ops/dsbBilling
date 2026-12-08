@@ -191,16 +191,19 @@ class CustomerDashboardService
             $serviceProfile = $pppoeUser?->serviceProfile ?? $hotspotUser?->serviceProfile ?? null;
         }
 
-        $activeInvoices = Invoice::withoutGlobalScopes()
+        $activeInvoices = Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+            ->whereNull('deleted_at')
             ->where('customer_id', $customerId)
-            ->where('status', '!=', 'paid')
+            ->whereNotIn('status', ['paid', 'draft', 'cancelled', 'void'])
             ->where(function ($q) {
                 $q->whereNull('paid_amount')
                   ->orWhereRaw('total_amount > COALESCE(paid_amount, 0)');
             })
             ->get();
-        $recentInvoices = Invoice::withoutGlobalScopes()
+        $recentInvoices = Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+            ->whereNull('deleted_at')
             ->where('customer_id', $customerId)
+            ->whereNotIn('status', ['draft', 'cancelled', 'void'])
             ->latest('id')
             ->limit(5)
             ->get();
@@ -286,12 +289,12 @@ class CustomerDashboardService
         $username = $pppoeUser?->username ?? $hotspotUser?->username ?? $primaryService?->username ?? null;
 
         // Cek koneksi online ke MikroTik / Radius (PPP & Hotspot Active Sessions, Unified OnlineSession, & RadiusAccounting)
-        $isOnline = false;
+        $hasLiveSession = false;
         if ($username) {
             $rawUname = (string)$username;
             $stripped = str_contains($rawUname, '@') ? explode('@', $rawUname)[0] : $rawUname;
 
-            $isOnline = \App\Models\ISP\PppActiveSession::where('name', $rawUname)
+            $hasLiveSession = \App\Models\ISP\PppActiveSession::where('name', $rawUname)
                 ->orWhere('name', $stripped)
                 ->orWhere('name', 'like', $stripped . '@%')
                 ->exists()
@@ -310,7 +313,11 @@ class CustomerDashboardService
                 })->whereNull('acct_stop_time')->exists();
         }
 
-        if (!$isOnline) {
+        $isOnline = $hasLiveSession;
+        $onuOffline = $primaryService?->onu
+            && in_array(strtolower((string) $primaryService->onu->operational_status), ['offline', 'los', 'down', 'dying_gasp'], true);
+
+        if (!$isOnline && !$onuOffline) {
             if ($pppoeUser) {
                 $isOnline = (bool)($pppoeUser->is_online ?? false);
             } elseif ($hotspotUser) {
@@ -328,13 +335,25 @@ class CustomerDashboardService
             ];
         }
 
-        // 2. Jika status layanan aktif (baik di customer_services maupun pppoeUser)
-        if ($serviceStatus === 'active' || $isOnline) {
+        // 2. Jika benar-benar online (ada sesi aktif atau user terdeteksi online)
+        if ($isOnline) {
             return [
-                'status' => 'online', // badge 'Aktif'
-                'is_online' => $isOnline,
-                'message' => $isOnline ? 'Internet Online & Aktif' : 'Layanan Aktif (Router Belum Terhubung)',
+                'status' => 'online',
+                'is_online' => true,
+                'message' => 'Internet Online & Aktif',
                 'severity' => AlarmSeverity::OK->value,
+            ];
+        }
+
+        // 3. Layanan aktif di billing namun router/ONT sedang offline / belum terhubung
+        if ($serviceStatus === 'active') {
+            return [
+                'status' => 'offline',
+                'is_online' => false,
+                'message' => $onuOffline
+                    ? 'Perangkat ONT Offline (Tidak Terhubung)'
+                    : 'Layanan Aktif (Router Belum Terhubung)',
+                'severity' => AlarmSeverity::WARNING->value,
             ];
         }
 

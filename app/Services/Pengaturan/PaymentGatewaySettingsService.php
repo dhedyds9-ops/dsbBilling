@@ -234,13 +234,12 @@ class PaymentGatewaySettingsService
                 ? $config['public_key_' . $env] 
                 : (!empty($config['public_key_production']) ? $config['public_key_production'] : ($config['public_key_sandbox'] ?? $config['client_key'] ?? ''));
         } elseif ($key === 'tripay') {
-            $config['merchant_id'] = !empty($config['merchant_code']) ? $config['merchant_code'] : ($config['merchant_id'] ?? '');
+            $config['merchant_id'] = trim((string) (!empty($config['merchant_code']) ? $config['merchant_code'] : ($config['merchant_id'] ?? '')));
             $config['merchant_code'] = $config['merchant_id'];
-            $config['webhook_secret'] = !empty($config['private_key']) ? $config['private_key'] : ($config['webhook_secret'] ?? '');
+            $config['webhook_secret'] = trim((string) (!empty($config['private_key']) ? $config['private_key'] : ($config['webhook_secret'] ?? '')));
             $config['private_key'] = $config['webhook_secret'];
-            $config['server_key'] = !empty($config['api_key_' . $env]) 
-                ? $config['api_key_' . $env] 
-                : (!empty($config['api_key_production']) ? $config['api_key_production'] : ($config['api_key_sandbox'] ?? $config['server_key'] ?? ''));
+            $envApiKey = trim((string) ($config['api_key_' . $env] ?? ''));
+            $config['server_key'] = $envApiKey !== '' ? $envApiKey : trim((string) ($config['server_key'] ?? ''));
         } elseif ($key === 'duitku') {
             $config['server_key'] = !empty($config['api_key_' . $env]) 
                 ? $config['api_key_' . $env] 
@@ -264,6 +263,20 @@ class PaymentGatewaySettingsService
         $merged = array_merge($existing, $data, [
             'callback_url' => $this->generateCallbackUrl($key),
         ]);
+
+        foreach ([
+            'merchant_code', 'merchant_id', 'private_key', 'webhook_secret',
+            'api_key', 'api_key_sandbox', 'api_key_production',
+            'server_key', 'server_key_sandbox', 'server_key_production',
+            'client_key', 'client_key_sandbox', 'client_key_production',
+            'secret_key_sandbox', 'secret_key_production',
+            'public_key_sandbox', 'public_key_production',
+            'webhook_verification_token', 'va_number',
+        ] as $credField) {
+            if (isset($merged[$credField]) && is_string($merged[$credField])) {
+                $merged[$credField] = trim($merged[$credField]);
+            }
+        }
 
         if ($key === 'manual_transfer') {
             $bankAccounts = $data['bank_accounts'] ?? $existing['bank_accounts'] ?? $this->defaultBankAccounts();
@@ -397,7 +410,23 @@ class PaymentGatewaySettingsService
                             : 'https://api.xendit.co',
                         default => null,
                     };
-                    if (!$baseUrl) {
+                    if ($key === 'tripay') {
+                        $tripayUrl = ($config['environment'] ?? 'sandbox') === 'sandbox'
+                            ? 'https://tripay.co.id/api-sandbox/merchant/payment-channel'
+                            : 'https://tripay.co.id/api/merchant/payment-channel';
+                        $http = Http::timeout(10)->withToken($config['server_key']);
+                        if (app()->isLocal()) {
+                            $http->withoutVerifying();
+                        }
+                        $response = $http->get($tripayUrl);
+                        if ($response->successful() && ($response->json('success') === true)) {
+                            $success = true;
+                            $count = count($response->json('data', []));
+                            $message = "Koneksi Tripay API berhasil ({$config['environment']}). {$count} channel tersedia.";
+                        } else {
+                            $message = 'API respond: ' . $response->status() . ' - ' . $response->body();
+                        }
+                    } elseif (!$baseUrl) {
                         $success = true;
                         $message = 'Gateway siap (environment ' . ($config['environment'] ?? 'production') . '). API ping simulasi berhasil.';
                     } else {

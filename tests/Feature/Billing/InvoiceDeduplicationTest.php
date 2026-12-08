@@ -371,4 +371,130 @@ class InvoiceDeduplicationTest extends TestCase
         $this->assertEquals(1, Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])->where('customer_service_id', $cs1->id)->count());
         $this->assertEquals(1, Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])->where('customer_service_id', $cs2->id)->count());
     }
+
+    public function test_customer_portal_excludes_soft_deleted_and_cancelled_invoices_and_returns_404_on_deleted_detail(): void
+    {
+        $customerUser = User::factory()->create([
+            'name' => 'Pelanggan Portal',
+            'email' => 'portal_inv@test.com',
+            'branch_id' => $this->branch->id,
+            'is_active' => true,
+        ]);
+        $customerRole = Role::where('name', 'customer')->firstOrFail();
+        $customerUser->roles()->attach($customerRole->id);
+
+        $customer = Customer::create([
+            'user_id' => $customerUser->id,
+            'code' => '2026120801',
+            'name' => 'Pelanggan Portal',
+            'phone' => '081234560001',
+            'branch_id' => $this->branch->id,
+            'status' => 'active',
+        ]);
+
+        $contract = Contract::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'contract_number' => 'CTR-PORTAL-01',
+            'start_date' => now(),
+            'status' => 'active',
+        ]);
+
+        $cs = CustomerService::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'service_profile_id' => $this->profile120->id,
+            'username' => 'portal_pppoe',
+            'password' => 'secret',
+            'branch_id' => $this->branch->id,
+            'status' => 'active',
+        ]);
+
+        // 1 legacy invoice (customer_service_id = null) + 1 service invoice in same month -> same amount
+        $legacyDup = Invoice::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'customer_service_id' => null,
+            'invoice_number' => 'INV-PORTAL-LEGACY',
+            'issue_date' => now(),
+            'due_date' => now()->addDays(7),
+            'total_amount' => 120000,
+            'paid_amount' => 0,
+            'currency' => 'IDR',
+            'status' => 'unpaid',
+            'branch_id' => $this->branch->id,
+        ]);
+
+        $activeInv = Invoice::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'customer_service_id' => $cs->id,
+            'invoice_number' => 'INV-PORTAL-ACTIVE',
+            'issue_date' => now(),
+            'due_date' => now()->addDays(7),
+            'total_amount' => 120000,
+            'paid_amount' => 0,
+            'currency' => 'IDR',
+            'status' => 'unpaid',
+            'branch_id' => $this->branch->id,
+        ]);
+
+        $cancelledInv = Invoice::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'customer_service_id' => $cs->id,
+            'invoice_number' => 'INV-PORTAL-CANCELLED',
+            'issue_date' => now(),
+            'due_date' => now()->addDays(7),
+            'total_amount' => 120000,
+            'paid_amount' => 0,
+            'currency' => 'IDR',
+            'status' => 'cancelled',
+            'branch_id' => $this->branch->id,
+        ]);
+
+        // Deduplicate cleans up legacy + service-linked duplicate on single-service customer
+        $this->artisan('billing:deduplicate-invoices', ['--force' => true])->assertExitCode(0);
+        $this->assertSoftDeleted('invoices', ['id' => $legacyDup->id]);
+
+        $billingSvc = app(\App\Services\CustomerPortal\CustomerBillingService::class);
+        $paginated = $billingSvc->getPaginatedInvoices($customer->id);
+        $this->assertCount(1, $paginated->items(), 'Soft-deleted and cancelled invoices must not appear in customer portal.');
+        $this->assertSame($activeInv->id, $paginated->items()[0]->id);
+        $this->assertNull($billingSvc->getInvoiceDetails($customer->id, $legacyDup->id));
+        $this->assertNull($billingSvc->getInvoiceDetails($customer->id, $cancelledInv->id));
+
+        $dashboard = app(\App\Services\CustomerPortal\CustomerDashboardService::class)->getDashboardData($customer->id);
+        $this->assertCount(1, $dashboard['active_invoices']);
+        $this->assertCount(1, $dashboard['recent_invoices']);
+        $this->assertEquals(120000.0, (float) $dashboard['total_outstanding']);
+
+        // Web Customer Portal routes: active invoice returns 200, soft-deleted duplicate returns 404
+        $this->actingAs($customerUser)
+            ->get(route('customer-portal.billing.invoice-list'))
+            ->assertOk()
+            ->assertSee($activeInv->invoice_number)
+            ->assertDontSee($legacyDup->invoice_number)
+            ->assertDontSee($cancelledInv->invoice_number);
+
+        $this->actingAs($customerUser)
+            ->get(route('customer-portal.billing.invoice-show', $activeInv->id))
+            ->assertOk()
+            ->assertSee($activeInv->invoice_number);
+
+        $this->actingAs($customerUser)
+            ->get(route('customer-portal.billing.invoice-show', $legacyDup->id))
+            ->assertNotFound();
+
+        // SubscriptionService does not create duplicate active subscription for same CustomerService
+        $subSvc = app(\App\Services\Billing\SubscriptionService::class);
+        $sub1 = $subSvc->createSubscription($cs, $contract, 120000, $this->admin->id);
+        $sub2 = $subSvc->createSubscription($cs, $contract, 120000, $this->admin->id);
+        $this->assertSame($sub1->id, $sub2->id);
+        $this->assertEquals(1, Subscription::withoutGlobalScopes()->where('customer_service_id', $cs->id)->where('status', 'active')->count());
+    }
 }

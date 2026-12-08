@@ -27,6 +27,15 @@ class SubscriptionService
         ?\DateTimeInterface $startDate = null,
     ): Subscription {
         return DB::transaction(function () use ($customerService, $contract, $recurringPrice, $userId, $billingCycle, $startDate) {
+            $existingActive = Subscription::withoutGlobalScopes()
+                ->where('customer_service_id', $customerService->id)
+                ->where('status', 'active')
+                ->lockForUpdate()
+                ->first();
+            if ($existingActive) {
+                return $existingActive;
+            }
+
             $subscription = $this->subscriptionRepository->create([
                 'uuid' => (string) Str::uuid(),
                 'customer_id' => $contract->customer_id,

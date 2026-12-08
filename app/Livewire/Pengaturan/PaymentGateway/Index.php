@@ -230,6 +230,12 @@ class Index extends AdminComponent
         }
         if (isset($all['tripay'])) {
             $this->tripay = array_merge($this->tripay, $all['tripay']);
+            if (empty($this->tripay['merchant_code']) && !empty($this->tripay['merchant_id'])) {
+                $this->tripay['merchant_code'] = $this->tripay['merchant_id'];
+            }
+            if (empty($this->tripay['private_key']) && !empty($this->tripay['webhook_secret'])) {
+                $this->tripay['private_key'] = $this->tripay['webhook_secret'];
+            }
         }
         if (isset($all['ipaymu'])) {
             $this->ipaymu = array_merge($this->ipaymu, $all['ipaymu']);
@@ -516,17 +522,41 @@ class Index extends AdminComponent
         $this->balanceInfo = null;
         try {
             $mode = $this->tripay['environment'] ?? $this->general['mode'] ?? 'sandbox';
-            $key = $mode === 'sandbox'
+            $key = trim((string) ($mode === 'sandbox'
                 ? ($this->tripay['api_key_sandbox'] ?: $this->tripay['api_key_production'])
-                : ($this->tripay['api_key_production'] ?: $this->tripay['api_key_sandbox']);
+                : ($this->tripay['api_key_production'] ?: $this->tripay['api_key_sandbox'])));
+            // Tripay API v2 tidak memiliki endpoint /merchant/balance; cek autentikasi melalui /merchant/payment-channel
             $url = $mode === 'sandbox'
-                ? 'https://tripay.co.id/api-sandbox/merchant/balance'
-                : 'https://tripay.co.id/api/merchant/balance';
-            if (empty($key)) { $this->balanceInfo = '⚠ API key belum diisi.'; return; }
+                ? 'https://tripay.co.id/api-sandbox/merchant/payment-channel'
+                : 'https://tripay.co.id/api/merchant/payment-channel';
+            if ($key === '') {
+                $this->balanceInfo = '⚠ API Key Tripay (' . strtoupper($mode) . ') belum diisi.';
+                return;
+            }
             $resp = Http::timeout(10)->withHeaders(['Authorization' => 'Bearer ' . $key])->get($url);
-            $this->balanceInfo = $resp->successful()
-                ? '✅ OK (Mode: ' . strtoupper($mode) . ') — ' . json_encode($resp->json(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)
-                : '❌ HTTP ' . $resp->status() . ' (' . $mode . '): ' . $resp->body();
+            if ($resp->successful() && ($resp->json('success') === true)) {
+                $channels = collect($resp->json('data', []));
+                $activeChannels = $channels->filter(fn ($c) => !empty($c['active']));
+                $sampleCodes = $activeChannels->pluck('code')->take(6)->implode(', ');
+                $warnings = [];
+                if (trim((string) ($this->tripay['merchant_code'] ?? '')) === '') {
+                    $warnings[] = 'Merchant Code masih kosong';
+                }
+                if (trim((string) ($this->tripay['private_key'] ?? '')) === '') {
+                    $warnings[] = 'Private Key masih kosong (wajib diisi untuk signature transaksi & webhook)';
+                }
+                $warnText = !empty($warnings) ? ' | ⚠ Catatan: ' . implode('; ', $warnings) . '.' : '';
+                $this->balanceInfo = sprintf(
+                    '✅ Koneksi Tripay OK (Mode: %s) — %d channel aktif dari %d channel%s%s',
+                    strtoupper($mode),
+                    $activeChannels->count(),
+                    $channels->count(),
+                    $sampleCodes !== '' ? " ({$sampleCodes})" : '',
+                    $warnText
+                );
+                return;
+            }
+            $this->balanceInfo = '❌ HTTP ' . $resp->status() . ' (' . $mode . '): ' . $resp->body();
         } catch (Throwable $e) {
             $this->balanceInfo = 'Error: ' . $e->getMessage();
         }

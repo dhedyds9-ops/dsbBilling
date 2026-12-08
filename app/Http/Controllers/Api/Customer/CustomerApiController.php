@@ -577,7 +577,7 @@ class CustomerApiController extends Controller
             'service' => $service,
             'onu' => $onu,
             'acs_device' => $acsDevice,
-            'model' => $resolvedModel ?: 'ONT Terminal',
+            'model' => $resolvedModel ?: (($onu || $acsDevice) ? 'ONT Terminal' : null),
             'serial_number' => $onu?->serial_number ?: ($acsDevice?->serial_number ?: ($parsed['serial_number'] ?: null)),
             'ip_address' => $resolvedIp,
             'optical_power' => $resolvedRx,
@@ -610,9 +610,12 @@ class CustomerApiController extends Controller
         $hotspotUser = $data['hotspot_user'] ?? null;
 
         $rawInternetStatus = $data['internet_status'];
-        $statusStr = is_array($rawInternetStatus) ? ($rawInternetStatus['status'] ?? 'online') : (string) $rawInternetStatus;
-        $isOnline = is_array($rawInternetStatus) ? ($rawInternetStatus['is_online'] ?? ($statusStr === 'online')) : ($statusStr === 'online');
-        $statusMsg = is_array($rawInternetStatus) ? ($rawInternetStatus['message'] ?? 'Internet Online') : 'Internet Online';
+        $statusStr = is_array($rawInternetStatus) ? ($rawInternetStatus['status'] ?? 'offline') : (string) $rawInternetStatus;
+        $isOnline = (bool) (is_array($rawInternetStatus) ? ($rawInternetStatus['is_online'] ?? ($statusStr === 'online')) : ($statusStr === 'online'));
+        $statusMsg = is_array($rawInternetStatus) ? ($rawInternetStatus['message'] ?? ($isOnline ? 'Internet Online & Aktif' : 'Router Belum Terhubung')) : 'Router Belum Terhubung';
+        if (!$isOnline && $statusStr === 'online') {
+            $statusStr = 'offline';
+        }
 
         if (!$profile && $customer) {
             $custService = CustomerService::withoutGlobalScopes()
@@ -1154,10 +1157,12 @@ class CustomerApiController extends Controller
                 ],
             ]);
         } catch (\Throwable $e) {
-            $isOnline = ($onu?->operational_status === 'online')
-                || ($onu?->status === 'active')
+            $onuOffline = $onu && in_array(strtolower((string) $onu->operational_status), ['offline', 'los', 'down', 'dying_gasp'], true);
+            $isOnline = !$onuOffline && (
+                ($onu?->operational_status === 'online')
                 || ($acsDevice?->status === 'online')
-                || ($onu?->last_seen_at && abs(now()->diffInMinutes($onu?->last_seen_at)) < 30);
+                || ($onu?->last_seen_at && abs(now()->diffInMinutes($onu?->last_seen_at)) < 15)
+            );
 
             // Fallback to resolved telemetry / local DB record
             return response()->json([

@@ -28,7 +28,8 @@ class CustomerBillingDueDateService
     public function getDueDate(CustomerService $customerService): ?string
     {
         // Explicit service-linked invoices take precedence over legacy customer invoices.
-        $invoice = Invoice::withoutGlobalScopes()
+        $invoice = Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+            ->whereNull('deleted_at')
             ->where('customer_id', $customerService->customer_id)
             ->where('customer_service_id', $customerService->id)
             ->whereIn('status', ['unpaid', 'pending', 'overdue', 'partial'])
@@ -36,7 +37,8 @@ class CustomerBillingDueDateService
             ->first();
 
         if (!$invoice) {
-            $invoice = Invoice::withoutGlobalScopes()
+            $invoice = Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+                ->whereNull('deleted_at')
                 ->with('items')
                 ->where('customer_id', $customerService->customer_id)
                 ->whereNull('customer_service_id')

@@ -31,7 +31,11 @@ class InvoiceList extends Component
 
     public function pay(int $invoiceId, string $gatewayKey, \App\Services\Adapters\Payment\PaymentOrchestrationService $orchestrator)
     {
-        $invoice = \App\Models\Billing\Invoice::with('customer')->findOrFail($invoiceId);
+        $invoice = \App\Models\Billing\Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+            ->whereNull('deleted_at')
+            ->whereNotIn('status', \App\Services\CustomerPortal\CustomerBillingService::EXCLUDED_STATUSES)
+            ->with(['customer' => fn ($q) => $q->withoutGlobalScopes()])
+            ->findOrFail($invoiceId);
         
         if ($invoice->customer?->user_id !== auth()->id()) {
             abort(403);
@@ -78,7 +82,10 @@ class InvoiceList extends Component
 
     public function render(CustomerBillingService $billingService)
     {
-        $customer = \App\Models\CRM\Customer::where('user_id', auth()->id())->first();
+        $customer = \App\Models\CRM\Customer::withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where('user_id', auth()->id())
+            ->first();
         if (!$customer) {
             abort(403, 'Profil pelanggan tidak ditemukan.');
         }
