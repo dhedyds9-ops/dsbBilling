@@ -18,7 +18,7 @@ class Router extends Model
     const STATUS_UNKNOWN = 'unknown';
     const STATUS_DISABLED = 'disabled';
 
-    protected $hidden = ['password', 'api_password', 'radius_secret', 'zabbix_host_id'];
+    protected $hidden = ['password', 'api_password', 'radius_secret', 'zabbix_host_id', 'vpn_password'];
     protected $fillable = [
         'pop_id',
         'vendor_id',
@@ -33,7 +33,9 @@ class Router extends Model
         'zabbix_host_id',
         'radius_secret',
         'status',
+        'connection_mode',
         'api_port',
+        'winbox_port',
         'use_ssl',
         'timeout',
         'routeros_version',
@@ -45,7 +47,11 @@ class Router extends Model
         'nas_identifier',
         'is_active',
         'vpn_ip',
+        'vpn_protocol',
+        'vpn_username',
+        'vpn_password',
         'last_seen_at',
+        'provisioned_at',
         'created_by',
         'updated_by',
     ];
@@ -55,7 +61,9 @@ class Router extends Model
         'has_config_drift' => 'boolean',
         'timeout' => 'integer',
         'api_port' => 'integer',
+        'winbox_port' => 'integer',
         'last_seen_at' => 'datetime',
+        'provisioned_at' => 'datetime',
     ];
 
     public function scopeActive($query)

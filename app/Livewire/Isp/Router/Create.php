@@ -21,6 +21,7 @@ class Create extends AdminComponent
     public $serial_number;
     public $ip_address;
     public $api_port = 8728;
+    public $winbox_port = 8291;
     public $use_ssl = false;
     public $timeout = 30;
     public $username;
@@ -28,6 +29,7 @@ class Create extends AdminComponent
     public $radius_secret;
     public $routeros_version;
     public $status = 'active';
+    public string $onboardingMode = 'manual'; // 'manual' or 'auto_vpn'
 
     // Live Test Connection
     public $testConnectionStatus = null;
@@ -39,7 +41,7 @@ class Create extends AdminComponent
     public $scriptTab = 'radius'; // 'radius' or 'isolir'
     public $connectionMode = 'public'; // 'public' or 'vpn'
     public $vpnProtocol = 'openvpn'; // 'openvpn' or 'pptp'
-    public $vpnAssignedIp = '10.200.0.6';
+    public $vpnAssignedIp = '';
     public $scriptVersion = 'v7';
     public $uplinkInterface = 'ether1';
     public $customRadiusIp = '';
@@ -88,6 +90,19 @@ class Create extends AdminComponent
         $apiCreds = RouterProvisioningScriptGenerator::generateApiCredentials($this->name ?: 'router');
         $this->username = $apiCreds['username'];
         $this->password = $apiCreds['password'];
+        $this->vpnAssignedIp = app(\App\Services\Provisioning\RouterProvisioningService::class)->allocateNextVpnIp();
+    }
+
+    public function updatedOnboardingMode(string $mode): void
+    {
+        if ($mode === 'auto_vpn') {
+            $this->connectionMode = 'vpn';
+            if (empty(trim((string) $this->vpnAssignedIp))) {
+                $this->vpnAssignedIp = app(\App\Services\Provisioning\RouterProvisioningService::class)->allocateNextVpnIp();
+            }
+        } else {
+            $this->connectionMode = 'public';
+        }
     }
 
     public function testConnection()
@@ -238,19 +253,16 @@ class Create extends AdminComponent
     public function updatedConnectionMode()
     {
         if ($this->connectionMode === 'vpn' && empty(trim((string) $this->vpnAssignedIp))) {
-            $this->vpnAssignedIp = $this->vpnProtocol === 'openvpn' ? '10.200.0.6' : '10.200.0.10';
+            $this->vpnAssignedIp = app(\App\Services\Provisioning\RouterProvisioningService::class)->allocateNextVpnIp();
         }
         $this->buildScript();
     }
 
     public function updatedVpnProtocol()
     {
-        if ($this->vpnProtocol === 'openvpn' && $this->vpnAssignedIp === '10.200.0.10') {
-            $this->vpnAssignedIp = '10.200.0.6';
-        } elseif ($this->vpnProtocol === 'pptp' && $this->vpnAssignedIp === '10.200.0.6') {
-            $this->vpnAssignedIp = '10.200.0.10';
+        if ($this->showScriptModal) {
+            $this->buildScript();
         }
-        $this->buildScript();
     }
 
     public function updatedVpnAssignedIp()
@@ -334,11 +346,57 @@ class Create extends AdminComponent
             $this->radius_secret = RouterProvisioningScriptGenerator::resolveRadiusSecret();
         }
 
+        if ($this->onboardingMode === 'auto_vpn') {
+            $this->validate([
+                'name' => 'required|string|max:255',
+                'status' => 'required|in:active,inactive',
+                'api_port' => 'required|numeric',
+                'winbox_port' => 'nullable|numeric',
+                'vpnProtocol' => 'required|in:openvpn,pptp',
+            ]);
+
+            $provService = app(\App\Services\Provisioning\RouterProvisioningService::class);
+            $allocatedVpnIp = trim((string) $this->vpnAssignedIp);
+            if ($allocatedVpnIp === '' || !filter_var($allocatedVpnIp, FILTER_VALIDATE_IP)) {
+                $allocatedVpnIp = $provService->allocateNextVpnIp();
+            }
+
+            $service = app(RouterService::class);
+            $router = $service->create([
+                'pop_id' => $this->pop_id,
+                'vendor_id' => $this->vendor_id,
+                'code' => $this->code,
+                'name' => $this->name,
+                'description' => $this->description,
+                'model' => $this->model,
+                'serial_number' => $this->serial_number,
+                'ip_address' => $allocatedVpnIp,
+                'vpn_ip' => $allocatedVpnIp,
+                'vpn_protocol' => $this->vpnProtocol,
+                'connection_mode' => 'auto_vpn',
+                'api_port' => (int) ($this->api_port ?: 8728),
+                'winbox_port' => (int) ($this->winbox_port ?: 8291),
+                'use_ssl' => $this->use_ssl,
+                'timeout' => $this->timeout,
+                'username' => $this->username,
+                'password' => $this->password,
+                'radius_secret' => $this->radius_secret,
+                'routeros_version' => $this->routeros_version ?: $this->scriptVersion,
+                'status' => $this->status,
+            ], Auth::user());
+
+            $provService->ensureVpnCredentials($router, $this->vpnProtocol);
+
+            session()->flash('success', "Router {$router->name} dibuat (IP VPN {$allocatedVpnIp}). Salin & jalankan skrip MikroTik di bawah ke WinBox Terminal!");
+            return redirect()->route('isp.routers.index', ['provision' => $router->id]);
+        }
+
         $this->validate([
             'name' => 'required|string|max:255',
             'status' => 'required|in:active,inactive',
             'ip_address' => 'required',
             'api_port' => 'required|numeric',
+            'winbox_port' => 'nullable|numeric',
         ]);
 
         $service = app(RouterService::class);
@@ -351,7 +409,9 @@ class Create extends AdminComponent
             'model' => $this->model,
             'serial_number' => $this->serial_number,
             'ip_address' => $this->ip_address,
-            'api_port' => $this->api_port,
+            'connection_mode' => 'manual',
+            'api_port' => (int) ($this->api_port ?: 8728),
+            'winbox_port' => (int) ($this->winbox_port ?: 8291),
             'use_ssl' => $this->use_ssl,
             'timeout' => $this->timeout,
             'username' => $this->username,

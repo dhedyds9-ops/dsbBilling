@@ -22,24 +22,37 @@ trait HasProvisioningScriptModal
         $isVpn = str_starts_with((string) ($router->ip_address ?? ''), '10.200.') || !empty($router->vpn_ip);
         $this->provisioningMode = $isVpn ? 'vpn' : 'public';
         $this->provisioningVersion = in_array($router->routeros_version, ['v6', 'v7'], true) ? $router->routeros_version : 'v7';
-        $this->provisioningVpnProtocol = 'openvpn';
+        $this->provisioningVpnProtocol = in_array($router->vpn_protocol, ['openvpn', 'pptp'], true) ? $router->vpn_protocol : 'openvpn';
         $this->provisioningUplink = 'ether1';
         $host = request()->getHost();
         $this->provisioningHost = ($host === 'localhost' || empty($host)) ? '127.0.0.1' : $host;
         $this->provisioningVpnIp = !empty($router->vpn_ip)
             ? (string) $router->vpn_ip
-            : (str_starts_with((string) ($router->ip_address ?? ''), '10.200.') ? (string) $router->ip_address : '10.200.0.6');
+            : (str_starts_with((string) ($router->ip_address ?? ''), '10.200.')
+                ? (string) $router->ip_address
+                : app(RouterProvisioningService::class)->allocateNextVpnIp());
     }
 
     protected function currentProvisioningOptions(): array
     {
-        return array_filter([
+        $router = $this->resolveProvisioningRouter();
+        $provSvc = app(RouterProvisioningService::class);
+        $opts = [
             'connection_mode' => $this->provisioningMode,
             'version' => $this->provisioningVersion,
             'vpn_protocol' => $this->provisioningMode === 'vpn' ? $this->provisioningVpnProtocol : null,
             'host' => trim($this->provisioningHost) ?: null,
             'vpn_ip' => $this->provisioningMode === 'vpn' ? (trim($this->provisioningVpnIp) ?: null) : null,
-        ], static fn ($v) => $v !== null && $v !== '');
+        ];
+        if ($router && $router->exists) {
+            $opts['callback_url'] = $provSvc->buildCallbackUrl($router);
+            if ($this->provisioningMode === 'vpn') {
+                $vpnCreds = $provSvc->ensureVpnCredentials($router, $this->provisioningVpnProtocol);
+                $opts['vpn_username'] = $vpnCreds['vpn_username'];
+                $opts['vpn_password'] = $vpnCreds['vpn_password'];
+            }
+        }
+        return array_filter($opts, static fn ($v) => $v !== null && $v !== '');
     }
 
     public function refreshProvisioningOutput(): void

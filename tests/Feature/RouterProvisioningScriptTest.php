@@ -234,5 +234,103 @@ class RouterProvisioningScriptTest extends TestCase
 
         $res->assertStatus(200);
         $this->assertStringContainsString('/radius add address=10.200.0.1', $res->getContent());
+        $this->assertStringContainsString('/ip service set winbox port=8291', $res->getContent());
+        $this->assertStringContainsString('/api/v1/provision/router/callback', $res->getContent());
+    }
+
+    public function test_auto_vpn_router_create_saves_without_manual_ip_allocates_unique_vpn_ip_and_opens_script_modal(): void
+    {
+        config(['app.url' => 'https://winets.dsbill.web.id']);
+        config(['radius.secret' => 'RadiusSecretProd123!']);
+
+        $this->seed(\Database\Seeders\PermissionSeeder::class);
+        $role = \App\Models\Role::firstOrCreate(['name' => 'administrator'], ['display_name' => 'Administrator']);
+        $user = User::factory()->create(['is_active' => true]);
+        $user->roles()->attach($role->id);
+
+        // First Auto-VPN router: only Name + WinBox port, NO manual IP required
+        $component1 = \Livewire\Livewire::actingAs($user)
+            ->test(\App\Livewire\Isp\Router\Create::class)
+            ->set('onboardingMode', 'auto_vpn')
+            ->set('vpnProtocol', 'openvpn')
+            ->set('name', 'Router Cabang A')
+            ->set('winbox_port', 8292)
+            ->call('save');
+
+        $router1 = Router::where('name', 'Router Cabang A')->firstOrFail();
+        $this->assertSame('auto_vpn', $router1->connection_mode);
+        $this->assertSame('10.200.0.10', $router1->vpn_ip);
+        $this->assertSame('10.200.0.10', $router1->ip_address);
+        $this->assertSame(8292, $router1->winbox_port);
+        $this->assertNotEmpty($router1->vpn_username);
+        $this->assertNotEmpty($router1->vpn_password);
+        $component1->assertRedirect(route('isp.routers.index', ['provision' => $router1->id]));
+
+        // Second Auto-VPN router gets next sequential unique VPN IP (10.200.0.11)
+        \Livewire\Livewire::actingAs($user)
+            ->test(\App\Livewire\Isp\Router\Create::class)
+            ->set('onboardingMode', 'auto_vpn')
+            ->set('name', 'Router Cabang B')
+            ->call('save');
+
+        $router2 = Router::where('name', 'Router Cabang B')->firstOrFail();
+        $this->assertSame('10.200.0.11', $router2->vpn_ip);
+
+        // Navigating to Isp\Router\Index with ?provision= automatically opens provisioning modal with script & one-liner
+        $this->actingAs($user);
+        \Livewire\Livewire::withQueryParams(['provision' => $router1->id])
+            ->test(\App\Livewire\Isp\Router\Index::class)
+            ->assertSet('showProvisioningModal', true)
+            ->assertSee('Skrip Auto Config MikroTik (Router Cabang A)')
+            ->assertSee('mode=vpn')
+            ->set('modalTab', 'manual')
+            ->assertSee('/ip service set winbox port=8292');
+    }
+
+    public function test_provisioning_callback_endpoint_verifies_hmac_and_updates_router_telemetry_and_radius_nas(): void
+    {
+        config(['app.url' => 'https://winets.dsbill.web.id']);
+        config(['radius.secret' => 'RadiusSecretProd123!']);
+
+        $router = $this->createRouter([
+            'name' => 'CallbackRouter',
+            'ip_address' => '10.200.0.10',
+            'vpn_ip' => '10.200.0.10',
+            'connection_mode' => 'auto_vpn',
+            'model' => null,
+            'routeros_version' => null,
+        ]);
+
+        $provSvc = app(RouterProvisioningService::class);
+        $sig = $provSvc->generateCallbackSignature($router);
+
+        // 1. Invalid signature rejected with 403
+        $this->getJson("/api/v1/provision/router/callback?router={$router->id}&sig=bad-signature")
+            ->assertStatus(403);
+
+        // 2. Valid signature updates version, model, hostname, last_seen_at, provisioned_at & RadiusNas
+        $resp = $this->withServerVariables(['REMOTE_ADDR' => '10.200.0.15'])
+            ->getJson("/api/v1/provision/router/callback?router={$router->id}&sig={$sig}&ros=7.16.2&board=RB4011iGS%2B&identity=MikroTik-CabangA");
+
+        $resp->assertStatus(200)->assertJson([
+            'success' => true,
+            'router_id' => $router->id,
+            'ip_address' => '10.200.0.15',
+            'routeros_version' => 'v7',
+        ]);
+
+        $fresh = $router->fresh();
+        $this->assertSame('10.200.0.15', $fresh->vpn_ip);
+        $this->assertSame('10.200.0.15', $fresh->ip_address);
+        $this->assertSame('v7', $fresh->routeros_version);
+        $this->assertSame('RB4011iGS+', $fresh->model);
+        $this->assertSame('MikroTik-CabangA', $fresh->hostname);
+        $this->assertNotNull($fresh->last_seen_at);
+        $this->assertNotNull($fresh->provisioned_at);
+
+        $this->assertDatabaseHas('radius_nas', [
+            'nas_ip_address' => '10.200.0.15',
+            'nas_name' => 'CallbackRouter',
+        ]);
     }
 }

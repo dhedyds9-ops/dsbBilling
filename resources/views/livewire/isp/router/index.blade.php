@@ -153,6 +153,7 @@
                                             code: '{{ addslashes($router->kode_router ?? 'RTR-'.$router->id) }}',
                                             title: '{{ addslashes($router->name) }}',
                                             ip: '{{ $router->ip_address }}:{{ $router->api_port ?? 8728 }}',
+                                            winbox: '{{ $router->ip_address }}:{{ $router->winbox_port ?? 8291 }}',
                                             location: '{{ addslashes($router->lokasi_pop ?? '-') }}',
                                             active_users: '{{ number_format($activeUsers[$router->id] ?? 0) }}',
                                             status: '{{ $router->status }}',
@@ -370,6 +371,10 @@
                 <div class="flex justify-between">
                     <span class="text-slate-500 dark:text-slate-400">IP & Port API:</span>
                     <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.ip"></span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">Alamat WinBox:</span>
+                    <span class="font-mono text-slate-800 dark:text-slate-200" x-text="activeItem.winbox"></span>
                 </div>
                 <div class="flex justify-between">
                     <span class="text-slate-500 dark:text-slate-400">Lokasi POP:</span>

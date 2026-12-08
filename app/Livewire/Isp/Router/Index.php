@@ -69,6 +69,11 @@ class Index extends BaseNetworkComponent
             ['label' => 'MikroTik', 'url' => route('isp.routers.index')],
             ['label' => 'Router List'],
         ];
+
+        $provisionId = (int) request()->query('provision', 0);
+        if ($provisionId > 0) {
+            $this->generateProvisioningToken($provisionId);
+        }
     }
 
     public function updatedFilters()

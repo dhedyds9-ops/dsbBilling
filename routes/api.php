@@ -146,6 +146,7 @@ Route::post('/webhooks/genieacs/inform', [\App\Http\Controllers\Api\GenieAcs\Gen
     ->middleware('throttle:600,1');
 
 Route::match(['get', 'post'], '/v1/provision/router', [\App\Http\Controllers\Api\Provisioning\RouterBootstrapController::class, 'bootstrap'])->name('api.provision.router');
+Route::match(['get', 'post'], '/v1/provision/router/callback', [\App\Http\Controllers\Api\Provisioning\RouterBootstrapController::class, 'callback'])->name('api.provision.router.callback');
 Route::match(['get', 'post'], '/v1/router-provision/bootstrap', [\App\Http\Controllers\Api\Provisioning\RouterBootstrapController::class, 'bootstrap'])->name('router-provision.bootstrap');
 Route::post('/v1/customer-services/{id}/provision', [\App\Http\Controllers\Api\Provisioning\CustomerServiceProvisionController::class, 'provision'])
     ->middleware(['auth:sanctum'])

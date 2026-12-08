@@ -139,11 +139,15 @@ class RouterProvisioningScriptGenerator
         $lines[] = "";
 
         // 0.5 VPN Tunnel Client (when router sits behind NAT without public IP)
-        $vpnProtocol = strtolower((string) ($options['vpn_protocol'] ?? 'pptp'));
+        $vpnProtocol = strtolower((string) ($options['vpn_protocol'] ?? ($router->vpn_protocol ?: 'pptp')));
         if ($isVpn) {
             $vpnSlug = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $router->name ?: 'router')) ?: 'router';
-            $vpnUser = !empty($options['vpn_username']) ? (string) $options['vpn_username'] : $vpnSlug;
-            $vpnPass = !empty($options['vpn_password']) ? (string) $options['vpn_password'] : Str::random(14);
+            $vpnUser = !empty($options['vpn_username'])
+                ? (string) $options['vpn_username']
+                : (!empty($router->vpn_username) ? (string) $router->vpn_username : $vpnSlug);
+            $vpnPass = !empty($options['vpn_password'])
+                ? (string) $options['vpn_password']
+                : (!empty($router->vpn_password) ? (string) $router->vpn_password : Str::random(14));
             $safeVpnUser = self::escapeRouterOsString($vpnUser);
             $safeVpnPass = self::escapeRouterOsString($vpnPass);
             $safeVpnEndpoint = self::escapeRouterOsString($vpnServerEndpoint);
@@ -188,12 +192,16 @@ class RouterProvisioningScriptGenerator
         $safeApiUser = self::escapeRouterOsString($apiUsername);
         $safeApiPass = self::escapeRouterOsString($apiPassword);
 
+        $apiPort = (int) ($options['api_port'] ?? ($router->api_port ?: 8728));
+        $winboxPort = (int) ($options['winbox_port'] ?? ($router->winbox_port ?: 8291));
+
         // Hanya cantumkan policy yang diizinkan; policy lain otomatis dinonaktifkan di ROS v6 & v7
         // (menghindari error 'input does not match any value of policy' untuk !dude/!romon di ROS v7).
-        $lines[] = "# 1. API User & Group";
+        $lines[] = "# 1. API User, Group, & Port Service";
         $lines[] = ":do { /user group add name=dsb-api policy=api,read,write,policy,test comment=\"managed-by=dsbilling\" } on-error={ :do { /user group set [find name=dsb-api] policy=api,read,write,policy,test } on-error={} }";
         $lines[] = ":do { /user add name=\"{$safeApiUser}\" password=\"{$safeApiPass}\" group=dsb-api comment=\"managed-by=dsbilling\" } on-error={ :do { /user set [find name=\"{$safeApiUser}\"] password=\"{$safeApiPass}\" group=dsb-api } on-error={} }";
-        $lines[] = ":do { /ip service set api disabled=no } on-error={}";
+        $lines[] = ":do { /ip service set api port={$apiPort} disabled=no } on-error={ :do { /ip service set api disabled=no } on-error={} }";
+        $lines[] = ":do { /ip service set winbox port={$winboxPort} disabled=no } on-error={}";
         $lines[] = "";
 
         // 2. RADIUS Client Configuration
@@ -321,6 +329,21 @@ class RouterProvisioningScriptGenerator
         $lines[] = ":do { /ip firewall filter move [find comment=\"managed-by=dsbilling: Allow Isolir Whitelist\"] {$moveTarget} } on-error={}";
         $lines[] = ":do { /ip firewall nat move [find comment=\"managed-by=dsbilling: Redirect Isolir HTTP to Proxy\"] {$moveTarget} } on-error={}";
         $lines[] = "";
+
+        if (!empty($options['callback_url'])) {
+            $callbackBase = trim((string) $options['callback_url']);
+            $callbackSep = str_contains($callbackBase, '?') ? '&' : '?';
+            $callbackCertFlag = str_starts_with(strtolower($callbackBase), 'https://') ? ' check-certificate=no' : '';
+            $lines[] = "# 5. Heartbeat / Callback Otomatis ke dsBilling (Update IP, Versi ROS, & Status Online)";
+            if ($isVpn) {
+                $lines[] = ":delay 3s";
+            }
+            $lines[] = ':local dsbRosVer [/system resource get version];';
+            $lines[] = ':local dsbBoard [/system resource get board-name];';
+            $lines[] = ':local dsbIdent [/system identity get name];';
+            $lines[] = ":do { /tool fetch url=\"{$callbackBase}{$callbackSep}ros=\$dsbRosVer&board=\$dsbBoard&identity=\$dsbIdent\"{$callbackCertFlag} keep-result=no } on-error={}";
+            $lines[] = "";
+        }
 
         $lines[] = ":put \"==================================================\";";
         $lines[] = ":put \"[SUCCESS] Konfigurasi dsBilling Berhasil Diterapkan!\";";

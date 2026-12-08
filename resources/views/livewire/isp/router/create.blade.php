@@ -29,6 +29,47 @@
                     </button>
                 </div>
 
+                {{-- PILIHAN MODE ONBOARDING: AUTO-VPN ZERO-TOUCH VS IP PUBLIK/LAN --}}
+                <div class="mb-5 p-3.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-xl">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-2">Pilih Metode Tambah Router</label>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <label class="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all {{ $onboardingMode === 'manual' ? 'border-indigo-500 bg-white dark:bg-slate-800 ring-2 ring-indigo-500/20 shadow-xs' : 'border-slate-200 dark:border-slate-700 bg-white/60 dark:bg-slate-800/50 hover:border-indigo-300' }}">
+                            <input type="radio" wire:model.live="onboardingMode" value="manual" class="mt-0.5 text-indigo-600 focus:ring-indigo-500">
+                            <div class="text-xs">
+                                <div class="font-bold text-slate-800 dark:text-slate-100">IP Publik / Hostname / LAN Langsung</div>
+                                <div class="text-slate-500 dark:text-slate-400 mt-0.5">Router sudah punya IP Publik, DDNS, atau satu jaringan LAN dengan server billing.</div>
+                            </div>
+                        </label>
+                        <label class="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all {{ $onboardingMode === 'auto_vpn' ? 'border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/30 ring-2 ring-emerald-500/20 shadow-xs' : 'border-slate-200 dark:border-slate-700 bg-white/60 dark:bg-slate-800/50 hover:border-emerald-300' }}">
+                            <input type="radio" wire:model.live="onboardingMode" value="auto_vpn" class="mt-0.5 text-emerald-600 focus:ring-emerald-500">
+                            <div class="text-xs">
+                                <div class="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                                    Auto-VPN Zero-Touch (Tanpa IP Publik)
+                                    <span class="px-1.5 py-0.5 text-[10px] rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300 font-bold">MUDAH</span>
+                                </div>
+                                <div class="text-slate-600 dark:text-slate-400 mt-0.5">Cukup isi Nama Router &amp; Simpan! IP VPN unik dialokasikan otomatis &amp; skrip langsung siap paste di WinBox.</div>
+                            </div>
+                        </label>
+                    </div>
+
+                    @if($onboardingMode === 'auto_vpn')
+                        <div class="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700 grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Protokol Tunnel VPN</label>
+                                <select wire:model.live="vpnProtocol" class="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold dark:text-slate-100">
+                                    <option value="openvpn">OpenVPN TCP 1194 (Direkomendasikan)</option>
+                                    <option value="pptp">PPTP Tunnel (Legacy)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">IP Tunnel VPN Dialokasikan Otomatis</label>
+                                <input type="text" wire:model="vpnAssignedIp" class="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 rounded-lg text-xs font-mono text-emerald-700 dark:text-emerald-300 font-bold">
+                                <span class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 block">Unik per router &amp; akan ter-update otomatis via heartbeat saat skrip dijalankan.</span>
+                            </div>
+                        </div>
+                    @endif
+                </div>
+
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                     {{-- Nama Router --}}
                     <div>
@@ -49,19 +90,29 @@
                         @error('code') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
                     </div>
 
+                    @if($onboardingMode !== 'auto_vpn')
                     {{-- IP Address --}}
                     <div>
                         <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">IP Address / Hostname <span class="text-red-500">*</span></label>
                         <input type="text" wire:model="ip_address" placeholder="Contoh: 192.168.10.1 atau vpn.domain.com" class="w-full px-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-slate-100">
                         @error('ip_address') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
                     </div>
+                    @endif
 
-                    {{-- API Port --}}
-                    <div>
-                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">API Port <span class="text-red-500">*</span></label>
-                        <input type="number" wire:model="api_port" placeholder="8728" class="w-full px-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-slate-100">
-                        <span class="text-xs text-slate-400 mt-1 block">Default standar: <code>8728</code> (atau <code>8729</code> untuk API-SSL)</span>
-                        @error('api_port') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                    {{-- API Port & WinBox Port --}}
+                    <div class="grid grid-cols-2 gap-3 {{ $onboardingMode === 'auto_vpn' ? 'md:col-span-2' : '' }}">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">API Port <span class="text-red-500">*</span></label>
+                            <input type="number" wire:model="api_port" placeholder="8728" class="w-full px-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-slate-100">
+                            <span class="text-[11px] text-slate-400 mt-1 block">Default: <code>8728</code> / SSL <code>8729</code></span>
+                            @error('api_port') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">WinBox Port</label>
+                            <input type="number" wire:model="winbox_port" placeholder="8291" class="w-full px-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-slate-100">
+                            <span class="text-[11px] text-slate-400 mt-1 block">Default: <code>8291</code></span>
+                            @error('winbox_port') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                        </div>
                     </div>
 
                     {{-- API Username --}}
@@ -242,16 +293,18 @@
                 <a href="{{ route('isp.routers.index') }}" wire:navigate class="px-5 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-sm font-semibold hover:bg-slate-50 dark:bg-slate-900/50 transition-colors">
                     Batal
                 </a>
+                @if($onboardingMode !== 'auto_vpn')
                 <button type="button" wire:click="testConnection" wire:loading.attr="disabled" wire:target="testConnection" class="px-5 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:hover:bg-indigo-900/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700/60 rounded-xl text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
                     <span wire:loading.remove wire:target="testConnection" class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">network_check</span>
                     <span wire:loading wire:target="testConnection" class="material-symbols-outlined notranslate animate-spin" translate="no" style="font-size:18px">autorenew</span>
                     <span wire:loading.remove wire:target="testConnection">Test Koneksi</span>
                     <span wire:loading wire:target="testConnection">Memeriksa...</span>
                 </button>
+                @endif
                 <button type="submit" wire:loading.attr="disabled" wire:target="save" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold transition-colors shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 min-w-[130px]">
                     <span wire:loading.remove wire:target="save" class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">save</span>
                     <span wire:loading wire:target="save" class="material-symbols-outlined notranslate animate-spin" translate="no" style="font-size:18px">autorenew</span>
-                    <span wire:loading.remove wire:target="save">Simpan</span>
+                    <span wire:loading.remove wire:target="save">{{ $onboardingMode === 'auto_vpn' ? 'Simpan & Buat Skrip MikroTik' : 'Simpan' }}</span>
                     <span wire:loading wire:target="save">Menyimpan...</span>
                 </button>
             </div>

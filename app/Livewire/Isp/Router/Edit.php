@@ -23,6 +23,7 @@ class Edit extends AdminComponent
     public $serial_number;
     public $ip_address;
     public $api_port = 8728;
+    public $winbox_port = 8291;
     public $use_ssl = false;
     public $timeout;
     public $username;
@@ -170,6 +171,7 @@ class Edit extends AdminComponent
         $this->serial_number = $this->router->serial_number;
         $this->ip_address = $this->router->ip_address;
         $this->api_port = $this->router->api_port;
+        $this->winbox_port = $this->router->winbox_port ?? 8291;
         $this->use_ssl = $this->router->use_ssl;
         $this->timeout = $this->router->timeout;
         $this->username = $this->router->username;
@@ -206,6 +208,7 @@ class Edit extends AdminComponent
             'serial_number' => $this->serial_number,
             'ip_address' => $this->ip_address,
             'api_port' => $this->api_port,
+            'winbox_port' => (int) ($this->winbox_port ?: 8291),
             'use_ssl' => $this->use_ssl,
             'timeout' => $this->timeout,
             'username' => $this->username,

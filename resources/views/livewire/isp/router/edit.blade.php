@@ -62,12 +62,20 @@
                         @error('ip_address') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
                     </div>
 
-                    {{-- API Port --}}
-                    <div>
-                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">API Port <span class="text-red-500">*</span></label>
-                        <input type="number" wire:model="api_port" placeholder="8728" class="w-full px-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-slate-100">
-                        <span class="text-xs text-slate-400 mt-1 block">Default standar: <code>8728</code> (atau <code>8729</code> untuk API-SSL)</span>
-                        @error('api_port') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                    {{-- API Port & WinBox Port --}}
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">API Port <span class="text-red-500">*</span></label>
+                            <input type="number" wire:model="api_port" placeholder="8728" class="w-full px-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-slate-100">
+                            <span class="text-[11px] text-slate-400 mt-1 block">Default: <code>8728</code> / SSL <code>8729</code></span>
+                            @error('api_port') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">WinBox Port</label>
+                            <input type="number" wire:model="winbox_port" placeholder="8291" class="w-full px-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-slate-100">
+                            <span class="text-[11px] text-slate-400 mt-1 block">Default: <code>8291</code></span>
+                            @error('winbox_port') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                        </div>
                     </div>
 
                     {{-- API Username --}}
