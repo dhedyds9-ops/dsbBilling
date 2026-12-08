@@ -23,6 +23,7 @@ class Index extends AdminComponent
     public $late_fee_percent;
     public $reseller_commission_percent;
     public $currency;
+    public bool $reseller_profit_sharing_enabled = false;
 
     // Notification
     public $notif_invoice_before_days;
@@ -53,6 +54,7 @@ class Index extends AdminComponent
         $this->late_fee_percent = Setting::getValue('late_fee_percent', 0);
         $this->reseller_commission_percent = Setting::getValue('reseller_commission_percent', 0);
         $this->currency = Setting::getValue('currency', 'IDR');
+        $this->reseller_profit_sharing_enabled = (bool) Setting::getValue('reseller_profit_sharing.enabled', false);
 
         // Notification
         $this->notif_invoice_before_days = Setting::getValue('notif_invoice_before_days', 3);
@@ -122,6 +124,7 @@ class Index extends AdminComponent
             'late_fee_percent' => $this->late_fee_percent,
             'reseller_commission_percent' => ($this->reseller_commission_percent !== '' && $this->reseller_commission_percent !== null) ? (float) $this->reseller_commission_percent : 0,
             'currency' => $this->currency,
+            'reseller_profit_sharing.enabled' => (bool) $this->reseller_profit_sharing_enabled,
         ], 'billing');
 
         \Illuminate\Support\Facades\Cache::forget(Setting::CACHE_KEY);

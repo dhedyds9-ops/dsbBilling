@@ -192,14 +192,17 @@ class MenuRegistry
                     [
                         'label' => 'Data Keuangan',
                         'icon' => 'account_balance_wallet',
-                        'items' => [
+                        'items' => array_values(array_filter([
                             ['label' => 'Laba Rugi', 'route' => 'keuangan.laba-rugi', 'active' => 'keuangan.laba-rugi', 'permission' => 'finance.view'],
                             ['label' => 'Pemasukan Harian', 'route' => 'keuangan.income-harian', 'active' => 'keuangan.income-harian', 'permission' => 'finance.view'],
                             ['label' => 'Pemasukan Bulanan', 'route' => 'keuangan.income-periode', 'active' => 'keuangan.income-periode', 'permission' => 'finance.report'],
                             ['label' => 'Pengeluaran', 'route' => 'keuangan.pengeluaran', 'active' => 'keuangan.pengeluaran', 'permission' => 'finance.view'],
                             ['label' => 'Deposit Reseller', 'route' => 'keuangan.topup-reseller', 'active' => 'keuangan.topup-reseller', 'permission' => 'finance.settlement'],
                             ['label' => 'Laporan BHP & USO', 'route' => 'keuangan.bhp-uso', 'active' => 'keuangan.bhp-uso', 'permission' => 'finance.report'],
-                        ]
+                            \App\Models\Setting::getValue('reseller_profit_sharing.enabled', false)
+                                ? ['label' => 'Bagi Hasil Reseller', 'route' => 'keuangan.bagi-hasil-reseller', 'active' => 'keuangan.bagi-hasil-reseller', 'permission' => 'finance.report']
+                                : null,
+                        ]))
                     ],
                     [
                         'label' => 'Infrastruktur Fiber',

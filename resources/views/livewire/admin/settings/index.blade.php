@@ -188,6 +188,28 @@
                     @error('reseller_commission_percent') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             </div>
+
+            {{-- Modul Opsional Bagi Hasil Reseller --}}
+            <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">Modul Bagi Hasil &amp; Konsolidasi Reseller</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Aktifkan menu perhitungan pendapatan Member &amp; Voucher per Reseller dan pembagian pengeluaran proporsional di bawah Data Keuangan.
+                    </p>
+                </div>
+                <div class="flex items-center gap-3 shrink-0">
+                    <label class="inline-flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" wire:model="reseller_profit_sharing_enabled" class="w-4 h-4 text-emerald-600 rounded">
+                        <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">Aktif</span>
+                    </label>
+                    @if ($reseller_profit_sharing_enabled)
+                        <a href="{{ route('keuangan.bagi-hasil-reseller') }}"
+                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold">
+                            Buka Modul
+                        </a>
+                    @endif
+                </div>
+            </div>
             <div class="flex justify-end mt-4 pt-4 border-t border-slate-100 dark:border-slate-700">
                 <button type="submit"
                     class="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium shadow-sm transition-colors">
