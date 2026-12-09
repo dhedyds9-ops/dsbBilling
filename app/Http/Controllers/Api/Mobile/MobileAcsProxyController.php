@@ -2266,14 +2266,15 @@ class MobileAcsProxyController extends Controller
 
         try {
             $realDeviceId = $this->driver->resolveDeviceId($cleanId);
-            $this->driver->refreshObject($realDeviceId, 'InternetGatewayDevice.WANDevice');
-            $this->driver->refreshObject($realDeviceId, 'Device.PPP.Interface');
-            $this->driver->refreshObject($realDeviceId, 'Device.IP.Interface');
-            $this->driver->summonDeviceResult($realDeviceId);
+            $res = $this->driver->refreshWanObjects($realDeviceId);
 
             return response()->json([
                 'success' => true,
-                'message' => 'Permintaan refresh objek WAN berhasil dikirim ke perangkat.',
+                'connection_request_success' => !empty($res['connection_request_success']),
+                'tasks_completed' => !empty($res['tasks_completed']),
+                'message' => !empty($res['connection_request_success'])
+                    ? 'Refresh WAN berhasil dikirim dan diproses perangkat.'
+                    : 'Permintaan refresh objek WAN berhasil diantrikan ke perangkat.',
             ]);
         } catch (\Throwable $e) {
             return response()->json([

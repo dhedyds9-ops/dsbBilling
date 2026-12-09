@@ -279,9 +279,17 @@ class Show extends AdminComponent
                 $flat['VirtualParameters.pppoe_password'] ?? null,
             );
 
+            $activeRoutedIpWan = collect($wanConnections)->first(function ($wan) {
+                return empty($wan['is_tr069'])
+                    && !empty($wan['ip_address'])
+                    && !str_contains(strtoupper((string) ($wan['connection_type'] ?? '')), 'BRIDGED');
+            });
+
             $wanIp = $firstNonEmpty(
+                $activePppWan['ip_address'] ?? null,
+                $activeRoutedIpWan['ip_address'] ?? null,
+                $flat['VirtualParameters.pppoeIP'] ?? null,
                 $wanIp,
-                $activePppWan['ip'] ?? null,
                 $this->device->ip_address,
             );
 
@@ -444,7 +452,10 @@ class Show extends AdminComponent
                         ->where('id', $this->device->onu_id)
                         ->update(['status' => 'active', 'last_seen_at' => now()]);
                 }
-                session()->flash('success', 'Perintah Summon (Connection Request) berhasil: modem merespons online.');
+                $this->cachedDeviceParams = null;
+                $this->loadDeviceStatus();
+                $this->loadConnectedDevices();
+                session()->flash('success', 'Perintah Summon (Connection Request) berhasil: modem merespons online dan data terbaru telah dimuat.');
                 $this->dispatch('notify', ['type' => 'success', 'message' => 'Summon berhasil, perangkat online.']);
             } elseif (!array_key_exists('nbi_reachable', $res) || !empty($res['nbi_reachable'])) {
                 $this->device->update(['status' => 'offline', 'last_contact' => now()->subHours(1)]);

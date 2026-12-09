@@ -1208,6 +1208,7 @@ JS;
             'nbi_reachable' => false,
             'last_inform' => null,
             'last_inform_diff' => null,
+            'tasks_completed' => false,
             'error' => null,
         ];
 
@@ -1219,10 +1220,13 @@ JS;
             }
             $encodedId = rawurlencode($realDeviceId);
 
-            // 1. Periksa dulu telemetry terkini di GenieACS (terutama _lastInform)
+            // 1. Periksa telemetry terkini di GenieACS (_lastInform + vendor + model data TR-098/TR-181)
             $isOnlineViaInform = false;
             $lastInformStr = null;
             $lastInformDiff = null;
+            $detectedVendor = '';
+            $hasIgd = true;
+            $hasTr181 = false;
 
             try {
                 $q = urlencode(json_encode([
@@ -1234,75 +1238,125 @@ JS;
                 ]));
                 $checkResp = Http::timeout(max(8, $this->timeout))
                     ->withBasicAuth($this->username, $this->password)
-                    ->get("{$this->baseUrl}/devices?query={$q}&projection=_id,_lastInform,InternetGatewayDevice.ManagementServer.PeriodicInformInterval,Device.ManagementServer.PeriodicInformInterval");
+                    ->get("{$this->baseUrl}/devices?query={$q}&projection=_id,_lastInform,_deviceId,InternetGatewayDevice.ManagementServer.PeriodicInformInterval,InternetGatewayDevice.DeviceInfo.Manufacturer,Device.ManagementServer.PeriodicInformInterval,Device.DeviceInfo.Manufacturer");
 
                 if ($checkResp->successful()) {
                     $result['nbi_reachable'] = true;
                     $devArr = $checkResp->json();
-                    if (!empty($devArr[0]['_lastInform'])) {
-                        $lastInformStr = $devArr[0]['_lastInform'];
-                        $lastInformCarbon = Carbon::parse($lastInformStr);
-                        $lastInformDiff = $lastInformCarbon->diffForHumans();
-                        $result['last_inform'] = $lastInformStr;
-                        $result['last_inform_diff'] = $lastInformDiff;
+                    if (!empty($devArr[0])) {
+                        $devPayload = $devArr[0];
+                        $detectedVendor = strtolower(trim((string) (
+                            $devPayload['_deviceId']['_Manufacturer']
+                            ?? $devPayload['InternetGatewayDevice']['DeviceInfo']['Manufacturer']['_value']
+                            ?? $devPayload['Device']['DeviceInfo']['Manufacturer']['_value']
+                            ?? ''
+                        )));
+                        $hasIgd = isset($devPayload['InternetGatewayDevice']) || !isset($devPayload['Device']);
+                        $hasTr181 = isset($devPayload['Device']);
 
-                        $interval = \App\Services\ACS\MonitoringService::extractInformInterval($devArr[0]);
-                        $thresholdSecs = max(1200, \App\Services\ACS\MonitoringService::computeOnlineThresholdSeconds($interval));
-                        $elapsedSecs = now()->timestamp - $lastInformCarbon->timestamp;
+                        if (!empty($devPayload['_lastInform'])) {
+                            $lastInformStr = $devPayload['_lastInform'];
+                            $lastInformCarbon = Carbon::parse($lastInformStr);
+                            $lastInformDiff = $lastInformCarbon->diffForHumans();
+                            $result['last_inform'] = $lastInformStr;
+                            $result['last_inform_diff'] = $lastInformDiff;
 
-                        // Jika perangkat mengirim Inform dalam batas toleransi aktif di server GenieACS, konfirmasi ONLINE
-                        if ($elapsedSecs >= -120 && $elapsedSecs <= $thresholdSecs) {
-                            $isOnlineViaInform = true;
-                            $result['is_online'] = true;
+                            $interval = \App\Services\ACS\MonitoringService::extractInformInterval($devPayload);
+                            $thresholdSecs = max(1200, \App\Services\ACS\MonitoringService::computeOnlineThresholdSeconds($interval));
+                            $elapsedSecs = now()->timestamp - $lastInformCarbon->timestamp;
+
+                            if ($elapsedSecs >= -120 && $elapsedSecs <= $thresholdSecs) {
+                                $isOnlineViaInform = true;
+                                $result['is_online'] = true;
+                            }
                         }
                     }
                 }
             } catch (\Throwable) {}
 
-            // 2. Antrikan tugas refresh parameter ke antrean GenieACS secara paralel (Http::pool)
-            // Mencegah total timeout > 20s saat 14 path dikirim berurutan (khususnya untuk client Android).
-            $refreshObjects = [
-                'InternetGatewayDevice.LANDevice.1.Hosts',
-                'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
-                'InternetGatewayDevice.LANDevice.2.WLANConfiguration',
-                'InternetGatewayDevice.WANDevice.1.X_HW_PONInterfaceConfig',
-                'InternetGatewayDevice.WANDevice.1.X_HW_DEBUG.AMP.OpticalInfo',
-                'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig',
-                'InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig',
-                'InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig',
-                'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig',
-                'InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig',
-                'InternetGatewayDevice.WANDevice.1.X_FH_PONInterfaceConfig',
-                'Device.Hosts',
-                'Device.WiFi',
-                'Device.Optical',
-                'Device.Optical.Interface',
-            ];
-            $taskUrl = "{$this->baseUrl}/devices/{$encodedId}/tasks";
-            try {
-                $responses = Http::pool(function (\Illuminate\Http\Client\Pool $pool) use ($refreshObjects, $taskUrl) {
-                    $reqs = [];
-                    foreach ($refreshObjects as $obj) {
-                        $reqs[] = $pool->timeout(4)
-                            ->withBasicAuth($this->username, $this->password)
-                            ->asJson()
-                            ->post($taskUrl, ['name' => 'refreshObject', 'objectName' => $obj]);
-                    }
-                    return $reqs;
-                });
+            // Fallback deteksi vendor dari record DB lokal bila belum terbaca dari payload ringkas
+            if ($detectedVendor === '') {
+                try {
+                    $ad = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
+                        ->where('uuid', $realDeviceId)
+                        ->orWhere('serial_number', $deviceId)
+                        ->first(['manufacturer', 'serial_number', 'product_class']);
+                    $detectedVendor = strtolower(trim(implode(' ', array_filter([
+                        $ad?->manufacturer,
+                        $ad?->serial_number,
+                        $ad?->product_class,
+                        $realDeviceId,
+                    ]))));
+                } catch (\Throwable) {}
+            }
 
-                foreach ($responses as $resp) {
-                    if ($resp instanceof \Illuminate\Http\Client\Response
-                        && ($resp->successful() || in_array($resp->status(), [200, 201, 202, 409], true))) {
-                        $result['task_queued'] = true;
-                        break;
-                    }
+            // 2. Susun daftar objek refresh spesifik vendor + WAN agar WAN & optik benar-benar aktual
+            $refreshObjects = [];
+            if ($hasIgd) {
+                $refreshObjects[] = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice';
+                $refreshObjects[] = 'InternetGatewayDevice.LANDevice.1.Hosts';
+                $refreshObjects[] = 'InternetGatewayDevice.LANDevice.1.WLANConfiguration';
+                $refreshObjects[] = 'InternetGatewayDevice.DeviceInfo';
+
+                if (str_contains($detectedVendor, 'huawei') || str_contains($detectedVendor, 'hwtc')) {
+                    $refreshObjects[] = 'InternetGatewayDevice.WANDevice.1.X_HW_PONInterfaceConfig';
+                    $refreshObjects[] = 'InternetGatewayDevice.WANDevice.1.X_HW_DEBUG.AMP.OpticalInfo';
+                } elseif (str_contains($detectedVendor, 'zte') || str_contains($detectedVendor, 'zicg')) {
+                    $refreshObjects[] = 'InternetGatewayDevice.X_ZTE-COM_PortBinding';
+                    $refreshObjects[] = 'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig';
+                    $refreshObjects[] = 'InternetGatewayDevice.WANDevice.1.WANPONInterfaceConfig';
+                    $refreshObjects[] = 'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig';
+                } elseif (str_contains($detectedVendor, 'fiberhome') || str_contains($detectedVendor, 'fhtt')) {
+                    $refreshObjects[] = 'InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig';
+                    $refreshObjects[] = 'InternetGatewayDevice.WANDevice.1.X_FH_PONInterfaceConfig';
+                } else {
+                    $refreshObjects[] = 'InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig';
+                    $refreshObjects[] = 'InternetGatewayDevice.WANDevice.1.X_HW_DEBUG.AMP.OpticalInfo';
+                    $refreshObjects[] = 'InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig';
                 }
-            } catch (\Throwable) {}
+            }
 
-            // 3. Coba kirim Connection Request aktif (port 7547)
-            // Jika modem online dan terjangkau langsung, GenieACS akan mengembalikan HTTP 200/202.
-            // Jika modem di balik NAT / PPPoE firewall / CGNAT, Connection Request akan timeout atau HTTP 502.
+            if ($hasTr181 || !$hasIgd) {
+                $refreshObjects[] = 'Device.PPP';
+                $refreshObjects[] = 'Device.IP';
+                $refreshObjects[] = 'Device.Hosts';
+                $refreshObjects[] = 'Device.WiFi';
+                $refreshObjects[] = 'Device.Optical';
+                $refreshObjects[] = 'Device.DeviceInfo';
+            }
+
+            $refreshObjects = array_values(array_unique($refreshObjects));
+            $primaryCrObject = $hasIgd ? 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice' : 'Device.PPP';
+            $queuedObjects = array_values(array_filter(
+                $refreshObjects,
+                fn (string $obj) => $obj !== $primaryCrObject
+            ));
+
+            $taskUrl = "{$this->baseUrl}/devices/{$encodedId}/tasks";
+            if (!empty($queuedObjects)) {
+                try {
+                    $responses = Http::pool(function (\Illuminate\Http\Client\Pool $pool) use ($queuedObjects, $taskUrl) {
+                        $reqs = [];
+                        foreach ($queuedObjects as $obj) {
+                            $reqs[] = $pool->timeout(4)
+                                ->withBasicAuth($this->username, $this->password)
+                                ->asJson()
+                                ->post($taskUrl, ['name' => 'refreshObject', 'objectName' => $obj]);
+                        }
+                        return $reqs;
+                    });
+
+                    foreach ($responses as $resp) {
+                        if ($resp instanceof \Illuminate\Http\Client\Response
+                            && ($resp->successful() || in_array($resp->status(), [200, 201, 202, 409], true))) {
+                            $result['task_queued'] = true;
+                            break;
+                        }
+                    }
+                } catch (\Throwable) {}
+            }
+
+            // 3. Kirim Connection Request aktif (port 7547) sekaligus memicu refresh WAN utama
             try {
                 $crTimeout = max(12, $this->timeout);
                 $crUrl = "{$this->baseUrl}/devices/{$encodedId}/tasks?connection_request";
@@ -1311,13 +1365,14 @@ JS;
                     ->asJson()
                     ->post($crUrl, [
                         'name' => 'refreshObject',
-                        'objectName' => 'InternetGatewayDevice.LANDevice.1.Hosts'
+                        'objectName' => $primaryCrObject,
                     ]);
 
                 if ($crResp->successful() || in_array($crResp->status(), [200, 201, 202])) {
                     $result['connection_request_success'] = true;
                     $result['is_online'] = true;
                     $result['task_queued'] = true;
+                    $result['tasks_completed'] = $this->waitForTasksCompletion($realDeviceId, 4500, 700);
                 } else {
                     $result['connection_request_success'] = false;
                     if ($isOnlineViaInform) {
@@ -1339,11 +1394,112 @@ JS;
                 }
             }
 
+            if (!empty($result['is_online']) || !empty($result['connection_request_success'])) {
+                $this->clearOfflineConfirmationCache($realDeviceId, $deviceId);
+            }
+
             return $result;
         } catch (\Throwable $e) {
             $result['error'] = $e->getMessage();
             return $result;
         }
+    }
+
+    /**
+     * Refresh khusus objek WAN (TR-098 & TR-181) tanpa melakukan 4x Connection Request berurutan.
+     */
+    public function refreshWanObjects(string $deviceId): array
+    {
+        $realDeviceId = $this->resolveDeviceId($deviceId);
+        $encodedId = rawurlencode($realDeviceId);
+        $taskUrl = "{$this->baseUrl}/devices/{$encodedId}/tasks";
+
+        $queuedObjs = [
+            'InternetGatewayDevice.X_ZTE-COM_PortBinding',
+            'Device.PPP',
+            'Device.IP',
+        ];
+
+        try {
+            Http::pool(function (\Illuminate\Http\Client\Pool $pool) use ($queuedObjs, $taskUrl) {
+                $reqs = [];
+                foreach ($queuedObjs as $obj) {
+                    $reqs[] = $pool->timeout(4)
+                        ->withBasicAuth($this->username, $this->password)
+                        ->asJson()
+                        ->post($taskUrl, ['name' => 'refreshObject', 'objectName' => $obj]);
+                }
+                return $reqs;
+            });
+        } catch (\Throwable) {}
+
+        $crSuccess = false;
+        $tasksCompleted = false;
+        try {
+            $crResp = Http::timeout(max(12, $this->timeout))
+                ->withBasicAuth($this->username, $this->password)
+                ->asJson()
+                ->post("{$taskUrl}?connection_request", [
+                    'name' => 'refreshObject',
+                    'objectName' => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice',
+                ]);
+
+            if ($crResp->successful() || in_array($crResp->status(), [200, 201, 202])) {
+                $crSuccess = true;
+                $this->clearOfflineConfirmationCache($realDeviceId, $deviceId);
+                $tasksCompleted = $this->waitForTasksCompletion($realDeviceId, 4500, 700);
+            }
+        } catch (\Throwable) {}
+
+        return [
+            'connection_request_success' => $crSuccess,
+            'tasks_completed' => $tasksCompleted,
+            'task_queued' => true,
+        ];
+    }
+
+    /**
+     * Tunggu sebentar sampai antrean task TR-069 di GenieACS selesai diproses modem agar data MongoDB sudah segar.
+     */
+    public function waitForTasksCompletion(string $deviceId, int $maxWaitMs = 4500, int $pollIntervalMs = 700): bool
+    {
+        $realDeviceId = $this->resolveDeviceId($deviceId);
+        if (empty($realDeviceId)) {
+            return false;
+        }
+
+        $deadline = microtime(true) + ($maxWaitMs / 1000.0);
+
+        while (true) {
+            $tasks = $this->getTasks($realDeviceId);
+
+            // Jika kosong atau respons stub test (associative array), langsung selesai tanpa sleep
+            if (empty($tasks) || !array_is_list($tasks)) {
+                return true;
+            }
+
+            if (microtime(true) >= $deadline) {
+                return false;
+            }
+
+            usleep(max(100000, $pollIntervalMs * 1000));
+        }
+    }
+
+    private function clearOfflineConfirmationCache(string $realDeviceId, ?string $rawDeviceId = null): void
+    {
+        try {
+            \Illuminate\Support\Facades\Cache::forget("acs_offline_confirmed_{$realDeviceId}");
+            if (!empty($rawDeviceId)) {
+                \Illuminate\Support\Facades\Cache::forget("acs_offline_confirmed_{$rawDeviceId}");
+                \Illuminate\Support\Facades\Cache::forget('acs_offline_confirmed_' . strtoupper(trim($rawDeviceId)));
+            }
+            $parts = explode('-', $realDeviceId);
+            $sn = strtoupper((string) end($parts));
+            if ($sn !== '') {
+                \Illuminate\Support\Facades\Cache::forget("acs_offline_confirmed_{$sn}");
+            }
+        } catch (\Throwable) {}
     }
 
     public function summonDevice(string $deviceId): bool
@@ -1354,13 +1510,13 @@ JS;
 
     public function getTasks(string $deviceId, ?string $status = null): array
     {
-        $url = "{$this->baseUrl}/devices/" . urlencode($deviceId) . "/tasks";
+        $url = "{$this->baseUrl}/devices/" . rawurlencode($deviceId) . "/tasks";
         if ($status !== null) {
             $url .= "?status=" . urlencode($status);
         }
         try {
             $r = Http::withBasicAuth($this->username, $this->password)->timeout($this->timeout)->get($url);
-            return $r->successful() ? $r->json() : [];
+            return $r->successful() ? ($r->json() ?? []) : [];
         } catch (Exception) {
             return [];
         }

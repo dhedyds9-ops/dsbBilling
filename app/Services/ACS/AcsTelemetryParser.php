@@ -2206,6 +2206,13 @@ class AcsTelemetryParser
 
         $username = $node['Username']['_value'] ?? null;
         $hasPassword = !empty($node['Password']['_value']);
+        $connectionStatus = $node['ConnectionStatus']['_value']
+            ?? ($node['Status']['_value'] ?? ($enable ? 'Unknown' : 'Disabled'));
+        $lastConnectionError = $node['LastConnectionError']['_value'] ?? null;
+        $uptime = (isset($node['Uptime']['_value']) && is_numeric($node['Uptime']['_value']))
+            ? (int) $node['Uptime']['_value']
+            : null;
+        $macAddress = self::normalizeMac($node['MACAddress']['_value'] ?? ($node['X_HW_MACAddress']['_value'] ?? null));
         $ipAddress = $node['ExternalIPAddress']['_value'] 
             ?? ($node['IPv4Address']['1']['IPAddress']['_value'] 
             ?? ($node['IPCP']['LocalIPAddress']['_value'] ?? null));
@@ -2234,7 +2241,7 @@ class AcsTelemetryParser
 
         $isWritable = $node['_writable'] ?? true;
 
-        // Desired vs Actual Comparison
+        // Desired vs Actual Comparison (hanya cek PPPoE/internet pelanggan, jangan tandai WAN TR069/Bridge sebagai mismatch)
         $desiredUsername = null;
         $desiredVlan = null;
         if (is_array($desiredState)) {
@@ -2247,16 +2254,19 @@ class AcsTelemetryParser
 
         $mismatches = [];
         $desiredStatus = 'Actual';
+        $isBridgeMode = str_contains($modeLabel, 'Bridge');
 
-        if (!empty($desiredUsername) && !empty($username)) {
-            if (strtolower(trim($username)) !== strtolower(trim($desiredUsername))) {
-                $mismatches[] = "Username tidak sesuai (Aktif: {$username}, Diinginkan: {$desiredUsername})";
+        if (!$isTr069 && !$isBridgeMode) {
+            if (!empty($desiredUsername) && !empty($username)) {
+                if (strtolower(trim($username)) !== strtolower(trim($desiredUsername))) {
+                    $mismatches[] = "Username tidak sesuai (Aktif: {$username}, Diinginkan: {$desiredUsername})";
+                }
             }
-        }
 
-        if (!empty($desiredVlan) && $vlanInt !== null && $vlanInt > 0) {
-            if ((int)$vlanInt !== (int)$desiredVlan) {
-                $mismatches[] = "VLAN ID tidak sesuai (Aktif: {$vlanInt}, Diinginkan: {$desiredVlan})";
+            if (!empty($desiredVlan) && $vlanInt !== null && $vlanInt > 0 && ($defaultType === 'PPPoE' || str_contains(strtoupper($serviceList), 'INTERNET'))) {
+                if ((int)$vlanInt !== (int)$desiredVlan) {
+                    $mismatches[] = "VLAN ID tidak sesuai (Aktif: {$vlanInt}, Diinginkan: {$desiredVlan})";
+                }
             }
         }
 
@@ -2276,6 +2286,12 @@ class AcsTelemetryParser
             'connection_type' => $connType ?: ($defaultType === 'PPPoE' ? 'IP_Routed' : 'IP_Routed'),
             'addressing_type' => $addressingType,
             'enable' => $enable,
+            'status' => $connectionStatus,
+            'connection_status' => $connectionStatus,
+            'last_error' => ($lastConnectionError && $lastConnectionError !== 'ERROR_NONE') ? $lastConnectionError : null,
+            'uptime' => $uptime,
+            'uptime_formatted' => $uptime !== null ? self::formatUptime($uptime) : null,
+            'mac_address' => $macAddress,
             'nat' => $nat,
             'vlan' => $vlanInt,
             'vlan_enabled' => $vlanEnabled,

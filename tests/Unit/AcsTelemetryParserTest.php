@@ -299,6 +299,62 @@ class AcsTelemetryParserTest extends TestCase
         $this->assertStringContainsString('LANEthernetInterfaceConfig.2', $wan['port_bind']);
     }
 
+    public function test_parse_wan_tree_extracts_live_connection_status_and_skips_mismatch_on_tr069_wan(): void
+    {
+        $params = [
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '1' => [
+                                'WANIPConnection' => [
+                                    '1' => [
+                                        'Name' => ['_value' => '1_TR069_R_VID_99'],
+                                        'Enable' => ['_value' => true],
+                                        'ConnectionStatus' => ['_value' => 'Connected'],
+                                        'ConnectionType' => ['_value' => 'IP_Routed'],
+                                        'ExternalIPAddress' => ['_value' => '10.99.0.12'],
+                                        'X_ZTE-COM_ServiceList' => ['_value' => 'TR069'],
+                                    ],
+                                ],
+                            ],
+                            '2' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Name' => ['_value' => '2_INTERNET_R_VID_200'],
+                                        'Enable' => ['_value' => true],
+                                        'ConnectionStatus' => ['_value' => 'Connected'],
+                                        'ConnectionType' => ['_value' => 'IP_Routed'],
+                                        'Username' => ['_value' => 'pelanggan_ok'],
+                                        'ExternalIPAddress' => ['_value' => '103.10.20.30'],
+                                        'MACAddress' => ['_value' => 'aa-bb-cc-11-22-33'],
+                                        'Uptime' => ['_value' => 3665],
+                                        'X_ZTE-COM_VLANID' => ['_value' => 200],
+                                        'X_ZTE-COM_ServiceList' => ['_value' => 'INTERNET'],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $wans = AcsTelemetryParser::parseWanTree($params, 'zte', [
+            'username' => 'pelanggan_ok',
+            'vlan_id' => 200,
+        ]);
+
+        $this->assertCount(2, $wans);
+        $this->assertTrue($wans[0]['is_tr069']);
+        $this->assertEquals('Actual', $wans[0]['desired_status']);
+        $this->assertEquals('Connected', $wans[1]['status']);
+        $this->assertEquals('Connected', $wans[1]['connection_status']);
+        $this->assertEquals('AA:BB:CC:11:22:33', $wans[1]['mac_address']);
+        $this->assertEquals(3665, $wans[1]['uptime']);
+        $this->assertEquals('Actual', $wans[1]['desired_status']);
+    }
+
     /** Test WAN Tree parsing for TR-181 */
     public function test_parse_wan_tree_tr181(): void
     {

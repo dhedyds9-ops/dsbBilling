@@ -148,7 +148,7 @@ class WanManager extends Component
     public function loadWans()
     {
         try {
-            $driver = new GenieACSDriver();
+            $driver = app(GenieACSDriver::class);
             $params = $driver->getDeviceParameters($this->device->uuid);
             $this->rawParams = $params;
 
@@ -167,7 +167,13 @@ class WanManager extends Component
                 }
             }
 
-            $this->wanConnections = $this->parseWanConnections($params, $this->detectedVendor);
+            $cs = $this->device->customerService ?? $this->device->onu?->customerService;
+            $desiredState = $cs ? [
+                'username' => $cs->username ?? $cs->pppoeUser?->username,
+                'vlan_id' => $cs->serviceProfile?->vlan_id,
+            ] : null;
+
+            $this->wanConnections = \App\Services\ACS\AcsTelemetryParser::parseWanTree($params, $this->detectedVendor, $desiredState);
         } catch (\Throwable $e) {
             session()->flash('error', 'Gagal memuat WAN: ' . $e->getMessage());
         }

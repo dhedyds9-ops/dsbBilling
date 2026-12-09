@@ -572,4 +572,36 @@ class AcsDeviceShowFixesTest extends TestCase
         $this->assertStringContainsString('max-h-[calc(100dvh-1rem)] sm:max-h-[92vh]', $adminAcsBlade);
         $this->assertStringContainsString('grid grid-cols-2 sm:flex sm:items-center sm:justify-end', $adminAcsBlade);
     }
+
+    public function test_summon_refreshes_wan_objects_and_overview_prioritizes_active_pppoe_wan_ip(): void
+    {
+        $payload = $this->sampleFiberHomePayload();
+        $payload['VirtualParameters']['pppoeIP'] = ['_value' => '10.0.0.1']; // stale VirtualParameter
+        $payload['InternetGatewayDevice']['WANDevice']['1']['WANConnectionDevice']['1']['WANPPPConnection']['1']['ExternalIPAddress'] = ['_value' => '10.0.0.1'];
+        $payload['InternetGatewayDevice']['WANDevice']['1']['WANConnectionDevice']['3']['WANPPPConnection']['1']['ExternalIPAddress'] = ['_value' => '103.55.66.77'];
+
+        $recordedRefreshObjects = [];
+        Http::fake([
+            '*/devices/*/tasks*' => function (\Illuminate\Http\Client\Request $request) use (&$recordedRefreshObjects) {
+                if ($request->method() === 'GET') {
+                    return Http::response([], 200);
+                }
+                $data = $request->data();
+                if (($data['name'] ?? null) === 'refreshObject' && !empty($data['objectName'])) {
+                    $recordedRefreshObjects[] = $data['objectName'];
+                }
+                return Http::response(['_id' => 'task-wan-refresh'], 200);
+            },
+            '*/devices*' => Http::response([$payload], 200),
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(AcsDeviceShow::class, ['id' => $this->device->id])
+            ->assertSet('deviceStatus.wan_ip', '103.55.66.77')
+            ->call('summonDevice')
+            ->assertHasNoErrors();
+
+        $this->assertContains('InternetGatewayDevice.WANDevice.1.WANConnectionDevice', $recordedRefreshObjects);
+        $this->assertNotContains('InternetGatewayDevice.WANDevice.1.X_HW_PONInterfaceConfig', $recordedRefreshObjects);
+    }
 }

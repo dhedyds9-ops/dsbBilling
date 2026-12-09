@@ -507,10 +507,20 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                 ?? $this->device->customerService?->customer?->name
                 ?? '-';
 
-            // 5. WAN IP & PON MAC
-            $wanIp = $flat['VirtualParameters.pppoeIP']
-                ?? collect($flat)->first(fn($v, $k) => str_contains($k, 'ExternalIPAddress') && $v !== '0.0.0.0' && !empty($v))
-                ?? '-';
+            // 5. WAN IP & PON MAC (Prioritaskan IP dari WAN PPPoE / IPoE non-TR069 yang aktif di atas VirtualParameters stale)
+            $activeRoutedIpWan = collect($this->wanConnections)->first(function ($wan) {
+                return empty($wan['is_tr069'])
+                    && !empty($wan['ip_address'])
+                    && !str_contains(strtoupper((string) ($wan['connection_type'] ?? '')), 'BRIDGED');
+            });
+
+            $wanIp = $firstNonEmpty(
+                $activePppWan['ip_address'] ?? null,
+                $activeRoutedIpWan['ip_address'] ?? null,
+                $flat['VirtualParameters.pppoeIP'] ?? null,
+                collect($flat)->first(fn($v, $k) => str_contains($k, 'ExternalIPAddress') && $v !== '0.0.0.0' && !empty($v)),
+                '-'
+            ) ?? '-';
 
             $cleanMac = function ($val) {
                 if (empty($val) || !is_string($val)) return null;
@@ -530,6 +540,8 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
             $wanMac = $cleanMac($flat['VirtualParameters.PonMac'] ?? null)
                    ?? $cleanMac($flat['VirtualParameters.ponMac'] ?? null)
+                   ?? $cleanMac($activePppWan['mac_address'] ?? null)
+                   ?? $cleanMac($activeRoutedIpWan['mac_address'] ?? null)
                    ?? $cleanMac($flat['VirtualParameters.pppoeMac'] ?? null)
                    ?? $cleanMac($flat['VirtualParameters.MacAddress'] ?? null)
                    ?? $cleanMac($flat['InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.PonMac'] ?? null)
@@ -679,9 +691,10 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
                         ->where('id', $this->device->onu_id)
                         ->update(['status' => 'active', 'last_seen_at' => now()]);
                 }
-                session()->flash('success', '📡 Summon live berhasil dikirim! Modem aktif dan sedang mengirim data live terbaru...');
-                // Jeda 2 detik agar Inform TR-069 masuk ke GenieACS lalu perbarui data di layar
-                usleep(2000000);
+                $msg = !empty($res['tasks_completed'])
+                    ? '📡 Summon live berhasil! Telemetri WAN, optik, Wi-Fi, dan klien telah disegarkan dari modem.'
+                    : '📡 Summon live terkirim! Modem aktif dan sedang menyelesaikan sinkronisasi data terbaru.';
+                session()->flash('success', $msg);
                 $this->cachedDeviceParams = null;
                 $this->loadDeviceStatus();
                 $this->loadConnectedDevices();
@@ -1474,13 +1487,19 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
     public function refreshWan()
     {
         try {
-            $driver = new GenieACSDriver();
-            $driver->refreshObject($this->device->uuid, 'InternetGatewayDevice.WANDevice');
-            $driver->refreshObject($this->device->uuid, 'Device.PPP.Interface');
-            $driver->refreshObject($this->device->uuid, 'Device.IP.Interface');
-            $driver->summonDeviceResult($this->device->uuid);
-            session()->flash('success', 'Permintaan refresh konfigurasi WAN berhasil dikirim ke antrean modem.');
+            $driver = app(GenieACSDriver::class);
+            $res = $driver->refreshWanObjects($this->device->uuid);
+            $this->cachedDeviceParams = null;
             $this->loadDeviceStatus();
+
+            if (!empty($res['connection_request_success'])) {
+                $msg = !empty($res['tasks_completed'])
+                    ? 'Data WAN terbaru berhasil disinkronkan langsung dari modem.'
+                    : 'Instruksi refresh WAN berhasil dikirim ke modem; data sedang diperbarui.';
+                session()->flash('success', $msg);
+            } else {
+                session()->flash('info', 'Permintaan refresh konfigurasi WAN berhasil diantrikan (modem di balik NAT; akan sinkron saat Inform berikutnya).');
+            }
         } catch (\Throwable $e) {
             session()->flash('error', 'Gagal merefresh WAN: ' . $e->getMessage());
         }

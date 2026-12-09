@@ -114,11 +114,26 @@
                                         @endif
                                     </td>
                                     <td class="px-4 py-3 text-[11px] space-y-0.5">
-                                        @if($wan['username'])
+                                        @php
+                                            $wmLink = (string) ($wan['connection_status'] ?? ($wan['status'] ?? ''));
+                                            $wmLinkLower = strtolower($wmLink);
+                                            $wmUp = in_array($wmLinkLower, ['connected', 'up'], true);
+                                        @endphp
+                                        @if($wmLink !== '' && $wmLinkLower !== 'unknown')
+                                            <div>
+                                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold {{ $wmUp ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400' }}">
+                                                    {{ $wmLink }}
+                                                </span>
+                                            </div>
+                                        @endif
+                                        @if(!empty($wan['username']))
                                             <div><span class="text-slate-400 font-medium">User:</span> <span class="font-mono font-semibold text-slate-800 dark:text-slate-200">{{ $wan['username'] }}</span></div>
                                         @endif
                                         <div><span class="text-slate-400 font-medium">Service:</span> <span class="font-semibold text-purple-600 dark:text-purple-400">{{ $wan['service_list'] }}</span></div>
-                                        @if($wan['port_bind'])
+                                        @if(!empty($wan['ip_address']))
+                                            <div><span class="text-slate-400 font-medium">IP:</span> <span class="font-mono">{{ $wan['ip_address'] }}</span></div>
+                                        @endif
+                                        @if(!empty($wan['port_bind']))
                                             <div class="truncate max-w-[260px]" title="{{ $wan['port_bind'] }}">
                                                 <span class="text-slate-400 font-medium">Bind:</span> <span class="text-slate-600 dark:text-slate-300 font-mono">{{ $wan['port_bind'] }}</span>
                                             </div>

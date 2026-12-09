@@ -415,25 +415,51 @@
                             @endif
                         </td>
                         <td class="px-4 py-3 text-center">
-                            @if(($wan['desired_status'] ?? '') === 'Mismatch')
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-400 dark:border-rose-800" title="{{ implode('; ', $wan['mismatch_details'] ?? []) }}">
-                                    <span class="material-symbols-outlined text-[13px]">warning</span>
-                                    <span>Mismatch</span>
-                                </span>
-                            @else
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-400 dark:border-emerald-800">
-                                    <span class="material-symbols-outlined text-[13px]">check</span>
-                                    <span>Actual</span>
-                                </span>
-                            @endif
+                            @php
+                                $wanLinkStatus = (string) ($wan['connection_status'] ?? ($wan['status'] ?? ''));
+                                $wanLinkLower = strtolower($wanLinkStatus);
+                                $wanIsUp = in_array($wanLinkLower, ['connected', 'up'], true);
+                                $wanIsConnecting = str_contains($wanLinkLower, 'connecting') || str_contains($wanLinkLower, 'authenticating');
+                                $wanIsDisabled = empty($wan['enable']) || $wanLinkLower === 'disabled';
+                                $linkBadgeClass = $wanIsUp
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-400 dark:border-emerald-800'
+                                    : ($wanIsConnecting
+                                        ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-400 dark:border-amber-800'
+                                        : ($wanIsDisabled
+                                            ? 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
+                                            : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-400 dark:border-rose-800'));
+                                $linkDotClass = $wanIsUp ? 'bg-emerald-500' : ($wanIsConnecting ? 'bg-amber-500' : ($wanIsDisabled ? 'bg-slate-400' : 'bg-rose-500'));
+                            @endphp
+                            <div class="inline-flex flex-col items-center gap-1">
+                                @if($wanLinkStatus !== '' && $wanLinkLower !== 'unknown')
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border {{ $linkBadgeClass }}" title="{{ $wan['last_error'] ?? ($wan['uptime_formatted'] ? 'Uptime: ' . $wan['uptime_formatted'] : '') }}">
+                                        <span class="w-1.5 h-1.5 rounded-full {{ $linkDotClass }}"></span>
+                                        <span>{{ $wanLinkStatus }}</span>
+                                    </span>
+                                @endif
+                                @if(($wan['desired_status'] ?? '') === 'Mismatch')
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-400 dark:border-rose-800" title="{{ implode('; ', $wan['mismatch_details'] ?? []) }}">
+                                        <span class="material-symbols-outlined text-[13px]">warning</span>
+                                        <span>Mismatch</span>
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-400 dark:border-emerald-800">
+                                        <span class="material-symbols-outlined text-[13px]">check</span>
+                                        <span>Actual</span>
+                                    </span>
+                                @endif
+                            </div>
                         </td>
                         <td class="px-4 py-3 text-[11px] space-y-0.5">
                             @if($wan['username'])
                                 <div><span class="text-slate-400 font-medium">User:</span> <span class="font-mono font-semibold text-slate-800 dark:text-slate-200">{{ $wan['username'] }}</span></div>
                             @endif
                             <div><span class="text-slate-400 font-medium">Service:</span> <span class="font-semibold text-purple-600 dark:text-purple-400">{{ $wan['service_list'] }}</span></div>
-                            @if($wan['ip_address'])
+                            @if(!empty($wan['ip_address']))
                                 <div><span class="text-slate-400 font-medium">IP:</span> <span class="font-mono">{{ $wan['ip_address'] }}</span></div>
+                            @endif
+                            @if(!empty($wan['uptime_formatted']))
+                                <div class="text-[10px] text-slate-400">Uptime: {{ $wan['uptime_formatted'] }}</div>
                             @endif
                         </td>
                         <td class="px-4 py-3 text-[11px]">

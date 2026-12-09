@@ -565,8 +565,6 @@ class Index extends BaseACSComponent
             $result = $driver->summonDeviceResult($uuid);
 
             if (!empty($result['connection_request_success'])) {
-                // Tunggu jeda toleransi handshake Inform agar GenieACS memperbarui parameter
-                usleep(1500000); // 1.5 detik
                 try {
                     $latest = $driver->getDeviceParameters($uuid);
                     if (!empty($latest)) {
