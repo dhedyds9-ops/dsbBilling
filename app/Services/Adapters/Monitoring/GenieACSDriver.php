@@ -809,6 +809,7 @@ class GenieACSDriver
 
     public function setParameterValues(string $deviceId, array $keyValuePairs, array $xsdTypeOverrides = []): bool
     {
+        $this->lastError = null;
         try {
             $realDeviceId = $this->resolveDeviceId($deviceId);
             $parameterValues = [];
@@ -823,14 +824,15 @@ class GenieACSDriver
                 if (!empty($xsdTypeOverrides[$path])) {
                     $type = (string) $xsdTypeOverrides[$path];
                 } else {
+                    $upperPath = strtoupper($path);
                     $type = is_bool($value) ? 'xsd:boolean' : (is_int($value) ? 'xsd:int' : (is_numeric($value) ? 'xsd:unsignedInt' : 'xsd:string'));
                     if ($type === 'xsd:unsignedInt' && str_contains($path, 'SSID')) {
                         $type = 'xsd:string';
                     }
-                    if (str_contains(strtoupper($path), 'VLAN') && !is_bool($value)) {
+                    if (str_contains($upperPath, 'VLAN') && !str_contains($upperPath, 'ENABLE') && !is_bool($value)) {
                         $type = 'xsd:unsignedInt';
                     }
-                    if (str_ends_with($path, '.Mode')) {
+                    if (str_ends_with($path, '.Mode') && !is_string($value)) {
                         $type = 'xsd:unsignedInt';
                     }
                 }
@@ -846,12 +848,15 @@ class GenieACSDriver
                 return true;
             }
             $body = (string)$response->body();
-            throw new Exception("setParameterValues HTTP {$response->status()}: {$body}");
+            $this->lastError = "setParameterValues HTTP {$response->status()}: {$body}";
+            throw new Exception($this->lastError);
         } catch (ConnectionException|RequestException $e) {
             if ($e instanceof RequestException && $e->response && $e->response->status() === 404) {
-                throw new Exception("Perangkat tidak ditemukan di GenieACS", 0, $e);
+                $this->lastError = "Perangkat tidak ditemukan di GenieACS";
+                throw new Exception($this->lastError, 0, $e);
             }
-            throw new Exception("GenieACS tidak dapat dihubungi: " . $e->getMessage(), 0, $e);
+            $this->lastError = "GenieACS tidak dapat dihubungi: " . $e->getMessage();
+            throw new Exception($this->lastError, 0, $e);
         }
     }
 

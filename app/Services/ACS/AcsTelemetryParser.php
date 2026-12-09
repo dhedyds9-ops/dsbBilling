@@ -2111,7 +2111,8 @@ class AcsTelemetryParser
             foreach ($tr181Ppp as $pIndex => $pNode) {
                 if (!is_numeric($pIndex) || !is_array($pNode)) continue;
                 $fullPath = "Device.PPP.Interface.{$pIndex}";
-                $wans[] = self::normalizeWanInstance($pNode, 'PPPoE', "TR181.PPP.{$pIndex}", $fullPath, null, $zteBindings, $desiredState);
+                $tr181Vlan = self::extractTr181Vlan($params, $pNode);
+                $wans[] = self::normalizeWanInstance($pNode, 'PPPoE', "TR181.PPP.{$pIndex}", $fullPath, $tr181Vlan, $zteBindings, $desiredState);
             }
         }
 
@@ -2124,11 +2125,73 @@ class AcsTelemetryParser
                     continue;
                 }
                 $fullPath = "Device.IP.Interface.{$iIndex}";
-                $wans[] = self::normalizeWanInstance($iNode, 'IPoE', "TR181.IP.{$iIndex}", $fullPath, null, $zteBindings, $desiredState);
+                $tr181Vlan = self::extractTr181Vlan($params, $iNode);
+                $wans[] = self::normalizeWanInstance($iNode, 'IPoE', "TR181.IP.{$iIndex}", $fullPath, $tr181Vlan, $zteBindings, $desiredState);
             }
         }
 
         return $wans;
+    }
+
+    /**
+     * Resolve VLAN ID for TR-181 WAN interfaces by following LowerLayers to Device.Ethernet.VLANTermination.*.
+     */
+    private static function extractTr181Vlan(array $params, array $node): ?int
+    {
+        $queue = [];
+        if (!empty($node['LowerLayers']['_value'])) {
+            foreach (explode(',', (string) $node['LowerLayers']['_value']) as $layer) {
+                $layer = trim($layer, " \t\n\r\0\x0B.");
+                if ($layer !== '') {
+                    $queue[] = $layer;
+                }
+            }
+        }
+
+        $visited = [];
+        $hops = 0;
+        while (!empty($queue) && $hops < 8) {
+            $hops++;
+            $path = array_shift($queue);
+            if (isset($visited[$path])) {
+                continue;
+            }
+            $visited[$path] = true;
+
+            $curr = $params;
+            $found = true;
+            foreach (explode('.', $path) as $seg) {
+                if (!is_array($curr) || !array_key_exists($seg, $curr)) {
+                    $found = false;
+                    break;
+                }
+                $curr = $curr[$seg];
+            }
+            if (!$found || !is_array($curr)) {
+                continue;
+            }
+
+            if (str_starts_with($path, 'Device.Ethernet.VLANTermination.')) {
+                $enabled = $curr['Enable']['_value'] ?? true;
+                $isEnabled = filter_var($enabled, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                $vlanId = $curr['VLANID']['_value'] ?? null;
+                if (($isEnabled === null || $isEnabled === true) && is_numeric($vlanId) && (int) $vlanId > 0) {
+                    return (int) $vlanId;
+                }
+                return null;
+            }
+
+            if (!empty($curr['LowerLayers']['_value'])) {
+                foreach (explode(',', (string) $curr['LowerLayers']['_value']) as $next) {
+                    $next = trim($next, " \t\n\r\0\x0B.");
+                    if ($next !== '' && !isset($visited[$next])) {
+                        $queue[] = $next;
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

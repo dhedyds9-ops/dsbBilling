@@ -50,7 +50,7 @@ class AcsVerificationEngine
      * @param array $expectedChanges Map of parameter paths to expected values ['Path' => 'Value']
      * @param callable $writeCallback Callback returning ['success' => bool, 'message' => ?string, 'task_id' => ?string]
      * @param int|null $userId User performing the operation
-     * @param string $refreshPath TR-069 path to trigger refreshObject on
+     * @param string|array $refreshPath TR-069 path(s) to trigger refreshObject on
      * @param bool $autoVerifyImmediately Whether to attempt immediate read-after-write verification
      * @return array
      */
@@ -60,7 +60,7 @@ class AcsVerificationEngine
         array $expectedChanges,
         callable $writeCallback,
         ?int $userId = null,
-        string $refreshPath = '',
+        string|array $refreshPath = '',
         bool $autoVerifyImmediately = true
     ): array {
         $realDeviceId = $this->driver->resolveDeviceId($deviceId);
@@ -168,12 +168,17 @@ class AcsVerificationEngine
             ];
         }
 
-        // 4. Request Device Refresh on target object
-        if ($refreshPath !== '') {
-            try {
-                $this->driver->refreshObject($realDeviceId, $refreshPath);
-            } catch (\Throwable $e) {
-                Log::warning("AcsVerificationEngine: refreshObject failed for {$realDeviceId} on {$refreshPath}: " . $e->getMessage());
+        // 4. Request Device Refresh on target object(s)
+        if (!empty($refreshPath)) {
+            foreach ((array) $refreshPath as $rp) {
+                if (!is_string($rp) || trim($rp) === '') {
+                    continue;
+                }
+                try {
+                    $this->driver->refreshObject($realDeviceId, trim($rp));
+                } catch (\Throwable $e) {
+                    Log::warning("AcsVerificationEngine: refreshObject failed for {$realDeviceId} on {$rp}: " . $e->getMessage());
+                }
             }
         }
 

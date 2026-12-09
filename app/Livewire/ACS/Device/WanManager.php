@@ -925,167 +925,46 @@ JS;
             }
         }
 
-        // CASE 2: Standard parameter update via SetParameterValues
-        $parameters = [];
-
-        // 1. Pastikan koneksi diaktifkan (Enable = true)
-        $parameters["{$this->editFullPath}.Enable"] = true;
-
-        // 2. ConnectionType & Mode (TR-098 & Vendor-specific)
-        // Jika user memilih PPPoE Route, ubah ConnectionType ke IP_Routed (atau PPPoE_Routed di FiberHome)
-        if ($isPppoeMode) {
-            $connType = $isFiberHome ? "PPPoE_Routed" : "IP_Routed";
-            $parameters["{$this->editFullPath}.ConnectionType"] = $connType;
-        } elseif ($this->formMode === 'bridge_ppp') {
-            $parameters["{$this->editFullPath}.ConnectionType"] = "PPPoE_Bridged";
-        } elseif ($this->formMode === 'bridge_ip') {
-            $parameters["{$this->editFullPath}.ConnectionType"] = "IP_Bridged";
-        } elseif ($this->formMode === 'dhcp_route') {
-            $parameters["{$this->editFullPath}.ConnectionType"] = "IP_Routed";
-        }
-
-        // 3. Username & Password for PPPoE
-        if ($isPppoeMode || $this->formType === 'PPPoE') {
-            if (!empty($this->formUsername)) {
-                $parameters["{$this->editFullPath}.Username"] = $this->formUsername;
-            }
-            if (!empty($this->formPassword)) {
-                $parameters["{$this->editFullPath}.Password"] = $this->formPassword;
-            }
-        }
-
-        // 4. NAT (Bridge tidak boleh NAT enabled pada ONU tertentu)
-        $isBridge = in_array($this->formMode, ['bridge_ppp', 'bridge_ip']);
-        $parameters["{$this->editFullPath}.NATEnabled"] = $isBridge ? false : (bool) $this->formNat;
-
-        // 5. Service List (Pastikan didukung di tree)
-        if (!empty($serviceVal)) {
-            if ($isFiberHome) {
-                $parameters["{$this->editFullPath}.{$fhWan['service_list_param']}"] = $serviceVal;
-            } elseif ($isZte) {
-                $parameters["{$this->editFullPath}.{$zteWan['service_list_param']}"] = $serviceVal;
-            } elseif ($isHuawei) {
-                $parameters["{$this->editFullPath}.{$hwWan['service_list_alias_param']}"] = $serviceVal;
-            }
-        }
-
-        // 6. Port Binding (Hanya set jika path benar-benar ada di data model perangkat)
-        if (!empty($bindString)) {
-            if ($isFiberHome && $this->pathExistsInTree($this->rawParams, "{$this->editFullPath}.{$fhWan['port_bind_param']}")) {
-                $parameters["{$this->editFullPath}.{$fhWan['port_bind_param']}"] = $bindString;
-            } elseif ($isHuawei) {
-                if ($this->pathExistsInTree($this->rawParams, "{$this->editFullPath}.{$hwWan['port_bind_alias_param']}")) {
-                    $parameters["{$this->editFullPath}.{$hwWan['port_bind_alias_param']}"] = $bindString;
-                }
-                if ($this->pathExistsInTree($this->rawParams, "{$this->editFullPath}.{$hwWan['port_bind_param']}")) {
-                    $parameters["{$this->editFullPath}.{$hwWan['port_bind_param']}"] = $bindString;
-                }
-            } elseif ($isZte) {
-                if ($this->pathExistsInTree($this->rawParams, "{$this->editFullPath}.{$zteWan['port_bind_alias_param']}")) {
-                    $parameters["{$this->editFullPath}.{$zteWan['port_bind_alias_param']}"] = $bindString;
-                } elseif ($this->pathExistsInTree($this->rawParams, "{$this->editFullPath}.X_ZTE-COM_LANInterface")) {
-                    $parameters["{$this->editFullPath}.X_ZTE-COM_LANInterface"] = $bindString;
-                } elseif ($this->pathExistsInTree($this->rawParams, "{$this->editFullPath}.{$zteWan['port_bind_param']}")) {
-                    $parameters["{$this->editFullPath}.{$zteWan['port_bind_param']}"] = $bindString;
-                } else {
-                    // Default standar ZTE F609 / F670
-                    $parameters["{$this->editFullPath}.{$zteWan['port_bind_alias_param']}"] = $bindString;
-                }
-            }
-        }
-
-        // VLAN Handling (Enable vs Disable)
-        if ($this->formVlanEnabled && $vlanId > 0) {
-            if ($isHuawei) {
-                // In Huawei ONTs, WANEthernetLinkConfig requires both Mode = 2 (Tagged) and the vendor VLAN leaf
-                $parameters["{$parentPath}.WANEthernetLinkConfig.{$hwWan['vlan_param']}"] = $vlanId;
-                $parameters["{$parentPath}.WANEthernetLinkConfig.Mode"] = 2;
-                if ($this->pathExistsInTree($this->rawParams, "{$this->editFullPath}.{$hwWan['vlan_param']}")) {
-                    $parameters["{$this->editFullPath}.{$hwWan['vlan_param']}"] = $vlanId;
-                }
-                if ($this->pathExistsInTree($this->rawParams, "{$parentPath}.WANEthernetLinkConfig.X_HW_VLAN_ENABLE")) {
-                    $parameters["{$parentPath}.WANEthernetLinkConfig.X_HW_VLAN_ENABLE"] = true;
-                }
-            } elseif ($isZte) {
-                $parameters["{$this->editFullPath}.{$zteWan['vlan_param']}"] = $vlanId;
-                $parameters["{$this->editFullPath}.{$zteWan['vlan_enable_param']}"] = 1;
-                if ($this->pathExistsInTree($this->rawParams, "{$parentPath}.{$zteWan['vlan_param']}")) {
-                    $parameters["{$parentPath}.{$zteWan['vlan_param']}"] = $vlanId;
-                }
-            } elseif ($isFiberHome) {
-                $parameters["{$this->editFullPath}.{$fhWan['vlan_enable_write_param']}"] = true;
-                $parameters["{$this->editFullPath}.{$fhWan['vlan_write_param']}"] = $vlanId;
-                if ($this->pathExistsInTree($this->rawParams, "{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}")) {
-                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}"] = $vlanId;
-                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_write_param']}"] = $vlanId;
-                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.Mode"] = 1;
-                }
-            } else {
-                if ($this->pathExistsInTree($this->rawParams, "{$parentPath}.WANEthernetLinkConfig.{$hwWan['vlan_param']}")) {
-                    $parameters["{$parentPath}.WANEthernetLinkConfig.{$hwWan['vlan_param']}"] = $vlanId;
-                    $parameters["{$parentPath}.WANEthernetLinkConfig.Mode"] = 2;
-                } elseif ($this->pathExistsInTree($this->rawParams, "{$this->editFullPath}.{$zteWan['vlan_param']}")) {
-                    $parameters["{$this->editFullPath}.{$zteWan['vlan_param']}"] = $vlanId;
-                    $parameters["{$this->editFullPath}.{$zteWan['vlan_enable_param']}"] = 1;
-                } elseif ($this->pathExistsInTree($this->rawParams, "{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}")) {
-                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}"] = $vlanId;
-                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_write_param']}"] = $vlanId;
-                } elseif ($this->pathExistsInTree($this->rawParams, "{$this->editFullPath}.{$fhWan['vlan_write_param']}")) {
-                    $parameters["{$this->editFullPath}.{$fhWan['vlan_write_param']}"] = $vlanId;
-                } else {
-                    $parameters["{$parentPath}.WANEthernetLinkConfig.{$hwWan['vlan_param']}"] = $vlanId;
-                    $parameters["{$parentPath}.WANEthernetLinkConfig.Mode"] = 2;
-                }
-            }
-        } else {
-            // VLAN Disabled / Untagged
-            if ($isHuawei) {
-                $parameters["{$parentPath}.WANEthernetLinkConfig.{$hwWan['vlan_param']}"] = 0;
-                $parameters["{$parentPath}.WANEthernetLinkConfig.Mode"] = 1; // 1 is Untagged
-                if ($this->pathExistsInTree($this->rawParams, "{$this->editFullPath}.{$hwWan['vlan_param']}")) {
-                    $parameters["{$this->editFullPath}.{$hwWan['vlan_param']}"] = 0;
-                }
-                if ($this->pathExistsInTree($this->rawParams, "{$parentPath}.WANEthernetLinkConfig.X_HW_VLAN_ENABLE")) {
-                    $parameters["{$parentPath}.WANEthernetLinkConfig.X_HW_VLAN_ENABLE"] = false;
-                }
-            } elseif ($isZte) {
-                $parameters["{$this->editFullPath}.{$zteWan['vlan_enable_param']}"] = 0;
-                $parameters["{$this->editFullPath}.{$zteWan['vlan_param']}"] = 0;
-                if ($this->pathExistsInTree($this->rawParams, "{$parentPath}.{$zteWan['vlan_param']}")) {
-                    $parameters["{$parentPath}.{$zteWan['vlan_param']}"] = 0;
-                }
-            } elseif ($isFiberHome) {
-                $parameters["{$this->editFullPath}.{$fhWan['vlan_enable_write_param']}"] = false;
-                $parameters["{$this->editFullPath}.{$fhWan['vlan_write_param']}"] = 0;
-                if ($this->pathExistsInTree($this->rawParams, "{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}")) {
-                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}"] = 0;
-                    $parameters["{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_write_param']}"] = 0;
-                }
-            }
-        }
-
+        // CASE 2: Standard parameter update delegated to SSOT AcsWanManagerService
         try {
-            $driver = new GenieACSDriver();
-            $success = $driver->setParameterValues($this->device->uuid, $parameters);
+            $wanService = app(\App\Services\ACS\AcsWanManagerService::class);
+            $res = $wanService->updateWanConnection(
+                $this->device->uuid,
+                $this->editFullPath,
+                [
+                    'mode' => $this->formMode,
+                    'vlan_enabled' => $this->formVlanEnabled,
+                    'vlan_id' => $vlanId,
+                    'service_list' => $serviceVal,
+                    'nat_enabled' => (bool) $this->formNat,
+                    'username' => $this->formUsername,
+                    'password' => $this->formPassword,
+                    'custom_binding' => $bindString,
+                ],
+                auth()->id()
+            );
 
-            if ($success) {
-                // Optimistically update local array so the table shows the new values immediately
+            if (!empty($res['success'])) {
                 foreach ($this->wanConnections as &$w) {
                     if ($w['fullPath'] === $this->editFullPath) {
                         $w['vlan'] = $this->formVlanEnabled && $vlanId > 0 ? $vlanId : null;
                         $w['nat'] = (bool) $this->formNat;
                         $w['service_list'] = $serviceVal;
-                        if (!empty($bindString)) $w['port_bind'] = $bindString;
-                        if (!empty($this->formUsername)) $w['username'] = $this->formUsername;
+                        if (!empty($bindString)) {
+                            $w['port_bind'] = $bindString;
+                        }
+                        if (!empty($this->formUsername)) {
+                            $w['username'] = $this->formUsername;
+                        }
                     }
                 }
                 unset($w);
 
-                $vlanText = $this->formVlanEnabled && $vlanId > 0 ? "VLAN: {$vlanId}" : "Untagged";
-                session()->flash('success', "Task pembaruan WAN ({$vlanText}) berhasil dikirim ke perangkat ({$this->detectedVendor}).");
+                session()->flash('success', $res['message'] ?? 'Perubahan WAN berhasil dikirim ke perangkat.');
                 $this->isEditing = false;
+                $this->loadWans();
             } else {
-                session()->flash('error', 'Gagal mengirim task pembaruan WAN ke GenieACS.');
+                session()->flash('error', $res['message'] ?? 'Gagal mengirim task pembaruan WAN ke GenieACS.');
             }
         } catch (\Throwable $e) {
             session()->flash('error', 'Error: ' . $e->getMessage());
