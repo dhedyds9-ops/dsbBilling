@@ -34,6 +34,7 @@ class Index extends AdminComponent
 
     // Module configuration state
     public bool $cfgEnabled = false;
+    public string $cfgResellerPortalVisibility = 'self_only';
     public int $cfgCutoffStartDay = 26;
     public int $cfgCutoffEndDay = 25;
     public string $cfgAllocationMode = 'proportional';
@@ -56,16 +57,35 @@ class Index extends AdminComponent
         parent::mount();
 
         $user = Auth::user();
-        if (!$user || (!$user->hasAnyRole([UserRole::Administrator->value, UserRole::Manager->value, 'superadmin']) && !$user->hasPermission('finance.report') && !$user->hasPermission('finance.view'))) {
-            abort(403, 'Anda tidak memiliki akses ke modul Bagi Hasil Reseller.');
+        if (!$user) {
+            abort(403);
         }
 
-        $this->activeModule = 'keuangan';
-        $this->activePage = 'bagi-hasil-reseller';
-        $this->breadcrumbs = [
-            ['label' => 'Data Keuangan', 'url' => '#'],
-            ['label' => 'Bagi Hasil Reseller', 'url' => ''],
-        ];
+        if ($this->isReseller) {
+            $resellerId = $this->effectiveResellerId;
+            if (!$resellerId || !$this->sharingService->isVisibleToReseller($resellerId)) {
+                abort(403, 'Modul Bagi Hasil Reseller belum dibuka untuk Portal Reseller.');
+            }
+            $this->activeModule = 'reseller-portal';
+            $this->activePage = 'reports.bagi-hasil';
+            $this->breadcrumbs = [
+                ['label' => 'Portal Reseller', 'url' => route('reseller-portal.dashboard')],
+                ['label' => 'Data Keuangan', 'url' => '#'],
+                ['label' => 'Bagi Hasil Reseller', 'url' => ''],
+            ];
+        } else {
+            if (!$user->hasAnyRole([UserRole::Administrator->value, UserRole::Manager->value, 'superadmin'])
+                && !$user->hasPermission('finance.report')
+                && !$user->hasPermission('finance.view')) {
+                abort(403, 'Anda tidak memiliki akses ke modul Bagi Hasil Reseller.');
+            }
+            $this->activeModule = request()->routeIs('reseller-portal.*') ? 'reseller-portal' : 'keuangan';
+            $this->activePage = request()->routeIs('reseller-portal.*') ? 'reports.bagi-hasil' : 'bagi-hasil-reseller';
+            $this->breadcrumbs = [
+                ['label' => 'Data Keuangan', 'url' => '#'],
+                ['label' => 'Bagi Hasil Reseller', 'url' => ''],
+            ];
+        }
 
         $this->loadConfigFromService();
 
@@ -78,6 +98,9 @@ class Index extends AdminComponent
 
     protected function canManageSettings(): bool
     {
+        if ($this->isReseller) {
+            return false;
+        }
         $user = Auth::user();
         if (!$user) {
             return false;
@@ -91,6 +114,7 @@ class Index extends AdminComponent
     {
         $settings = $this->sharingService->getSettings();
         $this->cfgEnabled = (bool) $settings['enabled'];
+        $this->cfgResellerPortalVisibility = (string) ($settings['reseller_portal_visibility'] ?? 'self_only');
         $this->cfgCutoffStartDay = (int) $settings['cutoff_start_day'];
         $this->cfgCutoffEndDay = (int) $settings['cutoff_end_day'];
         $this->cfgAllocationMode = (string) $settings['allocation_mode'];
@@ -137,7 +161,8 @@ class Index extends AdminComponent
 
     public function setActiveTab(string $tab): void
     {
-        if (in_array($tab, ['calculator', 'history', 'settings'], true)) {
+        $allowed = $this->canManageSettings() ? ['calculator', 'history', 'settings'] : ['calculator', 'history'];
+        if (in_array($tab, $allowed, true)) {
             $this->activeTab = $tab;
         }
     }
@@ -229,6 +254,7 @@ class Index extends AdminComponent
         }
 
         $this->validate([
+            'cfgResellerPortalVisibility' => 'required|in:hidden,self_only,transparent',
             'cfgCutoffStartDay' => 'required|integer|min:1|max:31',
             'cfgCutoffEndDay' => 'required|integer|min:1|max:31',
             'cfgAllocationMode' => 'required|in:proportional,custom_percent',
@@ -239,6 +265,7 @@ class Index extends AdminComponent
 
         $this->sharingService->saveSettings([
             'enabled' => $this->cfgEnabled,
+            'reseller_portal_visibility' => $this->cfgResellerPortalVisibility,
             'cutoff_start_day' => $this->cfgCutoffStartDay,
             'cutoff_end_day' => $this->cfgCutoffEndDay,
             'allocation_mode' => $this->cfgAllocationMode,
@@ -389,6 +416,38 @@ class Index extends AdminComponent
     }
 
     #[Computed]
+    public function isReseller(): bool
+    {
+        $user = Auth::user();
+        if (!$user) {
+            return false;
+        }
+        if ($user->hasAnyRole([UserRole::Administrator->value, UserRole::Manager->value, 'superadmin'])) {
+            return false;
+        }
+        return $user->hasRole(UserRole::Reseller->value) || !empty($user->getEffectiveResellerId());
+    }
+
+    #[Computed]
+    public function effectiveResellerId(): ?int
+    {
+        $user = Auth::user();
+        if (!$user) {
+            return null;
+        }
+        if ($user->hasAnyRole([UserRole::Administrator->value, UserRole::Manager->value, 'superadmin'])) {
+            return null;
+        }
+        return $user->getEffectiveResellerId() ?? ($user->hasRole(UserRole::Reseller->value) ? (int) $user->id : null);
+    }
+
+    #[Computed]
+    public function portalVisibility(): string
+    {
+        return $this->isReseller ? $this->sharingService->getResellerPortalVisibility() : 'admin';
+    }
+
+    #[Computed]
     public function isModuleEnabled(): bool
     {
         return $this->sharingService->isEnabled();
@@ -415,17 +474,29 @@ class Index extends AdminComponent
             $this->endDate = $e;
         }
 
-        return $this->sharingService->calculate($this->startDate, $this->endDate);
+        $calc = $this->sharingService->calculate($this->startDate, $this->endDate);
+
+        if ($this->isReseller && $this->effectiveResellerId) {
+            return $this->sharingService->scopeCalculationForReseller($calc, $this->effectiveResellerId);
+        }
+
+        return $calc;
     }
 
     #[Computed]
     public function savedPeriods()
     {
-        return ResellerSharingPeriod::with(['lockedBy'])
+        $query = ResellerSharingPeriod::with(['lockedBy'])
             ->latest('end_date')
-            ->latest('id')
-            ->limit(50)
-            ->get();
+            ->latest('id');
+
+        if ($this->isReseller && $this->effectiveResellerId) {
+            $resellerId = $this->effectiveResellerId;
+            $query->where('status', 'locked')
+                ->whereHas('lines', fn ($q) => $q->where('reseller_id', $resellerId));
+        }
+
+        return $query->limit(50)->get();
     }
 
     #[Computed]
@@ -434,7 +505,24 @@ class Index extends AdminComponent
         if (!$this->viewingPeriodId) {
             return null;
         }
-        return ResellerSharingPeriod::with(['lines', 'expenses', 'lockedBy'])->find($this->viewingPeriodId);
+
+        $period = ResellerSharingPeriod::with(['lines', 'expenses', 'lockedBy'])->find($this->viewingPeriodId);
+        if (!$period) {
+            return null;
+        }
+
+        if ($this->isReseller && $this->effectiveResellerId) {
+            $resellerId = $this->effectiveResellerId;
+            if ($period->status !== 'locked' || !$period->lines->contains('reseller_id', $resellerId)) {
+                return null;
+            }
+            if ($this->portalVisibility === 'self_only') {
+                $ownLine = $period->lines->where('reseller_id', $resellerId)->values();
+                $period->setRelation('lines', $ownLine);
+            }
+        }
+
+        return $period;
     }
 
     public function render()

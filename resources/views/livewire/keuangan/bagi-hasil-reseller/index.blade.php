@@ -2,6 +2,8 @@
     $fmt = fn ($n) => 'Rp ' . number_format((float) ($n ?? 0), 0, ',', '.');
     $pct = fn ($n) => number_format((float) ($n ?? 0), 2, ',', '.') . '%';
     $calc = $this->isModuleEnabled ? $this->calculation : null;
+    $isResellerView = $this->isReseller;
+    $isSelfOnly = $this->portalVisibility === 'self_only';
 @endphp
 
 <div class="space-y-4 pb-10">
@@ -68,6 +70,12 @@
                 @endif
             </div>
             <div class="flex items-center gap-2 px-2">
+                @if ($isResellerView)
+                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                        <span class="material-symbols-outlined notranslate" style="font-size:14px">visibility</span>
+                        {{ $isSelfOnly ? 'Read-Only (Privat Akun Anda)' : 'Read-Only (Transparan Mitra)' }}
+                    </span>
+                @endif
                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                     {{ $calc['settings']['revenue_basis'] === 'gross' ? 'Gross Omzet' : 'Net Setoran Reseller' }}
@@ -147,19 +155,23 @@
             {{-- Summary KPI Strip --}}
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
-                    <div class="text-xs text-slate-500 dark:text-slate-400">Member &amp; PPPoE</div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400">{{ $isSelfOnly ? 'Member & PPPoE Anda' : 'Member & PPPoE' }}</div>
                     <div class="text-lg sm:text-xl font-bold font-mono text-slate-900 dark:text-slate-100 mt-1">{{ $fmt($calc['totals']['member_revenue']) }}</div>
                 </div>
                 <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
-                    <div class="text-xs text-slate-500 dark:text-slate-400">Voucher</div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400">{{ $isSelfOnly ? 'Voucher Anda' : 'Voucher' }}</div>
                     <div class="text-lg sm:text-xl font-bold font-mono text-slate-900 dark:text-slate-100 mt-1">{{ $fmt($calc['totals']['voucher_revenue']) }}</div>
                 </div>
                 <div class="bg-white dark:bg-slate-800 rounded-xl border border-rose-200 dark:border-rose-800/60 p-4">
-                    <div class="text-xs text-rose-600 dark:text-rose-400">Total Pengeluaran (-)</div>
-                    <div class="text-lg sm:text-xl font-bold font-mono text-rose-700 dark:text-rose-300 mt-1">{{ $fmt($calc['totals']['total_expense']) }}</div>
+                    <div class="text-xs text-rose-600 dark:text-rose-400">
+                        {{ $isSelfOnly ? 'Porsi Beban Anda (' . $pct($calc['totals']['total_share_percent']) . ')' : 'Total Pengeluaran (-)' }}
+                    </div>
+                    <div class="text-lg sm:text-xl font-bold font-mono text-rose-700 dark:text-rose-300 mt-1">
+                        {{ $fmt($isSelfOnly ? $calc['totals']['total_expense_distributed'] : $calc['totals']['total_expense']) }}
+                    </div>
                 </div>
                 <div class="bg-emerald-50 dark:bg-emerald-900/20 rounded-xl border border-emerald-200 dark:border-emerald-800 p-4">
-                    <div class="text-xs text-emerald-700 dark:text-emerald-400 font-semibold">Total Sisa Bersih</div>
+                    <div class="text-xs text-emerald-700 dark:text-emerald-400 font-semibold">{{ $isSelfOnly ? 'Sisa Bersih Anda' : 'Total Sisa Bersih' }}</div>
                     <div class="text-lg sm:text-xl font-bold font-mono text-emerald-800 dark:text-emerald-200 mt-1">{{ $fmt($calc['totals']['total_net']) }}</div>
                 </div>
             </div>
@@ -205,6 +217,7 @@
                                 </tr>
                             @endforelse
                         </tbody>
+                        @if (!$isSelfOnly)
                         <tfoot class="bg-slate-100/80 dark:bg-slate-900/70 border-t-2 border-slate-300 dark:border-slate-600 font-bold text-sm">
                             <tr>
                                 <td class="px-4 py-3" colspan="2">TOTAL</td>
@@ -213,6 +226,7 @@
                                 <td class="px-4 py-3 text-right font-mono text-indigo-700 dark:text-indigo-300">{{ $fmt($calc['totals']['total_revenue']) }}</td>
                             </tr>
                         </tfoot>
+                        @endif
                     </table>
                 </div>
             </div>
@@ -251,6 +265,7 @@
                                     </tr>
                                 @endforeach
                             </tbody>
+                            @if (!$isSelfOnly)
                             <tfoot class="bg-slate-100/80 dark:bg-slate-900/70 border-t-2 border-slate-300 dark:border-slate-600 font-bold text-sm">
                                 <tr>
                                     <td class="px-4 py-3" colspan="2">TOTAL</td>
@@ -259,6 +274,7 @@
                                     <td class="px-4 py-3 text-right font-mono text-rose-700 dark:text-rose-300">{{ $fmt($calc['totals']['total_expense_distributed']) }}</td>
                                 </tr>
                             </tfoot>
+                            @endif
                         </table>
                     </div>
                 </div>
@@ -399,6 +415,7 @@
                                 </tr>
                             @endforeach
                         </tbody>
+                        @if (!$isSelfOnly)
                         <tfoot class="bg-emerald-50 dark:bg-emerald-900/30 border-t-2 border-emerald-300 dark:border-emerald-700 font-bold text-sm">
                             <tr>
                                 <td class="px-4 py-3" colspan="2">TOTAL</td>
@@ -407,6 +424,7 @@
                                 <td class="px-4 py-3 text-right font-mono text-base text-emerald-800 dark:text-emerald-200">{{ $fmt($calc['totals']['total_net']) }}</td>
                             </tr>
                         </tfoot>
+                        @endif
                     </table>
                 </div>
             </div>
@@ -427,7 +445,12 @@
                                         <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Terkunci</span>
                                     </div>
                                     <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                        {{ $item->start_date->format('d/m/Y') }} – {{ $item->end_date->format('d/m/Y') }} | Net: <strong class="font-mono text-emerald-700 dark:text-emerald-300">{{ $fmt($item->total_net) }}</strong>
+                                        @php
+                                            $historyNet = $isSelfOnly
+                                                ? ($item->lines->firstWhere('reseller_id', $this->effectiveResellerId)?->net_amount ?? 0)
+                                                : $item->total_net;
+                                        @endphp
+                                        {{ $item->start_date->format('d/m/Y') }} – {{ $item->end_date->format('d/m/Y') }} | {{ $isSelfOnly ? 'Sisa Bersih Anda' : 'Net' }}: <strong class="font-mono text-emerald-700 dark:text-emerald-300">{{ $fmt($historyNet) }}</strong>
                                     </p>
                                     <p class="text-[11px] text-slate-400 mt-0.5">Kode: {{ $item->code }}</p>
                                 </div>
@@ -491,6 +514,7 @@
                                             </tr>
                                         @endforeach
                                     </tbody>
+                                    @if (!$isSelfOnly)
                                     <tfoot class="bg-slate-100 dark:bg-slate-900/70 font-bold border-t border-slate-300 dark:border-slate-600">
                                         <tr>
                                             <td class="px-3 py-2">TOTAL</td>
@@ -502,6 +526,7 @@
                                             <td class="px-3 py-2 text-right font-mono text-emerald-700 dark:text-emerald-300">{{ $fmt($vp->total_net) }}</td>
                                         </tr>
                                     </tfoot>
+                                    @endif
                                 </table>
                             </div>
                         </div>
@@ -571,6 +596,18 @@
                             <option value="largest_remainder">Seimbangkan Otomatis (Total Pasti Cocok)</option>
                             <option value="standard_round">Pembulatan Biasa per Baris</option>
                         </select>
+                    </div>
+                    <div class="md:col-span-3">
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase mb-1">Akses &amp; Privasi Portal Reseller (Read-Only)</label>
+                        <select wire:model="cfgResellerPortalVisibility"
+                            class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-sm bg-slate-50 dark:bg-slate-900 dark:text-slate-100">
+                            <option value="self_only">Tampil di Portal Reseller — Khusus Data Reseller Sendiri (Privat)</option>
+                            <option value="transparent">Tampil di Portal Reseller — Transparan Semua Peserta (Read-Only)</option>
+                            <option value="hidden">Admin Saja (Tidak Tampil di Portal Reseller)</option>
+                        </select>
+                        <p class="text-[11px] text-slate-400 mt-1">
+                            Mengatur apakah akun Reseller dapat melihat menu Bagi Hasil di Portal Reseller serta tingkat privasi datanya.
+                        </p>
                     </div>
                 </div>
 

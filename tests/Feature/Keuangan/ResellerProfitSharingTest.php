@@ -339,4 +339,96 @@ class ResellerProfitSharingTest extends TestCase
         $this->assertEquals(40000.0, $rows[$r2->id]['expense_share']);
         $this->assertEquals(-40000.0, $rows[$r2->id]['net_amount']);
     }
+
+    public function test_reseller_portal_visibility_modes_self_only_transparent_and_hidden(): void
+    {
+        $admin = $this->createUserWithRole('administrator');
+        $hendra = $this->createUserWithRole('reseller', ['name' => 'HENDRA', 'commission_percent' => 10]);
+        $aceng = $this->createUserWithRole('reseller', ['name' => 'ACENG', 'commission_percent' => 10]);
+        $budi = $this->createUserWithRole('reseller', ['name' => 'BUDI', 'commission_percent' => 10]);
+
+        $custH = Customer::create([
+            'uuid' => (string) Str::uuid(),
+            'name' => 'Cust H',
+            'code' => '2026060301',
+            'phone' => '081300000001',
+            'status' => 'active',
+            'reseller_id' => $hendra->id,
+        ]);
+        $custA = Customer::create([
+            'uuid' => (string) Str::uuid(),
+            'name' => 'Cust A',
+            'code' => '2026060302',
+            'phone' => '081300000002',
+            'status' => 'active',
+            'reseller_id' => $aceng->id,
+        ]);
+
+        $invSvc = app(InvoiceService::class);
+        $paySvc = app(PaymentService::class);
+
+        $invH = $invSvc->createInvoice($custH->id, $admin->id, [['description' => 'P1', 'quantity' => 1, 'unit_price' => 1000000]]);
+        $paySvc->createPayment($custH->id, 1000000, $hendra->id, [$invH->id], 'cash', 'success', paidAt: Carbon::parse('2026-06-10 10:00:00'));
+
+        $invA = $invSvc->createInvoice($custA->id, $admin->id, [['description' => 'P2', 'quantity' => 1, 'unit_price' => 2000000]]);
+        $paySvc->createPayment($custA->id, 2000000, $aceng->id, [$invA->id], 'cash', 'success', paidAt: Carbon::parse('2026-06-11 10:00:00'));
+
+        $service = app(ResellerProfitSharingService::class);
+
+        // 1. Hidden mode: reseller cannot see menu or access portal route
+        $service->saveSettings([
+            'enabled' => true,
+            'reseller_portal_visibility' => 'hidden',
+            'participant_ids' => [$hendra->id, $aceng->id],
+        ]);
+        $this->actingAs($hendra);
+        $navHidden = MenuRegistry::getNavigation();
+        $finHidden = collect($navHidden[0]['groups'])->firstWhere('label', 'Data Keuangan');
+        $this->assertNotContains('reseller-portal.reports.bagi-hasil', collect($finHidden['items'])->pluck('route')->all());
+        $this->get(route('reseller-portal.reports.bagi-hasil'))->assertForbidden();
+
+        // 2. Self-only mode: Hendra sees only Hendra, cannot see Aceng, cannot mutate, Budi excluded
+        $service->saveSettings([
+            'enabled' => true,
+            'reseller_portal_visibility' => 'self_only',
+            'participant_ids' => [$hendra->id, $aceng->id],
+        ]);
+
+        $this->actingAs($budi);
+        $navBudi = MenuRegistry::getNavigation();
+        $finBudi = collect($navBudi[0]['groups'])->firstWhere('label', 'Data Keuangan');
+        $this->assertNotContains('reseller-portal.reports.bagi-hasil', collect($finBudi['items'])->pluck('route')->all());
+        $this->get(route('reseller-portal.reports.bagi-hasil'))->assertForbidden();
+
+        $this->actingAs($hendra);
+        $navSelf = MenuRegistry::getNavigation();
+        $finSelf = collect($navSelf[0]['groups'])->firstWhere('label', 'Data Keuangan');
+        $this->assertContains('reseller-portal.reports.bagi-hasil', collect($finSelf['items'])->pluck('route')->all());
+
+        Livewire::test(BagiHasilIndex::class)
+            ->set('startDate', '2026-06-01')
+            ->set('endDate', '2026-06-30')
+            ->assertSee('HENDRA')
+            ->assertDontSee('ACENG')
+            ->assertDontSee('Pengaturan Persentase')
+            ->assertDontSee('Kunci & Simpan')
+            ->call('saveConfiguration')
+            ->assertForbidden();
+
+        // 3. Transparent mode: Hendra sees both Hendra and Aceng read-only
+        $service->saveSettings([
+            'enabled' => true,
+            'reseller_portal_visibility' => 'transparent',
+            'participant_ids' => [$hendra->id, $aceng->id],
+        ]);
+
+        Livewire::test(BagiHasilIndex::class)
+            ->set('startDate', '2026-06-01')
+            ->set('endDate', '2026-06-30')
+            ->assertSee('HENDRA')
+            ->assertSee('ACENG')
+            ->assertDontSee('Pengaturan Persentase')
+            ->call('lockCurrentPeriod')
+            ->assertForbidden();
+    }
 }

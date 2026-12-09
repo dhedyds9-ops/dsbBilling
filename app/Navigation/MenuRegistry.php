@@ -526,14 +526,17 @@ class MenuRegistry
                     [
                         'label' => 'Data Keuangan',
                         'icon' => 'account_balance_wallet',
-                        'items' => [
+                        'items' => array_values(array_filter([
                             ['label' => 'Pemasukan Harian', 'route' => 'reseller-portal.reports.revenue', 'active' => ['reseller-portal.reports.revenue*', 'keuangan.income-harian*'], 'permission' => 'report.view'],
                             ['label' => 'Pemasukan Bulanan', 'route' => 'reseller-portal.reports.sales', 'active' => ['reseller-portal.reports.sales*', 'keuangan.income-periode*'], 'permission' => 'finance.report'],
+                            self::shouldShowResellerProfitSharingInPortal()
+                                ? ['label' => 'Bagi Hasil Reseller', 'route' => 'reseller-portal.reports.bagi-hasil', 'active' => ['reseller-portal.reports.bagi-hasil*', 'keuangan.bagi-hasil-reseller*']]
+                                : null,
                             ['label' => 'Pengeluaran', 'route' => 'reseller-portal.finance.expenses', 'active' => 'reseller-portal.finance.expenses*', 'permission' => 'finance.view'],
                             ['label' => 'Saldo Deposit', 'route' => 'reseller-portal.finance.balance', 'active' => 'reseller-portal.finance.balance', 'permission' => 'finance.view'],
                             ['label' => 'Top Up', 'route' => 'reseller-portal.finance.topup', 'active' => 'reseller-portal.finance.topup', 'permission' => 'finance.settlement'],
                             ['label' => 'Mutasi Saldo', 'route' => 'reseller-portal.finance.mutations', 'active' => 'reseller-portal.finance.mutations', 'permission' => 'finance.view'],
-                        ]
+                        ]))
                     ],
                     [
                         'label' => 'Support & Tiket',
@@ -563,6 +566,30 @@ class MenuRegistry
         ];
 
         return self::filterNavigationByPermissions($navigation);
+    }
+
+    private static function shouldShowResellerProfitSharingInPortal(): bool
+    {
+        $svc = app(\App\Services\Keuangan\ResellerProfitSharingService::class);
+        if (!$svc->isEnabled() || $svc->getResellerPortalVisibility() === 'hidden') {
+            return false;
+        }
+
+        $user = auth()->user();
+        if (!$user) {
+            return false;
+        }
+
+        if ($user->hasAnyRole(['administrator', 'superadmin', 'manager'])) {
+            return true;
+        }
+
+        $resellerId = $user->getEffectiveResellerId() ?? ($user->hasRole('reseller') ? (int) $user->id : null);
+        if (!$resellerId) {
+            return false;
+        }
+
+        return $svc->isVisibleToReseller((int) $resellerId);
     }
 
     private static function buildCustomerNavigation(): array

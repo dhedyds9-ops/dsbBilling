@@ -40,6 +40,7 @@ class ResellerProfitSharingService
     {
         return [
             'enabled' => (bool) Setting::getValue(self::PREFIX . '.enabled', false),
+            'reseller_portal_visibility' => (string) Setting::getValue(self::PREFIX . '.reseller_portal_visibility', 'self_only'),
             'cutoff_start_day' => max(1, min(31, (int) Setting::getValue(self::PREFIX . '.cutoff_start_day', 26))),
             'cutoff_end_day' => max(1, min(31, (int) Setting::getValue(self::PREFIX . '.cutoff_end_day', 25))),
             'allocation_mode' => (string) Setting::getValue(self::PREFIX . '.allocation_mode', 'proportional'),
@@ -50,6 +51,77 @@ class ResellerProfitSharingService
             'custom_percents' => (array) Setting::getValue(self::PREFIX . '.custom_percents', []),
             'deduction_rules' => array_values((array) Setting::getValue(self::PREFIX . '.deduction_rules', [])),
         ];
+    }
+
+    public function getResellerPortalVisibility(): string
+    {
+        $val = (string) Setting::getValue(self::PREFIX . '.reseller_portal_visibility', 'self_only');
+        return in_array($val, ['hidden', 'self_only', 'transparent'], true) ? $val : 'self_only';
+    }
+
+    public function isVisibleToReseller(int $resellerId): bool
+    {
+        if (!$this->isEnabled()) {
+            return false;
+        }
+
+        $visibility = $this->getResellerPortalVisibility();
+        if ($visibility === 'hidden') {
+            return false;
+        }
+
+        $settings = $this->getSettings();
+        $participantIds = array_values(array_filter(array_map('intval', (array) ($settings['participant_ids'] ?? []))));
+        if (!empty($participantIds) && !in_array($resellerId, $participantIds, true)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Scope a full calculation result for a Reseller user based on configured privacy mode.
+     */
+    public function scopeCalculationForReseller(array $calc, int $resellerId, ?string $visibility = null): array
+    {
+        $mode = $visibility ?? $this->getResellerPortalVisibility();
+        $scoped = $calc;
+        $scoped['unassigned'] = ['member' => 0.0, 'voucher' => 0.0, 'total' => 0.0];
+        $scoped['excluded_resellers_revenue'] = ['member' => 0.0, 'voucher' => 0.0, 'total' => 0.0];
+
+        if ($mode === 'transparent') {
+            return $scoped;
+        }
+
+        // self_only: only expose this reseller's own row and the shared expenses needed to verify their share
+        $ownRows = array_values(array_filter(
+            $calc['rows'] ?? [],
+            fn (array $row) => (int) ($row['reseller_id'] ?? 0) === $resellerId
+        ));
+
+        $ownRow = $ownRows[0] ?? [
+            'reseller_id' => $resellerId,
+            'reseller_name' => (string) (User::find($resellerId)?->name ?? 'Reseller'),
+            'member_revenue' => 0.0,
+            'voucher_revenue' => 0.0,
+            'total_revenue' => 0.0,
+            'share_percent' => 0.0,
+            'expense_share' => 0.0,
+            'net_amount' => 0.0,
+        ];
+
+        $scoped['rows'] = $ownRows;
+        $scoped['totals'] = [
+            'member_revenue' => round((float) $ownRow['member_revenue'], 2),
+            'voucher_revenue' => round((float) $ownRow['voucher_revenue'], 2),
+            'total_revenue' => round((float) $ownRow['total_revenue'], 2),
+            'total_expense' => round((float) ($calc['totals']['total_expense'] ?? 0), 2),
+            'total_expense_distributed' => round((float) $ownRow['expense_share'], 2),
+            'total_net' => round((float) $ownRow['net_amount'], 2),
+            'total_share_percent' => round((float) $ownRow['share_percent'], 2),
+        ];
+
+        return $scoped;
     }
 
     public function saveSettings(array $input): array
@@ -75,6 +147,9 @@ class ResellerProfitSharingService
 
         $payload = [
             self::PREFIX . '.enabled' => (bool) ($input['enabled'] ?? false),
+            self::PREFIX . '.reseller_portal_visibility' => in_array(($input['reseller_portal_visibility'] ?? 'self_only'), ['hidden', 'self_only', 'transparent'], true)
+                ? ($input['reseller_portal_visibility'] ?? 'self_only')
+                : 'self_only',
             self::PREFIX . '.cutoff_start_day' => max(1, min(31, (int) ($input['cutoff_start_day'] ?? 26))),
             self::PREFIX . '.cutoff_end_day' => max(1, min(31, (int) ($input['cutoff_end_day'] ?? 25))),
             self::PREFIX . '.allocation_mode' => in_array(($input['allocation_mode'] ?? 'proportional'), ['proportional', 'custom_percent'], true)
