@@ -235,6 +235,14 @@ class HotspotPortalController extends Controller
                 $customer = $customerService?->customer ?? $pppoeUser?->customerService?->customer ?? $hotspotUser?->customerService?->customer ?? null;
             }
 
+            if (!$hotspotUser && !$voucher && !$pppoeUser && !$customerService && !$customer) {
+                return $this->jsonResponse([
+                    'code' => 404,
+                    'status' => 'not_found',
+                    'msg' => 'Username atau kode voucher "' . $unique . '" tidak ditemukan.',
+                ], 404);
+            }
+
             // Bersihkan ghost sessions yang tidak memiliki IP dan MAC sama sekali
             try {
                 HotspotActiveSession::where(function($q) {
@@ -455,14 +463,13 @@ class HotspotPortalController extends Controller
                 $customer = Customer::withoutGlobalScopes()->where('user_id', $user->id)->first();
             }
 
-            // 2. Cari Customer langsung (Code, Email, Phone, Name)
+            // 2. Cari Customer langsung (Code, Email, Phone)
             if (!$customer) {
                 $customer = Customer::withoutGlobalScopes()
                     ->where(function ($q) use ($queryLower) {
                         $q->whereRaw('LOWER(code) = ?', [$queryLower])
                           ->orWhereRaw('LOWER(email) = ?', [$queryLower])
-                          ->orWhereRaw('LOWER(phone) = ?', [$queryLower])
-                          ->orWhereRaw('LOWER(name) LIKE ?', ['%' . $queryLower . '%']);
+                          ->orWhereRaw('LOWER(phone) = ?', [$queryLower]);
                     })
                     ->first();
             }
@@ -638,50 +645,79 @@ class HotspotPortalController extends Controller
      */
     public function kickUser(Request $request, SessionKickService $kickService, RouterOSService $routerOS): JsonResponse
     {
-        $username = trim((string)($request->input('username') ?? $request->input('unique') ?? ''));
-        $mac = trim((string)($request->input('mac') ?? $request->input('mac_address') ?? ''));
+        if ($request->isMethod('OPTIONS')) {
+            return $this->jsonResponse(['code' => 200, 'msg' => 'OK']);
+        }
 
-        if ($username === '' && $mac === '') {
+        $username = trim((string)($request->input('username') ?? $request->input('unique') ?? ''));
+        $mac = strtoupper(str_replace('-', ':', trim((string)($request->input('mac') ?? $request->input('mac_address') ?? ''))));
+        if ($mac === '-') {
+            $mac = '';
+        }
+
+        // Username / kode voucher WAJIB diisi: mencegah pemutusan perangkat milik orang lain hanya berbekal MAC.
+        if ($username === '') {
             return $this->jsonResponse([
                 'code' => 400,
                 'status' => 'error',
-                'msg' => 'Username atau MAC address wajib diisi untuk melakukan disconnect/reset.',
+                'msg' => 'Username atau kode voucher wajib diisi untuk melakukan disconnect/reset.',
             ], 400);
+        }
+
+        if ($mac !== '' && !preg_match('/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/', $mac)) {
+            return $this->jsonResponse([
+                'code' => 422,
+                'status' => 'error',
+                'msg' => 'Format MAC address tidak valid.',
+            ], 422);
         }
 
         try {
             $kickedCount = 0;
 
-            // 1. Kick dari database HotspotActiveSession
-            $query = HotspotActiveSession::with('router');
-            if ($username !== '') {
-                $query->where('user', $username);
-            }
+            // 1. Kick sesi Hotspot yang tercatat di database (dibatasi ke MAC jika diberikan)
+            $hsQuery = HotspotActiveSession::with('router')->where('user', $username);
             if ($mac !== '') {
-                $query->where('mac_address', $mac);
+                $hsQuery->whereRaw('UPPER(mac_address) = ?', [$mac]);
             }
-            $activeSessions = $query->get();
-
-            foreach ($activeSessions as $session) {
+            foreach ($hsQuery->get() as $session) {
                 try {
                     $result = $kickService->kickHotspot($session, null);
                     if ($result['success'] ?? false) {
                         $kickedCount++;
                     }
                 } catch (Throwable $e) {
-                    Log::warning('SessionKickService exception: ' . $e->getMessage());
+                    Log::warning('SessionKickService hotspot exception: ' . $e->getMessage());
                 }
             }
 
-            // 2. Disconnect langsung ke semua Router via RouterOS API jika user belum terputus atau sesi tidak di DB
-            if ($username !== '') {
+            // 2. Kick sesi PPPoE milik user yang sama (dibatasi ke MAC/caller-id jika diberikan)
+            if ($mac !== '') {
+                $pppSessions = PppActiveSession::with('router')
+                    ->where('name', $username)
+                    ->whereRaw('UPPER(caller_id) = ?', [$mac])
+                    ->get();
+                foreach ($pppSessions as $session) {
+                    try {
+                        $result = $kickService->kickPppoe($session, null);
+                        if ($result['success'] ?? false) {
+                            $kickedCount++;
+                        }
+                    } catch (Throwable $e) {
+                        Log::warning('SessionKickService pppoe exception: ' . $e->getMessage());
+                    }
+                }
+            }
+
+            // 3. Disconnect langsung ke semua Router via RouterOS API.
+            //    Hanya untuk reset SEMUA sesi (tanpa MAC), karena disconnectHotspotUser memutus seluruh sesi username.
+            if ($mac === '') {
                 $routers = Router::where('is_active', true)->get();
                 foreach ($routers as $router) {
                     try {
                         $driver = $routerOS->getDriver($router);
                         if (method_exists($driver, 'disconnectHotspotUser')) {
-                            $res = $driver->disconnectHotspotUser($username);
-                            if ($res) {
+                            if ($driver->disconnectHotspotUser($username)) {
                                 $kickedCount++;
                             }
                         }
@@ -691,30 +727,38 @@ class HotspotPortalController extends Controller
                 }
             }
 
-            // 3. Bersihkan sesi di database jika tersisa
-            if ($username !== '') {
+            // 4. Bersihkan sesi di database (selalu dibatasi ke username; dan ke MAC jika diberikan)
+            $stopData = [
+                'acct_stop_time' => now(),
+                'acct_terminate_cause' => 'User-Kick-Web',
+            ];
+
+            if ($mac === '') {
                 HotspotActiveSession::where('user', $username)->delete();
                 PppActiveSession::where('name', $username)->delete();
                 OnlineSession::where('username', $username)->delete();
-                RadiusAccounting::where('username', $username)->whereNull('acct_stop_time')->update([
-                    'acct_stop_time' => now(),
-                    'acct_terminate_cause' => 'User-Kick-Web',
-                ]);
-            }
-            if ($mac !== '') {
-                HotspotActiveSession::where('mac_address', $mac)->delete();
-                PppActiveSession::where('caller_id', $mac)->delete();
-                OnlineSession::where('mac_address', $mac)->orWhere('caller_id', $mac)->delete();
-                RadiusAccounting::where('calling_station_id', $mac)->whereNull('acct_stop_time')->update([
-                    'acct_stop_time' => now(),
-                    'acct_terminate_cause' => 'User-Kick-Web',
-                ]);
+                RadiusAccounting::where('username', $username)->whereNull('acct_stop_time')->update($stopData);
+            } else {
+                HotspotActiveSession::where('user', $username)->whereRaw('UPPER(mac_address) = ?', [$mac])->delete();
+                PppActiveSession::where('name', $username)->whereRaw('UPPER(caller_id) = ?', [$mac])->delete();
+                OnlineSession::where('username', $username)
+                    ->where(function ($q) use ($mac) {
+                        $q->whereRaw('UPPER(mac_address) = ?', [$mac])
+                          ->orWhereRaw('UPPER(caller_id) = ?', [$mac]);
+                    })
+                    ->delete();
+                RadiusAccounting::where('username', $username)
+                    ->whereRaw('UPPER(calling_station_id) = ?', [$mac])
+                    ->whereNull('acct_stop_time')
+                    ->update($stopData);
             }
 
             return $this->jsonResponse([
                 'code' => 200,
                 'status' => 'success',
-                'msg' => 'Reset berhasil! Perangkat telah diputuskan. Silahkan coba login kembali.',
+                'msg' => $mac !== ''
+                    ? 'Perangkat ' . $mac . ' berhasil diputuskan. Silahkan coba login kembali.'
+                    : 'Reset berhasil! Perangkat telah diputuskan. Silahkan coba login kembali.',
                 'kicked_sessions' => $kickedCount,
             ]);
         } catch (Throwable $e) {
@@ -722,7 +766,7 @@ class HotspotPortalController extends Controller
             return $this->jsonResponse([
                 'code' => 500,
                 'status' => 'error',
-                'msg' => 'Terjadi kesalahan saat memutus koneksi: ' . $e->getMessage(),
+                'msg' => 'Terjadi kesalahan saat memutus koneksi. Silakan coba lagi.',
             ], 500);
         }
     }
