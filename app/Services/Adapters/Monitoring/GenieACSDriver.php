@@ -17,10 +17,17 @@ class GenieACSDriver
     private string $password = 'admin';
     private int $timeout = 10;
     protected ?string $lastError = null;
+    protected ?int $lastSetTaskStatus = null;
+    protected ?string $lastSetTaskId = null;
 
     public function getLastError(): ?string
     {
         return $this->lastError;
+    }
+
+    public function getLastSetTaskStatus(): ?int
+    {
+        return $this->lastSetTaskStatus;
     }
 
     public function __construct()
@@ -810,6 +817,8 @@ class GenieACSDriver
     public function setParameterValues(string $deviceId, array $keyValuePairs, array $xsdTypeOverrides = []): bool
     {
         $this->lastError = null;
+        $this->lastSetTaskStatus = null;
+        $this->lastSetTaskId = null;
         try {
             $realDeviceId = $this->resolveDeviceId($deviceId);
             $parameterValues = [];
@@ -829,7 +838,7 @@ class GenieACSDriver
                     if ($type === 'xsd:unsignedInt' && str_contains($path, 'SSID')) {
                         $type = 'xsd:string';
                     }
-                    if (str_contains($upperPath, 'VLAN') && !str_contains($upperPath, 'ENABLE') && !is_bool($value)) {
+                    if (str_contains($upperPath, 'VLAN') && !str_contains($upperPath, 'ENABLE') && !str_contains($upperPath, 'MODE') && !is_bool($value) && !is_string($value)) {
                         $type = 'xsd:unsignedInt';
                     }
                     if (str_ends_with($path, '.Mode') && !is_string($value)) {
@@ -845,6 +854,9 @@ class GenieACSDriver
             $response = $this->postTaskWithFallback($realDeviceId, $payload, true);
                 
             if ($response->successful()) {
+                $this->lastSetTaskStatus = $response->status();
+                $json = $response->json();
+                $this->lastSetTaskId = is_array($json) ? ($json['_id'] ?? null) : null;
                 return true;
             }
             $body = (string)$response->body();
@@ -1525,6 +1537,69 @@ JS;
         } catch (Exception) {
             return [];
         }
+    }
+
+    public function getFaults(string $deviceId): array
+    {
+        $realDeviceId = $this->resolveDeviceId($deviceId);
+        $query = urlencode(json_encode(['device' => $realDeviceId]));
+        $url = "{$this->baseUrl}/faults?query={$query}";
+        try {
+            $r = Http::withBasicAuth($this->username, $this->password)->timeout($this->timeout)->get($url);
+            $json = $r->successful() ? $r->json() : [];
+            return is_array($json) ? $json : [];
+        } catch (Exception) {
+            return [];
+        }
+    }
+
+    public function inspectRecentSetFault(string $deviceId, ?int $sinceTimestamp = null, int $waitMs = 2500): ?string
+    {
+        $realDeviceId = $this->resolveDeviceId($deviceId);
+        if (empty($realDeviceId)) {
+            return null;
+        }
+
+        if ($this->lastSetTaskStatus === 202 && !app()->runningUnitTests()) {
+            $this->waitForTasksCompletion($realDeviceId, $waitMs, 500);
+        }
+
+        $tasks = $this->getTasks($realDeviceId);
+        if (is_array($tasks) && array_is_list($tasks)) {
+            foreach ($tasks as $task) {
+                if (!is_array($task)) {
+                    continue;
+                }
+                if ($this->lastSetTaskId && ($task['_id'] ?? null) !== $this->lastSetTaskId) {
+                    continue;
+                }
+                if (!empty($task['fault']) && is_array($task['fault'])) {
+                    $f = $task['fault'];
+                    $code = $f['detail']['FaultCode'] ?? $f['code'] ?? '';
+                    $msg = $f['detail']['FaultString'] ?? $f['message'] ?? $f['faultString'] ?? 'Task ditolak oleh ONT';
+                    return trim("GenieACS Task Fault" . ($code !== '' ? " ({$code})" : '') . ": {$msg}");
+                }
+            }
+        }
+
+        $cutoff = $sinceTimestamp ?? (time() - 15);
+        $faults = $this->getFaults($realDeviceId);
+        foreach ($faults as $fault) {
+            if (!is_array($fault)) {
+                continue;
+            }
+            $ts = !empty($fault['timestamp']) ? strtotime((string) $fault['timestamp']) : null;
+            if ($ts !== null && $ts < $cutoff) {
+                continue;
+            }
+            $code = $fault['detail']['FaultCode'] ?? $fault['code'] ?? '';
+            $msg = $fault['detail']['FaultString'] ?? $fault['message'] ?? $fault['faultString'] ?? '';
+            if ($msg !== '' || $code !== '') {
+                return trim("GenieACS Fault" . ($code !== '' ? " ({$code})" : '') . ": {$msg}");
+            }
+        }
+
+        return null;
     }
 
     public function listProvisions(): array

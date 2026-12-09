@@ -524,4 +524,198 @@ class AcsWanManagerServiceTest extends TestCase
         $this->assertSame(true, $capturedParams["{$vlanTermPath}.Enable"]);
         $this->assertSame('xsd:unsignedInt', $capturedOverrides["{$vlanTermPath}.VLANID"]);
     }
+
+    public function test_parse_and_update_f663nv3a_ct_com_vlan_service_and_lan_bind(): void
+    {
+        $deviceId = 'F814FE-F663NV3A-ZICGA577D0E1';
+        $parentPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.3';
+        $fullPath = "{$parentPath}.WANPPPConnection.1";
+
+        ACSDevice::create([
+            'device_id' => $deviceId,
+            'uuid' => $deviceId,
+            'serial_number' => 'ZICGA577D0E1',
+            'manufacturer' => 'ZICG',
+            'product_class' => 'F663NV3A',
+        ]);
+
+        $ctTree = [
+            '_deviceId' => [
+                '_Manufacturer' => 'ZICG',
+                '_ProductClass' => 'F663NV3A',
+                '_SerialNumber' => 'ZICGA577D0E1',
+            ],
+            'InternetGatewayDevice' => [
+                'LANDevice' => [
+                    '1' => [
+                        'LANEthernetInterfaceConfig' => [
+                            '1' => ['Status' => ['_value' => 'Up']],
+                            '2' => ['Status' => ['_value' => 'Up']],
+                        ],
+                    ],
+                ],
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '3' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'ConnectionType' => ['_value' => 'IP_Routed', '_type' => 'xsd:string', '_writable' => true],
+                                        'NATEnabled' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'Name' => ['_value' => '2_INTERNET_R_VID_200', '_type' => 'xsd:string', '_writable' => true],
+                                        'Username' => ['_value' => 'Sanip_Lela', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_CT-COM_ServiceList' => ['_value' => 'INTERNET', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_CT-COM_LanInterface' => [
+                                            '_value' => 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.2,InternetGatewayDevice.LANDevice.1.WLANConfiguration.1,InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1',
+                                            '_type' => 'xsd:string',
+                                            '_writable' => true,
+                                        ],
+                                        'X_CT-COM_VLANMode' => ['_value' => 'TAG', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_CT-COM_VLANID' => ['_value' => 200, '_type' => 'xsd:unsignedInt', '_writable' => true],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $wans = \App\Services\ACS\AcsTelemetryParser::parseWanTree($ctTree, 'zte');
+        $this->assertCount(1, $wans);
+        $this->assertEquals('INTERNET', $wans[0]['service_list']);
+        $this->assertStringContainsString('LANEthernetInterfaceConfig.2', $wans[0]['port_bind']);
+        $this->assertEquals(200, $wans[0]['vlan']);
+
+        $bindings = \App\Services\ACS\AcsPortBindingEngine::discover($ctTree, $wans, 'zte');
+        $this->assertTrue($bindings['ports']['LAN1']['is_bound']);
+        $this->assertTrue($bindings['ports']['LAN2']['is_bound']);
+
+        $this->driverMock->shouldReceive('resolveDeviceId')->with($deviceId)->andReturn($deviceId);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($ctTree);
+
+        $capturedParams = null;
+        $capturedOverrides = null;
+        $this->driverMock->shouldReceive('setParameterValues')
+            ->once()
+            ->with(
+                $deviceId,
+                Mockery::on(function ($p) use (&$capturedParams) {
+                    $capturedParams = $p;
+                    return true;
+                }),
+                Mockery::on(function ($o) use (&$capturedOverrides) {
+                    $capturedOverrides = $o;
+                    return true;
+                })
+            )
+            ->andReturn(true);
+
+        $this->driverMock->shouldReceive('refreshObject')->with($deviceId, $parentPath)->andReturn(true);
+
+        $res = $this->service->updateWanConnection($deviceId, $fullPath, [
+            'mode' => 'pppoe_route',
+            'vlan_enabled' => true,
+            'vlan_id' => 20,
+            'service_list' => 'INTERNET',
+            'nat_enabled' => true,
+            'username' => 'Sanip_Lela',
+            'bind_lan' => [1, 2],
+            'bind_wlan' => [1],
+        ], $this->user->id);
+
+        $this->assertTrue($res['success']);
+        $this->assertSame(20, $capturedParams["{$fullPath}.X_CT-COM_VLANID"]);
+        $this->assertSame('TAG', $capturedParams["{$fullPath}.X_CT-COM_VLANMode"]);
+        $this->assertSame('INTERNET', $capturedParams["{$fullPath}.X_CT-COM_ServiceList"]);
+        $this->assertArrayHasKey("{$fullPath}.X_CT-COM_LanInterface", $capturedParams);
+        $this->assertArrayNotHasKey("{$fullPath}.X_ZTE-COM_VLANID", $capturedParams);
+        $this->assertArrayNotHasKey("{$fullPath}.X_ZTE-COM_VLANEnable", $capturedParams);
+    }
+
+    public function test_http_202_with_genieacs_fault_triggers_recreate_fallback(): void
+    {
+        $deviceId = 'F814FE-F663NV3A-ZICGA577FAULT';
+        $parentPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.3';
+        $fullPath = "{$parentPath}.WANPPPConnection.1";
+
+        ACSDevice::create([
+            'device_id' => $deviceId,
+            'uuid' => $deviceId,
+            'serial_number' => 'ZICGA577FAULT',
+            'manufacturer' => 'ZICG',
+            'product_class' => 'F663NV3A',
+        ]);
+
+        $tree = [
+            '_deviceId' => [
+                '_Manufacturer' => 'ZICG',
+                '_ProductClass' => 'F663NV3A',
+                '_SerialNumber' => 'ZICGA577FAULT',
+            ],
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '3' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'X_CT-COM_ServiceList' => ['_value' => 'INTERNET', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_CT-COM_VLANID' => ['_value' => 200, '_type' => 'xsd:unsignedInt', '_writable' => true],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $recreateProvisionCalled = false;
+        \Illuminate\Support\Facades\Http::fake([
+            '*/devices?query=*' => \Illuminate\Support\Facades\Http::response([array_merge($tree, ['_id' => $deviceId])], 200),
+            '*/devices/*/tasks?connection_request' => function (\Illuminate\Http\Client\Request $request) {
+                $body = $request->data();
+                if (($body['name'] ?? '') === 'setParameterValues') {
+                    return \Illuminate\Support\Facades\Http::response(['_id' => 'task_set_202'], 202);
+                }
+                return \Illuminate\Support\Facades\Http::response(['_id' => 'task_other_200'], 200);
+            },
+            '*/devices/*/tasks' => \Illuminate\Support\Facades\Http::response([
+                [
+                    '_id' => 'task_set_202',
+                    'name' => 'setParameterValues',
+                    'fault' => [
+                        'code' => 'cwmp.9008',
+                        'message' => 'Attempt to set a non-writable parameter',
+                    ],
+                ],
+            ], 200),
+            '*/faults*' => \Illuminate\Support\Facades\Http::response([], 200),
+            '*/provisions/*' => function (\Illuminate\Http\Client\Request $request) use (&$recreateProvisionCalled) {
+                if (str_contains($request->url(), 'temp_recreate_wan_')) {
+                    $recreateProvisionCalled = true;
+                }
+                return \Illuminate\Support\Facades\Http::response('', 200);
+            },
+        ]);
+
+        $realDriver = new GenieACSDriver();
+        $realService = new AcsWanManagerService($realDriver);
+
+        $res = $realService->updateWanConnection($deviceId, $fullPath, [
+            'mode' => 'pppoe_route',
+            'vlan_enabled' => true,
+            'vlan_id' => 20,
+            'service_list' => 'INTERNET',
+            'nat_enabled' => true,
+            'username' => 'Sanip_Lela',
+        ], $this->user->id);
+
+        $this->assertTrue($res['success']);
+        $this->assertTrue($recreateProvisionCalled);
+        $this->assertStringContainsString('buat ulang WAN', $res['message']);
+    }
 }

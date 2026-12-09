@@ -215,11 +215,56 @@ class AcsWanManagerService
 
     private function dispatchSetParameters(string $realDeviceId, array $parameters, array $xsdTypeOverrides = []): bool
     {
-        if (empty($xsdTypeOverrides)) {
-            return $this->driver->setParameterValues($realDeviceId, $parameters);
+        $sinceEpoch = time() - 2;
+        $ok = empty($xsdTypeOverrides)
+            ? $this->driver->setParameterValues($realDeviceId, $parameters)
+            : $this->driver->setParameterValues($realDeviceId, $parameters, $xsdTypeOverrides);
+
+        if ($ok && !($this->driver instanceof \Mockery\MockInterface) && method_exists($this->driver, 'inspectRecentSetFault')) {
+            $fault = $this->driver->inspectRecentSetFault($realDeviceId, $sinceEpoch);
+            if ($fault !== null) {
+                throw new Exception($fault);
+            }
         }
 
-        return $this->driver->setParameterValues($realDeviceId, $parameters, $xsdTypeOverrides);
+        return $ok;
+    }
+
+    private function resolveVlanModeWriteValue(array $node, bool $enableVlan, ?int $currentVlan): mixed
+    {
+        $type = $node['_type'] ?? null;
+        $cur = $node['_value'] ?? null;
+
+        if ($type === 'xsd:string' || is_string($cur)) {
+            $curStr = trim((string) $cur);
+            $upper = strtoupper($curStr);
+            if ($enableVlan) {
+                if (in_array($upper, ['TAG', 'TAGGED', 'ENABLE'], true)) {
+                    return $curStr;
+                }
+                if (str_contains($upper, 'UNTAG')) {
+                    return str_contains($curStr, 'Untag') ? (str_contains($curStr, 'Untagged') ? 'Tagged' : 'Tag') : 'TAG';
+                }
+                return 'TAG';
+            }
+
+            if (in_array($upper, ['UNTAG', 'UNTAGGED', 'TRANSPARENT', 'NONE', 'DISABLE'], true)) {
+                return $curStr;
+            }
+            if (str_contains($upper, 'TAG')) {
+                return str_contains($curStr, 'Tag') ? (str_contains($curStr, 'Tagged') ? 'Untagged' : 'Untag') : 'UNTAG';
+            }
+            return 'UNTAG';
+        }
+
+        if ($enableVlan) {
+            if ($currentVlan !== null && $currentVlan > 0 && is_numeric($cur) && (int) $cur > 0) {
+                return (int) $cur;
+            }
+            return 2;
+        }
+
+        return is_numeric($cur) && (int) $cur === 0 ? 0 : 1;
     }
 
     private function detectCurrentVlanFromTree(array $params, string $fullPath, string $parentPath): ?int
@@ -237,15 +282,24 @@ class AcsWanManagerService
 
         $vlanPaths = [
             "{$fullPath}.VLANID",
+            "{$fullPath}.VLANIDMark",
             "{$fullPath}.X_ZTE-COM_VLANID",
+            "{$fullPath}.X_ZTE-COM_VLANIDMark",
             "{$fullPath}.X_HW_VLAN",
             "{$fullPath}.X_CT-COM_VLANIDMark",
+            "{$fullPath}.X_CT-COM_VLANID",
             "{$parentPath}.WANEthernetLinkConfig.X_HW_VLAN",
             "{$parentPath}.WANEthernetLinkConfig.VLANIDMark",
+            "{$parentPath}.WANEthernetLinkConfig.VLANID",
+            "{$parentPath}.WANEthernetLinkConfig.X_CT-COM_VLANIDMark",
             "{$parentPath}.X_FH_WANGponLinkConfig.VLANIDMark",
             "{$parentPath}.X_FH_WANGponLinkConfig.VLANID",
             "{$parentPath}.X_ZTE-COM_VLANID",
+            "{$parentPath}.X_ZTE-COM_VLANIDMark",
             "{$parentPath}.X_CT-COM_WANGponLinkConfig.VLANIDMark",
+            "{$parentPath}.X_CT-COM_WANGponLinkConfig.VLANID",
+            "{$parentPath}.X_CT-COM_VLANIDMark",
+            "{$parentPath}.X_CT-COM_VLANID",
             "{$parentPath}.VLANID",
         ];
 
@@ -269,7 +323,8 @@ class AcsWanManagerService
         string $fullPath,
         string $parentPath,
         array $data,
-        string $vendor
+        string $vendor,
+        array $params = []
     ): bool {
         $isFiberHome = str_contains($vendor, 'fiberhome');
         $isZte = str_contains($vendor, 'zte');
@@ -312,6 +367,38 @@ class AcsWanManagerService
         $wdParts = explode('.', $parentPath);
         $wdIdx = end($wdParts) ?: '1';
         $wanName = "{$wdIdx}_" . strtoupper(explode(',', $serviceVal)[0] ?? 'INTERNET') . '_' . (str_contains($connType, 'Bridged') ? 'B' : 'R') . "_VID_{$vlanId}";
+        $useCtComVlan = $this->pathExistsInTree($params, "{$fullPath}.X_CT-COM_VLANID")
+            || $this->pathExistsInTree($params, "{$fullPath}.X_CT-COM_VLANIDMark")
+            || $this->pathExistsInTree($params, "{$fullPath}.X_CT-COM_VLANMode")
+            || $this->pathExistsInTree($params, "{$fullPath}.X_CT-COM_LanInterface")
+            || $this->pathExistsInTree($params, "{$parentPath}.X_CT-COM_WANGponLinkConfig.VLANIDMark");
+        $useCtComVlanJs = $useCtComVlan ? 'true' : 'false';
+        $ctLeavesJs = [];
+        if ($useCtComVlan) {
+            if ($this->pathExistsInTree($params, "{$fullPath}.X_CT-COM_ServiceList")) {
+                $ctLeavesJs[] = "declare(pppPath + \".X_CT-COM_ServiceList\", {value: now}, {value: \"{$escapedService}\"});";
+            }
+            if ($escapedBind !== '' && $this->pathExistsInTree($params, "{$fullPath}.X_CT-COM_LanInterface")) {
+                $ctLeavesJs[] = "declare(pppPath + \".X_CT-COM_LanInterface\", {value: now}, {value: \"{$escapedBind}\"});";
+            }
+            $ctVlanTarget = ($vlanEnabled && $vlanId > 0) ? $vlanId : 0;
+            foreach (["{$fullPath}.X_CT-COM_VLANIDMark", "{$fullPath}.X_CT-COM_VLANID"] as $ctPath) {
+                if ($this->pathExistsInTree($params, $ctPath)) {
+                    $leaf = str_replace($fullPath . '.', '', $ctPath);
+                    $ctLeavesJs[] = "declare(pppPath + \".{$leaf}\", {value: now}, {value: {$ctVlanTarget}});";
+                }
+            }
+            if ($this->pathExistsInTree($params, "{$parentPath}.X_CT-COM_WANGponLinkConfig.VLANIDMark")) {
+                $ctLeavesJs[] = "declare(basePath + \".X_CT-COM_WANGponLinkConfig.VLANIDMark\", {value: now}, {value: {$ctVlanTarget}});";
+            }
+            if ($this->pathExistsInTree($params, "{$fullPath}.X_CT-COM_VLANMode")) {
+                $modeNode = $this->getParamNode($params, "{$fullPath}.X_CT-COM_VLANMode") ?? [];
+                $resolvedMode = $this->resolveVlanModeWriteValue($modeNode, ($vlanEnabled && $vlanId > 0), null);
+                $modeJsVal = is_string($resolvedMode) ? ('"' . addslashes($resolvedMode) . '"') : (int) $resolvedMode;
+                $ctLeavesJs[] = "declare(pppPath + \".X_CT-COM_VLANMode\", {value: now}, {value: {$modeJsVal}});";
+            }
+        }
+        $ctScriptBlock = implode("\n        ", $ctLeavesJs);
 
         $credScript = '';
         if ($mode === 'pppoe_route' && $username !== '') {
@@ -359,18 +446,23 @@ if ("{$vendor}".includes("fiberhome")) {
         declare(basePath + ".WANEthernetLinkConfig.Mode", {value: now}, {value: 1});
     }
 } else if ("{$vendor}".includes("zte")) {
-    declare(pppPath + ".{$zteWan['service_list_param']}", {value: now}, {value: "{$escapedService}"});
-    if ("{$escapedBind}" !== "") {
-        declare(pppPath + ".{$zteWan['port_bind_alias_param']}", {value: now}, {value: "{$escapedBind}"});
-        declare(pppPath + ".{$zteWan['port_bind_param']}", {value: now}, {value: "{$escapedBind}"});
-    }
-    if ({$vlanEnabledStr} && {$vlanId} > 0) {
-        declare(pppPath + ".{$zteWan['vlan_param']}", {value: now}, {value: {$vlanId}});
-        declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, {value: 1});
-        declare(basePath + ".{$zteWan['vlan_param']}", {value: now}, {value: {$vlanId}});
+    let isCtVlan = {$useCtComVlanJs};
+    if (isCtVlan) {
+        {$ctScriptBlock}
     } else {
-        declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, {value: 0});
-        declare(pppPath + ".{$zteWan['vlan_param']}", {value: now}, {value: 0});
+        declare(pppPath + ".{$zteWan['service_list_param']}", {value: now}, {value: "{$escapedService}"});
+        if ("{$escapedBind}" !== "") {
+            declare(pppPath + ".{$zteWan['port_bind_alias_param']}", {value: now}, {value: "{$escapedBind}"});
+            declare(pppPath + ".{$zteWan['port_bind_param']}", {value: now}, {value: "{$escapedBind}"});
+        }
+        if ({$vlanEnabledStr} && {$vlanId} > 0) {
+            declare(pppPath + ".{$zteWan['vlan_param']}", {value: now}, {value: {$vlanId}});
+            declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, 1);
+            declare(basePath + ".{$zteWan['vlan_param']}", {value: now}, {value: {$vlanId}});
+        } else {
+            declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, {value: 0});
+            declare(pppPath + ".{$zteWan['vlan_param']}", {value: now}, {value: 0});
+        }
     }
 } else {
     if ({$vlanEnabledStr} && {$vlanId} > 0) {
@@ -1036,11 +1128,23 @@ JS;
             if ($isFiberHome) {
                 $svcCandidates = ["{$fullPath}.{$fhWan['service_list_param']}"];
             } elseif ($isZte) {
-                $svcCandidates = ["{$fullPath}.{$zteWan['service_list_param']}"];
+                $svcCandidates = [
+                    "{$fullPath}.{$zteWan['service_list_param']}",
+                    "{$fullPath}.X_CT-COM_ServiceList",
+                    "{$fullPath}.X_CT-COM_SERVICELIST",
+                    "{$fullPath}.ServiceList",
+                ];
             } elseif ($isHuawei) {
                 $svcCandidates = [
                     "{$fullPath}.{$hwWan['service_list_alias_param']}",
                     "{$fullPath}.{$hwWan['service_list_param']}",
+                ];
+            } else {
+                $svcCandidates = [
+                    "{$fullPath}.X_CT-COM_ServiceList",
+                    "{$fullPath}.X_ZTE-COM_ServiceList",
+                    "{$fullPath}.X_FH_ServiceList",
+                    "{$fullPath}.ServiceList",
                 ];
             }
 
@@ -1068,7 +1172,18 @@ JS;
                 $bindCandidates = [
                     "{$fullPath}.{$zteWan['port_bind_alias_param']}",
                     "{$fullPath}.X_ZTE-COM_LANInterface",
+                    "{$fullPath}.X_CT-COM_LanInterface",
+                    "{$fullPath}.X_CT-COM_LANInterface",
+                    "{$fullPath}.LanInterface",
+                    "{$fullPath}.LANInterface",
                     "{$fullPath}.{$zteWan['port_bind_param']}",
+                ];
+            } else {
+                $bindCandidates = [
+                    "{$fullPath}.X_CT-COM_LanInterface",
+                    "{$fullPath}.X_ZTE-COM_LanInterface",
+                    "{$fullPath}.LanInterface",
+                    "{$fullPath}.X_FH_LanInterface",
                 ];
             }
 
@@ -1125,10 +1240,22 @@ JS;
                 $vlanCandidatePairs = [
                     "{$fullPath}.{$zteWan['vlan_param']}" => $vlanId,
                     "{$fullPath}.{$zteWan['vlan_enable_param']}" => 1,
-                    "{$parentPath}.{$zteWan['vlan_param']}" => $vlanId,
-                    "{$parentPath}.X_CT-COM_VLANIDMark" => $vlanId,
+                    "{$fullPath}.X_ZTE-COM_VLANIDMark" => $vlanId,
+                    "{$fullPath}.X_CT-COM_VLANIDMark" => $vlanId,
+                    "{$fullPath}.X_CT-COM_VLANID" => $vlanId,
+                    "{$fullPath}.X_CT-COM_VLANEnable" => true,
                     "{$fullPath}.VLANID" => $vlanId,
+                    "{$fullPath}.VLANIDMark" => $vlanId,
                     "{$fullPath}.VLANEnable" => true,
+                    "{$parentPath}.{$zteWan['vlan_param']}" => $vlanId,
+                    "{$parentPath}.X_ZTE-COM_VLANIDMark" => $vlanId,
+                    "{$parentPath}.X_CT-COM_VLANIDMark" => $vlanId,
+                    "{$parentPath}.X_CT-COM_VLANID" => $vlanId,
+                    "{$parentPath}.X_CT-COM_WANGponLinkConfig.VLANIDMark" => $vlanId,
+                    "{$parentPath}.X_CT-COM_WANGponLinkConfig.VLANID" => $vlanId,
+                    "{$parentPath}.WANEthernetLinkConfig.VLANIDMark" => $vlanId,
+                    "{$parentPath}.WANEthernetLinkConfig.X_CT-COM_VLANIDMark" => $vlanId,
+                    "{$parentPath}.VLANID" => $vlanId,
                 ];
                 $fallbackVlanPairs = [
                     "{$fullPath}.{$zteWan['vlan_param']}" => $vlanId,
@@ -1155,9 +1282,14 @@ JS;
                     "{$parentPath}.WANEthernetLinkConfig.Mode" => 2,
                     "{$fullPath}.{$zteWan['vlan_param']}" => $vlanId,
                     "{$fullPath}.{$zteWan['vlan_enable_param']}" => 1,
+                    "{$fullPath}.X_CT-COM_VLANIDMark" => $vlanId,
+                    "{$fullPath}.X_CT-COM_VLANID" => $vlanId,
+                    "{$fullPath}.X_CT-COM_VLANEnable" => true,
+                    "{$parentPath}.X_CT-COM_WANGponLinkConfig.VLANIDMark" => $vlanId,
                     "{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}" => $vlanId,
                     "{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_write_param']}" => $vlanId,
                     "{$fullPath}.VLANID" => $vlanId,
+                    "{$fullPath}.VLANIDMark" => $vlanId,
                     "{$fullPath}.VLANEnable" => true,
                     "{$parentPath}.VLANID" => $vlanId,
                 ];
@@ -1185,8 +1317,15 @@ JS;
                 $vlanCandidatePairs = [
                     "{$fullPath}.{$zteWan['vlan_enable_param']}" => 0,
                     "{$fullPath}.{$zteWan['vlan_param']}" => 0,
+                    "{$fullPath}.X_ZTE-COM_VLANIDMark" => 0,
+                    "{$fullPath}.X_CT-COM_VLANEnable" => false,
+                    "{$fullPath}.X_CT-COM_VLANIDMark" => 0,
+                    "{$fullPath}.X_CT-COM_VLANID" => 0,
                     "{$parentPath}.{$zteWan['vlan_param']}" => 0,
                     "{$parentPath}.X_CT-COM_VLANIDMark" => 0,
+                    "{$parentPath}.X_CT-COM_VLANID" => 0,
+                    "{$parentPath}.X_CT-COM_WANGponLinkConfig.VLANIDMark" => 0,
+                    "{$parentPath}.WANEthernetLinkConfig.VLANIDMark" => 0,
                     "{$fullPath}.VLANEnable" => false,
                     "{$fullPath}.VLANID" => 0,
                 ];
@@ -1210,6 +1349,9 @@ JS;
                 $vlanCandidatePairs = [
                     "{$fullPath}.VLANEnable" => false,
                     "{$fullPath}.VLANID" => 0,
+                    "{$fullPath}.X_CT-COM_VLANEnable" => false,
+                    "{$fullPath}.X_CT-COM_VLANIDMark" => 0,
+                    "{$fullPath}.X_CT-COM_VLANID" => 0,
                     "{$parentPath}.WANEthernetLinkConfig.{$hwWan['vlan_param']}" => 0,
                     "{$parentPath}.WANEthernetLinkConfig.Mode" => 1,
                     "{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}" => 0,
@@ -1238,6 +1380,23 @@ JS;
             }
         }
 
+        if (!$isTr181) {
+            foreach ([
+                "{$fullPath}.X_CT-COM_VLANMode",
+                "{$fullPath}.X_ZTE-COM_VLANMode",
+                "{$fullPath}.VLANMode",
+            ] as $vmp) {
+                $vmNode = $this->getParamNode($params, $vmp);
+                if ($vmNode !== null) {
+                    $existingVlanPaths[] = $vmp;
+                    $resolvedMode = $this->resolveVlanModeWriteValue($vmNode, ($vlanEnabled && $vlanId > 0), $currentVlan);
+                    if ($addIfAllowed($vmp, $resolvedMode)) {
+                        $writtenVlanPaths[] = $vmp;
+                    }
+                }
+            }
+        }
+
         $vlanLockedReadOnly = (!empty($existingVlanPaths) && empty($writtenVlanPaths));
 
         if (empty($existingVlanPaths)) {
@@ -1253,7 +1412,7 @@ JS;
             $expectedParams["{$fullPath}.Username"] = trim((string)$data['username']);
         }
         foreach ($writtenVlanPaths as $wvp) {
-            if (!str_ends_with($wvp, '.Mode') && !str_contains(strtoupper($wvp), 'ENABLE')) {
+            if (!str_ends_with($wvp, '.Mode') && !str_contains(strtoupper($wvp), 'ENABLE') && !str_contains(strtoupper($wvp), 'VLANMODE')) {
                 $expectedParams[$wvp] = ($vlanEnabled && $vlanId > 0) ? $vlanId : 0;
                 break;
             }
@@ -1282,6 +1441,7 @@ JS;
                 $parentPath,
                 $data,
                 $vendor,
+                $params,
                 $parameters,
                 $xsdTypeOverrides,
                 $writtenVlanPaths,
@@ -1292,7 +1452,7 @@ JS;
                 $recreateIfLocked
             ) {
                 if ($vlanLockedReadOnly && $vlanChanged && !$isTr069 && !$isTr181 && $recreateIfLocked) {
-                    $recreated = $this->recreateWanViaProvision($realDeviceId, $fullPath, $parentPath, $data, $vendor);
+                    $recreated = $this->recreateWanViaProvision($realDeviceId, $fullPath, $parentPath, $data, $vendor, $params);
                     return [
                         'success' => $recreated,
                         'message' => $recreated
@@ -1326,7 +1486,7 @@ JS;
 
                     // Stage 3: Safe recreate via single atomic GenieACS Provision for locked non-TR069 WANs
                     if ($vlanChanged && !$isTr069 && !$isTr181 && $recreateIfLocked) {
-                        $recreated = $this->recreateWanViaProvision($realDeviceId, $fullPath, $parentPath, $data, $vendor);
+                        $recreated = $this->recreateWanViaProvision($realDeviceId, $fullPath, $parentPath, $data, $vendor, $params);
                         if ($recreated) {
                             return [
                                 'success' => true,

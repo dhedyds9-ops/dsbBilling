@@ -1453,10 +1453,14 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
             }
 
             if ($res['success']) {
-                session()->flash('success', $res['message']);
                 $this->cachedDeviceParams = null;
                 $this->closeWanModal();
                 $this->loadDeviceStatus();
+                if (($res['status'] ?? null) === 'pending_verification' && !empty($res['mismatches'])) {
+                    session()->flash('warning', $res['message'] . ' Nilai pada ONT belum berubah saat dicek — klik Summon lalu Refresh beberapa detik lagi.');
+                } else {
+                    session()->flash('success', $res['message']);
+                }
             } else {
                 session()->flash('error', $res['message']);
             }

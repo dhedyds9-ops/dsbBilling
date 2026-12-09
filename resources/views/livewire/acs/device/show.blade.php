@@ -6,6 +6,18 @@
             <span>{{ session('success') }}</span>
         </div>
     @endif
+    @if(session('warning'))
+        <div class="flex items-center gap-2.5 px-3 sm:px-4 py-2.5 sm:py-3 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-xl text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-medium">
+            <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:18px">warning</span>
+            <span>{{ session('warning') }}</span>
+        </div>
+    @endif
+    @if(session('info'))
+        <div class="flex items-center gap-2.5 px-3 sm:px-4 py-2.5 sm:py-3 bg-sky-50 dark:bg-sky-900/30 border border-sky-200 dark:border-sky-800 rounded-xl text-sky-800 dark:text-sky-300 text-xs sm:text-sm font-medium">
+            <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:18px">info</span>
+            <span>{{ session('info') }}</span>
+        </div>
+    @endif
     @if(session('error') && !$showWanModal && !$showWifiModal && !$showPppoeModal && !$showSuperadminModal)
         <div class="flex items-center gap-2.5 px-3 sm:px-4 py-2.5 sm:py-3 bg-red-50 dark:bg-red-900/30 border border-red-200 rounded-xl text-red-700 text-xs sm:text-sm font-medium">
             <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:18px">error</span>

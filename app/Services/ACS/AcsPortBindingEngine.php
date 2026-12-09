@@ -135,7 +135,7 @@ class AcsPortBindingEngine
         // 3b. Scan direct parameter tree for vendor inline binding if not yet resolved from $wans
         $flat = AcsTelemetryParser::flatten($params);
         foreach ($flat as $k => $v) {
-            if ((str_contains($k, 'LANBIND') || str_contains($k, 'LanInterface') || str_contains($k, 'PortBind')) && is_scalar($v) && !empty($v)) {
+            if ((stripos($k, 'LANBIND') !== false || stripos($k, 'LanInterface') !== false || stripos($k, 'PortBind') !== false) && is_scalar($v) && !empty($v)) {
                 $bindStr = (string)$v;
                 $pathPrefix = substr($k, 0, strrpos($k, '.'));
                 $matchedWan = null;
@@ -147,11 +147,16 @@ class AcsPortBindingEngine
                     }
                 }
                 $wanName = $matchedWan['name'] ?? ($flat["{$pathPrefix}.Name"] ?? ($flat["{$pathPrefix}._name"] ?? 'WAN'));
-                $vlan = $matchedWan['vlan_id'] ?? ($matchedWan['vlan'] ?? ($flat["{$pathPrefix}.X_HW_VLAN"] ?? ($flat["{$pathPrefix}.X_ZTE-COM_VLANID"] ?? ($flat["{$pathPrefix}.VLANIDMark"] ?? null))));
+                $vlan = $matchedWan['vlan_id'] ?? ($matchedWan['vlan'] ?? ($flat["{$pathPrefix}.X_HW_VLAN"] ?? ($flat["{$pathPrefix}.X_ZTE-COM_VLANID"] ?? ($flat["{$pathPrefix}.X_CT-COM_VLANIDMark"] ?? ($flat["{$pathPrefix}.X_CT-COM_VLANID"] ?? ($flat["{$pathPrefix}.VLANIDMark"] ?? ($flat["{$pathPrefix}.VLANID"] ?? null)))))));
 
                 foreach ($ports as $portKey => &$port) {
                     $i = $port['index'];
-                    if (stripos($bindStr, "LAN{$i}") !== false || stripos($bindStr, "eth{$i}") !== false) {
+                    if (
+                        stripos($bindStr, "LAN{$i}") !== false
+                        || stripos($bindStr, "LANEthernetInterfaceConfig.{$i}") !== false
+                        || stripos($bindStr, "Ethernet.Interface.{$i}") !== false
+                        || stripos($bindStr, "eth{$i}") !== false
+                    ) {
                         $port['is_bound'] = true;
                         $port['binding_status'] = 'Bound';
                         $port['bound_wan'] = $wanName;
