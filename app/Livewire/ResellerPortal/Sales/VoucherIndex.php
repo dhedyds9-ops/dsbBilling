@@ -9,6 +9,7 @@ use App\Exports\Templates\VoucherTemplateExport;
 use App\Imports\VoucherImport;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use App\Traits\HandlesExcelImport;
 use Maatwebsite\Excel\Facades\Excel;
 use Livewire\WithFileUploads;
 use Src\Domain\Voucher\Actions\ManageVoucherAction;
@@ -18,6 +19,7 @@ use Throwable;
 class VoucherIndex extends \App\Livewire\ISP\BaseNetworkComponent
 {
     use WithFileUploads;
+    use HandlesExcelImport;
 
     public bool $showTrashed = false;
     public array $selectedIds = [];
@@ -266,35 +268,11 @@ class VoucherIndex extends \App\Livewire\ISP\BaseNetworkComponent
 
     public function import()
     {
-        $this->validate([
-            'importFile' => 'required|file|mimes:xlsx,xls,csv|max:10240',
-        ]);
-
-        try {
-            Log::info('Importing vouchers', ['user_id' => auth()->user()->getEffectiveResellerId()]);
-
-            Excel::import(new VoucherImport(auth()->user()), $this->importFile);
-
-            Log::info('Vouchers imported successfully');
-
-            if (session()->has('import_result')) {
-                session()->flash('success', session('import_result'));
-            } else {
-                session()->flash('success', 'Voucher berhasil diimpor!');
-            }
-            $this->closeImportModal();
-
-        } catch (\Maatwebsite\Excel\Validators\ValidationException $e) {
-            $failures = $e->failures();
-            $errors = [];
-            foreach ($failures as $failure) {
-                $errors[] = "Baris {$failure->row()}: " . implode(', ', $failure->errors());
-            }
-            session()->flash('error', 'Gagal mengimpor: ' . implode('; ', $errors));
-        } catch (Throwable $e) {
-            Log::error('Import failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
-            session()->flash('error', 'Gagal mengimpor: ' . $e->getMessage());
-        }
+        $this->executeExcelImport(
+            new VoucherImport(auth()->user()),
+            'Voucher berhasil diimpor!',
+            'Reseller Vouchers import'
+        );
     }
 
         public function generate(\Src\Domain\Voucher\Actions\GenerateVoucherAction $action)

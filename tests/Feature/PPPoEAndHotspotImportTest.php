@@ -4,9 +4,13 @@ namespace Tests\Feature;
 
 use App\Imports\HotspotUserImport;
 use App\Imports\PPPoEUserImport;
+use App\Imports\VoucherImport;
 use App\Models\ISP\HotspotUser;
 use App\Models\ISP\PPPoEUser;
+use App\Models\ISP\Router;
 use App\Models\ISP\ServiceProfile;
+use App\Models\ISP\Voucher;
+use App\Models\ISP\VoucherPool;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
@@ -196,5 +200,105 @@ class PPPoEAndHotspotImportTest extends TestCase
             'username' => 'hs_repeat',
             'password' => 'new_hs_pass_updated',
         ]);
+    }
+
+    public function test_pppoe_import_restores_soft_deleted_user_and_allows_multi_service_same_customer_without_phone(): void
+    {
+        $importer = new PPPoEUserImport($this->adminUser);
+
+        $importer->collection(new Collection([
+            [
+                'username' => 'pppoe_soft_del',
+                'password' => 'awal123',
+                'nama_pelanggan' => 'Pak Multi',
+                'paket_langganan' => 'Paket Home 20 Mbps',
+            ],
+        ]));
+
+        $user = PPPoEUser::where('username', 'pppoe_soft_del')->firstOrFail();
+        $user->delete();
+        $this->assertSoftDeleted('pppoe_users', ['id' => $user->id]);
+
+        // Re-import soft-deleted username + 2nd line for same customer without phone
+        $importer->collection(new Collection([
+            [
+                'username' => 'pppoe_soft_del',
+                'password' => 'pulih456',
+                'nama_pelanggan' => 'Pak Multi',
+                'paket_langganan' => 'Paket Home 20 Mbps',
+            ],
+            [
+                'username' => 'pppoe_line_2',
+                'password' => 'line2pass',
+                'nama_pelanggan' => 'Pak Multi',
+                'phone' => '',
+                'paket_langganan' => 'Paket Home 20 Mbps',
+            ],
+        ]));
+
+        $this->assertDatabaseHas('pppoe_users', [
+            'username' => 'pppoe_soft_del',
+            'password' => 'pulih456',
+            'deleted_at' => null,
+        ]);
+        $this->assertDatabaseHas('pppoe_users', [
+            'username' => 'pppoe_line_2',
+            'deleted_at' => null,
+        ]);
+    }
+
+    public function test_voucher_import_creates_default_pool_normalizes_headers_and_avoids_nas_fk_mismatch(): void
+    {
+        Router::create([
+            'code' => 'RTR-PUSAT',
+            'name' => 'CCR1009-Pusat',
+            'ip_address' => '10.10.10.1',
+            'username' => 'api',
+            'password' => 'secret',
+            'status' => 'active',
+        ]);
+
+        $voucherProfile = ServiceProfile::create([
+            'service_profile_type_id' => $this->hotspotProfile->service_profile_type_id,
+            'code' => 'PKG-VCH-1D',
+            'name' => 'Voucher 1 Hari',
+            'service_type' => 'voucher',
+            'base_price' => 5000,
+            'is_active' => true,
+        ]);
+
+        $importer = new VoucherImport($this->adminUser);
+
+        // Baris 1: tanpa kolom pool & router ada di tabel routers tapi tidak di nas_devices
+        // Baris 2: header kapital/spasi + pool eksplisit
+        $importer->collection(new Collection([
+            [
+                'Kode Voucher' => 'VCH-AUTO-01',
+                'Paket' => 'Voucher 1 Hari',
+                'Router' => 'CCR1009-Pusat',
+            ],
+            [
+                'username' => 'VCH-POOL-02',
+                'profile' => 'voucher1hari',
+                'batch' => 'Batch Warung A',
+                'validity_days' => '1',
+                'status' => 'available',
+            ],
+        ]));
+
+        $this->assertDatabaseHas('vouchers', [
+            'code' => 'VCH-AUTO-01',
+            'service_profile_id' => $voucherProfile->id,
+            'nas_device_id' => null,
+        ]);
+        $this->assertDatabaseHas('vouchers', [
+            'code' => 'VCH-POOL-02',
+            'service_profile_id' => $voucherProfile->id,
+        ]);
+        $this->assertNotNull(VoucherPool::where('name', 'Batch Warung A')->first());
+        $this->assertNotNull(VoucherPool::where('name', 'Import Voucher - Voucher 1 Hari')->first());
+
+        $v = Voucher::where('code', 'VCH-AUTO-01')->firstOrFail();
+        $this->assertNotNull($v->voucher_pool_id);
     }
 }

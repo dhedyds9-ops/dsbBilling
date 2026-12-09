@@ -375,42 +375,82 @@ class ProvisioningService
         // STEP 9: Eksekusi Hardware Provisioning (Terpisah dari Transaksi Inti DB)
         $hardwareSuccess = false;
         $hardwareError = null;
+        $skipHardware = !empty($data['skip_hardware_provisioning']);
+        $targetStatus = in_array(strtolower((string) ($data['status'] ?? 'active')), ['inactive', 'suspended'], true)
+            ? strtolower((string) $data['status'])
+            : 'active';
 
-        try {
-            $ignoreHardware = !empty($data['ignore_hardware_errors']) || !empty($data['is_import']);
-            $this->pppoeService->activatePPPoEUser($pppoeUser->id, $userId, $ignoreHardware);
+        if ($skipHardware) {
+            // Mode import massal: hindari loop sinkron koneksi MikroTik per baris agar tidak timeout/500
             $hardwareSuccess = true;
-        } catch (\Throwable $e) {
-            $hardwareError = $e->getMessage();
-            \Illuminate\Support\Facades\Log::warning("[ProvisioningService] PPPoE MikroTik hardware provisioning failed: {$hardwareError}");
+            if ($targetStatus !== 'active') {
+                $pppoeUser->update([
+                    'status' => $targetStatus,
+                    'suspended_at' => $targetStatus === 'suspended' ? now() : null,
+                    'updated_by' => $userId,
+                ]);
+                $customerService->update([
+                    'status' => $targetStatus,
+                    'suspended_at' => $targetStatus === 'suspended' ? now() : null,
+                    'updated_by' => $userId,
+                ]);
+                if ($targetStatus === 'suspended') {
+                    $customer->update(['status' => 'suspend']);
+                }
+            } else {
+                $pppoeUser->update([
+                    'status' => 'active',
+                    'activated_at' => $pppoeUser->activated_at ?? now(),
+                    'suspended_at' => null,
+                    'updated_by' => $userId,
+                ]);
+            }
+        } else {
+            try {
+                $ignoreHardware = !empty($data['ignore_hardware_errors']) || !empty($data['is_import']);
+                $this->pppoeService->activatePPPoEUser($pppoeUser->id, $userId, $ignoreHardware);
+                $hardwareSuccess = true;
+            } catch (\Throwable $e) {
+                $hardwareError = $e->getMessage();
+                \Illuminate\Support\Facades\Log::warning("[ProvisioningService] PPPoE MikroTik hardware provisioning failed: {$hardwareError}");
+            }
         }
 
         if ($hardwareSuccess) {
             // SSOT aktivasi layanan (status aktif + PPPoE aktif + publikasi ServiceActivatedEvent).
-            $this->orchestrator->activate($customerService, $userId);
-            $serviceInstance->update([
-                'status' => 'active',
-                'provisioned_at' => now(),
-                'activated_at' => now(),
-            ]);
-            if ($pipeline) {
-                $pipeline->update(['status' => 'completed', 'completed_at' => now()]);
+            if ($targetStatus === 'active') {
+                $this->orchestrator->activate($customerService, $userId);
+                $serviceInstance->update([
+                    'status' => 'active',
+                    'provisioned_at' => now(),
+                    'activated_at' => now(),
+                ]);
+                if ($pipeline) {
+                    $pipeline->update(['status' => 'completed', 'completed_at' => now()]);
+                }
+            } else {
+                $serviceInstance->update(['status' => $targetStatus]);
+                if ($pipeline) {
+                    $pipeline->update(['status' => 'completed', 'completed_at' => now()]);
+                }
             }
 
             // Create Notification
-            try {
-                $notification = Notification::create([
-                    'uuid' => (string) Str::uuid(),
-                    'recipient_id' => $userId,
-                    'title' => 'Layanan PPPoE Aktif',
-                    'message' => "Layanan PPPoE untuk {$data['name']} ({$data['username']}) telah aktif.",
-                    'type' => 'system',
-                    'status' => 'pending',
-                    'created_by' => $userId,
-                    'updated_by' => $userId,
-                ]);
-                SendNotificationJob::dispatch($notification);
-            } catch (\Throwable $ne) {}
+            if (empty($data['is_import'])) {
+                try {
+                    $notification = Notification::create([
+                        'uuid' => (string) Str::uuid(),
+                        'recipient_id' => $userId,
+                        'title' => 'Layanan PPPoE Aktif',
+                        'message' => "Layanan PPPoE untuk {$data['name']} ({$data['username']}) telah aktif.",
+                        'type' => 'system',
+                        'status' => 'pending',
+                        'created_by' => $userId,
+                        'updated_by' => $userId,
+                    ]);
+                    SendNotificationJob::dispatch($notification);
+                } catch (\Throwable $ne) {}
+            }
 
             // Otomatis kirim notifikasi WhatsApp ke Pelanggan Baru via Gateway (jika diaktifkan)
             $portalPasswordPlain = $this->generatedPortalPasswords[$customer->id] ?? null;
@@ -457,18 +497,22 @@ class ProvisioningService
             unset($this->generatedPortalPasswords[$customer->id]);
             $sendWhatsapp = (bool) ($data['send_whatsapp'] ?? true);
             if ($sendWhatsapp && $portalPasswordPlain && $customer->user_id) {
-                if ($user = \App\Models\User::find($customer->user_id)) {
-                    app(\App\Services\CustomerPortal\CustomerCredentialService::class)->sendCredentialsViaWhatsApp(
-                        $customer,
-                        $user,
-                        $portalPasswordPlain,
-                        [
-                            'service_type' => 'pppoe',
-                            'package_name' => $serviceProfile?->name ?? 'Internet PPPoE',
-                            'portal_only' => true,
-                        ],
-                        sync: true
-                    );
+                try {
+                    if ($user = \App\Models\User::find($customer->user_id)) {
+                        app(\App\Services\CustomerPortal\CustomerCredentialService::class)->sendCredentialsViaWhatsApp(
+                            $customer,
+                            $user,
+                            $portalPasswordPlain,
+                            [
+                                'service_type' => 'pppoe',
+                                'package_name' => $serviceProfile?->name ?? 'Internet PPPoE',
+                                'portal_only' => true,
+                            ],
+                            sync: true
+                        );
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('[ProvisioningService] Gagal kirim WA kredensial portal: ' . $e->getMessage());
                 }
             }
         }

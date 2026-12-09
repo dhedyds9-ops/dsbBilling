@@ -85,8 +85,20 @@ class Index extends Component
         $this->loadData();
     }
 
+    private function getDashboardCacheScope(): string
+    {
+        $user = auth()->user();
+        $branch = $user?->branch_id ?? 'all';
+        $reseller = ($user && method_exists($user, 'getEffectiveResellerId'))
+            ? ($user->getEffectiveResellerId() ?? 'all')
+            : 'all';
+        return "b{$branch}_r{$reseller}";
+    }
+
     public function loadData(): void
     {
+        $scope = $this->getDashboardCacheScope();
+
         // 0. Determine Date Range Filter Bounds
         [$startDate, $endDate] = match ($this->dateRange) {
             'today' => [Carbon::today()->startOfDay(), Carbon::today()->endOfDay()],
@@ -98,7 +110,7 @@ class Index extends Component
         };
 
         // 1-5. Caching KPI metrics
-        $this->kpi = Cache::remember("dashboard_kpi_{$this->dateRange}", 15, function() use ($startDate, $endDate) {
+        $this->kpi = Cache::remember("dashboard_kpi_{$scope}_{$this->dateRange}", 15, function() use ($startDate, $endDate) {
             // 1. Customer Metrics (hanya pelanggan reguler)
             try {
                 $baseCust         = Customer::withoutGuests();
@@ -118,28 +130,45 @@ class Index extends Component
                 $totalCustomers = 0; $activeCustomers = 0; $suspendCustomers = 0; $newCustomers = 0;
             }
 
-            // 2. Services Metrics (sinkron dengan halaman PPPoE & Hotspot Users)
+            // 2. Services Metrics (sinkron dengan halaman PPPoE & Hotspot Users: pakai freshness guard)
             try {
                 $pppoeTotal = PPPoEUser::count();
-                $pppoeOnline = PPPoEUser::where('status', 'active')->where(function($q) {
-                    $q->whereHas('radiusAccountings', function($rq) {
-                        $rq->whereNull('acct_stop_time');
-                    })->orWhereExists(function($aq) {
-                        $aq->select(DB::raw(1))
-                           ->from('ppp_active_sessions')
-                           ->whereRaw('ppp_active_sessions.name = pppoe_users.username');
-                    });
-                })->count();
+                $pppoeOnline = PPPoEUser::where('status', 'active')->whereOnline()->count();
                 $pppoeOffline = max(0, $pppoeTotal - $pppoeOnline);
 
                 $hotspotTotal = HotspotUser::count();
-                $hotspotOnline = HotspotUser::where('status', 'active')->where(function($q) {
-                    $q->whereHas('radiusAccountings', function($rq) {
-                        $rq->whereNull('acct_stop_time');
-                    })->orWhereExists(function($aq) {
+                $hsFreshThreshold = now()->subMinutes(HotspotUser::SESSION_FRESH_MINUTES);
+                $hsPollThreshold = now()->subMinutes(5);
+                $hotspotOnline = HotspotUser::where('status', 'active')->where(function($q) use ($hsFreshThreshold, $hsPollThreshold) {
+                    $q->whereExists(function($aq) {
                         $aq->select(DB::raw(1))
                            ->from('hotspot_active_sessions')
-                           ->whereRaw('hotspot_active_sessions.user = hotspot_users.username');
+                           ->whereColumn('hotspot_active_sessions.user', 'hotspot_users.username');
+                    })->orWhere(function($nonPolled) use ($hsFreshThreshold, $hsPollThreshold) {
+                        $nonPolled->where(function($rp) use ($hsPollThreshold) {
+                            $rp->whereNull('hotspot_users.router_id')
+                               ->orWhereNotExists(function($rq) use ($hsPollThreshold) {
+                                   $rq->select(DB::raw(1))
+                                      ->from('routers')
+                                      ->whereColumn('routers.id', 'hotspot_users.router_id')
+                                      ->where('routers.last_seen_at', '>=', $hsPollThreshold);
+                               });
+                        })->where(function($sub) use ($hsFreshThreshold) {
+                            $sub->whereExists(function($oq) use ($hsFreshThreshold) {
+                                $oq->select(DB::raw(1))
+                                   ->from('online_sessions')
+                                   ->where('online_sessions.protocol', 'hotspot')
+                                   ->whereColumn('online_sessions.username', 'hotspot_users.username')
+                                   ->where('online_sessions.last_seen_at', '>=', $hsFreshThreshold);
+                            })->orWhereHas('radiusAccountings', function($rq) use ($hsFreshThreshold) {
+                                $rq->whereNull('acct_stop_time')
+                                   ->where(function($tq) use ($hsFreshThreshold) {
+                                       $tq->where('received_at', '>=', $hsFreshThreshold)
+                                          ->orWhere('updated_at', '>=', $hsFreshThreshold)
+                                          ->orWhere('created_at', '>=', $hsFreshThreshold);
+                                   });
+                            });
+                        });
                     });
                 })->count();
             } catch (\Exception $e) {
@@ -149,34 +178,49 @@ class Index extends Component
             // 3. Voucher Metrics
             try {
                 $voucherSold = Voucher::whereNotIn('status', ['available', 'expired', 'void'])
-                    ->whereBetween('updated_at', [$startDate, $endDate])
+                    ->whereBetween(DB::raw('COALESCE(activated_at, updated_at)'), [$startDate, $endDate])
                     ->count();
-                    
+
+                $voucherSoldTotal = Voucher::whereNotIn('status', ['available', 'expired', 'void'])->count();
+
                 $voucherRevenue = Voucher::whereNotIn('vouchers.status', ['available', 'expired', 'void'])
-                    ->whereBetween('vouchers.updated_at', [$startDate, $endDate])
+                    ->whereBetween(DB::raw('COALESCE(vouchers.activated_at, vouchers.updated_at)'), [$startDate, $endDate])
                     ->join('service_profiles', 'vouchers.service_profile_id', '=', 'service_profiles.id')
-                    ->sum(DB::raw('COALESCE(service_profiles.promo_price, service_profiles.base_price, 0)'));
-                    
+                    ->sum(DB::raw('CASE WHEN service_profiles.promo_price IS NOT NULL AND service_profiles.promo_price > 0 THEN service_profiles.promo_price ELSE COALESCE(service_profiles.base_price, 0) END'));
+
                 $voucherAvailable = Voucher::where('status', 'available')->count();
             } catch (\Exception $e) {
-                $voucherSold = 0; $voucherRevenue = 0; $voucherAvailable = 0;
+                $voucherSold = 0; $voucherSoldTotal = 0; $voucherRevenue = 0; $voucherAvailable = 0;
             }
 
-            // 4. Billing Metrics
+            // 4. Billing Metrics (konsisten terhadap periode tanggal & sisa piutang aktual)
             try {
+                $remainingExpr = DB::raw('CASE WHEN (COALESCE(total_amount, 0) - COALESCE(paid_amount, 0)) > 0 THEN (COALESCE(total_amount, 0) - COALESCE(paid_amount, 0)) ELSE 0 END');
+
                 $tagihan = Invoice::whereBetween('created_at', [$startDate, $endDate])->sum('total_amount');
-                
-                $paid = Invoice::whereBetween('created_at', [$startDate, $endDate])
-                               ->where('status', 'paid')->sum('paid_amount');
-                if ($paid == 0) {
-                    $paid = Payment::whereBetween('payment_date', [$startDate, $endDate])->sum('amount');
-                }
-                               
-                $unpaid = Invoice::whereIn('status', ['unpaid', 'partially_paid'])->sum('total_amount');
-                $overdue = Invoice::where('status', 'overdue')->sum('total_amount');
-                $overdueCount = Invoice::where('status', 'overdue')->count();
+
+                $paidFromPayments = (float) Payment::whereBetween('payment_date', [$startDate, $endDate])->sum('amount');
+                $paidFromInvoices = (float) Invoice::where('status', 'paid')
+                    ->whereBetween(DB::raw('COALESCE(paid_at, updated_at)'), [$startDate, $endDate])
+                    ->sum('paid_amount');
+                $paid = $paidFromPayments > 0 ? $paidFromPayments : $paidFromInvoices;
+
+                $unpaid = Invoice::whereBetween('created_at', [$startDate, $endDate])
+                    ->whereIn('status', ['unpaid', 'partially_paid'])
+                    ->sum($remainingExpr);
+
+                $overdue = Invoice::whereBetween('created_at', [$startDate, $endDate])
+                    ->where('status', 'overdue')
+                    ->sum($remainingExpr);
+                $overdueCount = Invoice::whereBetween('created_at', [$startDate, $endDate])
+                    ->where('status', 'overdue')
+                    ->count();
+
+                $allOverdue = Invoice::where('status', 'overdue')->sum($remainingExpr);
+                $allOverdueCount = Invoice::where('status', 'overdue')->count();
             } catch (\Exception $e) {
                 $tagihan = 0; $paid = 0; $unpaid = 0; $overdue = 0; $overdueCount = 0;
+                $allOverdue = 0; $allOverdueCount = 0;
             }
 
             // 5. Network Metrics
@@ -218,9 +262,12 @@ class Index extends Component
                     'unpaid' => $unpaid,
                     'overdue' => $overdue,
                     'overdue_count' => $overdueCount,
+                    'all_overdue' => $allOverdue,
+                    'all_overdue_count' => $allOverdueCount,
                 ],
                 'voucher' => [
                     'sold' => $voucherSold,
+                    'sold_total' => $voucherSoldTotal,
                     'revenue' => $voucherRevenue,
                     'available' => $voucherAvailable,
                 ],
@@ -241,29 +288,30 @@ class Index extends Component
         $routerOffline = $this->kpi['network']['router_offline'] ?? 0;
         $routerTotal = $this->kpi['network']['router_total'] ?? 0;
         $routerOnline = $this->kpi['network']['router_online'] ?? 0;
-        $overdueCount = $this->kpi['billing']['overdue_count'] ?? 0;
-        $overdue = $this->kpi['billing']['overdue'] ?? 0;
+        $overdueCount = $this->kpi['billing']['all_overdue_count'] ?? ($this->kpi['billing']['overdue_count'] ?? 0);
+        $overdue = $this->kpi['billing']['all_overdue'] ?? ($this->kpi['billing']['overdue'] ?? 0);
         $pppoeOnline = $this->kpi['service']['pppoe_online'] ?? 0;
         $hotspotOnline = $this->kpi['service']['hotspot_online'] ?? 0;
         $pppoeTotal = $this->kpi['service']['pppoe_total'] ?? 0;
         $hotspotTotal = $this->kpi['service']['hotspot_total'] ?? 0;
-        $voucherSold = $this->kpi['voucher']['sold'] ?? 0;
+        $voucherSoldTotal = $this->kpi['voucher']['sold_total'] ?? ($this->kpi['voucher']['sold'] ?? 0);
 
         // 5.5 License Information
         try {
             $this->licenseInfo = app(\App\Services\License\LicenseManager::class)->getLicenseInfo();
         } catch (\Throwable $e) {
             $this->licenseInfo = [
-                'valid' => true,
-                'package' => 'Enterprise',
-                'max_users' => 1500,
-                'max_routers' => 10,
+                'valid' => false,
+                'status' => 'unavailable',
+                'package' => 'Belum Terverifikasi',
+                'max_users' => 0,
+                'max_routers' => 0,
                 'expires_at' => null,
             ];
         }
 
         // 6. Real System & RADIUS Health (Cached 30s)
-        $this->systemInfo = Cache::remember('dashboard_system_info', 30, function() use ($routerTotal, $routerOnline, $pppoeOnline, $hotspotOnline) {
+        $this->systemInfo = Cache::remember("dashboard_system_info_{$scope}", 30, function() use ($routerTotal, $routerOnline, $pppoeOnline, $hotspotOnline) {
             try {
                 $dbHealthy = false;
                 try {
@@ -281,9 +329,16 @@ class Index extends Component
 
                 $radiusNasCount = RadiusNas::where('status', 'active')->count();
                 $radiusAcctToday = RadiusAccounting::whereDate('created_at', Carbon::today())->count();
-                $radiusActiveSessions = RadiusAccounting::whereNull('acct_stop_time')->count();
+                $radiusActiveSessions = RadiusAccounting::whereNull('acct_stop_time')
+                    ->where(function ($q) {
+                        $freshThreshold = now()->subMinutes(PPPoEUser::SESSION_FRESH_MINUTES);
+                        $q->where('received_at', '>=', $freshThreshold)
+                          ->orWhere('updated_at', '>=', $freshThreshold);
+                    })
+                    ->count();
 
                 $acsCount = ACSDevice::count();
+                $acsOnlineCount = ACSDevice::where('status', 'online')->count();
 
                 return [
                     'database_status' => $dbHealthy ? 'HEALTHY' : 'DEGRADED',
@@ -292,6 +347,7 @@ class Index extends Component
                     'radius_acct_today' => $radiusAcctToday,
                     'radius_active_sessions' => $radiusActiveSessions > 0 ? $radiusActiveSessions : ($pppoeOnline + $hotspotOnline),
                     'acs_device_count' => $acsCount,
+                    'acs_online_count' => $acsOnlineCount,
                     'router_total' => $routerTotal,
                     'router_online' => $routerOnline,
                     'router_status_text' => $routerTotal > 0 ? "{$routerOnline}/{$routerTotal} Online" : "0 Terdaftar",
@@ -304,6 +360,7 @@ class Index extends Component
                     'radius_acct_today' => 0,
                     'radius_active_sessions' => 0,
                     'acs_device_count' => 0,
+                    'acs_online_count' => 0,
                     'router_total' => 0,
                     'router_online' => 0,
                     'router_status_text' => '0 Terdaftar',
@@ -350,7 +407,7 @@ class Index extends Component
         $this->alerts = $realAlerts;
 
         // 8. Recent Activity (Cached 30s)
-        $this->activities = Cache::remember('dashboard_recent_activities', 30, function() {
+        $this->activities = Cache::remember("dashboard_recent_activities_{$scope}", 30, function() {
             $recentActivities = [];
             try {
                 $payments = Payment::with('invoices.customer')->latest()->take(5)->get();
@@ -386,10 +443,11 @@ class Index extends Component
         });
 
         // 9-10. Caching Chart Data (Revenue & Traffic)
-        $this->chartData = Cache::remember("dashboard_chart_{$this->dateRange}", 60, function() use ($startDate, $endDate, $pppoeTotal, $hotspotTotal, $voucherSold) {
+        $this->chartData = Cache::remember("dashboard_chart_{$scope}_{$this->dateRange}", 60, function() use ($startDate, $endDate, $pppoeTotal, $hotspotTotal, $voucherSoldTotal) {
             $weeklyPaid = [];
             $weeklyUnpaid = [];
             $revenueCategories = [];
+            $remainingExpr = DB::raw('CASE WHEN (COALESCE(total_amount, 0) - COALESCE(paid_amount, 0)) > 0 THEN (COALESCE(total_amount, 0) - COALESCE(paid_amount, 0)) ELSE 0 END');
 
             if (in_array($this->dateRange, ['today', 'yesterday'])) {
                 // Group by 4-hour intervals
@@ -397,9 +455,16 @@ class Index extends Component
                     $bStart = $startDate->copy()->addHours($h);
                     $bEnd = $startDate->copy()->addHours($h + 4)->subSecond();
                     $revenueCategories[] = sprintf('%02d:00', $h);
-                    
-                    $wPaid = Invoice::whereBetween('created_at', [$bStart, $bEnd])->where('status', 'paid')->sum('paid_amount');
-                    $wUnpaid = Invoice::whereBetween('created_at', [$bStart, $bEnd])->whereIn('status', ['unpaid', 'overdue'])->sum('total_amount');
+
+                    $wPay = (float) Payment::whereBetween('payment_date', [$bStart, $bEnd])->sum('amount');
+                    $wPaid = $wPay > 0
+                        ? $wPay
+                        : (float) Invoice::where('status', 'paid')
+                            ->whereBetween(DB::raw('COALESCE(paid_at, updated_at)'), [$bStart, $bEnd])
+                            ->sum('paid_amount');
+                    $wUnpaid = Invoice::whereBetween('created_at', [$bStart, $bEnd])
+                        ->whereIn('status', ['unpaid', 'partially_paid', 'overdue'])
+                        ->sum($remainingExpr);
                     $weeklyPaid[] = (int) $wPaid;
                     $weeklyUnpaid[] = (int) $wUnpaid;
                 }
@@ -410,8 +475,15 @@ class Index extends Component
                     $end = ($i == 4) ? $endDate->copy() : $start->copy()->addDays(6)->endOfDay();
                     $revenueCategories[] = 'Minggu ' . $i;
 
-                    $wPaid = Invoice::whereBetween('created_at', [$start, $end])->where('status', 'paid')->sum('paid_amount');
-                    $wUnpaid = Invoice::whereBetween('created_at', [$start, $end])->whereIn('status', ['unpaid', 'overdue'])->sum('total_amount');
+                    $wPay = (float) Payment::whereBetween('payment_date', [$start, $end])->sum('amount');
+                    $wPaid = $wPay > 0
+                        ? $wPay
+                        : (float) Invoice::where('status', 'paid')
+                            ->whereBetween(DB::raw('COALESCE(paid_at, updated_at)'), [$start, $end])
+                            ->sum('paid_amount');
+                    $wUnpaid = Invoice::whereBetween('created_at', [$start, $end])
+                        ->whereIn('status', ['unpaid', 'partially_paid', 'overdue'])
+                        ->sum($remainingExpr);
                     $weeklyPaid[] = (int) $wPaid;
                     $weeklyUnpaid[] = (int) $wUnpaid;
                 }
@@ -448,7 +520,7 @@ class Index extends Component
                     'paid' => $weeklyPaid,
                     'unpaid' => $weeklyUnpaid,
                 ],
-                'distribution' => [$pppoeTotal, $hotspotTotal, $voucherSold],
+                'distribution' => [$pppoeTotal, $hotspotTotal, $voucherSoldTotal],
                 'traffic' => [
                     'categories' => $trafficCategories,
                     'download' => $downloadTraffic,
@@ -470,7 +542,7 @@ class Index extends Component
             return number_format($bytes, 0) . ' B';
         };
 
-        $this->topTraffic = Cache::remember('dashboard_top_traffic', 30, function() use ($formatBytes) {
+        $this->topTraffic = Cache::remember("dashboard_top_traffic_{$scope}", 30, function() use ($formatBytes) {
             $top = [];
             try {
                 $topTrafficRaw = OnlineSession::orderByRaw('(bytes_in + bytes_out) DESC')->take(5)->get();
@@ -503,6 +575,9 @@ class Index extends Component
 
         // 12. Workforce & Attendance Real-time Monitoring
         $this->loadWorkforceData();
+
+        // Sinkronkan chart ApexCharts di browser saat filter dateRange / polling berubah
+        $this->dispatch('dashboard-charts-updated', chartData: $this->chartData);
     }
 
     public function setWorkforceTab(string $tab): void
@@ -512,7 +587,7 @@ class Index extends Component
 
     public function refreshWorkforce(): void
     {
-        Cache::forget('dashboard_workforce_data');
+        Cache::forget('dashboard_workforce_data_' . $this->getDashboardCacheScope());
         $this->loadWorkforceData();
         $this->dispatch('notify', [
             'type' => 'success',
@@ -522,7 +597,8 @@ class Index extends Component
 
     public function loadWorkforceData(): void
     {
-        $workforceData = Cache::remember('dashboard_workforce_data', 20, function () {
+        $scope = $this->getDashboardCacheScope();
+        $workforceData = Cache::remember("dashboard_workforce_data_{$scope}", 20, function () {
             $today = Carbon::today();
 
             // 1. Ambil absensi hari ini dengan relasi lengkap

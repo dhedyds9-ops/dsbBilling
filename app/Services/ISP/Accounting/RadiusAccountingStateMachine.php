@@ -31,6 +31,26 @@ class RadiusAccountingStateMachine
 
     public function ingest(array $normalized, string $ingestSource = 'free_radius_rest'): RadiusAccounting
     {
+        $maxAttempts = 2;
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+            try {
+                return $this->ingestWithinTransaction($normalized, $ingestSource);
+            } catch (\Illuminate\Database\QueryException $qe) {
+                $isDuplicate = ($qe->errorInfo[1] ?? null) === 1062
+                    || ($qe->errorInfo[1] ?? null) === 19
+                    || str_contains(strtolower($qe->getMessage()), 'duplicate entry');
+                if ($isDuplicate && $attempt < $maxAttempts) {
+                    continue;
+                }
+                throw $qe;
+            }
+        }
+
+        throw new \RuntimeException('Gagal menyimpan data accounting RADIUS.');
+    }
+
+    private function ingestWithinTransaction(array $normalized, string $ingestSource): RadiusAccounting
+    {
         return DB::transaction(function () use ($normalized, $ingestSource) {
             $acctSessionId = $normalized['acct_session_id']
                 ?? throw new \InvalidArgumentException('acct_session_id wajib diisi');
@@ -43,12 +63,19 @@ class RadiusAccountingStateMachine
             );
             $nasDevice = $this->resolveNasDevice($nas);
 
-            $accounting = RadiusAccounting::firstOrNew([
-                'acct_session_id' => $acctSessionId,
-                'acct_status_type' => $statusType,
-            ]);
+            // Kolom `acct_session_id` memiliki index UNIQUE tunggal (`radius_accounting_acct_session_id_unique`).
+            // Cari berdasarkan `acct_session_id` saja (dengan lockForUpdate) agar Interim-Update dan Stop
+            // meng-update baris sesi yang sama alih-alih mencoba INSERT duplikat SQL 1062.
+            $accounting = RadiusAccounting::where('acct_session_id', $acctSessionId)
+                ->lockForUpdate()
+                ->first();
 
-            $isNew = !$accounting->exists;
+            $isNew = !$accounting;
+            if (!$accounting) {
+                $accounting = new RadiusAccounting([
+                    'acct_session_id' => $acctSessionId,
+                ]);
+            }
 
             $octetsIn = (int)($normalized['acct_input_octets'] ?? 0);
             $octetsOut = (int)($normalized['acct_output_octets'] ?? 0);
@@ -67,11 +94,17 @@ class RadiusAccountingStateMachine
             if ($statusType === self::RFC_STATUS_START && $isNew) {
                 $accounting->acct_start_time = $start ?? now();
             } elseif ($isNew) {
-                $accounting->acct_start_time = $start ?? $accounting->acct_start_time;
+                $accounting->acct_start_time = $start ?? $accounting->acct_start_time ?? now();
             }
+
+            // Jangan kembalikan status ke 'interim' jika sesi sudah tercatat 'stop' sebelumnya
+            $nextStatusType = ($accounting->acct_status_type === self::RFC_STATUS_STOP && $statusType === self::RFC_STATUS_INTERIM)
+                ? self::RFC_STATUS_STOP
+                : $statusType;
 
             $accounting->forceFill([
                 'uuid' => $accounting->uuid ?? (string)Str::uuid(),
+                'acct_status_type' => $nextStatusType,
                 'username' => $normalized['username'] ?? $accounting->username ?? null,
                 'nas_ip_address' => $normalized['nas_ip_address'] ?? $accounting->nas_ip_address ?? null,
                 'nas_port_id' => $normalized['nas_port_id'] ?? $accounting->nas_port_id ?? null,

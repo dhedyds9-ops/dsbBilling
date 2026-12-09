@@ -13,6 +13,18 @@
     
 
     <div class="space-y-4">
+        @if(session('success'))
+            <div class="flex items-center gap-3 px-4 py-3 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 rounded-xl text-emerald-700 dark:text-emerald-400 text-sm font-medium">
+                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">check_circle</span>
+                {{ session('success') }}
+            </div>
+        @endif
+        @if(session('error'))
+            <div class="flex items-center gap-3 px-4 py-3 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-700 rounded-xl text-red-700 dark:text-red-400 text-sm font-medium">
+                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">error</span>
+                {{ session('error') }}
+            </div>
+        @endif
         {{-- KPI CARDS --}}
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
             {{-- Total --}}

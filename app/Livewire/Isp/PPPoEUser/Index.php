@@ -10,6 +10,7 @@ use App\Exports\Templates\PPPoEUserTemplateExport;
 use App\Imports\PPPoEUserImport;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use App\Traits\HandlesExcelImport;
 use App\Traits\ManagesCustomerPortalInList;
 use Maatwebsite\Excel\Facades\Excel;
 use Livewire\WithFileUploads;
@@ -19,6 +20,7 @@ class Index extends BaseNetworkComponent
 {
     use WithFileUploads;
     use ManagesCustomerPortalInList;
+    use HandlesExcelImport;
 
     protected string $portalServiceType = 'pppoe';
 
@@ -285,37 +287,11 @@ class Index extends BaseNetworkComponent
 
     public function import()
     {
-        $this->validate([
-            'importFile' => 'required|file|mimes:xlsx,xls,csv|max:10240',
-        ]);
-
-        try {
-            Log::info('Importing PPPoE Users', ['user_id' => auth()->id()]);
-
-            Excel::import(new PPPoEUserImport(auth()->user()), $this->importFile);
-
-            Log::info('PPPoE Users imported successfully');
-
-            if (session()->has('import_result')) {
-                session()->flash('success', session('import_result'));
-            } else {
-                session()->flash('success', 'PPPoE User berhasil diimpor!');
-            }
-            $this->closeImportModal();
-
-        } catch (\Maatwebsite\Excel\Validators\ValidationException $e) {
-            $failures = $e->failures();
-            $errors = [];
-            foreach ($failures as $failure) {
-                $errors[] = "Baris {$failure->row()}: " . implode(', ', $failure->errors());
-            }
-            session()->flash('error', 'Gagal mengimpor: ' . implode('; ', $errors));
-            $this->closeImportModal();
-        } catch (Throwable $e) {
-            Log::error('Import failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
-            session()->flash('error', $e->getMessage());
-            $this->closeImportModal();
-        }
+        $this->executeExcelImport(
+            new PPPoEUserImport(auth()->user()),
+            'PPPoE User berhasil diimpor!',
+            'PPPoE Users import'
+        );
     }
 
     public function render()
