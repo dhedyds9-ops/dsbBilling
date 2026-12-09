@@ -56,6 +56,13 @@
                     <span class="material-symbols-outlined notranslate" style="font-size:17px">calculate</span>
                     Perhitungan Aktif
                 </button>
+                @if ($this->canViewMonthlyCash || $this->canViewOfficeLedger)
+                    <button type="button" wire:click="setActiveTab('ledgers')"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap {{ $activeTab === 'ledgers' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700' }}">
+                        <span class="material-symbols-outlined notranslate" style="font-size:17px">account_balance_wallet</span>
+                        Kas Bulanan &amp; Kantor
+                    </button>
+                @endif
                 <button type="button" wire:click="setActiveTab('history')"
                     class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap {{ $activeTab === 'history' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700' }}">
                     <span class="material-symbols-outlined notranslate" style="font-size:17px">history</span>
@@ -286,7 +293,7 @@
                             3. Pengeluaran (-) Per Periode
                         </h3>
                         <p class="text-xs text-slate-500 dark:text-slate-400">
-                            Daftar beban bersama (misal ISP CMD, ISP INDI, Kas Bersama) pada periode ini
+                            Daftar beban bersama (ISP, Gaji Karyawan, Setoran Kas Bulanan) s/d {{ \Carbon\Carbon::parse($calc['expense_window_end'] ?? $endDate)->format('d M Y') }}
                         </p>
                     </div>
                     <div class="overflow-x-auto flex-1">
@@ -310,9 +317,14 @@
                                         <td class="px-3 py-2.5 font-semibold text-slate-800 dark:text-slate-100">
                                             {{ $exp['category'] }}
                                             @if ($exp['source_type'] === 'expense_table')
-                                                <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">Auto</span>
+                                                <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">Pengeluaran</span>
+                                            @elseif ($exp['source_type'] === 'payroll_table')
+                                                <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Gaji</span>
                                             @elseif ($exp['source_type'] === 'percent_rule')
                                                 <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">%</span>
+                                            @endif
+                                            @if (($exp['expense_role'] ?? 'general') === 'kas_bulanan')
+                                                <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Kas Bulanan</span>
                                             @endif
                                         </td>
                                         <td class="px-3 py-2.5 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
@@ -351,19 +363,29 @@
 
                     @if ($this->isManager && in_array($calc['settings']['expense_source'], ['manual_only', 'manual_and_approved'], true))
                         <form wire:submit.prevent="addManualExpense" class="print:hidden p-3 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                            <div class="sm:col-span-4">
+                            <div class="sm:col-span-3">
+                                <label class="block text-[11px] font-medium text-slate-500 mb-1">Jenis Pos</label>
+                                <select wire:model="expRole"
+                                    class="w-full px-2 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                                    <option value="general">Umum / Lainnya</option>
+                                    <option value="isp">Pembayaran ISP</option>
+                                    <option value="kas_bulanan">Setoran Kas Bulanan</option>
+                                    <option value="payroll">Gaji Karyawan / Teknisi</option>
+                                </select>
+                            </div>
+                            <div class="sm:col-span-3">
                                 <label class="block text-[11px] font-medium text-slate-500 mb-1">Kategori / Pos</label>
                                 <input type="text" wire:model="expCategory" placeholder="Misal: ISP CMD"
                                     class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
                             </div>
-                            <div class="sm:col-span-3">
+                            <div class="sm:col-span-2">
                                 <label class="block text-[11px] font-medium text-slate-500 mb-1">Tanggal</label>
                                 <input type="date" wire:model="expDate"
-                                    class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                                    class="w-full px-2 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
                             </div>
-                            <div class="sm:col-span-3">
+                            <div class="sm:col-span-2">
                                 <label class="block text-[11px] font-medium text-slate-500 mb-1">Jumlah (Rp)</label>
-                                <input type="number" step="any" min="0" wire:model="expAmount" placeholder="12700000"
+                                <input type="number" step="any" min="0" wire:model="expAmount" placeholder="12000000"
                                     class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
                             </div>
                             <div class="sm:col-span-2">
@@ -396,10 +418,11 @@
                         <thead class="bg-slate-50 dark:bg-slate-900/60 text-xs uppercase text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
                             <tr>
                                 <th class="px-4 py-2.5 text-left w-12">No</th>
-                                <th class="px-4 py-2.5 text-left">Nama Reseller</th>
+                                <th class="px-4 py-2.5 text-left">Nama</th>
                                 <th class="px-4 py-2.5 text-right">Pendapatan (+)</th>
                                 <th class="px-4 py-2.5 text-right">Pengeluaran (-)</th>
                                 <th class="px-4 py-2.5 text-right">Sisa Bersih</th>
+                                <th class="px-4 py-2.5 text-left">Keterangan</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 dark:divide-slate-700/60">
@@ -412,21 +435,249 @@
                                     <td class="px-4 py-2.5 text-right font-mono font-bold {{ $row['net_amount'] < 0 ? 'text-rose-600' : 'text-emerald-700 dark:text-emerald-300' }}">
                                         {{ $fmt($row['net_amount']) }}
                                     </td>
+                                    <td class="px-4 py-2.5">
+                                        <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold {{ ($row['line_type'] ?? 'reseller') === 'office' ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' }}">
+                                            {{ $row['destination_label'] ?? 'MASUK KE INVESTOR' }}
+                                        </span>
+                                    </td>
                                 </tr>
                             @endforeach
                         </tbody>
                         @if (!$isSelfOnly)
                         <tfoot class="bg-emerald-50 dark:bg-emerald-900/30 border-t-2 border-emerald-300 dark:border-emerald-700 font-bold text-sm">
+                            @if (!empty($calc['settings']['include_office_row']))
+                                <tr class="bg-white/70 dark:bg-slate-800/70 text-xs text-slate-600 dark:text-slate-300 border-b border-emerald-200 dark:border-emerald-800">
+                                    <td class="px-4 py-2" colspan="2">SUBTOTAL INVESTOR / RESELLER</td>
+                                    <td class="px-4 py-2 text-right font-mono">{{ $fmt($calc['totals']['investor_revenue']) }}</td>
+                                    <td class="px-4 py-2 text-right font-mono text-rose-700 dark:text-rose-300">{{ $fmt($calc['totals']['investor_expense_share']) }}</td>
+                                    <td class="px-4 py-2 text-right font-mono text-emerald-700 dark:text-emerald-300">{{ $fmt($calc['totals']['investor_net']) }}</td>
+                                    <td class="px-4 py-2 text-xs">MASUK KE INVESTOR</td>
+                                </tr>
+                                <tr class="bg-white/70 dark:bg-slate-800/70 text-xs text-slate-600 dark:text-slate-300 border-b border-emerald-200 dark:border-emerald-800">
+                                    <td class="px-4 py-2" colspan="2">SUBTOTAL {{ strtoupper($calc['settings']['office_label'] ?? 'KANTOR') }}</td>
+                                    <td class="px-4 py-2 text-right font-mono">{{ $fmt($calc['totals']['office_revenue']) }}</td>
+                                    <td class="px-4 py-2 text-right font-mono text-rose-700 dark:text-rose-300">{{ $fmt($calc['totals']['office_expense_share']) }}</td>
+                                    <td class="px-4 py-2 text-right font-mono text-indigo-700 dark:text-indigo-300">{{ $fmt($calc['totals']['office_net']) }}</td>
+                                    <td class="px-4 py-2 text-xs">MASUK KE KANTOR</td>
+                                </tr>
+                            @endif
                             <tr>
-                                <td class="px-4 py-3" colspan="2">TOTAL</td>
+                                <td class="px-4 py-3" colspan="2">TOTAL KESELURUHAN</td>
                                 <td class="px-4 py-3 text-right font-mono">{{ $fmt($calc['totals']['total_revenue']) }}</td>
                                 <td class="px-4 py-3 text-right font-mono text-rose-700 dark:text-rose-300">{{ $fmt($calc['totals']['total_expense_distributed']) }}</td>
                                 <td class="px-4 py-3 text-right font-mono text-base text-emerald-800 dark:text-emerald-200">{{ $fmt($calc['totals']['total_net']) }}</td>
+                                <td class="px-4 py-3"></td>
                             </tr>
                         </tfoot>
                         @endif
                     </table>
                 </div>
+            </div>
+
+        {{-- ============ TAB 1B: KAS BULANAN & PENDAPATAN KANTOR ============ --}}
+        @elseif ($activeTab === 'ledgers' && ($this->canViewMonthlyCash || $this->canViewOfficeLedger))
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                @if ($this->canViewMonthlyCash)
+                    @php $mc = $this->monthlyCashSummary; @endphp
+                    <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm flex flex-col">
+                        <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-between">
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 uppercase">DATA KAS BULANAN</h3>
+                                <p class="text-xs text-slate-500 dark:text-slate-400">Setoran Kas Bulanan otomatis masuk saat periode dikunci</p>
+                            </div>
+                            <span class="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-300">Saldo: {{ $fmt($mc['totals']['final_balance']) }}</span>
+                        </div>
+
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm">
+                                <thead class="bg-slate-50 dark:bg-slate-900/60 text-xs uppercase text-slate-500 border-b border-slate-200 dark:border-slate-700">
+                                    <tr>
+                                        <th class="px-3 py-2 text-left w-10">No</th>
+                                        <th class="px-3 py-2 text-left">Keterangan</th>
+                                        <th class="px-3 py-2 text-right">Pendapatan (+)</th>
+                                        <th class="px-3 py-2 text-right">Pengeluaran (-)</th>
+                                        <th class="px-3 py-2 text-right">Sisa</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 dark:divide-slate-700/60">
+                                    @forelse ($mc['monthly_rows'] as $i => $mr)
+                                        <tr>
+                                            <td class="px-3 py-2 text-slate-500">{{ $i + 1 }}</td>
+                                            <td class="px-3 py-2 font-semibold">{{ $mr['period_label'] }}</td>
+                                            <td class="px-3 py-2 text-right font-mono text-emerald-700 dark:text-emerald-300">{{ $fmt($mr['income']) }}</td>
+                                            <td class="px-3 py-2 text-right font-mono text-rose-600 dark:text-rose-300">{{ $fmt($mr['expense']) }}</td>
+                                            <td class="px-3 py-2 text-right font-mono font-bold">{{ $fmt($mr['net']) }}</td>
+                                        </tr>
+                                    @empty
+                                        <tr><td colspan="5" class="px-4 py-4 text-center text-xs text-slate-500">Belum ada mutasi Kas Bulanan.</td></tr>
+                                    @endforelse
+                                </tbody>
+                                <tfoot class="bg-slate-100 dark:bg-slate-900/70 font-bold border-t-2 border-slate-300 dark:border-slate-600 text-sm">
+                                    <tr>
+                                        <td class="px-3 py-2.5" colspan="2">TOTAL</td>
+                                        <td class="px-3 py-2.5 text-right font-mono">{{ $fmt($mc['totals']['total_income']) }}</td>
+                                        <td class="px-3 py-2.5 text-right font-mono text-rose-600">{{ $fmt($mc['totals']['total_expense']) }}</td>
+                                        <td class="px-3 py-2.5 text-right font-mono text-emerald-700 dark:text-emerald-300">{{ $fmt($mc['totals']['final_balance']) }}</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+
+                        @if (!empty($mc['entries']))
+                            <div class="px-4 py-2 bg-slate-50/50 dark:bg-slate-900/30 border-t border-slate-200 dark:border-slate-700 text-xs">
+                                <div class="font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Rincian Transaksi Kas Bulanan</div>
+                                <div class="space-y-1 max-h-48 overflow-y-auto">
+                                    @foreach ($mc['entries'] as $entry)
+                                        <div class="flex items-center justify-between gap-2 py-1 border-b border-slate-100 dark:border-slate-800">
+                                            <div class="min-w-0 truncate">
+                                                <span class="text-slate-400">{{ $entry['entry_date'] ? \Carbon\Carbon::parse($entry['entry_date'])->format('d/m/y') : '-' }}</span>
+                                                <span class="font-medium text-slate-700 dark:text-slate-200 ml-1">{{ $entry['description'] }}</span>
+                                            </div>
+                                            <div class="flex items-center gap-2 shrink-0">
+                                                <span class="font-mono font-semibold {{ $entry['entry_type'] === 'income' ? 'text-emerald-600' : 'text-rose-600' }}">
+                                                    {{ $entry['entry_type'] === 'income' ? '+' : '-' }}{{ $fmt($entry['entry_type'] === 'income' ? $entry['income'] : $entry['expense']) }}
+                                                </span>
+                                                @if ($this->isManager && !empty($entry['editable']))
+                                                    <button type="button" wire:click="removeMonthlyCashEntry({{ $entry['id'] }})" class="text-rose-500 hover:text-rose-700">
+                                                        <span class="material-symbols-outlined notranslate" style="font-size:15px">delete</span>
+                                                    </button>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
+
+                        @if ($this->isManager)
+                            <form wire:submit.prevent="addMonthlyCashEntry" class="print:hidden mt-auto p-3 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                                <div class="sm:col-span-3">
+                                    <label class="block text-[11px] font-medium text-slate-500 mb-1">Jenis</label>
+                                    <select wire:model="mcEntryType" class="w-full px-2 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                                        <option value="expense">Pengeluaran (-)</option>
+                                        <option value="income">Pendapatan (+)</option>
+                                    </select>
+                                </div>
+                                <div class="sm:col-span-3">
+                                    <label class="block text-[11px] font-medium text-slate-500 mb-1">Tanggal</label>
+                                    <input type="date" wire:model="mcEntryDate" class="w-full px-2 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                                </div>
+                                <div class="sm:col-span-3">
+                                    <label class="block text-[11px] font-medium text-slate-500 mb-1">Bulan / Label</label>
+                                    <input type="text" wire:model="mcPeriodLabel" placeholder="BULAN NOVEMBER" class="w-full px-2 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                                </div>
+                                <div class="sm:col-span-3">
+                                    <label class="block text-[11px] font-medium text-slate-500 mb-1">Jumlah (Rp)</label>
+                                    <input type="number" step="any" min="1" wire:model="mcAmount" placeholder="205000" class="w-full px-2 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                                </div>
+                                <div class="sm:col-span-9">
+                                    <input type="text" wire:model="mcDescription" placeholder="Keterangan pemakaian/pemasukan kas bulanan" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                                </div>
+                                <div class="sm:col-span-3">
+                                    <button type="submit" class="w-full inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold">
+                                        <span class="material-symbols-outlined notranslate" style="font-size:15px">add</span>
+                                        Simpan
+                                    </button>
+                                </div>
+                            </form>
+                        @endif
+                    </div>
+                @endif
+
+                @if ($this->canViewOfficeLedger)
+                    @php $of = $this->officeLedgerSummary; @endphp
+                    <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm flex flex-col">
+                        <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-between">
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 uppercase">DATA PENDAPATAN KANTOR</h3>
+                                <p class="text-xs text-slate-500 dark:text-slate-400">Sisa bersih baris Kantor otomatis masuk saat periode dikunci</p>
+                            </div>
+                            <span class="font-mono text-sm font-bold text-indigo-700 dark:text-indigo-300">Saldo: {{ $fmt($of['totals']['final_balance']) }}</span>
+                        </div>
+
+                        <div class="overflow-x-auto flex-1">
+                            <table class="w-full text-sm">
+                                <thead class="bg-slate-50 dark:bg-slate-900/60 text-xs uppercase text-slate-500 border-b border-slate-200 dark:border-slate-700">
+                                    <tr>
+                                        <th class="px-3 py-2 text-left w-10">No</th>
+                                        <th class="px-3 py-2 text-left">Keterangan</th>
+                                        <th class="px-3 py-2 text-right">Pendapatan (+)</th>
+                                        <th class="px-3 py-2 text-right">Pengeluaran (-)</th>
+                                        <th class="px-3 py-2 text-right">Sisa Saldo</th>
+                                        @if ($this->isManager)<th class="print:hidden px-2 py-2 w-8"></th>@endif
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 dark:divide-slate-700/60">
+                                    @forelse ($of['entries'] as $i => $oe)
+                                        <tr>
+                                            <td class="px-3 py-2 text-slate-500">{{ $i + 1 }}</td>
+                                            <td class="px-3 py-2">
+                                                <div class="font-semibold text-slate-800 dark:text-slate-100">{{ $oe['description'] }}</div>
+                                                <div class="text-[11px] text-slate-400">{{ $oe['entry_date'] ? \Carbon\Carbon::parse($oe['entry_date'])->format('d/m/Y') : '-' }}</div>
+                                            </td>
+                                            <td class="px-3 py-2 text-right font-mono text-emerald-700 dark:text-emerald-300">{{ $oe['income'] > 0 ? $fmt($oe['income']) : '' }}</td>
+                                            <td class="px-3 py-2 text-right font-mono text-rose-600 dark:text-rose-300">{{ $oe['expense'] > 0 ? $fmt($oe['expense']) : '' }}</td>
+                                            <td class="px-3 py-2 text-right font-mono font-bold">{{ $fmt($oe['running_balance']) }}</td>
+                                            @if ($this->isManager)
+                                                <td class="print:hidden px-2 py-2 text-center">
+                                                    @if (!empty($oe['editable']))
+                                                        <button type="button" wire:click="removeOfficeLedgerEntry({{ $oe['id'] }})" class="text-rose-500 hover:text-rose-700">
+                                                            <span class="material-symbols-outlined notranslate" style="font-size:15px">delete</span>
+                                                        </button>
+                                                    @endif
+                                                </td>
+                                            @endif
+                                        </tr>
+                                    @empty
+                                        <tr><td colspan="{{ $this->isManager ? 6 : 5 }}" class="px-4 py-4 text-center text-xs text-slate-500">Belum ada transaksi Pendapatan Kantor.</td></tr>
+                                    @endforelse
+                                </tbody>
+                                <tfoot class="bg-slate-100 dark:bg-slate-900/70 font-bold border-t-2 border-slate-300 dark:border-slate-600 text-sm">
+                                    <tr>
+                                        <td class="px-3 py-2.5" colspan="2">TOTAL (Pendapatan - Pengeluaran)</td>
+                                        <td class="px-3 py-2.5 text-right font-mono">{{ $fmt($of['totals']['total_income']) }}</td>
+                                        <td class="px-3 py-2.5 text-right font-mono text-rose-600">{{ $fmt($of['totals']['total_expense']) }}</td>
+                                        <td class="px-3 py-2.5 text-right font-mono text-indigo-700 dark:text-indigo-300">{{ $fmt($of['totals']['final_balance']) }}</td>
+                                        @if ($this->isManager)<td class="print:hidden"></td>@endif
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+
+                        @if ($this->isManager)
+                            <form wire:submit.prevent="addOfficeLedgerEntry" class="print:hidden mt-auto p-3 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                                <div class="sm:col-span-3">
+                                    <label class="block text-[11px] font-medium text-slate-500 mb-1">Jenis</label>
+                                    <select wire:model="ofEntryType" class="w-full px-2 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                                        <option value="expense">Pengeluaran (-)</option>
+                                        <option value="income">Pendapatan (+)</option>
+                                    </select>
+                                </div>
+                                <div class="sm:col-span-3">
+                                    <label class="block text-[11px] font-medium text-slate-500 mb-1">Tanggal</label>
+                                    <input type="date" wire:model="ofEntryDate" class="w-full px-2 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                                </div>
+                                <div class="sm:col-span-3">
+                                    <label class="block text-[11px] font-medium text-slate-500 mb-1">Label Periode</label>
+                                    <input type="text" wire:model="ofPeriodLabel" placeholder="NOVEMBER 2026" class="w-full px-2 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                                </div>
+                                <div class="sm:col-span-3">
+                                    <label class="block text-[11px] font-medium text-slate-500 mb-1">Jumlah (Rp)</label>
+                                    <input type="number" step="any" min="1" wire:model="ofAmount" placeholder="500000" class="w-full px-2 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                                </div>
+                                <div class="sm:col-span-9">
+                                    <input type="text" wire:model="ofDescription" placeholder="Misal: BELI MATRIAL" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                                </div>
+                                <div class="sm:col-span-3">
+                                    <button type="submit" class="w-full inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold">
+                                        <span class="material-symbols-outlined notranslate" style="font-size:15px">add</span>
+                                        Simpan
+                                    </button>
+                                </div>
+                            </form>
+                        @endif
+                    </div>
+                @endif
             </div>
 
         {{-- ============ TAB 2: ARSIP / HISTORY ============ --}}
@@ -597,6 +848,18 @@
                             <option value="standard_round">Pembulatan Biasa per Baris</option>
                         </select>
                     </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase mb-1">Toleransi Tutup Buku Pengeluaran (Hari)</label>
+                        <input type="number" min="0" max="31" wire:model="cfgExpenseGraceDays"
+                            class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-sm bg-slate-50 dark:bg-slate-900 dark:text-slate-100">
+                        <p class="text-[11px] text-slate-400 mt-1">Misal 5 hari: bayar ISP/Gaji tgl 27 setelah cut-off tgl 25 tetap masuk periode ini</p>
+                    </div>
+                    <div class="flex items-center pt-5">
+                        <label class="inline-flex items-center gap-2.5 cursor-pointer">
+                            <input type="checkbox" wire:model="cfgIncludePayrollExpenses" class="w-4 h-4 text-indigo-600 rounded">
+                            <span class="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200">Tarik Otomatis Gaji Karyawan (Payroll Paid)</span>
+                        </label>
+                    </div>
                     <div class="md:col-span-3">
                         <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase mb-1">Akses &amp; Privasi Portal Reseller (Read-Only)</label>
                         <select wire:model="cfgResellerPortalVisibility"
@@ -608,7 +871,66 @@
                         <p class="text-[11px] text-slate-400 mt-1">
                             Mengatur apakah akun Reseller dapat melihat menu Bagi Hasil di Portal Reseller serta tingkat privasi datanya.
                         </p>
+                        <div class="mt-3 flex flex-wrap gap-5">
+                            <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-slate-700 dark:text-slate-300">
+                                <input type="checkbox" wire:model="cfgShowMonthlyCashToReseller" class="w-4 h-4 text-emerald-600 rounded">
+                                Tampilkan Data Kas Bulanan ke Portal Reseller (Read-Only)
+                            </label>
+                            <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-slate-700 dark:text-slate-300">
+                                <input type="checkbox" wire:model="cfgShowOfficeLedgerToReseller" class="w-4 h-4 text-emerald-600 rounded">
+                                Tampilkan Data Pendapatan Kantor ke Portal Reseller (Read-Only)
+                            </label>
+                        </div>
                     </div>
+                </div>
+
+                {{-- Kantor / Pusat Row Settings --}}
+                <div class="pt-4 border-t border-slate-200 dark:border-slate-700 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h4 class="text-sm font-bold text-slate-900 dark:text-slate-100">Entitas KANTOR / Pusat dalam Pembagian Beban</h4>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">
+                                Aktifkan jika transaksi Pusat/Non-Reseller atau akun Staff/Admin tertentu ikut menanggung beban pengeluaran secara proporsional &amp; masuk ke Data Pendapatan Kantor.
+                            </p>
+                        </div>
+                        <label class="inline-flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" wire:model.live="cfgIncludeOfficeRow" class="w-4 h-4 text-indigo-600 rounded">
+                            <span class="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200">Sertakan Baris Kantor</span>
+                        </label>
+                    </div>
+                    @if ($cfgIncludeOfficeRow)
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 p-3 rounded-lg bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-700">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Nama Baris Kantor</label>
+                                <input type="text" wire:model="cfgOfficeLabel" placeholder="KANTOR"
+                                    class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-sm bg-white dark:bg-slate-900 dark:text-slate-100">
+                            </div>
+                            <div class="flex items-center pt-5">
+                                <label class="inline-flex items-center gap-2 text-xs cursor-pointer text-slate-700 dark:text-slate-300">
+                                    <input type="checkbox" wire:model="cfgOfficeIncludeUnassigned" class="w-4 h-4 text-indigo-600 rounded">
+                                    Masukkan Transaksi Langsung Pusat / Non-Reseller
+                                </label>
+                            </div>
+                            @if ($cfgAllocationMode === 'custom_percent')
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Persentase Kantor (%)</label>
+                                    <input type="number" step="0.01" min="0" max="100" wire:model="cfgCustomPercents.office"
+                                        class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-sm bg-white dark:bg-slate-900 dark:text-slate-100">
+                                </div>
+                            @endif
+                            <div class="md:col-span-3">
+                                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Atau Pilih Akun User Khusus sebagai Sumber Kantor (Opsional)</label>
+                                <div class="flex flex-wrap gap-3">
+                                    @foreach ($this->eligibleOfficeUsers as $ou)
+                                        <label class="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 cursor-pointer">
+                                            <input type="checkbox" value="{{ $ou->id }}" wire:model="cfgOfficeUserIds" class="rounded text-indigo-600">
+                                            <span>{{ $ou->name }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                            </div>
+                        </div>
+                    @endif
                 </div>
 
                 {{-- Participants & Optional Custom Percentages --}}

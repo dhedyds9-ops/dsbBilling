@@ -54,6 +54,11 @@ class ResellerSharingPeriod extends Model
         return $this->hasMany(ResellerSharingExpense::class, 'period_id');
     }
 
+    public function ledgerEntries(): HasMany
+    {
+        return $this->hasMany(ResellerSharingLedgerEntry::class, 'period_id');
+    }
+
     public function lockedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'locked_by');

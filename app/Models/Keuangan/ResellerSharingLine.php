@@ -10,6 +10,7 @@ class ResellerSharingLine extends Model
 {
     protected $fillable = [
         'period_id',
+        'line_type',
         'reseller_id',
         'reseller_name',
         'member_revenue',
@@ -18,6 +19,7 @@ class ResellerSharingLine extends Model
         'share_percent',
         'expense_share',
         'net_amount',
+        'destination_label',
     ];
 
     protected $casts = [

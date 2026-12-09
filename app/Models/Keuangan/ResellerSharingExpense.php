@@ -13,11 +13,13 @@ class ResellerSharingExpense extends Model
         'range_start_date',
         'range_end_date',
         'category',
+        'expense_role',
         'expense_date',
         'amount',
         'notes',
         'source_type',
         'source_expense_id',
+        'source_ref_id',
         'created_by',
     ];
 
