@@ -53,7 +53,7 @@ interface RouterOSDriverInterface
     public function getStatus(): array;
     public function getHealth(): array;
     public function disconnectPppoeUser(string $username): bool;
-    public function disconnectHotspotUser(string $username): bool;
+    public function disconnectHotspotUser(string $username, ?string $mac = null): bool;
 
     public function getHotspotCookies(): array;
     public function removeHotspotCookie(string $macAddress): bool;

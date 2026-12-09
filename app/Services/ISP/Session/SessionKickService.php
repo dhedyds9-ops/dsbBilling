@@ -130,7 +130,7 @@ class SessionKickService
             Log::warning('SessionKick Hotspot ROS API cleanup gagal', ['id' => $session->id, 'err' => $e->getMessage()]);
         }
 
-        $success = ($podResult['success'] ?? false) || (is_array($apiResult) && ($apiResult['success'] ?? false));
+        $success = ($podResult['success'] ?? false) || (is_array($apiResult) ? ($apiResult['success'] ?? false) : (bool)$apiResult);
 
         $this->writeAccountingTerminate(
             username: $session->user,

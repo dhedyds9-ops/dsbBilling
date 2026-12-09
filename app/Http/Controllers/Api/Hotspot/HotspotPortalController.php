@@ -709,21 +709,18 @@ class HotspotPortalController extends Controller
                 }
             }
 
-            // 3. Disconnect langsung ke semua Router via RouterOS API.
-            //    Hanya untuk reset SEMUA sesi (tanpa MAC), karena disconnectHotspotUser memutus seluruh sesi username.
-            if ($mac === '') {
-                $routers = Router::where('is_active', true)->get();
-                foreach ($routers as $router) {
-                    try {
-                        $driver = $routerOS->getDriver($router);
-                        if (method_exists($driver, 'disconnectHotspotUser')) {
-                            if ($driver->disconnectHotspotUser($username)) {
-                                $kickedCount++;
-                            }
+            // 3. Disconnect langsung ke semua Router via RouterOS API (filter per MAC jika dikirim)
+            $routers = Router::where('is_active', true)->get();
+            foreach ($routers as $router) {
+                try {
+                    $driver = $routerOS->getDriver($router);
+                    if (method_exists($driver, 'disconnectHotspotUser')) {
+                        if ($driver->disconnectHotspotUser($username, $mac !== '' ? $mac : null)) {
+                            $kickedCount++;
                         }
-                    } catch (Throwable $e) {
-                        Log::info('Direct router kick skipped for router ' . $router->name . ': ' . $e->getMessage());
                     }
+                } catch (Throwable $e) {
+                    Log::info('Direct router kick skipped for router ' . $router->name . ': ' . $e->getMessage());
                 }
             }
 

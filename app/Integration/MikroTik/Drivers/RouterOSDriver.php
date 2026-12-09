@@ -527,15 +527,18 @@ class RouterOSDriver implements RouterOSDriverInterface
         }
     }
 
-    public function disconnectHotspotUser(string $username): bool
+    public function disconnectHotspotUser(string $username, ?string $mac = null): bool
     {
         try {
-            return $this->retryEngine->execute(function () use ($username) {
+            return $this->retryEngine->execute(function () use ($username, $mac) {
                 $this->ensureConnected();
 
-                // Find all active sessions for this user
+                // Find active sessions for this user (filter by MAC if specified)
                 $query = new Query('/ip/hotspot/active/print');
                 $query->where('user', $username);
+                if (!empty($mac)) {
+                    $query->where('mac-address', strtoupper(trim($mac)));
+                }
                 $sessions = $this->connection->query($query)->read();
 
                 // Disconnect each active session
