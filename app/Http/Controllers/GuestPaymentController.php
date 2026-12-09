@@ -167,54 +167,39 @@ class GuestPaymentController extends Controller
                     ->first();
             }
 
-            // 6. Cek Customer langsung (Code, Email, Phone, Name)
+            // 6. Cek Customer langsung (Code, Email, Phone) — hindari pencarian parsial LIKE nama agar tidak bocor
             if (!$customer) {
                 $customer = Customer::withoutGlobalScopes()
                     ->where(function ($q) use ($queryLower) {
                         $q->whereRaw('LOWER(code) = ?', [$queryLower])
                           ->orWhereRaw('LOWER(email) = ?', [$queryLower])
-                          ->orWhereRaw('LOWER(phone) = ?', [$queryLower])
-                          ->orWhereRaw('LOWER(name) LIKE ?', ['%' . $queryLower . '%']);
+                          ->orWhereRaw('LOWER(phone) = ?', [$queryLower]);
                     })
                     ->first();
             }
 
-            // 7. Jika input berupa angka (misal format tanggal+urutan '2026101607' atau ID '7')
-            if (is_numeric($query)) {
-                $num = (int)$query;
-
-                // 7a. Coba jika ID langsung
-                if (!$customer) {
-                    $customer = Customer::withoutGlobalScopes()->find($num);
-                }
-                if (!$user && !$customer) {
-                    $user = User::withoutGlobalScopes()->find($num);
-                    if ($user) {
-                        $customer = Customer::withoutGlobalScopes()->where('user_id', $user->id)->first();
+            // 7. Jika input berupa angka panjang format YmdXX (minimal 9 digit, misal '2026101607' -> suffix 07 = 7)
+            //    Tidak memakai find($num) langsung agar ID pelanggan tidak bisa di-scan berurutan (?q=1, ?q=2, dst.)
+            if (is_numeric($query) && strlen($query) >= 9) {
+                $idSuffix = (int) substr($query, 8);
+                if ($idSuffix > 0) {
+                    if (!$customer) {
+                        $customer = Customer::withoutGlobalScopes()->find($idSuffix);
                     }
-                }
-
-                // 7b. Format YmdXX (panjang >= 9 digit, misal 2026101607 -> suffix 07 = 7)
-                if (strlen($query) >= 9) {
-                    $idSuffix = (int) substr($query, 8);
-                    if ($idSuffix > 0) {
-                        if (!$customer) {
-                            $customer = Customer::withoutGlobalScopes()->find($idSuffix);
-                        }
-                        if (!$customer) {
-                            $customer = Customer::withoutGlobalScopes()
-                                ->where('code', (string)$idSuffix)
-                                ->orWhere('code', str_pad((string)$idSuffix, 2, '0', STR_PAD_LEFT))
-                                ->orWhere('code', str_pad((string)$idSuffix, 3, '0', STR_PAD_LEFT))
-                                ->orWhere('code', str_pad((string)$idSuffix, 4, '0', STR_PAD_LEFT))
-                                ->orWhere('code', 'like', '%' . $idSuffix)
-                                ->first();
-                        }
-                        if (!$user && !$customer) {
-                            $user = User::withoutGlobalScopes()->find($idSuffix);
-                            if ($user) {
-                                $customer = Customer::withoutGlobalScopes()->where('user_id', $user->id)->first();
-                            }
+                    if (!$customer) {
+                        $customer = Customer::withoutGlobalScopes()
+                            ->where(function ($q) use ($idSuffix) {
+                                $q->where('code', (string)$idSuffix)
+                                  ->orWhere('code', str_pad((string)$idSuffix, 2, '0', STR_PAD_LEFT))
+                                  ->orWhere('code', str_pad((string)$idSuffix, 3, '0', STR_PAD_LEFT))
+                                  ->orWhere('code', str_pad((string)$idSuffix, 4, '0', STR_PAD_LEFT));
+                            })
+                            ->first();
+                    }
+                    if (!$user && !$customer) {
+                        $user = User::withoutGlobalScopes()->find($idSuffix);
+                        if ($user) {
+                            $customer = Customer::withoutGlobalScopes()->where('user_id', $user->id)->first();
                         }
                     }
                 }
