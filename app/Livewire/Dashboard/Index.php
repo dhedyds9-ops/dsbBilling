@@ -199,11 +199,7 @@ class Index extends Component
 
                 $tagihan = Invoice::whereBetween('created_at', [$startDate, $endDate])->sum('total_amount');
 
-                $paidFromPayments = (float) Payment::whereBetween('payment_date', [$startDate, $endDate])->sum('amount');
-                $paidFromInvoices = (float) Invoice::where('status', 'paid')
-                    ->whereBetween(DB::raw('COALESCE(paid_at, updated_at)'), [$startDate, $endDate])
-                    ->sum('paid_amount');
-                $paid = $paidFromPayments > 0 ? $paidFromPayments : $paidFromInvoices;
+                $paid = $this->sumCollectedRevenueBetween($startDate, $endDate);
 
                 $unpaid = Invoice::whereBetween('created_at', [$startDate, $endDate])
                     ->whereIn('status', ['unpaid', 'partially_paid'])
@@ -456,12 +452,7 @@ class Index extends Component
                     $bEnd = $startDate->copy()->addHours($h + 4)->subSecond();
                     $revenueCategories[] = sprintf('%02d:00', $h);
 
-                    $wPay = (float) Payment::whereBetween('payment_date', [$bStart, $bEnd])->sum('amount');
-                    $wPaid = $wPay > 0
-                        ? $wPay
-                        : (float) Invoice::where('status', 'paid')
-                            ->whereBetween(DB::raw('COALESCE(paid_at, updated_at)'), [$bStart, $bEnd])
-                            ->sum('paid_amount');
+                    $wPaid = $this->sumCollectedRevenueBetween($bStart, $bEnd);
                     $wUnpaid = Invoice::whereBetween('created_at', [$bStart, $bEnd])
                         ->whereIn('status', ['unpaid', 'partially_paid', 'overdue'])
                         ->sum($remainingExpr);
@@ -475,12 +466,7 @@ class Index extends Component
                     $end = ($i == 4) ? $endDate->copy() : $start->copy()->addDays(6)->endOfDay();
                     $revenueCategories[] = 'Minggu ' . $i;
 
-                    $wPay = (float) Payment::whereBetween('payment_date', [$start, $end])->sum('amount');
-                    $wPaid = $wPay > 0
-                        ? $wPay
-                        : (float) Invoice::where('status', 'paid')
-                            ->whereBetween(DB::raw('COALESCE(paid_at, updated_at)'), [$start, $end])
-                            ->sum('paid_amount');
+                    $wPaid = $this->sumCollectedRevenueBetween($start, $end);
                     $wUnpaid = Invoice::whereBetween('created_at', [$start, $end])
                         ->whereIn('status', ['unpaid', 'partially_paid', 'overdue'])
                         ->sum($remainingExpr);
@@ -578,6 +564,25 @@ class Index extends Component
 
         // Sinkronkan chart ApexCharts di browser saat filter dateRange / polling berubah
         $this->dispatch('dashboard-charts-updated', chartData: $this->chartData);
+    }
+
+    /**
+     * Sum collected revenue within a date range from successful payments,
+     * falling back to paid invoices when no payment records exist in that window.
+     */
+    private function sumCollectedRevenueBetween(Carbon $start, Carbon $end): float
+    {
+        $paidFromPayments = (float) Payment::whereIn('status', ['paid', 'success', 'approved'])
+            ->whereBetween(DB::raw('COALESCE(paid_at, created_at)'), [$start, $end])
+            ->sum('amount');
+
+        if ($paidFromPayments > 0) {
+            return $paidFromPayments;
+        }
+
+        return (float) Invoice::where('status', 'paid')
+            ->whereBetween('updated_at', [$start, $end])
+            ->sum('paid_amount');
     }
 
     public function setWorkforceTab(string $tab): void
