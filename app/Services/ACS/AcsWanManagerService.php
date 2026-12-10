@@ -267,6 +267,55 @@ class AcsWanManagerService
         return is_numeric($cur) && (int) $cur === 0 ? 0 : 1;
     }
 
+    private function hasDetailedWanLeaves(array $params, string $fullPath, string $parentPath): bool
+    {
+        $probePaths = [
+            "{$fullPath}.VLANID",
+            "{$fullPath}.VLANEnable",
+            "{$fullPath}.X_FH_VLANID",
+            "{$fullPath}.X_ZTE-COM_VLANID",
+            "{$fullPath}.X_CT-COM_VLANID",
+            "{$fullPath}.X_CT-COM_VLANIDMark",
+            "{$fullPath}.X_HW_VLAN",
+            "{$fullPath}.X_FH_ServiceList",
+            "{$fullPath}.X_ZTE-COM_ServiceList",
+            "{$fullPath}.X_CT-COM_ServiceList",
+            "{$parentPath}.X_FH_WANGponLinkConfig.VLANIDMark",
+            "{$parentPath}.WANEthernetLinkConfig.X_HW_VLAN",
+            "{$parentPath}.WANEthernetLinkConfig.VLANIDMark",
+            "{$parentPath}.X_CT-COM_WANGponLinkConfig.VLANIDMark",
+        ];
+
+        foreach ($probePaths as $path) {
+            if ($this->pathExistsInTree($params, $path)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function resolveExistingPppoePassword(string $realDeviceId): string
+    {
+        try {
+            $deviceModel = ACSDevice::withoutGlobalScopes()
+                ->with(['customerService.pppoeUser', 'onu.customerService.pppoeUser'])
+                ->where('uuid', $realDeviceId)
+                ->orWhere('serial_number', $realDeviceId)
+                ->first();
+
+            $cs = $deviceModel?->customerService ?? $deviceModel?->onu?->customerService;
+            $pass = $cs?->pppoeUser?->cleartext_password
+                ?? $cs?->pppoeUser?->password
+                ?? $cs?->password
+                ?? '';
+
+            return is_string($pass) ? $pass : '';
+        } catch (\Throwable) {
+            return '';
+        }
+    }
+
     private function detectCurrentVlanFromTree(array $params, string $fullPath, string $parentPath): ?int
     {
         $isTr181 = str_starts_with($fullPath, 'Device.');
@@ -283,6 +332,7 @@ class AcsWanManagerService
         $vlanPaths = [
             "{$fullPath}.VLANID",
             "{$fullPath}.VLANIDMark",
+            "{$fullPath}.X_FH_VLANID",
             "{$fullPath}.X_ZTE-COM_VLANID",
             "{$fullPath}.X_ZTE-COM_VLANIDMark",
             "{$fullPath}.X_HW_VLAN",
@@ -360,7 +410,16 @@ class AcsWanManagerService
         }
 
         $username = addslashes(trim((string) ($data['username'] ?? '')));
-        $password = addslashes((string) ($data['password'] ?? ''));
+        $rawPassword = (string) ($data['password'] ?? '');
+        if ($rawPassword === '' && $mode === 'pppoe_route') {
+            $treePass = (string) ($this->getParamValue($params, "{$fullPath}.Password") ?? '');
+            if ($treePass !== '' && !preg_match('/^\*+$/', $treePass)) {
+                $rawPassword = $treePass;
+            } else {
+                $rawPassword = $this->resolveExistingPppoePassword($realDeviceId);
+            }
+        }
+        $password = addslashes($rawPassword);
         $escapedBind = addslashes($bindString);
         $escapedService = addslashes($serviceVal);
         $vlanEnabledStr = ($vlanEnabled && $vlanId > 0) ? 'true' : 'false';
@@ -427,9 +486,12 @@ if ("{$vendor}".includes("fiberhome")) {
     if ({$vlanEnabledStr} && {$vlanId} > 0) {
         declare(pppPath + ".{$fhWan['vlan_enable_write_param']}", {value: now}, {value: true});
         declare(pppPath + ".{$fhWan['vlan_write_param']}", {value: now}, {value: {$vlanId}});
+        declare(basePath + ".X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}", {value: now}, {value: {$vlanId}});
+        declare(basePath + ".X_FH_WANGponLinkConfig.Mode", {value: now}, {value: 1});
     } else {
         declare(pppPath + ".{$fhWan['vlan_enable_write_param']}", {value: now}, {value: false});
         declare(pppPath + ".{$fhWan['vlan_write_param']}", {value: now}, {value: 0});
+        declare(basePath + ".X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}", {value: now}, {value: 0});
     }
 } else if ("{$vendor}".includes("huawei")) {
     declare(pppPath + ".{$hwWan['service_list_alias_param']}", {value: now}, {value: "{$escapedService}"});
@@ -1052,6 +1114,20 @@ JS;
         // CASE 2: Parameter set via setParameterValues (tree-aware + type-safe + read-only fallback)
         $isTr181 = str_starts_with($fullPath, 'Device.');
         $hasWanTree = $this->hasWanTree($params);
+        if (!$isTr181 && $hasWanTree && !app()->runningUnitTests() && !($this->driver instanceof \Mockery\MockInterface)) {
+            if (!$this->hasDetailedWanLeaves($params, $fullPath, $parentPath)) {
+                try {
+                    $this->driver->refreshObject($realDeviceId, $parentPath !== '' ? $parentPath : $fullPath);
+                    if (method_exists($this->driver, 'waitForTasksCompletion')) {
+                        $this->driver->waitForTasksCompletion($realDeviceId, 2000, 400);
+                    }
+                    $freshParams = $this->driver->getDeviceParameters($realDeviceId);
+                    if (!empty($freshParams)) {
+                        $params = $freshParams;
+                    }
+                } catch (\Throwable) {}
+            }
+        }
         $parameters = [];
         $xsdTypeOverrides = [];
 
@@ -1126,7 +1202,12 @@ JS;
         if (!empty($serviceVal)) {
             $svcCandidates = [];
             if ($isFiberHome) {
-                $svcCandidates = ["{$fullPath}.{$fhWan['service_list_param']}"];
+                $svcCandidates = [
+                    "{$fullPath}.{$fhWan['service_list_param']}",
+                    "{$fullPath}.X_FH_SERVICELIST",
+                    "{$fullPath}.X_CT-COM_ServiceList",
+                    "{$fullPath}.ServiceList",
+                ];
             } elseif ($isZte) {
                 $svcCandidates = [
                     "{$fullPath}.{$zteWan['service_list_param']}",
@@ -1162,7 +1243,12 @@ JS;
         if (!empty($bindString)) {
             $bindCandidates = [];
             if ($isFiberHome) {
-                $bindCandidates = ["{$fullPath}.{$fhWan['port_bind_param']}"];
+                $bindCandidates = [
+                    "{$fullPath}.{$fhWan['port_bind_param']}",
+                    "{$fullPath}.X_FH_LANInterface",
+                    "{$fullPath}.X_CT-COM_LanInterface",
+                    "{$fullPath}.LanInterface",
+                ];
             } elseif ($isHuawei) {
                 $bindCandidates = [
                     "{$fullPath}.{$hwWan['port_bind_alias_param']}",
@@ -1265,10 +1351,14 @@ JS;
                 $vlanCandidatePairs = [
                     "{$fullPath}.{$fhWan['vlan_enable_write_param']}" => true,
                     "{$fullPath}.{$fhWan['vlan_write_param']}" => $vlanId,
+                    "{$fullPath}.X_FH_VLANEnable" => true,
+                    "{$fullPath}.X_FH_VLANID" => $vlanId,
                     "{$fullPath}.VLANIDMark" => $vlanId,
                     "{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}" => $vlanId,
                     "{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_write_param']}" => $vlanId,
                     "{$parentPath}.X_FH_WANGponLinkConfig.Mode" => 1,
+                    "{$parentPath}.WANEthernetLinkConfig.VLANIDMark" => $vlanId,
+                    "{$parentPath}.WANEthernetLinkConfig.Mode" => 2,
                     "{$parentPath}.X_CT-COM_WANGponLinkConfig.VLANIDMark" => $vlanId,
                 ];
                 $fallbackVlanPairs = [
@@ -1337,9 +1427,12 @@ JS;
                 $vlanCandidatePairs = [
                     "{$fullPath}.{$fhWan['vlan_enable_write_param']}" => false,
                     "{$fullPath}.{$fhWan['vlan_write_param']}" => 0,
+                    "{$fullPath}.X_FH_VLANEnable" => false,
+                    "{$fullPath}.X_FH_VLANID" => 0,
                     "{$fullPath}.VLANIDMark" => 0,
                     "{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}" => 0,
                     "{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_write_param']}" => 0,
+                    "{$parentPath}.WANEthernetLinkConfig.VLANIDMark" => 0,
                 ];
                 $fallbackVlanPairs = [
                     "{$fullPath}.{$fhWan['vlan_enable_write_param']}" => false,
@@ -1422,8 +1515,9 @@ JS;
             ? array_values(array_filter([$fullPath, $tr181VlanPath]))
             : ($parentPath !== '' ? $parentPath : $fullPath);
         $recreateIfLocked = (bool) ($data['recreate_if_locked'] ?? true);
+        $forceRecreate = (bool) ($data['force_recreate'] ?? false);
 
-        if ($vlanLockedReadOnly && $vlanChanged && $isTr069) {
+        if (($vlanLockedReadOnly && $vlanChanged && $isTr069) || ($forceRecreate && $isTr069)) {
             return [
                 'success' => false,
                 'status' => 'failed',
@@ -1431,7 +1525,9 @@ JS;
             ];
         }
 
-        return $this->getVerificationEngine()->executeWithVerification(
+        $shouldRecreateDirect = !$isTr069 && !$isTr181 && (($forceRecreate) || ($vlanLockedReadOnly && $vlanChanged && $recreateIfLocked));
+
+        $result = $this->getVerificationEngine()->executeWithVerification(
             deviceId: $realDeviceId,
             taskType: 'wan_update',
             expectedChanges: $expectedParams,
@@ -1445,18 +1541,18 @@ JS;
                 $parameters,
                 $xsdTypeOverrides,
                 $writtenVlanPaths,
-                $vlanLockedReadOnly,
+                $shouldRecreateDirect,
                 $vlanChanged,
                 $isTr069,
                 $isTr181,
                 $recreateIfLocked
             ) {
-                if ($vlanLockedReadOnly && $vlanChanged && !$isTr069 && !$isTr181 && $recreateIfLocked) {
+                if ($shouldRecreateDirect) {
                     $recreated = $this->recreateWanViaProvision($realDeviceId, $fullPath, $parentPath, $data, $vendor, $params);
                     return [
                         'success' => $recreated,
                         'message' => $recreated
-                            ? 'Parameter VLAN dikunci read-only oleh firmware ONT; sistem otomatis membuat ulang profil WAN dengan VLAN baru via Provision GenieACS.'
+                            ? 'Task buat ulang slot WAN dengan VLAN baru berhasil dikirim via Provision GenieACS.'
                             : 'Gagal mengirim task buat ulang WAN ke GenieACS.',
                     ];
                 }
@@ -1500,8 +1596,35 @@ JS;
             },
             userId: $userId,
             refreshPath: $refreshPaths,
-            autoVerifyImmediately: !($vlanLockedReadOnly && $vlanChanged && !$isTr069 && !$isTr181 && $recreateIfLocked)
+            autoVerifyImmediately: !$shouldRecreateDirect
         );
+
+        // Stage 4: If Connection Request returned HTTP 200 synchronously yet ONT silently ignored the VLAN edit
+        if (
+            !$shouldRecreateDirect
+            && ($result['status'] ?? null) === AcsVerificationEngine::STATUS_PENDING_VERIFY
+            && !empty($result['mismatches'])
+            && $vlanChanged
+            && !$isTr069
+            && !$isTr181
+            && $recreateIfLocked
+            && !app()->runningUnitTests()
+            && !($this->driver instanceof \Mockery\MockInterface)
+            && method_exists($this->driver, 'getLastSetTaskStatus')
+            && $this->driver->getLastSetTaskStatus() === 200
+        ) {
+            $recreated = $this->recreateWanViaProvision($realDeviceId, $fullPath, $parentPath, $data, $vendor, $params);
+            if ($recreated) {
+                return [
+                    'success' => true,
+                    'status' => AcsVerificationEngine::STATUS_PENDING_VERIFY,
+                    'task_id' => $result['task_id'] ?? null,
+                    'message' => 'Firmware ONT tidak menerapkan ubah VLAN langsung pada WAN eksisting; sistem otomatis mengirim task buat ulang WAN dengan VLAN baru via Provision GenieACS.',
+                ];
+            }
+        }
+
+        return $result;
     }
 
     /**

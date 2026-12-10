@@ -196,9 +196,13 @@ class AcsVerificationEngine
 
         // 6. Optional Immediate Verification
         if ($task && $autoVerifyImmediately && !empty($expectedChanges)) {
-            // Brief pause for NBI to commit state if online (skip in test runner for performance)
+            // Brief wait for GenieACS tasks + NBI refresh to commit updated ONT state before reading back
             if (!app()->runningUnitTests()) {
-                usleep(500000); // 500ms
+                if (!($this->driver instanceof \Mockery\MockInterface) && method_exists($this->driver, 'waitForTasksCompletion')) {
+                    $this->driver->waitForTasksCompletion($realDeviceId, 3000, 500);
+                } else {
+                    usleep(500000); // 500ms
+                }
             }
             $verifyRes = $this->verifyTask($task);
             if ($verifyRes['status'] === self::STATUS_VERIFIED || $verifyRes['status'] === self::STATUS_FAILED) {

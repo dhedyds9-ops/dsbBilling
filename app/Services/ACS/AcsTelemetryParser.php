@@ -2078,6 +2078,7 @@ class AcsTelemetryParser
                                   $cdNode['WANEthernetLinkConfig']['VLANIDMark']['_value'] ??
                                   $cdNode['WANEthernetLinkConfig']['VLANID']['_value'] ??
                                   $cdNode['WANEthernetLinkConfig']['X_CT-COM_VLANIDMark']['_value'] ??
+                                  $cdNode['X_FH_VLANID']['_value'] ??
                                   $cdNode['X_ZTE-COM_VLANID']['_value'] ??
                                   $cdNode['X_ZTE-COM_VLANIDMark']['_value'] ??
                                   $cdNode['X_CT-COM_VLANIDMark']['_value'] ??
@@ -2214,6 +2215,7 @@ class AcsTelemetryParser
 
         $vlan = $node['VLANID']['_value'] ??
                 $node['VLANIDMark']['_value'] ??
+                $node['X_FH_VLANID']['_value'] ??
                 $node['X_BROADCOM_COM_VLANID']['_value'] ??
                 $node['X_ZTE-COM_VLANID']['_value'] ??
                 $node['X_ZTE-COM_VLANIDMark']['_value'] ??
@@ -2234,6 +2236,11 @@ class AcsTelemetryParser
         if (isset($node['VLANEnable']['_value'])) {
             $vlanEnabled = (bool) $node['VLANEnable']['_value'];
             if ($vlanInt !== null && $vlanInt > 0 && !$node['VLANEnable']['_value']) {
+                $vlanEnabled = false;
+            }
+        } elseif (isset($node['X_FH_VLANEnable']['_value'])) {
+            $vlanEnabled = (bool) $node['X_FH_VLANEnable']['_value'];
+            if ($vlanInt !== null && $vlanInt > 0 && !$node['X_FH_VLANEnable']['_value']) {
                 $vlanEnabled = false;
             }
         } elseif (isset($node['X_ZTE-COM_VLANEnable']['_value'])) {
@@ -2262,6 +2269,7 @@ class AcsTelemetryParser
         }
 
         $serviceList = $node['X_FH_ServiceList']['_value'] ??
+                       $node['X_FH_SERVICELIST']['_value'] ??
                        $node['X_ZTE-COM_ServiceList']['_value'] ??
                        $node['X_CT-COM_ServiceList']['_value'] ??
                        $node['X_CT-COM_SERVICELIST']['_value'] ??
@@ -2274,6 +2282,8 @@ class AcsTelemetryParser
         $portBind = '';
         if (isset($node['X_FH_LanInterface']['_value'])) {
             $portBind = $node['X_FH_LanInterface']['_value'];
+        } elseif (isset($node['X_FH_LANInterface']['_value'])) {
+            $portBind = $node['X_FH_LANInterface']['_value'];
         } elseif (isset($node['X_ZTE-COM_LanInterface']['_value'])) {
             $portBind = $node['X_ZTE-COM_LanInterface']['_value'];
         } elseif (isset($node['X_ZTE-COM_LANInterface']['_value'])) {
