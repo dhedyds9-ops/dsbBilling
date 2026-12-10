@@ -27,7 +27,7 @@
         <div>
             <h1 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 flex items-center gap-2.5">
                 <span class="material-symbols-outlined text-teal-600 dark:text-teal-400 text-3xl">assignment_return</span>
-                <span>Retur & Pengembalian Material (Returns & QC)</span>
+                <span>Pengembalian Material (Returns &amp; QC)</span>
             </h1>
             <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                 Pengembalian material sisa, batal pasang, atau rusak dari Teknisi/Reseller dengan alur inspeksi Quality Control (QC) gudang.

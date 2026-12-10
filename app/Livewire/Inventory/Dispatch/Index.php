@@ -9,8 +9,7 @@ use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemSerial;
 use App\Models\Inventory\Warehouse;
 use App\Models\User;
-use App\Services\Inventory\StockMutationService;
-use Illuminate\Support\Facades\DB;
+use App\Services\Inventory\InventoryDispatchService;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -414,7 +413,7 @@ class Index extends Component
         $this->snLookupQuery = '';
     }
 
-    public function saveDispatch(StockMutationService $mutationService)
+    public function saveDispatch(InventoryDispatchService $dispatchService)
     {
         if (! $this->ensureWorkforceAttendance()) {
             return;
@@ -510,25 +509,18 @@ class Index extends Component
             : null;
 
         try {
-            DB::transaction(function () use ($warehouse, $itemsPayload, $mutationService, $pickupPhotoPath) {
-                $dispatch = InventoryDispatch::create([
-                    'requisition_id' => $this->selected_requisition_id,
-                    'warehouse_id' => $warehouse->id,
-                    'branch_id' => $warehouse->branch_id,
-                    'distribution_method' => $this->distribution_method,
-                    'recipient_id' => $this->recipient_id,
-                    'recipient_type' => $this->recipient_type,
-                    'customer_id' => $this->customer_id,
-                    'status' => 'dispatched',
-                    'dispatched_by' => auth()->id(),
-                    'dispatched_at' => now(),
-                    'notes' => $this->notes ?: null,
-                    'pickup_photo_path' => $pickupPhotoPath,
-                ]);
-
-                // Eksekusi mutasi keluar & catat custody tracking
-                $mutationService->recordDispatch($dispatch, $itemsPayload, auth()->id());
-            });
+            // SSOT: dokumen Dispatch + mutasi stok keluar + custody tracking dicatat di InventoryDispatchService.
+            $dispatchService->createDispatch([
+                'requisition_id' => $this->selected_requisition_id,
+                'warehouse_id' => $warehouse->id,
+                'branch_id' => $warehouse->branch_id,
+                'distribution_method' => $this->distribution_method,
+                'recipient_id' => $this->recipient_id,
+                'recipient_type' => $this->recipient_type,
+                'customer_id' => $this->customer_id,
+                'notes' => $this->notes ?: null,
+                'pickup_photo_path' => $pickupPhotoPath,
+            ], $itemsPayload, auth()->id());
 
             session()->flash('success', 'Barang berhasil dikeluarkan dari gudang dan dicatat dalam kepemilikan sementara (Custody Tracking).');
             $this->showCreateModal = false;

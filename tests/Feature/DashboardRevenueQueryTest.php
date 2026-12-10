@@ -82,7 +82,10 @@ class DashboardRevenueQueryTest extends TestCase
 
             $component = Livewire::actingAs($admin)
                 ->test(Index::class)
-                ->assertStatus(200);
+                ->assertStatus(200)
+                ->assertDontSee('@else')
+                ->assertDontSee('@endif')
+                ->assertSee('200.000');
 
             $kpi = $component->get('kpi');
             $chartData = $component->get('chartData');

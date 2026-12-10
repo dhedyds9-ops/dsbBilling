@@ -301,6 +301,6 @@ class Index extends Component
             'selectedCustody' => $selectedCustody,
             'activeTab' => $this->activeTab,
             'showHandoverModal' => $this->showHandoverModal,
-        ])->layout('layouts.app', ['title' => 'Distribusi & Serah Terima Material - dsBilling']);
+        ])->layout('layouts.app', ['title' => 'Material di Tangan & Serah Terima - dsBilling']);
     }
 }

@@ -93,11 +93,11 @@ class MenuRegistry
                         'icon' => 'sync_alt',
                         'items' => [
                             ['label' => 'Barang Masuk', 'route' => 'inventory.inbounds.index', 'active' => 'inventory.inbounds.*', 'permission' => 'inventory.inbound'],
-                            ['label' => 'Permintaan Barang', 'route' => 'inventory.requisitions.index', 'active' => 'inventory.requisitions.*', 'permission' => 'inventory.requisition'],
+                            ['label' => 'Permintaan Material', 'route' => 'inventory.requisitions.index', 'active' => 'inventory.requisitions.*', 'permission' => 'inventory.requisition'],
                             ['label' => 'Barang Keluar', 'route' => 'inventory.dispatches.index', 'active' => 'inventory.dispatches.*', 'permission' => 'inventory.dispatch'],
-                            ['label' => 'Distribusi & Serah Terima', 'route' => 'inventory.custodies.index', 'active' => 'inventory.custodies.*', 'permission' => 'inventory.custody'],
-                            ['label' => 'Pemakaian Lapangan', 'route' => 'inventory.usage.index', 'active' => 'inventory.usage.*', 'permission' => 'inventory.usage'],
-                            ['label' => 'Retur & Pengembalian', 'route' => 'inventory.returns.index', 'active' => 'inventory.returns.*', 'permission' => 'inventory.return'],
+                            ['label' => 'Material di Tangan', 'route' => 'inventory.custodies.index', 'active' => 'inventory.custodies.*', 'permission' => 'inventory.custody'],
+                            ['label' => 'Penggunaan Material', 'route' => 'inventory.usage.index', 'active' => 'inventory.usage.*', 'permission' => 'inventory.usage'],
+                            ['label' => 'Pengembalian Material', 'route' => 'inventory.returns.index', 'active' => 'inventory.returns.*', 'permission' => 'inventory.return'],
                         ]
                     ],
                     [
@@ -107,7 +107,6 @@ class MenuRegistry
                             ['label' => 'Stok Opname', 'route' => 'inventory.opnames.index', 'active' => 'inventory.opnames.*', 'permission' => 'inventory.opname'],
                             ['label' => 'Kartu Stok', 'route' => 'inventory.stock-card.index', 'active' => 'inventory.stock-card.*', 'permission' => 'inventory.stock-card'],
                             ['label' => 'Laporan Inventaris', 'route' => 'inventory.reports.index', 'active' => 'inventory.reports.*', 'permission' => 'inventory.report'],
-                            ['label' => 'Buku Panduan Gudang', 'route' => 'inventory.guide.index', 'active' => 'inventory.guide.*', 'permission' => 'inventory.view'],
                         ]
                     ],
                     [
@@ -227,7 +226,7 @@ class MenuRegistry
                             ['label' => 'Barang Masuk', 'route' => 'inventory.inbounds.index', 'active' => 'inventory.inbounds.*', 'permission' => 'inventory.inbound'],
                             ['label' => 'Permintaan Material', 'route' => 'inventory.requisitions.index', 'active' => 'inventory.requisitions.*', 'permission' => 'inventory.requisition'],
                             ['label' => 'Barang Keluar', 'route' => 'inventory.dispatches.index', 'active' => 'inventory.dispatches.*', 'permission' => 'inventory.dispatch'],
-                            ['label' => 'Serah Terima Material', 'route' => 'inventory.custodies.index', 'active' => 'inventory.custodies.*', 'permission' => 'inventory.custody'],
+                            ['label' => 'Material di Tangan', 'route' => 'inventory.custodies.index', 'active' => 'inventory.custodies.*', 'permission' => 'inventory.custody'],
                             ['label' => 'Penggunaan Material', 'route' => 'inventory.usage.index', 'active' => 'inventory.usage.*', 'permission' => 'inventory.usage'],
                             ['label' => 'Pengembalian Material', 'route' => 'inventory.returns.index', 'active' => 'inventory.returns.*', 'permission' => 'inventory.return'],
                             ['label' => 'Stok Opname', 'route' => 'inventory.opnames.index', 'active' => 'inventory.opnames.*', 'permission' => 'inventory.opname'],
@@ -454,7 +453,7 @@ class MenuRegistry
                         'items' => [
                             ['label' => 'Alat Kerja Saya', 'route' => 'inventory.assets.index', 'active' => 'inventory.assets.*'],
                             ['label' => 'Permintaan Material', 'route' => 'inventory.requisitions.index', 'active' => 'inventory.requisitions.*', 'permission' => 'inventory.requisition'],
-                            ['label' => 'Stok Tangan', 'route' => 'inventory.custodies.index', 'active' => 'inventory.custodies.*', 'permission' => 'inventory.custody'],
+                            ['label' => 'Material di Tangan', 'route' => 'inventory.custodies.index', 'active' => 'inventory.custodies.*', 'permission' => 'inventory.custody'],
                             ['label' => 'Penggunaan Material', 'route' => 'inventory.usage.index', 'active' => 'inventory.usage.*'],
                             ['label' => 'Pengembalian Material', 'route' => 'inventory.returns.index', 'active' => 'inventory.returns.*'],
                         ]
@@ -550,7 +549,7 @@ class MenuRegistry
                         'icon' => 'inventory',
                         'items' => [
                             ['label' => 'Permintaan Material', 'route' => 'inventory.requisitions.index', 'active' => 'inventory.requisitions.*'],
-                            ['label' => 'Stok Tangan', 'route' => 'inventory.custodies.index', 'active' => 'inventory.custodies.*'],
+                            ['label' => 'Material di Tangan', 'route' => 'inventory.custodies.index', 'active' => 'inventory.custodies.*'],
                             ['label' => 'Penggunaan Material', 'route' => 'inventory.usage.index', 'active' => 'inventory.usage.*'],
                             ['label' => 'Pengembalian Material', 'route' => 'inventory.returns.index', 'active' => 'inventory.returns.*'],
                             ['label' => 'Panduan & SOP Material', 'route' => 'inventory.guide.index', 'active' => 'inventory.guide.*'],

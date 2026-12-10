@@ -359,6 +359,6 @@ class Index extends Component
             'qcInspectionItems' => $this->qcInspectionItems,
             'returner_id' => $this->returner_id,
             'canPerformQc' => $canPerformQc,
-        ])->layout('layouts.app', ['title' => 'Retur & Pengembalian Material - dsBilling']);
+        ])->layout('layouts.app', ['title' => 'Pengembalian Material - dsBilling']);
     }
 }

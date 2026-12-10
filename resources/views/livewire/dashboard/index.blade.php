@@ -69,132 +69,141 @@
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
 
         {{-- Card: Pelanggan --}}
-        <div class="relative overflow-x-auto rounded-xl border border-indigo-200 dark:border-indigo-800/60 shadow-md bg-gradient-to-br from-indigo-50 to-white dark:from-indigo-950/50 dark:to-slate-800 group hover:shadow-lg transition-all">
+        <div class="relative overflow-hidden min-w-0 rounded-xl border border-indigo-200 dark:border-indigo-800/60 shadow-md bg-gradient-to-br from-indigo-50 to-white dark:from-indigo-950/50 dark:to-slate-800 group hover:shadow-lg transition-all">
             <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-indigo-500 to-blue-400"></div>
             <div class="absolute top-3 right-3 opacity-10 text-indigo-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
                 <span class="material-symbols-outlined" style="font-size:56px">group</span>
             </div>
-            <div class="p-4 pt-5">
+            <div class="p-4 pt-5 min-w-0">
                 <h3 class="text-xs font-bold text-indigo-500 dark:text-indigo-400 uppercase tracking-widest mb-2">Pelanggan</h3>
-                <div class="text-4xl font-black text-indigo-700 dark:text-indigo-300 mb-3">{{ number_format($kpi['customer']['total'] ?? 0) }}</div>
+                <div class="text-3xl xl:text-4xl font-black text-indigo-700 dark:text-indigo-300 mb-3 truncate">{{ number_format($kpi['customer']['total'] ?? 0) }}</div>
                 <div class="grid grid-cols-3 gap-1.5">
-                    <a href="{{ route('crm.customers.index') }}" class="rounded-lg px-2 py-1.5 bg-emerald-100 dark:bg-emerald-900/50 hover:bg-emerald-200 dark:hover:bg-emerald-800/70 transition-colors text-center">
-                        <span class="block text-emerald-700 dark:text-emerald-400 font-semibold text-xs">Aktif</span>
-                        <span class="text-emerald-800 dark:text-emerald-300 font-black text-sm">{{ $kpi['customer']['active'] ?? 0 }}</span>
+                    <a href="{{ route('crm.customers.index') }}" class="min-w-0 rounded-lg px-1.5 py-1.5 bg-emerald-100 dark:bg-emerald-900/50 hover:bg-emerald-200 dark:hover:bg-emerald-800/70 transition-colors text-center">
+                        <span class="block text-emerald-700 dark:text-emerald-400 font-semibold text-[11px] xl:text-xs truncate">Aktif</span>
+                        <span class="block text-emerald-800 dark:text-emerald-300 font-black text-xs xl:text-sm truncate">{{ $kpi['customer']['active'] ?? 0 }}</span>
                     </a>
-                    <a href="{{ route('crm.customers.index') }}" class="rounded-lg px-2 py-1.5 bg-red-100 dark:bg-red-900/50 hover:bg-red-200 dark:hover:bg-red-800/70 transition-colors text-center">
-                        <span class="block text-red-600 dark:text-red-400 font-semibold text-xs">Suspend</span>
-                        <span class="text-red-700 dark:text-red-300 font-black text-sm">{{ $kpi['customer']['suspend'] ?? 0 }}</span>
+                    <a href="{{ route('crm.customers.index') }}" class="min-w-0 rounded-lg px-1.5 py-1.5 bg-red-100 dark:bg-red-900/50 hover:bg-red-200 dark:hover:bg-red-800/70 transition-colors text-center">
+                        <span class="block text-red-600 dark:text-red-400 font-semibold text-[11px] xl:text-xs truncate">Suspend</span>
+                        <span class="block text-red-700 dark:text-red-300 font-black text-xs xl:text-sm truncate">{{ $kpi['customer']['suspend'] ?? 0 }}</span>
                     </a>
-                    <div class="rounded-lg px-2 py-1.5 bg-blue-100 dark:bg-blue-900/50 text-center">
-                        <span class="block text-blue-600 dark:text-blue-400 font-semibold text-xs">Baru</span>
-                        <span class="text-blue-700 dark:text-blue-300 font-black text-sm">+{{ $kpi['customer']['new'] ?? 0 }}</span>
+                    <div class="min-w-0 rounded-lg px-1.5 py-1.5 bg-blue-100 dark:bg-blue-900/50 text-center">
+                        <span class="block text-blue-600 dark:text-blue-400 font-semibold text-[11px] xl:text-xs truncate">Baru</span>
+                        <span class="block text-blue-700 dark:text-blue-300 font-black text-xs xl:text-sm truncate">+{{ $kpi['customer']['new'] ?? 0 }}</span>
                     </div>
                 </div>
             </div>
         </div>
 
         {{-- Card: Layanan Internet --}}
-        <div class="relative overflow-x-auto rounded-xl border border-sky-200 dark:border-sky-800/60 shadow-md bg-gradient-to-br from-sky-50 to-white dark:from-sky-950/50 dark:to-slate-800 group hover:shadow-lg transition-all">
+        <div class="relative overflow-hidden min-w-0 rounded-xl border border-sky-200 dark:border-sky-800/60 shadow-md bg-gradient-to-br from-sky-50 to-white dark:from-sky-950/50 dark:to-slate-800 group hover:shadow-lg transition-all">
             <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-sky-500 to-cyan-400"></div>
             <div class="absolute top-3 right-3 opacity-10 text-sky-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
                 <span class="material-symbols-outlined" style="font-size:56px">wifi</span>
             </div>
-            <div class="p-4 pt-5">
+            <div class="p-4 pt-5 min-w-0">
                 <h3 class="text-xs font-bold text-sky-500 dark:text-sky-400 uppercase tracking-widest mb-2">Layanan Internet</h3>
-                <div class="text-4xl font-black text-sky-700 dark:text-sky-300 mb-3">
+                <div class="text-3xl xl:text-4xl font-black text-sky-700 dark:text-sky-300 mb-3 truncate">
                     {{ number_format(($kpi['service']['pppoe_online'] ?? 0) + ($kpi['service']['hotspot_online'] ?? 0)) }}
                     <span class="text-sm font-normal text-sky-500">online</span>
                 </div>
                 <div class="grid grid-cols-3 gap-1.5">
-                    <a href="{{ route('isp.pppoe-users.index') }}" class="rounded-lg px-2 py-1.5 bg-blue-100 dark:bg-blue-900/50 hover:bg-blue-200 dark:hover:bg-blue-800/70 transition-colors text-center" title="PPPoE Online">
-                        <span class="block text-blue-600 dark:text-blue-400 font-semibold text-xs">PPPoE</span>
-                        <span class="text-blue-700 dark:text-blue-300 font-black text-sm">{{ $kpi['service']['pppoe_online'] ?? 0 }}</span>
+                    <a href="{{ route('isp.pppoe-users.index') }}" class="min-w-0 rounded-lg px-1.5 py-1.5 bg-blue-100 dark:bg-blue-900/50 hover:bg-blue-200 dark:hover:bg-blue-800/70 transition-colors text-center" title="PPPoE Online">
+                        <span class="block text-blue-600 dark:text-blue-400 font-semibold text-[11px] xl:text-xs truncate">PPPoE</span>
+                        <span class="block text-blue-700 dark:text-blue-300 font-black text-xs xl:text-sm truncate">{{ $kpi['service']['pppoe_online'] ?? 0 }}</span>
                     </a>
-                    <a href="{{ route('isp.pppoe-users.index') }}" class="rounded-lg px-2 py-1.5 bg-slate-200 dark:bg-slate-700/60 hover:bg-slate-300 dark:hover:bg-slate-600/70 transition-colors text-center" title="PPPoE Offline">
-                        <span class="block text-slate-500 dark:text-slate-400 font-semibold text-xs">Off</span>
-                        <span class="text-slate-700 dark:text-slate-300 font-black text-sm">{{ $kpi['service']['pppoe_offline'] ?? 0 }}</span>
+                    <a href="{{ route('isp.pppoe-users.index') }}" class="min-w-0 rounded-lg px-1.5 py-1.5 bg-slate-200 dark:bg-slate-700/60 hover:bg-slate-300 dark:hover:bg-slate-600/70 transition-colors text-center" title="PPPoE Offline">
+                        <span class="block text-slate-500 dark:text-slate-400 font-semibold text-[11px] xl:text-xs truncate">Off</span>
+                        <span class="block text-slate-700 dark:text-slate-300 font-black text-xs xl:text-sm truncate">{{ $kpi['service']['pppoe_offline'] ?? 0 }}</span>
                     </a>
-                    <a href="{{ route('isp.hotspot-users.index') }}" class="rounded-lg px-2 py-1.5 bg-orange-100 dark:bg-orange-900/50 hover:bg-orange-200 dark:hover:bg-orange-800/70 transition-colors text-center" title="Hotspot Online">
-                        <span class="block text-orange-600 dark:text-orange-400 font-semibold text-xs">Hotspot</span>
-                        <span class="text-orange-700 dark:text-orange-300 font-black text-sm">{{ $kpi['service']['hotspot_online'] ?? 0 }}</span>
+                    <a href="{{ route('isp.hotspot-users.index') }}" class="min-w-0 rounded-lg px-1.5 py-1.5 bg-orange-100 dark:bg-orange-900/50 hover:bg-orange-200 dark:hover:bg-orange-800/70 transition-colors text-center" title="Hotspot Online">
+                        <span class="block text-orange-600 dark:text-orange-400 font-semibold text-[11px] xl:text-xs truncate">Hotspot</span>
+                        <span class="block text-orange-700 dark:text-orange-300 font-black text-xs xl:text-sm truncate">{{ $kpi['service']['hotspot_online'] ?? 0 }}</span>
                     </a>
                 </div>
             </div>
         </div>
 
         {{-- Card: Billing --}}
-        <div class="relative overflow-x-auto rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-md bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/50 dark:to-slate-800 group hover:shadow-lg transition-all">
+        @php
+            $fmtBillingCompact = function ($value): string {
+                $amount = (float) ($value ?? 0);
+                if ($amount >= 1000000) {
+                    return number_format($amount / 1000000, 1) . 'Jt';
+                }
+                return number_format($amount, 0, ',', '.');
+            };
+        @endphp
+        <div class="relative overflow-hidden min-w-0 rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-md bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/50 dark:to-slate-800 group hover:shadow-lg transition-all">
             <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-400"></div>
             <div class="absolute top-3 right-3 opacity-10 text-emerald-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
                 <span class="material-symbols-outlined" style="font-size:56px">account_balance_wallet</span>
             </div>
-            <div class="p-4 pt-5">
+            <div class="p-4 pt-5 min-w-0">
                 <h3 class="text-xs font-bold text-emerald-500 dark:text-emerald-400 uppercase tracking-widest mb-2">Tagihan Periode Ini</h3>
-                <div class="text-2xl font-black text-emerald-700 dark:text-emerald-300 mb-3">Rp {{ number_format($kpi['billing']['tagihan'] ?? 0, 0, ',', '.') }}</div>
+                <div class="text-xl xl:text-2xl font-black text-emerald-700 dark:text-emerald-300 mb-3 truncate" title="Rp {{ number_format($kpi['billing']['tagihan'] ?? 0, 0, ',', '.') }}">Rp {{ number_format($kpi['billing']['tagihan'] ?? 0, 0, ',', '.') }}</div>
                 <div class="grid grid-cols-3 gap-1.5">
-                    <a href="{{ route('billing.invoices.index') }}" class="rounded-lg px-2 py-1.5 bg-emerald-100 dark:bg-emerald-900/50 hover:bg-emerald-200 dark:hover:bg-emerald-800/70 transition-colors text-center">
-                        <span class="block text-emerald-700 dark:text-emerald-400 font-semibold text-xs">Lunas</span>
-                        <span class="text-emerald-800 dark:text-emerald-300 font-black text-sm">@if(($kpi['billing']['paid'] ?? 0) >= 1000000){{ number_format(($kpi['billing']['paid'] ?? 0)/1000000, 1) }}Jt@else{{ number_format($kpi['billing']['paid'] ?? 0, 0, ',', '.') }}@endif</span>
+                    <a href="{{ route('billing.invoices.index') }}" class="min-w-0 rounded-lg px-1.5 py-1.5 bg-emerald-100 dark:bg-emerald-900/50 hover:bg-emerald-200 dark:hover:bg-emerald-800/70 transition-colors text-center" title="Lunas: Rp {{ number_format($kpi['billing']['paid'] ?? 0, 0, ',', '.') }}">
+                        <span class="block text-emerald-700 dark:text-emerald-400 font-semibold text-[11px] xl:text-xs truncate">Lunas</span>
+                        <span class="block text-emerald-800 dark:text-emerald-300 font-black text-xs xl:text-sm truncate">{{ $fmtBillingCompact($kpi['billing']['paid'] ?? 0) }}</span>
                     </a>
-                    <a href="{{ route('billing.invoices.index') }}" class="rounded-lg px-2 py-1.5 bg-amber-100 dark:bg-amber-900/50 hover:bg-amber-200 dark:hover:bg-amber-800/70 transition-colors text-center">
-                        <span class="block text-amber-600 dark:text-amber-400 font-semibold text-xs">Belum</span>
-                        <span class="text-amber-700 dark:text-amber-300 font-black text-sm">@if(($kpi['billing']['unpaid'] ?? 0) >= 1000000){{ number_format(($kpi['billing']['unpaid'] ?? 0)/1000000, 1) }}Jt@else{{ number_format($kpi['billing']['unpaid'] ?? 0, 0, ',', '.') }}@endif</span>
+                    <a href="{{ route('billing.invoices.index') }}" class="min-w-0 rounded-lg px-1.5 py-1.5 bg-amber-100 dark:bg-amber-900/50 hover:bg-amber-200 dark:hover:bg-amber-800/70 transition-colors text-center" title="Belum: Rp {{ number_format($kpi['billing']['unpaid'] ?? 0, 0, ',', '.') }}">
+                        <span class="block text-amber-600 dark:text-amber-400 font-semibold text-[11px] xl:text-xs truncate">Belum</span>
+                        <span class="block text-amber-700 dark:text-amber-300 font-black text-xs xl:text-sm truncate">{{ $fmtBillingCompact($kpi['billing']['unpaid'] ?? 0) }}</span>
                     </a>
-                    <a href="{{ route('billing.invoices.index') }}" class="rounded-lg px-2 py-1.5 bg-red-100 dark:bg-red-900/50 hover:bg-red-200 dark:hover:bg-red-800/70 transition-colors text-center">
-                        <span class="block text-red-600 dark:text-red-400 font-semibold text-xs">Overdue</span>
-                        <span class="text-red-700 dark:text-red-300 font-black text-sm">@if(($kpi['billing']['overdue'] ?? 0) >= 1000000){{ number_format(($kpi['billing']['overdue'] ?? 0)/1000000, 1) }}Jt@else{{ number_format($kpi['billing']['overdue'] ?? 0, 0, ',', '.') }}@endif</span>
+                    <a href="{{ route('billing.invoices.index') }}" class="min-w-0 rounded-lg px-1.5 py-1.5 bg-red-100 dark:bg-red-900/50 hover:bg-red-200 dark:hover:bg-red-800/70 transition-colors text-center" title="Overdue: Rp {{ number_format($kpi['billing']['overdue'] ?? 0, 0, ',', '.') }}">
+                        <span class="block text-red-600 dark:text-red-400 font-semibold text-[11px] xl:text-xs truncate">Overdue</span>
+                        <span class="block text-red-700 dark:text-red-300 font-black text-xs xl:text-sm truncate">{{ $fmtBillingCompact($kpi['billing']['overdue'] ?? 0) }}</span>
                     </a>
                 </div>
             </div>
         </div>
 
         {{-- Card: Voucher --}}
-        <div class="relative overflow-x-auto rounded-xl border border-orange-200 dark:border-orange-800/60 shadow-md bg-gradient-to-br from-orange-50 to-white dark:from-orange-950/50 dark:to-slate-800 group hover:shadow-lg transition-all">
+        <div class="relative overflow-hidden min-w-0 rounded-xl border border-orange-200 dark:border-orange-800/60 shadow-md bg-gradient-to-br from-orange-50 to-white dark:from-orange-950/50 dark:to-slate-800 group hover:shadow-lg transition-all">
             <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-orange-500 to-amber-400"></div>
             <div class="absolute top-3 right-3 opacity-10 text-orange-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
                 <span class="material-symbols-outlined" style="font-size:56px">confirmation_number</span>
             </div>
-            <div class="p-4 pt-5">
+            <div class="p-4 pt-5 min-w-0">
                 <h3 class="text-xs font-bold text-orange-500 dark:text-orange-400 uppercase tracking-widest mb-2">Penjualan Voucher</h3>
-                <div class="text-2xl font-black text-orange-700 dark:text-orange-300 mb-3">Rp {{ number_format($kpi['voucher']['revenue'] ?? 0, 0, ',', '.') }}</div>
+                <div class="text-xl xl:text-2xl font-black text-orange-700 dark:text-orange-300 mb-3 truncate" title="Rp {{ number_format($kpi['voucher']['revenue'] ?? 0, 0, ',', '.') }}">Rp {{ number_format($kpi['voucher']['revenue'] ?? 0, 0, ',', '.') }}</div>
                 <div class="grid grid-cols-2 gap-1.5">
-                    <a href="{{ route('isp.vouchers.index') }}" class="rounded-lg px-2 py-1.5 bg-orange-100 dark:bg-orange-900/50 hover:bg-orange-200 dark:hover:bg-orange-800/70 transition-colors text-center">
-                        <span class="block text-orange-700 dark:text-orange-400 font-semibold text-xs">Terjual</span>
-                        <span class="text-orange-800 dark:text-orange-300 font-black text-sm">{{ number_format($kpi['voucher']['sold'] ?? 0, 0, ',', '.') }}</span>
+                    <a href="{{ route('isp.vouchers.index') }}" class="min-w-0 rounded-lg px-1.5 py-1.5 bg-orange-100 dark:bg-orange-900/50 hover:bg-orange-200 dark:hover:bg-orange-800/70 transition-colors text-center">
+                        <span class="block text-orange-700 dark:text-orange-400 font-semibold text-[11px] xl:text-xs truncate">Terjual</span>
+                        <span class="block text-orange-800 dark:text-orange-300 font-black text-xs xl:text-sm truncate">{{ number_format($kpi['voucher']['sold'] ?? 0, 0, ',', '.') }}</span>
                     </a>
-                    <a href="{{ route('isp.vouchers.index') }}" class="rounded-lg px-2 py-1.5 bg-slate-100 dark:bg-slate-700/50 hover:bg-slate-200 dark:hover:bg-slate-600/70 transition-colors text-center">
-                        <span class="block text-slate-700 dark:text-slate-400 font-semibold text-xs">Tersedia</span>
-                        <span class="text-slate-800 dark:text-slate-300 font-black text-sm">{{ number_format($kpi['voucher']['available'] ?? 0, 0, ',', '.') }}</span>
+                    <a href="{{ route('isp.vouchers.index') }}" class="min-w-0 rounded-lg px-1.5 py-1.5 bg-slate-100 dark:bg-slate-700/50 hover:bg-slate-200 dark:hover:bg-slate-600/70 transition-colors text-center">
+                        <span class="block text-slate-700 dark:text-slate-400 font-semibold text-[11px] xl:text-xs truncate">Tersedia</span>
+                        <span class="block text-slate-800 dark:text-slate-300 font-black text-xs xl:text-sm truncate">{{ number_format($kpi['voucher']['available'] ?? 0, 0, ',', '.') }}</span>
                     </a>
                 </div>
             </div>
         </div>
 
         {{-- Card: PON & Akses --}}
-        <div class="relative overflow-x-auto rounded-xl border border-purple-200 dark:border-purple-800/60 shadow-md bg-gradient-to-br from-purple-50 to-white dark:from-purple-950/50 dark:to-slate-800 group hover:shadow-lg transition-all">
+        <div class="relative overflow-hidden min-w-0 rounded-xl border border-purple-200 dark:border-purple-800/60 shadow-md bg-gradient-to-br from-purple-50 to-white dark:from-purple-950/50 dark:to-slate-800 group hover:shadow-lg transition-all">
             <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-purple-500 to-violet-400"></div>
             <div class="absolute top-3 right-3 opacity-10 text-purple-400 group-hover:opacity-20 group-hover:scale-110 transition-all">
                 <span class="material-symbols-outlined" style="font-size:56px">hub</span>
             </div>
-            <div class="p-4 pt-5">
+            <div class="p-4 pt-5 min-w-0">
                 <h3 class="text-xs font-bold text-purple-500 dark:text-purple-400 uppercase tracking-widest mb-2">PON & Akses</h3>
-                <div class="text-4xl font-black text-purple-700 dark:text-purple-300 mb-3">
+                <div class="text-3xl xl:text-4xl font-black text-purple-700 dark:text-purple-300 mb-3 truncate">
                     {{ number_format($kpi['network']['onu_online'] ?? 0) }}
                     <span class="text-sm font-normal text-purple-500">/ {{ number_format($kpi['network']['onu_total'] ?? 0) }} ONU</span>
                 </div>
                 <div class="grid grid-cols-3 gap-1.5">
-                    <a href="{{ route('isp.routers.index') }}" class="rounded-lg px-2 py-1.5 bg-violet-100 dark:bg-violet-900/50 hover:bg-violet-200 dark:hover:bg-violet-800/70 transition-colors text-center" title="Router Online / Total">
-                        <span class="block text-violet-600 dark:text-violet-400 font-semibold text-xs">Router</span>
-                        <span class="text-violet-700 dark:text-violet-300 font-black text-sm">{{ $kpi['network']['router_online'] ?? 0 }}/{{ $kpi['network']['router_total'] ?? 0 }}</span>
+                    <a href="{{ route('isp.routers.index') }}" class="min-w-0 rounded-lg px-1.5 py-1.5 bg-violet-100 dark:bg-violet-900/50 hover:bg-violet-200 dark:hover:bg-violet-800/70 transition-colors text-center" title="Router Online / Total">
+                        <span class="block text-violet-600 dark:text-violet-400 font-semibold text-[11px] xl:text-xs truncate">Router</span>
+                        <span class="block text-violet-700 dark:text-violet-300 font-black text-xs xl:text-sm truncate">{{ $kpi['network']['router_online'] ?? 0 }}/{{ $kpi['network']['router_total'] ?? 0 }}</span>
                     </a>
-                    <a href="{{ route('isp.olts.index') }}" class="rounded-lg px-2 py-1.5 bg-emerald-100 dark:bg-emerald-900/50 hover:bg-emerald-200 dark:hover:bg-emerald-800/70 transition-colors text-center" title="OLT Aktif / Total">
-                        <span class="block text-emerald-600 dark:text-emerald-400 font-semibold text-xs">OLT</span>
-                        <span class="text-emerald-700 dark:text-emerald-300 font-black text-sm">{{ $kpi['network']['olt_online'] ?? 0 }}/{{ $kpi['network']['olt_total'] ?? 0 }}</span>
+                    <a href="{{ route('isp.olts.index') }}" class="min-w-0 rounded-lg px-1.5 py-1.5 bg-emerald-100 dark:bg-emerald-900/50 hover:bg-emerald-200 dark:hover:bg-emerald-800/70 transition-colors text-center" title="OLT Aktif / Total">
+                        <span class="block text-emerald-600 dark:text-emerald-400 font-semibold text-[11px] xl:text-xs truncate">OLT</span>
+                        <span class="block text-emerald-700 dark:text-emerald-300 font-black text-xs xl:text-sm truncate">{{ $kpi['network']['olt_online'] ?? 0 }}/{{ $kpi['network']['olt_total'] ?? 0 }}</span>
                     </a>
-                    <a href="{{ route('isp.onus.index') }}" class="rounded-lg px-2 py-1.5 bg-red-100 dark:bg-red-900/50 hover:bg-red-200 dark:hover:bg-red-800/70 transition-colors text-center" title="ONU Status LOS">
-                        <span class="block text-red-600 dark:text-red-400 font-semibold text-xs">LOS</span>
-                        <span class="text-red-700 dark:text-red-300 font-black text-sm">{{ $kpi['network']['onu_los'] ?? 0 }}</span>
+                    <a href="{{ route('isp.onus.index') }}" class="min-w-0 rounded-lg px-1.5 py-1.5 bg-red-100 dark:bg-red-900/50 hover:bg-red-200 dark:hover:bg-red-800/70 transition-colors text-center" title="ONU Status LOS">
+                        <span class="block text-red-600 dark:text-red-400 font-semibold text-[11px] xl:text-xs truncate">LOS</span>
+                        <span class="block text-red-700 dark:text-red-300 font-black text-xs xl:text-sm truncate">{{ $kpi['network']['onu_los'] ?? 0 }}</span>
                     </a>
                 </div>
             </div>

@@ -79,7 +79,7 @@ class RequisitionDispatchSolutionTest extends TestCase
         ]);
     }
 
-    public function test_solusi_a_approve_and_dispatch_redirects_with_requisition_id(): void
+    public function test_approve_and_dispatch_executes_dispatch_stock_mutation_and_custody_in_one_click(): void
     {
         $this->actingAs($this->admin);
 
@@ -89,6 +89,7 @@ class RequisitionDispatchSolutionTest extends TestCase
             'requester_id' => $this->reseller->id,
             'requester_type' => 'reseller',
             'warehouse_id' => $this->warehouse->id,
+            'branch_id' => $this->warehouse->branch_id,
             'distribution_method' => 'pickup_reseller',
             'status' => 'pending',
         ]);
@@ -101,10 +102,27 @@ class RequisitionDispatchSolutionTest extends TestCase
         Livewire::test(\App\Livewire\Inventory\Requisition\Index::class)
             ->call('openApprovalModal', $req->id)
             ->call('approveAndDispatch')
-            ->assertRedirect(route('inventory.dispatches.index', ['requisition_id' => $req->id]));
+            ->assertHasNoErrors()
+            ->assertNoRedirect()
+            ->assertSet('showApprovalModal', false);
 
-        $this->assertEquals('approved', $req->fresh()->status);
-        $this->assertEquals($this->admin->id, $req->fresh()->approved_by);
+        $freshReq = $req->fresh();
+        $this->assertEquals('dispatched', $freshReq->status);
+        $this->assertEquals($this->admin->id, $freshReq->approved_by);
+        $this->assertEquals(2, (float) $freshReq->items()->first()->quantity_dispatched);
+
+        $dispatch = InventoryDispatch::where('requisition_id', $req->id)->first();
+        $this->assertNotNull($dispatch);
+        $this->assertEquals('dispatched', $dispatch->status);
+
+        $this->assertEquals(8, (float) InventoryStock::where('warehouse_id', $this->warehouse->id)->where('item_id', $this->item->id)->first()->quantity);
+        $this->assertDatabaseHas('inventory_custodies', [
+            'dispatch_id' => $dispatch->id,
+            'requisition_id' => $req->id,
+            'item_id' => $this->item->id,
+            'holder_id' => $this->reseller->id,
+            'quantity' => 2,
+        ]);
     }
 
     public function test_solusi_b_dispatch_form_auto_populates_when_requisition_selected(): void
@@ -152,63 +170,105 @@ class RequisitionDispatchSolutionTest extends TestCase
         $this->assertEquals(7, InventoryStock::where('warehouse_id', $this->warehouse->id)->where('item_id', $this->item->id)->first()->quantity);
     }
 
-    public function test_link_existing_manual_dispatch_to_requisition(): void
+    public function test_approve_and_dispatch_requires_serial_numbers_for_serialized_items(): void
     {
         $this->actingAs($this->admin);
 
-        // 1. Reseller punya permohonan berstatus approved
+        $ont = Item::create([
+            'name' => 'ONT ZTE F670L',
+            'sku' => 'ONT-F670L',
+            'category' => 'Active Equipment',
+            'type' => 'device',
+            'unit' => 'unit',
+            'is_serialized' => true,
+            'is_active' => true,
+        ]);
+
+        InventoryStock::create([
+            'warehouse_id' => $this->warehouse->id,
+            'item_id' => $ont->id,
+            'quantity' => 2,
+        ]);
+
+        $sn1 = \App\Models\Inventory\ItemSerial::create([
+            'item_id' => $ont->id,
+            'serial_number' => 'ZTE-SN-001',
+            'warehouse_id' => $this->warehouse->id,
+            'branch_id' => $this->warehouse->branch_id,
+            'status' => 'in_warehouse',
+            'condition' => 'good',
+        ]);
+
         $req = InventoryRequisition::create([
             'uuid' => (string) \Str::uuid(),
-            'requisition_number' => 'REQ-TEST-003',
+            'requisition_number' => 'REQ-TEST-SN-001',
             'requester_id' => $this->reseller->id,
             'requester_type' => 'reseller',
             'warehouse_id' => $this->warehouse->id,
+            'branch_id' => $this->warehouse->branch_id,
             'distribution_method' => 'pickup_reseller',
-            'status' => 'approved',
-            'approved_by' => $this->admin->id,
-            'approved_at' => now(),
+            'status' => 'pending',
+        ]);
+
+        $reqItem = $req->items()->create([
+            'item_id' => $ont->id,
+            'quantity_requested' => 1,
+        ]);
+
+        // Missing SN must fail validation instead of creating corrupt non-serial custody
+        Livewire::test(\App\Livewire\Inventory\Requisition\Index::class)
+            ->call('openApprovalModal', $req->id)
+            ->call('approveAndDispatch')
+            ->assertHasErrors("approvalSerials.{$reqItem->id}");
+
+        $this->assertEquals('pending', $req->fresh()->status);
+
+        // Selecting exact SN succeeds and assigns ItemSerial + InventoryCustody
+        Livewire::test(\App\Livewire\Inventory\Requisition\Index::class)
+            ->call('openApprovalModal', $req->id)
+            ->set("approvalSerials.{$reqItem->id}.selected", ['ZTE-SN-001'])
+            ->call('approveAndDispatch')
+            ->assertHasNoErrors()
+            ->assertSet('showApprovalModal', false);
+
+        $this->assertEquals('dispatched', $req->fresh()->status);
+        $this->assertEquals('in_custody_reseller', $sn1->fresh()->status);
+        $this->assertEquals($this->reseller->id, $sn1->fresh()->custodian_id);
+        $this->assertDatabaseHas('inventory_custodies', [
+            'requisition_id' => $req->id,
+            'item_id' => $ont->id,
+            'item_serial_id' => $sn1->id,
+            'holder_id' => $this->reseller->id,
+        ]);
+    }
+
+    public function test_procurement_request_cannot_be_dispatched_via_approve_and_dispatch(): void
+    {
+        $this->actingAs($this->admin);
+
+        $req = InventoryRequisition::create([
+            'uuid' => (string) \Str::uuid(),
+            'requisition_number' => 'REQ-PROC-001',
+            'requester_id' => $this->reseller->id,
+            'requester_type' => 'reseller',
+            'requisition_type' => 'procurement_request',
+            'warehouse_id' => $this->warehouse->id,
+            'branch_id' => $this->warehouse->branch_id,
+            'distribution_method' => 'pickup_reseller',
+            'status' => 'pending',
         ]);
 
         $req->items()->create([
             'item_id' => $this->item->id,
-            'quantity_requested' => 1,
-            'quantity_approved' => 1,
-            'quantity_dispatched' => 0,
+            'quantity_requested' => 5,
         ]);
 
-        // 2. Petugas gudang terlanjur membuat dispatch manual (requisition_id = null)
-        $dispatch = InventoryDispatch::create([
-            'uuid' => (string) \Str::uuid(),
-            'dispatch_number' => 'DSP-MANUAL-001',
-            'warehouse_id' => $this->warehouse->id,
-            'branch_id' => $this->warehouse->branch_id,
-            'recipient_id' => $this->reseller->id,
-            'recipient_type' => 'reseller',
-            'distribution_method' => 'pickup_reseller',
-            'status' => 'dispatched',
-            'dispatched_by' => $this->admin->id,
-            'dispatched_at' => now(),
-            'requisition_id' => null, // Belum tertaut
-        ]);
-
-        $dispatch->items()->create([
-            'item_id' => $this->item->id,
-            'quantity' => 1,
-        ]);
-
-        // 3. Admin menautkan lewat modal tautkan dispatch
         Livewire::test(\App\Livewire\Inventory\Requisition\Index::class)
-            ->call('openLinkDispatchModal', $req->id)
-            ->set('selectedExistingDispatchId', $dispatch->id)
-            ->call('saveLinkDispatch')
-            ->assertHasNoErrors()
-            ->assertSet('showLinkDispatchModal', false);
+            ->call('openApprovalModal', $req->id)
+            ->call('approveAndDispatch')
+            ->assertHasErrors('approvalDispatch');
 
-        // Dispatch sekarang memiliki requisition_id
-        $this->assertEquals($req->id, $dispatch->fresh()->requisition_id);
-
-        // Status requisition berubah menjadi dispatched
-        $this->assertEquals('dispatched', $req->fresh()->status);
-        $this->assertEquals(1, $req->fresh()->items()->first()->quantity_dispatched);
+        $this->assertEquals('pending', $req->fresh()->status);
+        $this->assertSame(0, InventoryDispatch::where('requisition_id', $req->id)->count());
     }
 }

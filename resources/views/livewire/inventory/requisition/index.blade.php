@@ -22,7 +22,7 @@
         <div>
             <h1 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 flex items-center gap-2.5">
                 <span class="material-symbols-outlined text-emerald-600 dark:text-emerald-400 text-3xl">storefront</span>
-                <span>Permintaan & Katalog Barang Gudang</span>
+                <span>Permintaan Material & Katalog Gudang</span>
             </h1>
             <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                 Katalog ketersediaan material gudang ala marketplace untuk pengambilan barang ready atau permohonan pengadaan (restock).
@@ -33,7 +33,7 @@
             <button wire:click="exportExcel" type="button"
                     wire:loading.attr="disabled"
                     class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold rounded-xl border border-slate-200 dark:border-slate-700 shadow-xs transition-all cursor-pointer"
-                    title="Download Data Permintaan Barang ke Format Excel (.xlsx)">
+                    title="Download Data Permintaan Material ke Format Excel (.xlsx)">
                 <span wire:loading.remove wire:target="exportExcel" class="material-symbols-outlined text-sm text-emerald-600 dark:text-emerald-400">download</span>
                 <span wire:loading wire:target="exportExcel" class="material-symbols-outlined text-sm animate-spin">progress_activity</span>
                 <span>Excel</span>
@@ -737,17 +737,60 @@
                         <span class="font-bold text-slate-800 dark:text-slate-200">{{ $selectedRequisition->customer?->name ?? 'Stok Cadangan / Operasional' }}</span>
                     </div>
                     <div class="pt-2 border-t border-slate-200 dark:border-slate-700">
-                        <span class="font-bold text-slate-600 dark:text-slate-300 block mb-1">Daftar Barang yang Diminta:</span>
-                        <ul class="space-y-1">
+                        <span class="font-bold text-slate-600 dark:text-slate-300 block mb-2">Daftar Barang yang Diminta:</span>
+                        <ul class="space-y-2.5">
                             @foreach($selectedRequisition->items as $it)
-                                <li class="flex justify-between text-[11px]">
-                                    <span>{{ $it->item?->name }}</span>
-                                    <span class="font-bold">{{ number_format($it->quantity_requested, 0) }} {{ $it->item?->unit }}</span>
+                                @php
+                                    $availQty = $approvalWarehouseStocks[$it->id] ?? 0;
+                                    $needQty = max(0, (float) ($it->quantity_approved ?? $it->quantity_requested) - (float) $it->quantity_dispatched);
+                                    $availSns = $approvalAvailableSerials[$it->id] ?? [];
+                                @endphp
+                                <li class="p-2.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/70 space-y-2">
+                                    <div class="flex items-center justify-between gap-2 text-[11px]">
+                                        <span class="font-bold text-slate-800 dark:text-slate-100">{{ $it->item?->name }}</span>
+                                        <div class="flex items-center gap-2 shrink-0">
+                                            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold {{ $availQty >= $needQty ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300' }}">
+                                                Stok: {{ number_format($availQty, 0) }}
+                                            </span>
+                                            <span class="font-bold text-slate-900 dark:text-slate-100">{{ number_format($needQty, 0) }} {{ $it->item?->unit }}</span>
+                                        </div>
+                                    </div>
+
+                                    @if(!$selectedRequisition->isProcurementRequest() && $it->item?->is_serialized && $needQty > 0)
+                                        <div class="pt-1.5 border-t border-slate-100 dark:border-slate-700/60 space-y-1.5">
+                                            <div class="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                                                Pilih / Input {{ (int) $needQty }} Serial Number (SN) untuk langsung dikeluarkan:
+                                            </div>
+                                            @if(!empty($availSns))
+                                                <div class="max-h-24 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1 p-1.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700">
+                                                    @foreach($availSns as $sn)
+                                                        <label class="inline-flex items-center gap-1.5 text-[11px] font-mono text-slate-700 dark:text-slate-300 cursor-pointer">
+                                                            <input type="checkbox" value="{{ $sn }}" wire:model="approvalSerials.{{ $it->id }}.selected"
+                                                                   class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                                                            <span class="truncate">{{ $sn }}</span>
+                                                        </label>
+                                                    @endforeach
+                                                </div>
+                                            @endif
+                                            <input type="text" wire:model="approvalSerials.{{ $it->id }}.raw"
+                                                   placeholder="Atau ketik SN pisahkan koma (opsional)..."
+                                                   class="w-full py-1.5 px-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] font-mono text-slate-800 dark:text-slate-200">
+                                            @error("approvalSerials.{$it->id}")
+                                                <span class="text-[11px] text-rose-500 font-semibold block">{{ $message }}</span>
+                                            @enderror
+                                        </div>
+                                    @endif
                                 </li>
                             @endforeach
                         </ul>
                     </div>
                 </div>
+
+                @error('approvalDispatch')
+                    <div class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 font-semibold">
+                        {{ $message }}
+                    </div>
+                @enderror
 
                 {{-- Opsi Tolak Form --}}
                 <div class="space-y-2 pt-2">
@@ -758,20 +801,27 @@
                 </div>
 
                 <div class="flex items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-700/80">
-                    <button wire:click="rejectRequisition" type="button"
-                            class="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-bold transition-colors">
-                        Tolak
-                    </button>
-                    <div class="flex items-center gap-2">
-                        <button wire:click="approveRequisition" type="button"
-                                class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer">
-                            Setujui
+                    @if($selectedRequisition->status === 'pending')
+                        <button wire:click="rejectRequisition" type="button"
+                                class="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-bold transition-colors">
+                            Tolak
                         </button>
+                    @else
+                        <div></div>
+                    @endif
+                    <div class="flex items-center gap-2">
                         @if(!$selectedRequisition->isProcurementRequest())
+                            @if($selectedRequisition->status === 'pending')
+                                <button wire:click="approveRequisition" type="button"
+                                        class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer">
+                                    Setujui Saja
+                                </button>
+                            @endif
                             <button wire:click="approveAndDispatch" type="button"
-                                    class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
+                                    wire:loading.attr="disabled"
+                                    class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
                                 <span class="material-symbols-outlined text-sm">local_shipping</span>
-                                <span>Setujui & Dispatch</span>
+                                <span>Setujui & Keluarkan</span>
                             </button>
                         @else
                             <button wire:click="approveRequisition" type="button"
@@ -782,65 +832,6 @@
                         @endif
                     </div>
                 </div>
-            </div>
-        </div>
-    @endif
-
-    {{-- MODAL TAUTKAN PENGELUARAN YANG SUDAH ADA (LINK EXISTING DISPATCH) --}}
-    @if($showLinkDispatchModal && $linkingRequisition)
-        <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div class="bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-                <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-700/80 pb-3">
-                    <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-                            <span class="material-symbols-outlined">link</span>
-                        </div>
-                        <div>
-                            <h3 class="text-base font-black text-slate-900 dark:text-slate-100">Tautkan Surat Jalan / Dispatch</h3>
-                            <p class="text-xs text-slate-500 font-mono">{{ $linkingRequisition->requisition_number }} &bull; {{ $linkingRequisition->requester?->name }}</p>
-                        </div>
-                    </div>
-                    <button wire:click="closeLinkDispatchModal" type="button" class="text-slate-400 hover:text-slate-600">
-                        <span class="material-symbols-outlined">close</span>
-                    </button>
-                </div>
-
-                <div class="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300">
-                    💡 Gunakan fitur ini jika barang untuk pengajuan ini <strong>sudah terlanjur dikeluarkan manual</strong> dari menu Barang Keluar tanpa memilih nomor pengajuan.
-                    Sistem akan menautkan Surat Jalan tersebut ke pengajuan ini tanpa memotong stok ulang.
-                </div>
-
-                <div class="space-y-3">
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                            Pilih Surat Jalan / Dokumen Pengeluaran yang Cocok <span class="text-rose-500">*</span>
-                        </label>
-                        <select wire:model="selectedExistingDispatchId"
-                                class="w-full py-2.5 px-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-500">
-                            <option value="">-- Pilih Surat Jalan (Dispatch) --</option>
-                            @foreach($availableDispatchesToLink as $dsp)
-                                <option value="{{ $dsp->id }}">
-                                    {{ $dsp->dispatch_number }} &bull; {{ $dsp->recipient?->name }} ({{ $dsp->recipient_type }}) &bull; {{ $dsp->dispatched_at?->format('d/m/Y H:i') }} &bull; {{ $dsp->items->map(fn($it) => $it->item?->name . ' (' . (float)$it->quantity . ' ' . $it->item?->unit . ')')->implode(', ') }}
-                                </option>
-                            @endforeach
-                        </select>
-                        @error('selectedExistingDispatchId') <span class="text-xs text-rose-500 font-semibold">{{ $message }}</span> @enderror
-                    </div>
-                </div>
-
-                <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-700/80">
-                    <button wire:click="closeLinkDispatchModal" type="button"
-                            class="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition">
-                        Batal
-                    </button>
-                    <button wire:click="saveLinkDispatch" type="button"
-                            class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer">
-                        <span class="material-symbols-outlined text-sm">link</span>
-                        <span>Tautkan Dispatch</span>
-                    </button>
-                </div>
-            </div>
-        </div>
             </div>
         </div>
     @endif
@@ -970,17 +961,17 @@
                         </template>
                         <template x-if="!activeItem.isProcurement">
                             <div class="space-y-2">
-                                <a :href="activeItem.dispatchUrl" 
-                                   class="w-full flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition shadow-xs cursor-pointer">
+                                <button type="button"
+                                        @click="$wire.openApprovalModal(activeItem.id); quickModalOpen = false"
+                                        class="w-full flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition shadow-xs cursor-pointer">
                                     <span class="material-symbols-outlined text-sm">local_shipping</span>
-                                    <span>Keluarkan Barang (Dispatch)</span>
-                                </a>
-                                <button type="button" 
-                                        @click="$wire.openLinkDispatchModal(activeItem.id); quickModalOpen = false" 
-                                        class="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 rounded-lg transition border border-slate-200 dark:border-slate-700 cursor-pointer">
-                                    <span class="material-symbols-outlined text-sm">link</span>
-                                    <span>Tautkan Pengeluaran Manual</span>
+                                    <span>Keluarkan Barang Langsung</span>
                                 </button>
+                                <a :href="activeItem.dispatchUrl"
+                                   class="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 rounded-lg transition border border-slate-200 dark:border-slate-700 cursor-pointer">
+                                    <span class="material-symbols-outlined text-sm">open_in_new</span>
+                                    <span>Buka Form Barang Keluar</span>
+                                </a>
                             </div>
                         </template>
                     </div>

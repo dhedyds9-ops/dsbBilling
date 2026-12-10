@@ -16,7 +16,7 @@
         <div>
             <h1 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 flex items-center gap-2.5">
                 <span class="material-symbols-outlined text-indigo-600 dark:text-indigo-400 text-3xl">build_circle</span>
-                <span>Pemakaian Material Lapangan (Actual Usage)</span>
+                <span>Penggunaan Material Lapangan</span>
             </h1>
             <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                 Laporan pemakaian aktual material oleh teknisi pada pemasangan baru (PSB) atau tiket maintenance pelanggan.

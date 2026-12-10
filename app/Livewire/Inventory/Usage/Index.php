@@ -280,6 +280,6 @@ class Index extends Component
             'showCreateModal' => $this->showCreateModal,
             'showDetailModal' => $this->showDetailModal,
             'usageItems' => $this->usageItems,
-        ])->layout('layouts.app', ['title' => 'Pemakaian Material Lapangan - dsBilling']);
+        ])->layout('layouts.app', ['title' => 'Penggunaan Material - dsBilling']);
     }
 }

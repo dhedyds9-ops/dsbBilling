@@ -26,7 +26,7 @@
         <div>
             <h1 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 flex items-center gap-2.5">
                 <span class="material-symbols-outlined text-purple-600 dark:text-purple-400 text-3xl">handshake</span>
-                <span>Distribusi & Serah Terima Material</span>
+                <span>Material di Tangan &amp; Serah Terima</span>
             </h1>
             <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                 Pelacakan kepemilikan sementara barang di tangan Reseller dan serah terima ke Teknisi pelaksana.

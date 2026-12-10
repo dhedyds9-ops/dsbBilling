@@ -58,11 +58,11 @@
         </a>
         <a href="{{ route('inventory.requisitions.index') }}" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 transition-all flex items-center gap-1.5 shrink-0 shadow-xs">
             <span class="material-symbols-outlined text-sm text-amber-500 notranslate" translate="no">assignment</span>
-            Permintaan Barang
+            Permintaan Material
         </a>
         <a href="{{ route('inventory.custodies.index') }}" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 transition-all flex items-center gap-1.5 shrink-0 shadow-xs">
             <span class="material-symbols-outlined text-sm text-indigo-500 notranslate" translate="no">engineering</span>
-            Custody Teknisi
+            Material di Tangan
         </a>
         <a href="{{ route('inventory.stock-card.index') }}" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 transition-all flex items-center gap-1.5 shrink-0 shadow-xs">
             <span class="material-symbols-outlined text-sm text-blue-500 notranslate" translate="no">receipt_long</span>

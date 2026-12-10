@@ -5,9 +5,11 @@ namespace App\Livewire\Inventory\Requisition;
 use App\Models\CRM\Customer;
 use App\Models\Inventory\InventoryRequisition;
 use App\Models\Inventory\InventoryRequisitionItem;
+use App\Models\Inventory\InventoryStock;
 use App\Models\Inventory\Item;
 use App\Models\Inventory\Warehouse;
 use App\Models\User;
+use App\Services\Inventory\InventoryDispatchService;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -39,18 +41,14 @@ class Index extends Component
     public string $notes = '';
     public array $requisitionItems = [];
 
-    // Modal Approval / Rejection
+    // Modal Approval / Rejection & Direct Dispatch
     public bool $showApprovalModal = false;
     public ?int $selectedRequisitionId = null;
     public string $rejection_reason = '';
+    public array $approvalSerials = [];
 
     // Modal Detail
     public bool $showDetailModal = false;
-
-    // Modal Tautkan Pengeluaran yang Sudah Ada (Link Existing Dispatch)
-    public bool $showLinkDispatchModal = false;
-    public ?int $linkingRequisitionId = null;
-    public ?int $selectedExistingDispatchId = null;
 
     protected $queryString = [
         'search' => ['except' => ''],
@@ -378,19 +376,64 @@ class Index extends Component
         }
     }
 
+    protected function ensureWorkforceAttendance(): bool
+    {
+        $user = auth()->user();
+        if (! $user) return true;
+
+        if ($user->isSuperAdmin() && empty($user->job_function) && ! $user->hasRole('admin_gudang')) {
+            return true;
+        }
+
+        $isWorkforce = $user->hasRole(['admin_gudang', 'technician', 'noc', 'kasir', 'customer_service'])
+            || in_array(strtoupper((string) ($user->job_function ?? '')), ['TECHNICIAN', 'NOC', 'GUDANG', 'KASIR', 'CS'])
+            || str_contains(strtolower((string) ($user->job_title ?? '')), 'gudang')
+            || str_contains(strtolower((string) ($user->job_title ?? '')), 'logistik');
+
+        if (! $isWorkforce) return true;
+
+        $hasCheckedIn = \App\Models\Workforce\Attendance::where('technician_id', $user->id)
+            ->whereDate('date', \Carbon\Carbon::today())
+            ->whereNotNull('checked_in_at')
+            ->exists();
+
+        if (! $hasCheckedIn) {
+            $this->dispatch('open-attendance-prompt');
+            $this->dispatch('toast', [
+                'type' => 'warning',
+                'message' => "Halo {$user->name}, Anda belum melakukan Absen Hadir hari ini. Silakan klik tombol Absen Masuk untuk memulai shift dan melayani transaksi.",
+            ]);
+            return false;
+        }
+
+        return true;
+    }
+
     public function openApprovalModal(int $id)
     {
         if (!$this->canUserManageWarehouse()) {
             abort(403, 'Anda tidak memiliki hak otorisasi untuk memproses persetujuan permintaan barang.');
         }
 
-        $req = InventoryRequisition::findOrFail($id);
+        $req = InventoryRequisition::with('items.item')->findOrFail($id);
         if ($req->requester_id === auth()->id()) {
             abort(403, 'Anda tidak dapat memproses persetujuan atas permintaan yang Anda ajukan sendiri.');
         }
 
         $this->selectedRequisitionId = $id;
         $this->rejection_reason = '';
+        $this->approvalSerials = [];
+        $this->resetErrorBag();
+
+        foreach ($req->items as $ri) {
+            if ($ri->item && $ri->item->is_serialized) {
+                $this->approvalSerials[$ri->id] = [
+                    'selected' => [],
+                    'raw' => '',
+                ];
+            }
+        }
+
         $this->showApprovalModal = true;
     }
 
@@ -421,93 +464,153 @@ class Index extends Component
         session()->flash('success', $successMsg);
         $this->showApprovalModal = false;
         $this->selectedRequisitionId = null;
+        $this->approvalSerials = [];
     }
 
-    public function approveAndDispatch()
+    public function approveAndDispatch(InventoryDispatchService $dispatchService)
     {
         if (!$this->selectedRequisitionId) return;
+
+        if (!$this->ensureWorkforceAttendance()) {
+            return;
+        }
 
         if (!$this->canUserManageWarehouse()) {
             abort(403, 'Anda tidak memiliki hak otorisasi untuk memproses persetujuan permintaan barang.');
         }
 
-        $req = InventoryRequisition::findOrFail($this->selectedRequisitionId);
+        $this->resetErrorBag();
+
+        $req = InventoryRequisition::with(['items.item', 'warehouse'])->findOrFail($this->selectedRequisitionId);
         if ($req->requester_id === auth()->id()) {
             abort(403, 'Anda tidak dapat menyetujui permintaan yang Anda ajukan sendiri.');
         }
 
-        $req->update([
-            'status' => 'approved',
-            'approved_by' => auth()->id(),
-            'approved_at' => now(),
-        ]);
-
-        $reqId = $req->id;
-        $reqNo = $req->requisition_number;
-        $this->showApprovalModal = false;
-        $this->selectedRequisitionId = null;
-
-        session()->flash('success', "Permintaan No. {$reqNo} telah disetujui. Membuka form pengeluaran barang (dispatch)...");
-
-        return redirect()->route('inventory.dispatches.index', ['requisition_id' => $reqId]);
-    }
-
-    public function openLinkDispatchModal(int $reqId)
-    {
-        if (!$this->canUserManageWarehouse()) {
-            abort(403, 'Anda tidak memiliki hak otorisasi.');
+        if ($req->isProcurementRequest()) {
+            $this->addError('approvalDispatch', 'Permohonan pengadaan barang baru harus diproses melalui Barang Masuk (Inbound), bukan pengeluaran stok.');
+            return;
         }
 
-        $this->linkingRequisitionId = $reqId;
-        $this->selectedExistingDispatchId = null;
-        $this->showLinkDispatchModal = true;
-    }
-
-    public function closeLinkDispatchModal()
-    {
-        $this->showLinkDispatchModal = false;
-        $this->linkingRequisitionId = null;
-        $this->selectedExistingDispatchId = null;
-    }
-
-    public function saveLinkDispatch()
-    {
-        if (!$this->canUserManageWarehouse()) {
-            abort(403, 'Anda tidak memiliki hak otorisasi.');
+        if (!in_array($req->status, ['pending', 'approved'], true)) {
+            $this->addError('approvalDispatch', "Pengajuan No. {$req->requisition_number} berstatus '{$req->status}' sehingga tidak dapat dikeluarkan.");
+            return;
         }
 
-        $this->validate([
-            'linkingRequisitionId' => 'required|exists:inventory_requisitions,id',
-            'selectedExistingDispatchId' => 'required|exists:inventory_dispatches,id',
-        ], [
-            'selectedExistingDispatchId.required' => 'Silakan pilih Surat Jalan / Pengeluaran Barang yang akan ditautkan.',
-        ]);
+        if ($req->distribution_method === 'pickup_reseller') {
+            $recipientId = $req->requester_id;
+            $recipientType = $req->requester_type ?: 'reseller';
+        } else {
+            $recipientId = $req->designated_technician_id;
+            $recipientType = 'technician';
+        }
 
-        $req = InventoryRequisition::with('items')->findOrFail($this->linkingRequisitionId);
-        $dispatch = \App\Models\Inventory\InventoryDispatch::with('items')->findOrFail($this->selectedExistingDispatchId);
+        if (!$recipientId) {
+            $this->addError('approvalDispatch', 'Teknisi penerima belum ditentukan untuk pengajuan Metode B (Gudang ke Teknisi).');
+            return;
+        }
 
-        DB::transaction(function () use ($req, $dispatch) {
-            // 1. Tautkan dispatch ke requisition
-            $dispatch->update(['requisition_id' => $req->id]);
+        $itemsPayload = [];
+        foreach ($req->items as $reqItem) {
+            $item = $reqItem->item;
+            if (!$item) {
+                $this->addError('approvalDispatch', "Master barang untuk baris #{$reqItem->id} tidak ditemukan.");
+                return;
+            }
 
-            // 2. Tautkan custody yang dibuat oleh dispatch ini
-            \App\Models\Inventory\InventoryCustody::where('dispatch_id', $dispatch->id)
-                ->update(['requisition_id' => $req->id]);
+            $approvedQty = (float) ($reqItem->quantity_approved ?? $reqItem->quantity_requested);
+            $remainingQty = max(0.0, $approvedQty - (float) $reqItem->quantity_dispatched);
+            if ($remainingQty <= 0) {
+                continue;
+            }
 
-            // 3. Update quantity_dispatched pada requisition items
-            foreach ($dispatch->items as $dItem) {
-                $reqItem = $req->items()->where('item_id', $dItem->item_id)->first();
-                if ($reqItem) {
-                    $reqItem->increment('quantity_dispatched', $dItem->quantity);
+            $serials = [];
+            if ($item->is_serialized) {
+                $snInput = $this->approvalSerials[$reqItem->id] ?? ['selected' => [], 'raw' => ''];
+                $selected = array_values(array_filter((array) ($snInput['selected'] ?? [])));
+                $raw = !empty($snInput['raw'])
+                    ? array_values(array_filter(array_map('trim', preg_split('/[\r\n,]+/', (string) $snInput['raw']))))
+                    : [];
+                $serials = array_values(array_unique(array_merge($selected, $raw)));
+
+                if (count($serials) !== (int) $remainingQty) {
+                    $this->addError(
+                        "approvalSerials.{$reqItem->id}",
+                        "Barang '{$item->name}' membutuhkan " . (int) $remainingQty . " Serial Number. Terpilih/diinput: " . count($serials) . "."
+                    );
+                    return;
                 }
             }
 
-            // 4. Ubah status requisition menjadi dispatched
-            $req->update(['status' => 'dispatched']);
-        });
+            $stock = InventoryStock::where('warehouse_id', $req->warehouse_id)
+                ->where('item_id', $item->id)
+                ->first();
+            $availableStock = $stock ? (float) $stock->quantity : 0.0;
 
-        session()->flash('success', "Permintaan No. {$req->requisition_number} berhasil ditautkan ke Surat Jalan No. {$dispatch->dispatch_number}! Status pengajuan kini TELAH DIKELUARKAN (Dispatched).");
-        $this->closeLinkDispatchModal();
+            if ($item->is_serialized) {
+                $physicalSerialCount = (float) \App\Models\Inventory\ItemSerial::where('item_id', $item->id)
+                    ->where('warehouse_id', $req->warehouse_id)
+                    ->where('status', 'in_warehouse')
+                    ->count();
+                $availableStock = max($availableStock, $physicalSerialCount);
+            }
+
+            if ($availableStock < $remainingQty) {
+                $this->addError(
+                    'approvalDispatch',
+                    "Stok '{$item->name}' di gudang tidak mencukupi (Tersedia: {$availableStock} {$item->unit}, dibutuhkan: {$remainingQty} {$item->unit})."
+                );
+                return;
+            }
+
+            $itemsPayload[] = [
+                'item_id' => $item->id,
+                'quantity' => $remainingQty,
+                'serials' => $serials,
+                'notes' => $reqItem->notes,
+            ];
+        }
+
+        if (empty($itemsPayload)) {
+            $this->addError('approvalDispatch', 'Tidak ada sisa barang yang perlu dikeluarkan untuk pengajuan ini.');
+            return;
+        }
+
+        try {
+            $dispatch = DB::transaction(function () use ($req, $recipientId, $recipientType, $itemsPayload, $dispatchService) {
+                if ($req->status === 'pending') {
+                    $req->update([
+                        'status' => 'approved',
+                        'approved_by' => auth()->id(),
+                        'approved_at' => now(),
+                    ]);
+
+                    foreach ($req->items as $ri) {
+                        if ($ri->quantity_approved === null) {
+                            $ri->update(['quantity_approved' => $ri->quantity_requested]);
+                        }
+                    }
+                }
+
+                return $dispatchService->createDispatch([
+                    'requisition_id' => $req->id,
+                    'warehouse_id' => $req->warehouse_id,
+                    'branch_id' => $req->branch_id ?? $req->warehouse?->branch_id,
+                    'distribution_method' => $req->distribution_method,
+                    'recipient_id' => $recipientId,
+                    'recipient_type' => $recipientType,
+                    'customer_id' => $req->customer_id,
+                    'notes' => $req->notes ?: "Pengeluaran otomatis dari pengajuan {$req->requisition_number}",
+                ], $itemsPayload, auth()->id());
+            });
+
+            $this->showApprovalModal = false;
+            $this->selectedRequisitionId = null;
+            $this->approvalSerials = [];
+
+            session()->flash('success', "Permintaan No. {$req->requisition_number} disetujui dan langsung dikeluarkan (Surat Jalan: {$dispatch->dispatch_number}).");
+        } catch (\Throwable $e) {
+            $this->addError('approvalDispatch', 'Gagal memproses pengeluaran barang: ' . $e->getMessage());
+        }
     }
 
     public function rejectRequisition()
@@ -691,8 +794,37 @@ class Index extends Component
         $technicians = User::getEligibleTechnicians();
 
         $selectedRequisition = null;
+        $approvalWarehouseStocks = [];
+        $approvalAvailableSerials = [];
         if ($this->selectedRequisitionId) {
             $selectedRequisition = InventoryRequisition::with(['warehouse', 'requester', 'designatedTechnician', 'customer', 'items.item', 'dispatches'])->find($this->selectedRequisitionId);
+
+            if ($this->showApprovalModal && $selectedRequisition) {
+                foreach ($selectedRequisition->items as $ri) {
+                    $itemObj = $ri->item;
+                    if (!$itemObj) {
+                        continue;
+                    }
+
+                    $stk = InventoryStock::where('warehouse_id', $selectedRequisition->warehouse_id)
+                        ->where('item_id', $itemObj->id)
+                        ->first();
+                    $qtyStock = $stk ? (float) $stk->quantity : 0.0;
+
+                    if ($itemObj->is_serialized) {
+                        $serialList = \App\Models\Inventory\ItemSerial::where('item_id', $itemObj->id)
+                            ->where('warehouse_id', $selectedRequisition->warehouse_id)
+                            ->where('status', 'in_warehouse')
+                            ->orderBy('serial_number')
+                            ->pluck('serial_number')
+                            ->all();
+                        $approvalAvailableSerials[$ri->id] = $serialList;
+                        $qtyStock = max($qtyStock, (float) count($serialList));
+                    }
+
+                    $approvalWarehouseStocks[$ri->id] = $qtyStock;
+                }
+            }
         }
 
         // Hitung ketersediaan stok fisik di gudang sumber untuk barang yang dipilih
@@ -702,7 +834,7 @@ class Index extends Component
                 if (!empty($row['item_id'])) {
                     $itemId = (int) $row['item_id'];
                     $itemObj = Item::find($itemId);
-                    $stk = \App\Models\Inventory\InventoryStock::where('warehouse_id', $this->warehouse_id)
+                    $stk = InventoryStock::where('warehouse_id', $this->warehouse_id)
                         ->where('item_id', $itemId)
                         ->first();
                     $qtyStock = $stk ? (float) $stk->quantity : 0.0;
@@ -716,37 +848,6 @@ class Index extends Component
                     }
 
                     $warehouseStocks[$itemId] = $qtyStock;
-                }
-            }
-        }
-
-        // Available Dispatches untuk ditautkan (Reconciliation)
-        $availableDispatchesToLink = collect();
-        $linkingRequisition = null;
-        if ($this->showLinkDispatchModal && $this->linkingRequisitionId) {
-            $linkingRequisition = InventoryRequisition::with(['items.item', 'requester'])->find($this->linkingRequisitionId);
-            if ($linkingRequisition) {
-                $availableDispatchesToLink = \App\Models\Inventory\InventoryDispatch::with(['items.item', 'recipient'])
-                    ->where(function ($q) use ($linkingRequisition) {
-                        $q->whereNull('requisition_id')
-                          ->orWhere('requisition_id', $linkingRequisition->id);
-                    })
-                    ->where(function ($q) use ($linkingRequisition) {
-                        if ($linkingRequisition->requester_id) {
-                            $q->where('recipient_id', $linkingRequisition->requester_id)
-                              ->orWhere('recipient_id', $linkingRequisition->designated_technician_id);
-                        }
-                    })
-                    ->latest('id')
-                    ->limit(30)
-                    ->get();
-
-                if ($availableDispatchesToLink->isEmpty()) {
-                    $availableDispatchesToLink = \App\Models\Inventory\InventoryDispatch::with(['items.item', 'recipient'])
-                        ->whereNull('requisition_id')
-                        ->latest('id')
-                        ->limit(20)
-                        ->get();
                 }
             }
         }
@@ -766,20 +867,17 @@ class Index extends Component
             'customers' => $customers,
             'technicians' => $technicians,
             'selectedRequisition' => $selectedRequisition,
+            'approvalWarehouseStocks' => $approvalWarehouseStocks,
+            'approvalAvailableSerials' => $approvalAvailableSerials,
             'showCreateModal' => $this->showCreateModal,
             'showApprovalModal' => $this->showApprovalModal,
             'showDetailModal' => $this->showDetailModal,
-            'showLinkDispatchModal' => $this->showLinkDispatchModal,
-            'linkingRequisitionId' => $this->linkingRequisitionId,
-            'linkingRequisition' => $linkingRequisition,
-            'availableDispatchesToLink' => $availableDispatchesToLink,
-            'selectedExistingDispatchId' => $this->selectedExistingDispatchId,
             'requisitionItems' => $this->requisitionItems,
             'distribution_method' => $this->distribution_method,
             'canCreateRequisition' => $this->canUserCreateRequisition(),
             'canManageWarehouse' => $this->canUserManageWarehouse(),
             'isReseller' => (bool) $user?->isReseller(),
             'isTechnician' => (bool) $user?->isTechnician(),
-        ])->layout('layouts.app', ['title' => 'Permintaan Barang - dsBilling']);
+        ])->layout('layouts.app', ['title' => 'Permintaan Material - dsBilling']);
     }
 }
