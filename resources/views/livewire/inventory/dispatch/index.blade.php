@@ -232,7 +232,7 @@
     {{-- MODAL PENGELUARAN BARANG --}}
     @if($showCreateModal)
         <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-            <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl max-w-2xl w-full p-4 sm:p-5 space-y-4 my-8">
+            <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl max-w-2xl w-full p-4 sm:p-5 space-y-4 my-8 max-h-[90vh] overflow-y-auto">
                 <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-700/80 pb-4">
                     <div class="flex items-center gap-3">
                         <div class="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-blue-950/50 flex items-center justify-center text-blue-600 dark:text-blue-400">
@@ -309,31 +309,58 @@
 
                         <div>
                             <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Penerima Fisik Barang *</label>
-                            <select wire:model="recipient_id" required
-                                    class="w-full py-2.5 px-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-200 font-bold">
-                                <option value="">-- Pilih Penerima --</option>
-                                @foreach($recipients as $u)
-                                    <option value="{{ $u->id }}">{{ $u->name }} ({{ $u->roles->pluck('name')->first() ?? $u->role }})</option>
-                                @endforeach
-                            </select>
-                            @error('recipient_id') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                            <x-ds-searchable-select
+                                wire:model="recipient_id"
+                                strategy="local"
+                                :options="$recipientOptions"
+                                placeholder="-- Pilih Penerima --"
+                                search-placeholder="Cari nama penerima..."
+                                :error="$errors->first('recipient_id')"
+                                required
+                            />
                         </div>
 
                         <div>
                             <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Pelanggan Tujuan</label>
-                            <select wire:model="customer_id"
-                                    class="w-full py-2.5 px-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-200">
-                                <option value="">-- Pilih Pelanggan (Opsional) --</option>
-                                @foreach($customers as $c)
-                                    <option value="{{ $c->id }}">{{ $c->name }}</option>
-                                @endforeach
-                            </select>
+                            <x-ds-searchable-select
+                                wire:model="customer_id"
+                                strategy="remote"
+                                search-action="searchCustomers"
+                                placeholder="-- Pilih Pelanggan (Opsional) --"
+                                search-placeholder="Cari nama / kode / telepon pelanggan..."
+                                :selected-label="$this->selectedCustomerLabel"
+                                :error="$errors->first('customer_id')"
+                            />
                         </div>
 
                         <div class="sm:col-span-2">
                             <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Catatan Pengeluaran</label>
                             <input wire:model="notes" type="text" placeholder="Contoh: Dispatch untuk PSB Budi..."
                                    class="w-full py-2.5 px-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-200">
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Bukti Foto Penyerahan Barang (Opsional)</label>
+                            <input type="file" wire:model="pickup_photo" accept="image/*" capture="environment"
+                                   class="w-full text-xs sm:text-sm text-slate-600 dark:text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-50 file:text-blue-700 dark:file:bg-blue-950/60 dark:file:text-blue-300 hover:file:bg-blue-100 cursor-pointer">
+                            <p class="text-[11px] text-slate-400 mt-1">Foto barang bersama penerima sebagai bukti serah terima fisik. Format JPG/PNG/WEBP, maks 5 MB.</p>
+                            @error('pickup_photo') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+
+                            <div wire:loading wire:target="pickup_photo" class="mt-2 text-xs text-blue-600 flex items-center gap-1.5">
+                                <span class="material-symbols-outlined text-sm animate-spin">progress_activity</span>
+                                <span>Mengunggah foto...</span>
+                            </div>
+
+                            @if($pickup_photo)
+                                <div class="mt-2 flex items-center gap-3">
+                                    <img src="{{ $pickup_photo->temporaryUrl() }}" alt="Preview bukti" class="w-24 h-24 rounded-xl object-cover border border-slate-200 dark:border-slate-700">
+                                    <button type="button" wire:click="$set('pickup_photo', null)"
+                                            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 rounded-lg">
+                                        <span class="material-symbols-outlined text-sm">delete</span>
+                                        <span>Hapus Foto</span>
+                                    </button>
+                                </div>
+                            @endif
                         </div>
                     </div>
 
@@ -627,7 +654,7 @@
     {{-- MODAL DETAIL DISPATCH --}}
     @if($showDetailModal && $selectedDispatch)
         <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div class="bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl max-w-2xl w-full p-6 space-y-6">
+            <div class="bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl max-w-2xl w-full p-6 space-y-6 max-h-[90vh] overflow-y-auto">
                 <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-700/80 pb-4">
                     <div class="flex items-center gap-3">
                         <div class="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-blue-950/50 flex items-center justify-center text-blue-600 dark:text-blue-400">
@@ -694,6 +721,18 @@
                         @endforeach
                     </div>
                 </div>
+
+                {{-- Bukti Foto Penyerahan --}}
+                @if($selectedDispatch->pickup_photo_path)
+                    <div class="space-y-2">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Bukti Foto Penyerahan</h4>
+                        <a href="{{ asset('storage/' . $selectedDispatch->pickup_photo_path) }}" target="_blank"
+                           class="block w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700">
+                            <img src="{{ asset('storage/' . $selectedDispatch->pickup_photo_path) }}" alt="Bukti penyerahan barang"
+                                 class="w-full max-h-72 object-contain bg-slate-50 dark:bg-slate-900">
+                        </a>
+                    </div>
+                @endif
 
                 <div class="flex items-center justify-between pt-2">
                     <a href="{{ route('inventory.dispatches.print', $selectedDispatch->id) }}" target="_blank"

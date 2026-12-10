@@ -30,6 +30,8 @@ class Create extends AdminComponent
     public $odp_id;
     public $port_number;
     public $onu_id;
+    public $dropcore_meters = 0;
+    public $fast_connector_qty = 0;
     public $latitude;
     public $longitude;
 
@@ -83,6 +85,8 @@ class Create extends AdminComponent
                 'password'           => 'required|string',
                 'service_profile_id' => 'required|exists:service_profiles,id',
                 'router_id'          => 'nullable|exists:routers,id',
+                'dropcore_meters'    => 'nullable|numeric|min:0',
+                'fast_connector_qty' => 'nullable|integer|min:0',
             ]);
 
             $checkProfile = ServiceProfile::find($this->service_profile_id);
@@ -164,6 +168,25 @@ class Create extends AdminComponent
 
             if ($result['customer'] ?? null) {
                 $result['customer']->update($ownershipData);
+
+                // Potong stok custody reseller (best-effort via SSOT): hanya dipotong jika material cocok
+                // dengan custody milik reseller. Jika tidak cocok, dilewati tanpa membatalkan pembuatan pelanggan.
+                if ($ownerId) {
+                    try {
+                        app(\App\Services\Inventory\StockMutationService::class)->recordPsbConsumption(
+                            technicianId: (int) $ownerId,
+                            customerId: (int) $result['customer']->id,
+                            onuSn: (string) $this->onu_id,
+                            dropcoreMeters: (float) $this->dropcore_meters,
+                            fastConnectorQty: (int) $this->fast_connector_qty,
+                            resellerId: (int) $ownerId,
+                            transactionId: 'PSB-RESELLER-CUST' . $result['customer']->id,
+                            strictOnt: false,
+                        );
+                    } catch (\Throwable $e) {
+                        \Illuminate\Support\Facades\Log::warning('Gagal potong custody PSB Reseller: ' . $e->getMessage());
+                    }
+                }
             }
 
             $this->dispatch('toast', [

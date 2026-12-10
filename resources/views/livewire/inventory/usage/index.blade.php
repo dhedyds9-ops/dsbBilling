@@ -270,6 +270,30 @@
                         </div>
                     </div>
 
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Bukti Foto Pemakaian Material (Opsional)</label>
+                        <input type="file" wire:model="proof_photo" accept="image/*" capture="environment"
+                               class="w-full text-xs sm:text-sm text-slate-600 dark:text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 dark:file:bg-indigo-950/60 dark:file:text-indigo-300 hover:file:bg-indigo-100 cursor-pointer">
+                        <p class="text-[11px] text-slate-400 mt-1">Foto material yang terpasang/digunakan di lokasi pelanggan. Format JPG/PNG/WEBP, maks 5 MB.</p>
+                        @error('proof_photo') <span class="text-xs text-rose-500 font-semibold">{{ $message }}</span> @enderror
+
+                        <div wire:loading wire:target="proof_photo" class="mt-2 text-xs text-indigo-600 flex items-center gap-1.5">
+                            <span class="material-symbols-outlined text-sm animate-spin">progress_activity</span>
+                            <span>Mengunggah foto...</span>
+                        </div>
+
+                        @if($proof_photo)
+                            <div class="mt-2 flex items-center gap-3">
+                                <img src="{{ $proof_photo->temporaryUrl() }}" alt="Preview bukti" class="w-20 h-20 rounded-xl object-cover border border-slate-200 dark:border-slate-700">
+                                <button type="button" wire:click="$set('proof_photo', null)"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 rounded-lg">
+                                    <span class="material-symbols-outlined text-sm">delete</span>
+                                    <span>Hapus Foto</span>
+                                </button>
+                            </div>
+                        @endif
+                    </div>
+
                     {{-- Items Input Section --}}
                     <div class="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-700">
                         <div class="flex items-center justify-between">
@@ -432,6 +456,17 @@
                         @endforeach
                     </div>
                 </div>
+
+                @if($selectedUsage->proof_photo_path)
+                    <div class="space-y-2">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Bukti Foto Pemakaian</h4>
+                        <a href="{{ asset('storage/' . $selectedUsage->proof_photo_path) }}" target="_blank"
+                           class="block w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700">
+                            <img src="{{ asset('storage/' . $selectedUsage->proof_photo_path) }}" alt="Bukti pemakaian material"
+                                 class="w-full max-h-72 object-contain bg-slate-50 dark:bg-slate-900">
+                        </a>
+                    </div>
+                @endif
 
                 <div class="flex justify-end pt-2">
                     <button wire:click="closeDetailModal" type="button"

@@ -7,11 +7,12 @@ use App\Models\Inventory\InventoryCustodyTransfer;
 use App\Models\User;
 use App\Services\Inventory\StockMutationService;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 class Index extends Component
 {
-    use WithPagination;
+    use WithPagination, WithFileUploads;
 
     public string $activeTab = 'custody'; // 'custody' atau 'transfers'
     public string $search = '';
@@ -27,6 +28,12 @@ class Index extends Component
     public string $handover_work_order_type = 'psb';
     public float $handover_quantity = 1;
     public string $handover_notes = '';
+    public $handover_photo = null; // bukti foto saat reseller menyerahkan ke teknisi
+
+    // Modal Konfirmasi Terima (oleh Teknisi)
+    public bool $showAcceptModal = false;
+    public ?int $acceptTransferId = null;
+    public $receipt_photo = null; // bukti foto saat teknisi menerima barang
 
     protected $queryString = [
         'activeTab' => ['except' => 'custody'],
@@ -74,6 +81,7 @@ class Index extends Component
         $this->handover_work_order_type = 'psb';
         $this->handover_quantity = $custody->itemSerial ? 1 : $custody->available_quantity;
         $this->handover_notes = '';
+        $this->handover_photo = null;
         $this->showHandoverModal = true;
     }
 
@@ -85,9 +93,13 @@ class Index extends Component
             'handover_customer_id' => 'nullable|exists:customers,id',
             'handover_work_order_type' => 'required|string',
             'handover_notes' => 'nullable|string|max:500',
+            'handover_photo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
         ], [
             'handover_to_user_id.required' => 'Teknisi penerima barang wajib dipilih.',
             'handover_quantity.min' => 'Jumlah barang yang diserahkan harus lebih besar dari 0.',
+            'handover_photo.image' => 'Bukti foto harus berupa gambar valid.',
+            'handover_photo.mimes' => 'Format bukti foto hanya boleh JPEG, PNG, JPG, atau WEBP.',
+            'handover_photo.max' => 'Ukuran bukti foto maksimal 5 MB.',
         ]);
 
         $custody = InventoryCustody::findOrFail($this->selectedCustodyId);
@@ -105,31 +117,74 @@ class Index extends Component
         try {
             $notesFull = trim(($this->handover_notes ?: 'Alokasi material ke teknisi') . " [Pekerjaan: {$this->handover_work_order_type}]");
 
+            $handoverPhotoPath = $this->handover_photo
+                ? $this->handover_photo->store('inventory/custody-transfers', 'public')
+                : null;
+
             $transfer = $service->handoverCustody(
                 custodyId: $this->selectedCustodyId,
                 toUserId: $this->handover_to_user_id,
                 toUserType: 'technician',
                 notes: $notesFull,
                 quantity: (float) $this->handover_quantity,
-                customerId: $this->handover_customer_id
+                customerId: $this->handover_customer_id,
+                handoverPhotoPath: $handoverPhotoPath
             );
 
             session()->flash('success', "Alokasi material No. {$transfer->transfer_number} telah dibuat dan menunggu konfirmasi penerimaan oleh Teknisi.");
             $this->showHandoverModal = false;
             $this->selectedCustodyId = null;
+            $this->handover_photo = null;
         } catch (\Throwable $e) {
             session()->flash('error', 'Gagal memproses alokasi serah terima: ' . $e->getMessage());
         }
     }
 
-    public function acceptTransfer(int $transferId, StockMutationService $service)
+    public function openAcceptModal(int $transferId)
     {
+        $this->acceptTransferId = $transferId;
+        $this->receipt_photo = null;
+        $this->resetErrorBag();
+        $this->showAcceptModal = true;
+    }
+
+    public function closeAcceptModal()
+    {
+        $this->showAcceptModal = false;
+        $this->acceptTransferId = null;
+        $this->receipt_photo = null;
+    }
+
+    public function confirmAccept(StockMutationService $service)
+    {
+        $this->validate([
+            'receipt_photo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
+        ], [
+            'receipt_photo.image' => 'Bukti foto harus berupa gambar valid.',
+            'receipt_photo.mimes' => 'Format bukti foto hanya boleh JPEG, PNG, JPG, atau WEBP.',
+            'receipt_photo.max' => 'Ukuran bukti foto maksimal 5 MB.',
+        ]);
+
         try {
-            $service->acceptHandover($transferId, auth()->id());
+            $receiptPhotoPath = $this->receipt_photo
+                ? $this->receipt_photo->store('inventory/custody-transfers', 'public')
+                : null;
+
+            $service->acceptHandover($this->acceptTransferId, auth()->id(), $receiptPhotoPath);
             session()->flash('success', 'Konfirmasi penerimaan barang berhasil. Material kini resmi berada dalam penguasaan teknisi.');
+            $this->closeAcceptModal();
         } catch (\Throwable $e) {
             session()->flash('error', 'Gagal menerima serah terima: ' . $e->getMessage());
         }
+    }
+
+    public function getSelectedAcceptTransferProperty(): ?InventoryCustodyTransfer
+    {
+        if (!$this->acceptTransferId) {
+            return null;
+        }
+
+        return InventoryCustodyTransfer::with(['item', 'itemSerial', 'fromUser'])->find($this->acceptTransferId);
     }
 
     public function exportExcel()
@@ -192,6 +247,25 @@ class Index extends Component
             $transferQuery->where('from_user_id', $user->id);
         } elseif ($user && $user->isTechnician()) {
             $transferQuery->where('to_user_id', $user->id);
+        }
+
+        if (!empty($this->search)) {
+            $s = '%' . trim($this->search) . '%';
+            $transferQuery->where(function ($q) use ($s) {
+                $q->where('transfer_number', 'like', $s)
+                    ->orWhereHas('fromUser', function ($uq) use ($s) {
+                        $uq->where('name', 'like', $s);
+                    })
+                    ->orWhereHas('toUser', function ($uq) use ($s) {
+                        $uq->where('name', 'like', $s);
+                    })
+                    ->orWhereHas('item', function ($iq) use ($s) {
+                        $iq->where('name', 'like', $s)->orWhere('sku', 'like', $s);
+                    })
+                    ->orWhereHas('itemSerial', function ($sq) use ($s) {
+                        $sq->where('serial_number', 'like', $s);
+                    });
+            });
         }
 
         $transferPerPageInt = match ((string) $this->perPage) {

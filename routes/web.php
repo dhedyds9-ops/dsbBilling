@@ -206,6 +206,13 @@ Route::middleware(['auth'])->group(function () use ($cs) {
         Route::get('/panduan', \App\Livewire\Inventory\Guide\Index::class)->name('guide.index');
     });
 
+    // ==================== PEMAKAIAN & RETUR MATERIAL (SHARED: STAF GUDANG + RESELLER + TEKNISI) ====================
+    // Zona bersama agar Reseller dapat mencatat pemakaian & mengajukan retur material miliknya sendiri.
+    Route::middleware(['role:administrator,manager,reseller,admin_gudang,teknisi,noc,kasir,customer_service,marketing', 'workforce.checked_in'])->prefix('inventory')->name('inventory.')->group(function () {
+        Route::get('/usage', \App\Livewire\Inventory\Usage\Index::class)->name('usage.index');
+        Route::get('/returns', \App\Livewire\Inventory\Returns\Index::class)->name('returns.index');
+    });
+
     // ==================== GENIEACS (OPTION A: AKSES PENUH UNTUK SEMUA ROLE STAF & RESELLER, KECUALI CUSTOMER) ====================
     Route::prefix('acs')->name('acs.')->middleware(['role:administrator,manager,admin_gudang,teknisi,noc,customer_service,kasir,reseller'])->group(function () use ($cs) {
         Route::get('/dashboard', \App\Livewire\ACS\Dashboard::class)->name('dashboard');
@@ -516,8 +523,6 @@ Route::middleware(['auth'])->group(function () use ($cs) {
             Route::get('/stock-card', \App\Livewire\Inventory\StockCard\Index::class)->name('stock-card.index');
             Route::get('/dispatches', \App\Livewire\Inventory\Dispatch\Index::class)->name('dispatches.index');
             Route::get('/dispatches/{id}/print', [\App\Http\Controllers\Inventory\DispatchPrintController::class, 'print'])->name('dispatches.print');
-            Route::get('/usage', \App\Livewire\Inventory\Usage\Index::class)->name('usage.index');
-            Route::get('/returns', \App\Livewire\Inventory\Returns\Index::class)->name('returns.index');
             Route::get('/opnames', \App\Livewire\Inventory\Opname\Index::class)->name('opnames.index');
             Route::get('/reports', \App\Livewire\Inventory\Reports\Index::class)->name('reports.index');
         });

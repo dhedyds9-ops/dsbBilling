@@ -612,6 +612,15 @@ class Index extends Component
                     ->orWhere('notes', 'like', $s)
                     ->orWhereHas('customer', function ($cq) use ($s) {
                         $cq->where('name', 'like', $s)->orWhere('phone', 'like', $s);
+                    })
+                    ->orWhereHas('requester', function ($rq) use ($s) {
+                        $rq->where('name', 'like', $s)->orWhere('whatsapp', 'like', $s);
+                    })
+                    ->orWhereHas('designatedTechnician', function ($tq) use ($s) {
+                        $tq->where('name', 'like', $s)->orWhere('whatsapp', 'like', $s);
+                    })
+                    ->orWhereHas('items.item', function ($iq) use ($s) {
+                        $iq->where('name', 'like', $s)->orWhere('sku', 'like', $s);
                     });
             });
         }

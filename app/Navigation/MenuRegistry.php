@@ -551,6 +551,8 @@ class MenuRegistry
                         'items' => [
                             ['label' => 'Permintaan Material', 'route' => 'inventory.requisitions.index', 'active' => 'inventory.requisitions.*'],
                             ['label' => 'Stok Tangan', 'route' => 'inventory.custodies.index', 'active' => 'inventory.custodies.*'],
+                            ['label' => 'Penggunaan Material', 'route' => 'inventory.usage.index', 'active' => 'inventory.usage.*'],
+                            ['label' => 'Pengembalian Material', 'route' => 'inventory.returns.index', 'active' => 'inventory.returns.*'],
                             ['label' => 'Panduan & SOP Material', 'route' => 'inventory.guide.index', 'active' => 'inventory.guide.*'],
                         ]
                     ],

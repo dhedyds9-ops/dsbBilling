@@ -12,11 +12,12 @@ use App\Models\User;
 use App\Services\Inventory\StockMutationService;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 class Index extends Component
 {
-    use WithPagination;
+    use WithPagination, WithFileUploads;
 
     public string $search = '';
     public string $warehouseFilter = '';
@@ -33,6 +34,9 @@ class Index extends Component
     public ?int $selected_requisition_id = null;
     public string $notes = '';
     public array $dispatchItems = [];
+
+    // Bukti foto penyerahan barang (diunggah Admin Gudang saat barang keluar)
+    public $pickup_photo = null;
 
     // Modal Detail
     public bool $showDetailModal = false;
@@ -177,6 +181,7 @@ class Index extends Component
         $this->selected_requisition_id = null;
         $this->notes = '';
         $this->dispatchItems = [];
+        $this->pickup_photo = null;
         $this->snLookupResult = null;
         $this->snLookupQuery = '';
         $this->resetErrorBag();
@@ -424,12 +429,16 @@ class Index extends Component
             'dispatchItems' => 'required|array|min:1',
             'dispatchItems.*.item_id' => 'required|exists:items,id',
             'dispatchItems.*.quantity' => 'required|numeric|min:0.01',
+            'pickup_photo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
         ], [
             'warehouse_id.required' => 'Gudang asal barang wajib dipilih.',
             'recipient_id.required' => 'Penerima barang wajib dipilih.',
             'dispatchItems.required' => 'Minimal 1 item barang harus dikeluarkan.',
             'dispatchItems.*.item_id.required' => 'Barang wajib dipilih.',
             'dispatchItems.*.quantity.min' => 'Jumlah barang harus lebih besar dari 0.',
+            'pickup_photo.image' => 'Bukti foto harus berupa gambar valid.',
+            'pickup_photo.mimes' => 'Format bukti foto hanya boleh JPEG, PNG, JPG, atau WEBP.',
+            'pickup_photo.max' => 'Ukuran bukti foto maksimal 5 MB.',
         ]);
 
         // Validasi penerima dan tipe hak kepemilikan (custody)
@@ -495,8 +504,13 @@ class Index extends Component
 
         $warehouse = Warehouse::findOrFail($this->warehouse_id);
 
+        // Simpan bukti foto penyerahan sebelum transaksi agar path tersedia di dalam transaksi
+        $pickupPhotoPath = $this->pickup_photo
+            ? $this->pickup_photo->store('inventory/dispatches', 'public')
+            : null;
+
         try {
-            DB::transaction(function () use ($warehouse, $itemsPayload, $mutationService) {
+            DB::transaction(function () use ($warehouse, $itemsPayload, $mutationService, $pickupPhotoPath) {
                 $dispatch = InventoryDispatch::create([
                     'requisition_id' => $this->selected_requisition_id,
                     'warehouse_id' => $warehouse->id,
@@ -509,6 +523,7 @@ class Index extends Component
                     'dispatched_by' => auth()->id(),
                     'dispatched_at' => now(),
                     'notes' => $this->notes ?: null,
+                    'pickup_photo_path' => $pickupPhotoPath,
                 ]);
 
                 // Eksekusi mutasi keluar & catat custody tracking
@@ -544,6 +559,43 @@ class Index extends Component
         );
     }
 
+    public function searchCustomers(string $query = ''): array
+    {
+        $q = trim($query);
+
+        return Customer::withoutGuests()
+            ->where('status', '!=', 'inactive')
+            ->when(!empty($q), function ($builder) use ($q) {
+                $builder->where(function ($sub) use ($q) {
+                    $sub->where('name', 'like', "%{$q}%")
+                        ->orWhere('phone', 'like', "%{$q}%")
+                        ->orWhere('code', 'like', "%{$q}%");
+                });
+            })
+            ->orderBy('name')
+            ->take(20)
+            ->get(['id', 'name', 'code', 'phone'])
+            ->map(function ($c) {
+                return [
+                    'value' => (string) $c->id,
+                    'label' => $c->name,
+                    'sublabel' => $c->code ? "({$c->code})" : ($c->phone ?? ''),
+                ];
+            })
+            ->toArray();
+    }
+
+    public function getSelectedCustomerLabelProperty(): ?string
+    {
+        if (!$this->customer_id) {
+            return null;
+        }
+
+        $customer = Customer::withoutGuests()->find($this->customer_id);
+
+        return $customer ? $customer->name : null;
+    }
+
     public function render()
     {
         $query = InventoryDispatch::with(['warehouse', 'recipient', 'dispatcher', 'customer', 'items.item'])
@@ -556,6 +608,12 @@ class Index extends Component
                     ->orWhere('notes', 'like', $s)
                     ->orWhereHas('recipient', function ($rq) use ($s) {
                         $rq->where('name', 'like', $s);
+                    })
+                    ->orWhereHas('customer', function ($cq) use ($s) {
+                        $cq->where('name', 'like', $s)->orWhere('phone', 'like', $s);
+                    })
+                    ->orWhereHas('items.item', function ($iq) use ($s) {
+                        $iq->where('name', 'like', $s)->orWhere('sku', 'like', $s);
                     })
                     ->orWhereHas('custodies.itemSerial', function ($sq) use ($s) {
                         $sq->where('serial_number', 'like', $s);
@@ -577,16 +635,16 @@ class Index extends Component
         $dispatches = $query->paginate($perPageInt);
         $warehouses = Warehouse::active()->orderBy('name')->get();
         $availableItems = Item::active()->orderBy('name')->get();
-        $customers = Customer::query()
-            ->whereRaw("LOWER(COALESCE(name, '')) NOT LIKE 'guest%'")
-            ->whereRaw("LOWER(COALESCE(code, '')) NOT LIKE 'gst-%'")
-            ->where('status', '!=', 'inactive')
-            ->orderBy('name')
-            ->limit(100)
-            ->get();
 
-        // Penerima options (Teknisi, Reseller, Internal)
-        $recipients = User::inventoryRecipients()->orderBy('name')->get();
+        // Penerima options (Teknisi, Reseller, Internal) — untuk komponen searchable lokal
+        $recipientOptions = User::inventoryRecipients()->orderBy('name')->get()
+            ->map(function ($u) {
+                return [
+                    'value' => (string) $u->id,
+                    'label' => $u->name,
+                    'sublabel' => $u->roles->pluck('name')->first() ?? ($u->role ?? ''),
+                ];
+            })->values()->toArray();
 
         // Available serials & stocks per warehouse for selected items in modal
         $availableSerials = [];
@@ -631,8 +689,8 @@ class Index extends Component
             'dispatches' => $dispatches,
             'warehouses' => $warehouses,
             'availableItems' => $availableItems,
-            'customers' => $customers,
-            'recipients' => $recipients,
+            'recipientOptions' => $recipientOptions,
+            'selectedCustomerLabel' => $this->selectedCustomerLabel,
             'availableSerials' => $availableSerials,
             'warehouseStocks' => $warehouseStocks,
             'selectedDispatch' => $selectedDispatch,

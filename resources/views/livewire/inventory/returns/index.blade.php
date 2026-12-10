@@ -142,7 +142,7 @@
                                             status_label: '{{ $ret->status === 'accepted' ? 'Diterima' : ($ret->status === 'pending_qc' ? 'Menunggu QC' : 'Ditolak') }}',
                                             status_class: '{{ $ret->status === 'accepted' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : ($ret->status === 'pending_qc' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300') }}',
                                             inspector: '{{ addslashes($ret->inspector?->name ?? '-') }}',
-                                            can_qc: {{ $ret->status === 'pending_qc' ? 'true' : 'false' }}
+                                            can_qc: {{ ($ret->status === 'pending_qc' && $canPerformQc) ? 'true' : 'false' }}
                                         })"
                                         class="btn-quick-action inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-blue-900/40 dark:hover:text-blue-400 dark:hover:border-blue-700 cursor-pointer">
                                     ⚡ Kelola
@@ -381,6 +381,31 @@
                         </div>
                     </div>
 
+                    {{-- Bukti Foto Barang Retur --}}
+                    <div class="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-400">Bukti Foto Barang Dikembalikan (Opsional)</label>
+                        <input type="file" wire:model="pickup_photo" accept="image/*" capture="environment"
+                               class="w-full text-xs sm:text-sm text-slate-600 dark:text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-teal-50 file:text-teal-700 dark:file:bg-teal-950/60 dark:file:text-teal-300 hover:file:bg-teal-100 cursor-pointer">
+                        <p class="text-[11px] text-slate-400">Foto fisik barang yang dikembalikan. Format JPG/PNG/WEBP, maks 5 MB.</p>
+                        @error('pickup_photo') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+
+                        <div wire:loading wire:target="pickup_photo" class="mt-2 text-xs text-teal-600 flex items-center gap-1.5">
+                            <span class="material-symbols-outlined text-sm animate-spin">progress_activity</span>
+                            <span>Mengunggah foto...</span>
+                        </div>
+
+                        @if($pickup_photo)
+                            <div class="mt-2 flex items-center gap-3">
+                                <img src="{{ $pickup_photo->temporaryUrl() }}" alt="Preview bukti" class="w-24 h-24 rounded-xl object-cover border border-slate-200 dark:border-slate-700">
+                                <button type="button" wire:click="$set('pickup_photo', null)"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 rounded-lg">
+                                    <span class="material-symbols-outlined text-sm">delete</span>
+                                    <span>Hapus Foto</span>
+                                </button>
+                            </div>
+                        @endif
+                    </div>
+
                     <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700/80">
                         <button wire:click="$set('showCreateModal', false)" type="button"
                                 class="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 transition-colors">
@@ -400,7 +425,7 @@
     {{-- MODAL QC INSPECTION (PENGURUS GUDANG) --}}
     @if($showQCModal && $selectedReturnId)
         <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div class="bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl max-w-3xl w-full p-6 space-y-6">
+            <div class="bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl max-w-3xl w-full p-6 space-y-6 max-h-[90vh] overflow-y-auto">
                 <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-700/80 pb-4">
                     <div class="flex items-center gap-3">
                         <div class="w-10 h-10 rounded-2xl bg-teal-50 dark:bg-teal-950/50 flex items-center justify-center text-teal-600 dark:text-teal-400">
@@ -460,6 +485,31 @@
                         @endforeach
                     </div>
 
+                    {{-- Bukti Foto Hasil Inspeksi QC --}}
+                    <div class="space-y-2 pt-3 border-t border-slate-200 dark:border-slate-700">
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-400">Bukti Foto Hasil Inspeksi QC (Opsional)</label>
+                        <input type="file" wire:model="qc_photo" accept="image/*" capture="environment"
+                               class="w-full text-xs sm:text-sm text-slate-600 dark:text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-teal-50 file:text-teal-700 dark:file:bg-teal-950/60 dark:file:text-teal-300 hover:file:bg-teal-100 cursor-pointer">
+                        <p class="text-[11px] text-slate-400">Foto kondisi barang setelah diperiksa QC. Format JPG/PNG/WEBP, maks 5 MB.</p>
+                        @error('qc_photo') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+
+                        <div wire:loading wire:target="qc_photo" class="mt-2 text-xs text-teal-600 flex items-center gap-1.5">
+                            <span class="material-symbols-outlined text-sm animate-spin">progress_activity</span>
+                            <span>Mengunggah foto...</span>
+                        </div>
+
+                        @if($qc_photo)
+                            <div class="mt-2 flex items-center gap-3">
+                                <img src="{{ $qc_photo->temporaryUrl() }}" alt="Preview bukti QC" class="w-24 h-24 rounded-xl object-cover border border-slate-200 dark:border-slate-700">
+                                <button type="button" wire:click="$set('qc_photo', null)"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 rounded-lg">
+                                    <span class="material-symbols-outlined text-sm">delete</span>
+                                    <span>Hapus Foto</span>
+                                </button>
+                            </div>
+                        @endif
+                    </div>
+
                     <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-700/80">
                         <button wire:click="$set('showQCModal', false)" type="button"
                                 class="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 transition-colors">
@@ -479,7 +529,7 @@
     {{-- MODAL DETAIL RETUR --}}
     @if($showDetailModal && $selectedReturn)
         <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div class="bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl max-w-2xl w-full p-6 space-y-6">
+            <div class="bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl max-w-2xl w-full p-6 space-y-6 max-h-[90vh] overflow-y-auto">
                 <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-700/80 pb-4">
                     <div class="flex items-center gap-3">
                         <div class="w-10 h-10 rounded-2xl bg-teal-50 dark:bg-teal-950/50 flex items-center justify-center text-teal-600 dark:text-teal-400">
@@ -550,6 +600,32 @@
                         </tbody>
                     </table>
                 </div>
+
+                {{-- Bukti Foto --}}
+                @if($selectedReturn->pickup_photo_path || $selectedReturn->qc_photo_path)
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        @if($selectedReturn->pickup_photo_path)
+                            <div class="space-y-2">
+                                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Foto Barang Dikembalikan</h4>
+                                <a href="{{ asset('storage/' . $selectedReturn->pickup_photo_path) }}" target="_blank"
+                                   class="block w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700">
+                                    <img src="{{ asset('storage/' . $selectedReturn->pickup_photo_path) }}" alt="Bukti barang dikembalikan"
+                                         class="w-full max-h-56 object-contain bg-slate-50 dark:bg-slate-900">
+                                </a>
+                            </div>
+                        @endif
+                        @if($selectedReturn->qc_photo_path)
+                            <div class="space-y-2">
+                                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Foto Hasil Inspeksi QC</h4>
+                                <a href="{{ asset('storage/' . $selectedReturn->qc_photo_path) }}" target="_blank"
+                                   class="block w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700">
+                                    <img src="{{ asset('storage/' . $selectedReturn->qc_photo_path) }}" alt="Bukti hasil inspeksi QC"
+                                         class="w-full max-h-56 object-contain bg-slate-50 dark:bg-slate-900">
+                                </a>
+                            </div>
+                        @endif
+                    </div>
+                @endif
 
                 <div class="flex justify-end pt-2">
                     <button wire:click="closeDetailModal" type="button"

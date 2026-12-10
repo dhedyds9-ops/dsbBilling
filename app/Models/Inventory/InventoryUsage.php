@@ -35,6 +35,7 @@ class InventoryUsage extends Model
         'notes',
         'branch_id',
         'work_order_id',
+        'proof_photo_path',
     ];
 
     protected $casts = [

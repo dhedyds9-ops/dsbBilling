@@ -32,6 +32,8 @@ class InventoryCustodyTransfer extends Model
         'accepted_at',
         'branch_id',
         'reseller_id',
+        'handover_photo_path',
+        'receipt_photo_path',
     ];
 
     protected $casts = [

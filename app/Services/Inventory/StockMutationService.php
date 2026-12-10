@@ -546,9 +546,10 @@ class StockMutationService
         string $toUserType = 'technician',
         ?string $notes = null,
         ?float $quantity = null,
-        ?int $customerId = null
+        ?int $customerId = null,
+        ?string $handoverPhotoPath = null
     ): InventoryCustodyTransfer {
-        return DB::transaction(function () use ($custodyId, $toUserId, $toUserType, $notes, $quantity, $customerId) {
+        return DB::transaction(function () use ($custodyId, $toUserId, $toUserType, $notes, $quantity, $customerId, $handoverPhotoPath) {
             $custody = InventoryCustody::findOrFail($custodyId);
 
             if ($custody->status !== 'in_custody' || $custody->available_quantity <= 0) {
@@ -580,6 +581,7 @@ class StockMutationService
                 'status' => 'pending_acceptance',
                 'notes' => $notesText,
                 'branch_id' => $custody->branch_id,
+                'handover_photo_path' => $handoverPhotoPath,
             ]);
         });
     }
@@ -587,9 +589,9 @@ class StockMutationService
     /**
      * Konfirmasi Penerimaan Serah Terima oleh Teknisi (Metode A langkah 12)
      */
-    public function acceptHandover(int $transferId, int $acceptedByUserId): void
+    public function acceptHandover(int $transferId, int $acceptedByUserId, ?string $receiptPhotoPath = null): void
     {
-        DB::transaction(function () use ($transferId, $acceptedByUserId) {
+        DB::transaction(function () use ($transferId, $acceptedByUserId, $receiptPhotoPath) {
             $transfer = InventoryCustodyTransfer::findOrFail($transferId);
 
             if ($transfer->status !== 'pending_acceptance') {
@@ -606,6 +608,7 @@ class StockMutationService
             $transfer->update([
                 'status' => 'accepted',
                 'accepted_at' => now(),
+                'receipt_photo_path' => $receiptPhotoPath,
             ]);
 
             // Jika barang non-serial dan diserahkan sebagian:
@@ -829,7 +832,8 @@ class StockMutationService
         ?int $ticketId = null,
         ?int $requisitionId = null,
         ?int $resellerId = null,
-        ?string $transactionId = null
+        ?string $transactionId = null,
+        bool $strictOnt = true
     ): ?InventoryUsage {
         if ($transactionId) {
             $existing = InventoryUsage::where('notes', 'like', "%[TX: {$transactionId}]%")->first();
@@ -849,26 +853,35 @@ class StockMutationService
             $ticketId,
             $requisitionId,
             $resellerId,
-            $transactionId
+            $transactionId,
+            $strictOnt
         ) {
             $techUser = \App\Models\User::find($technicianId);
             $branchId = $techUser?->branch_id;
 
             $notesText = "Pemakaian material PSB via Wizard (SN: {$onuSn})" . ($transactionId ? " [TX: {$transactionId}]" : "");
 
-            $usage = InventoryUsage::create([
-                'uuid' => (string) \Illuminate\Support\Str::uuid(),
-                'usage_number' => 'USG-PSB-' . strtoupper(\Illuminate\Support\Str::random(8)),
-                'technician_id' => $technicianId,
-                'customer_id' => $customerId,
-                'installation_id' => $installationId,
-                'ticket_id' => $ticketId,
-                'work_order_type' => 'psb',
-                'usage_date' => now()->toDateString(),
-                'optical_power' => $opticalPower ?: null,
-                'notes' => $notesText,
-                'branch_id' => $branchId,
-            ]);
+            // InventoryUsage dibuat lazy: hanya ketika benar-benar ada material yang dipotong,
+            // sehingga mode best-effort (strictOnt=false) tidak meninggalkan usage kosong tanpa item.
+            $usage = null;
+            $ensureUsage = function () use (&$usage, $technicianId, $customerId, $installationId, $ticketId, $opticalPower, $notesText, $branchId) {
+                if (!$usage) {
+                    $usage = InventoryUsage::create([
+                        'uuid' => (string) \Illuminate\Support\Str::uuid(),
+                        'usage_number' => 'USG-PSB-' . strtoupper(\Illuminate\Support\Str::random(8)),
+                        'technician_id' => $technicianId,
+                        'customer_id' => $customerId,
+                        'installation_id' => $installationId,
+                        'ticket_id' => $ticketId,
+                        'work_order_type' => 'psb',
+                        'usage_date' => now()->toDateString(),
+                        'optical_power' => $opticalPower ?: null,
+                        'notes' => $notesText,
+                        'branch_id' => $branchId,
+                    ]);
+                }
+                return $usage;
+            };
 
             $candidateHolderIds = array_filter(array_unique([$technicianId, $resellerId]));
 
@@ -922,7 +935,7 @@ class StockMutationService
                     }
 
                     InventoryUsageItem::create([
-                        'usage_id' => $usage->id,
+                        'usage_id' => $ensureUsage()->id,
                         'custody_id' => $custodyOnt->id,
                         'item_id' => $custodyOnt->item_id,
                         'item_serial_id' => $itemSerial?->id ?? $custodyOnt->item_serial_id,
@@ -932,7 +945,7 @@ class StockMutationService
                 } else {
                     $isAdmin = $techUser && ($techUser->isSuperAdmin() || $techUser->hasAnyRole(['administrator', 'admin', 'manager', 'admin_gudang']));
                     $hasAnyCustody = InventoryCustody::whereIn('holder_id', $candidateHolderIds)->exists();
-                    if (!$isAdmin && $hasAnyCustody) {
+                    if ($strictOnt && !$isAdmin && $hasAnyCustody) {
                         throw new \InvalidArgumentException(
                             "Kewajiban inventaris belum terpenuhi: Perangkat ONT SN '{$snClean}' tidak ditemukan dalam custody aktif teknisi. Aktivasi PSB dibatalkan."
                         );
@@ -963,7 +976,7 @@ class StockMutationService
                     ]);
 
                     InventoryUsageItem::create([
-                        'usage_id' => $usage->id,
+                        'usage_id' => $ensureUsage()->id,
                         'custody_id' => $custodyDc->id,
                         'item_id' => $custodyDc->item_id,
                         'quantity' => $dropcoreMeters,
@@ -995,7 +1008,7 @@ class StockMutationService
                     ]);
 
                     InventoryUsageItem::create([
-                        'usage_id' => $usage->id,
+                        'usage_id' => $ensureUsage()->id,
                         'custody_id' => $custodyFc->id,
                         'item_id' => $custodyFc->item_id,
                         'quantity' => $fastConnectorQty,
@@ -1351,9 +1364,10 @@ class StockMutationService
     public function processReturnQC(
         InventoryReturn $return,
         array $qcItems,
-        int $inspectorId
+        int $inspectorId,
+        ?string $qcPhotoPath = null
     ): void {
-        DB::transaction(function () use ($return, $qcItems, $inspectorId) {
+        DB::transaction(function () use ($return, $qcItems, $inspectorId, $qcPhotoPath) {
             $warehouse = Warehouse::withoutGlobalScopes()->findOrFail($return->warehouse_id);
 
             foreach ($qcItems as $row) {
@@ -1504,6 +1518,7 @@ class StockMutationService
                 'status' => 'restocked',
                 'inspected_by' => $inspectorId,
                 'inspected_at' => now(),
+                'qc_photo_path' => $qcPhotoPath,
             ]);
         });
     }

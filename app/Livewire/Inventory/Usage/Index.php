@@ -9,11 +9,12 @@ use App\Models\User;
 use App\Services\Inventory\StockMutationService;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 class Index extends Component
 {
-    use WithPagination;
+    use WithPagination, WithFileUploads;
 
     public string $search = '';
     public string $workOrderFilter = '';
@@ -29,6 +30,9 @@ class Index extends Component
     public string $optical_power = '';
     public string $notes = '';
     public array $usageItems = [];
+
+    // Bukti foto pemakaian material di lapangan
+    public $proof_photo = null;
 
     // Modal Detail
     public bool $showDetailModal = false;
@@ -50,7 +54,7 @@ class Index extends Component
     {
         $this->usage_date = date('Y-m-d');
         $user = auth()->user();
-        if ($user && $user->isTechnician()) {
+        if ($user && ($user->isTechnician() || $user->isReseller())) {
             $this->technician_id = $user->id;
         }
     }
@@ -70,7 +74,7 @@ class Index extends Component
     {
         $this->resetCreateForm();
         $user = auth()->user();
-        if ($user && $user->isTechnician()) {
+        if ($user && ($user->isTechnician() || $user->isReseller())) {
             $this->technician_id = $user->id;
         } else {
             $firstTech = User::getEligibleTechnicians()->first();
@@ -88,6 +92,7 @@ class Index extends Component
         $this->optical_power = '';
         $this->notes = '';
         $this->usageItems = [];
+        $this->proof_photo = null;
         $this->resetErrorBag();
     }
 
@@ -144,17 +149,25 @@ class Index extends Component
             'usageItems' => 'required|array|min:1',
             'usageItems.*.item_id' => 'required|exists:items,id',
             'usageItems.*.quantity' => 'required|numeric|min:0.01',
+            'proof_photo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
         ], [
             'technician_id.required' => 'Teknisi pelapor wajib dipilih.',
             'usageItems.required' => 'Minimal 1 barang pemakaian harus dilaporkan.',
             'usageItems.*.item_id.required' => 'Barang pada setiap baris wajib dipilih.',
             'usageItems.*.quantity.min' => 'Kuantitas pemakaian harus lebih besar dari 0.',
+            'proof_photo.image' => 'Bukti foto harus berupa gambar valid.',
+            'proof_photo.mimes' => 'Format bukti foto hanya boleh JPEG, PNG, JPG, atau WEBP.',
+            'proof_photo.max' => 'Ukuran bukti foto maksimal 5 MB.',
         ]);
 
         $tech = User::findOrFail($this->technician_id);
 
+        $proofPhotoPath = $this->proof_photo
+            ? $this->proof_photo->store('inventory/usages', 'public')
+            : null;
+
         try {
-            DB::transaction(function () use ($tech, $service) {
+            DB::transaction(function () use ($tech, $service, $proofPhotoPath) {
                 $usage = InventoryUsage::create([
                     'technician_id' => $tech->id,
                     'customer_id' => $this->customer_id,
@@ -163,6 +176,7 @@ class Index extends Component
                     'optical_power' => $this->optical_power ?: null,
                     'notes' => $this->notes ?: null,
                     'branch_id' => $tech->branch_id,
+                    'proof_photo_path' => $proofPhotoPath,
                 ]);
 
                 $service->recordUsage($usage, $this->usageItems, auth()->id());
@@ -195,7 +209,7 @@ class Index extends Component
         $query = InventoryUsage::with(['technician', 'customer', 'items.item', 'items.itemSerial'])
             ->latest('id');
 
-        if ($user && $user->isTechnician()) {
+        if ($user && ($user->isTechnician() || $user->isReseller())) {
             $query->where('technician_id', $user->id);
         } elseif (!empty($this->technicianFilter)) {
             $query->where('technician_id', $this->technicianFilter);
@@ -212,6 +226,12 @@ class Index extends Component
                     ->orWhere('notes', 'like', $s)
                     ->orWhereHas('customer', function ($cq) use ($s) {
                         $cq->where('name', 'like', $s);
+                    })
+                    ->orWhereHas('technician', function ($tq) use ($s) {
+                        $tq->where('name', 'like', $s);
+                    })
+                    ->orWhereHas('items.item', function ($iq) use ($s) {
+                        $iq->where('name', 'like', $s)->orWhere('sku', 'like', $s);
                     });
             });
         }

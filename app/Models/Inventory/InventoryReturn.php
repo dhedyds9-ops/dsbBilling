@@ -31,6 +31,8 @@ class InventoryReturn extends Model
         'work_order_id',
         'branch_id',
         'reseller_id',
+        'pickup_photo_path',
+        'qc_photo_path',
     ];
 
     protected $casts = [

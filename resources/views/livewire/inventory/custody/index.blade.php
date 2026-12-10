@@ -269,6 +269,20 @@
                                             SN: {{ $trf->itemSerial->serial_number }}
                                         </span>
                                     @endif
+                                    @if($trf->handover_photo_path || $trf->receipt_photo_path)
+                                        <div class="flex flex-wrap gap-1.5 pt-1">
+                                            @if($trf->handover_photo_path)
+                                                <a href="{{ asset('storage/' . $trf->handover_photo_path) }}" target="_blank" title="Bukti serah terima">
+                                                    <img src="{{ asset('storage/' . $trf->handover_photo_path) }}" alt="Bukti serah terima" class="w-8 h-8 rounded object-cover border border-slate-200 dark:border-slate-700">
+                                                </a>
+                                            @endif
+                                            @if($trf->receipt_photo_path)
+                                                <a href="{{ asset('storage/' . $trf->receipt_photo_path) }}" target="_blank" title="Bukti konfirmasi terima">
+                                                    <img src="{{ asset('storage/' . $trf->receipt_photo_path) }}" alt="Bukti terima" class="w-8 h-8 rounded object-cover border border-slate-200 dark:border-slate-700">
+                                                </a>
+                                            @endif
+                                        </div>
+                                    @endif
                                 </td>
                                 <td class="py-3.5 px-4 text-right font-black text-slate-900 dark:text-slate-100">
                                     {{ number_format($trf->quantity, 0) }} {{ $trf->item?->unit ?? 'unit' }}
@@ -289,7 +303,7 @@
                                 <td class="py-3.5 px-4 text-right">
                                     @if($trf->status === 'pending_acceptance')
                                         @if($trf->to_user_id === auth()->id() || auth()->user()?->isSuperAdmin())
-                                            <button wire:click="acceptTransfer({{ $trf->id }})"
+                                            <button wire:click="openAcceptModal({{ $trf->id }})"
                                                     class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1 ml-auto">
                                                 <span class="material-symbols-outlined text-xs">check_circle</span>
                                                 <span>Konfirmasi Terima</span>
@@ -330,7 +344,7 @@
     {{-- MODAL SERAH TERIMA KE TEKNISI (METODE A) --}}
     @if($showHandoverModal && $selectedCustody)
         <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div class="bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl max-w-lg w-full p-6 space-y-6">
+            <div class="bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl max-w-lg w-full p-6 space-y-6 max-h-[90vh] overflow-y-auto">
                 <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-700/80 pb-4">
                     <div class="flex items-center gap-3">
                         <div class="w-10 h-10 rounded-2xl bg-purple-50 dark:bg-purple-950/50 flex items-center justify-center text-purple-600 dark:text-purple-400">
@@ -422,6 +436,32 @@
                                class="w-full py-2 px-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:ring-2 focus:ring-purple-500 text-slate-800 dark:text-slate-200">
                     </div>
 
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                            Bukti Foto Serah Terima <span class="text-slate-400 font-normal">(Opsional)</span>
+                        </label>
+                        <input type="file" wire:model="handover_photo" accept="image/*" capture="environment"
+                               class="w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-purple-50 file:text-purple-700 dark:file:bg-purple-950/60 dark:file:text-purple-300 hover:file:bg-purple-100 cursor-pointer">
+                        <p class="text-[11px] text-slate-400 mt-1">Foto barang saat diserahkan ke teknisi. Format JPG/PNG/WEBP, maks 5 MB.</p>
+                        @error('handover_photo') <span class="text-xs text-rose-500 font-semibold">{{ $message }}</span> @enderror
+
+                        <div wire:loading wire:target="handover_photo" class="mt-2 text-xs text-purple-600 flex items-center gap-1.5">
+                            <span class="material-symbols-outlined text-sm animate-spin">progress_activity</span>
+                            <span>Mengunggah foto...</span>
+                        </div>
+
+                        @if($handover_photo)
+                            <div class="mt-2 flex items-center gap-3">
+                                <img src="{{ $handover_photo->temporaryUrl() }}" alt="Preview bukti" class="w-20 h-20 rounded-xl object-cover border border-slate-200 dark:border-slate-700">
+                                <button type="button" wire:click="$set('handover_photo', null)"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 rounded-lg">
+                                    <span class="material-symbols-outlined text-sm">delete</span>
+                                    <span>Hapus Foto</span>
+                                </button>
+                            </div>
+                        @endif
+                    </div>
+
                     <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-700/80">
                         <button wire:click="$set('showHandoverModal', false)" type="button"
                                 class="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 transition-colors">
@@ -431,6 +471,89 @@
                                 class="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5">
                             <span class="material-symbols-outlined text-sm">send</span>
                             <span>Kirim Serah Terima</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    {{-- MODAL KONFIRMASI TERIMA SERAH TERIMA (OLEH TEKNISI) --}}
+    @if($showAcceptModal && $this->selectedAcceptTransfer)
+        <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div class="bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl max-w-lg w-full p-6 space-y-6 max-h-[90vh] overflow-y-auto">
+                <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-700/80 pb-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+                            <span class="material-symbols-outlined">verified</span>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-black text-slate-900 dark:text-slate-100">Konfirmasi Penerimaan Barang</h3>
+                            <p class="text-xs text-slate-500">{{ $this->selectedAcceptTransfer->transfer_number }}</p>
+                        </div>
+                    </div>
+                    <button wire:click="closeAcceptModal" type="button" class="text-slate-400 hover:text-slate-600">
+                        <span class="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+
+                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-700 text-xs space-y-2">
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">Barang</span>
+                        <span class="font-bold text-slate-800 dark:text-slate-200">{{ $this->selectedAcceptTransfer->item?->name }}</span>
+                    </div>
+                    @if($this->selectedAcceptTransfer->itemSerial)
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">Serial Number</span>
+                            <span class="font-mono font-bold text-emerald-600 dark:text-emerald-400">{{ $this->selectedAcceptTransfer->itemSerial->serial_number }}</span>
+                        </div>
+                    @endif
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">Jumlah</span>
+                        <span class="font-bold text-slate-800 dark:text-slate-200">{{ number_format($this->selectedAcceptTransfer->quantity, 0) }} {{ $this->selectedAcceptTransfer->item?->unit ?? 'unit' }}</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">Dari</span>
+                        <span class="font-bold text-slate-800 dark:text-slate-200">{{ $this->selectedAcceptTransfer->fromUser?->name ?? '-' }}</span>
+                    </div>
+                </div>
+
+                <form wire:submit="confirmAccept" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                            Bukti Foto Penerimaan <span class="text-slate-400 font-normal">(Opsional)</span>
+                        </label>
+                        <input type="file" wire:model="receipt_photo" accept="image/*" capture="environment"
+                               class="w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700 dark:file:bg-emerald-950/60 dark:file:text-emerald-300 hover:file:bg-emerald-100 cursor-pointer">
+                        <p class="text-[11px] text-slate-400 mt-1">Foto barang yang diterima sebagai bukti serah terima fisik. Format JPG/PNG/WEBP, maks 5 MB.</p>
+                        @error('receipt_photo') <span class="text-xs text-rose-500 font-semibold">{{ $message }}</span> @enderror
+
+                        <div wire:loading wire:target="receipt_photo" class="mt-2 text-xs text-emerald-600 flex items-center gap-1.5">
+                            <span class="material-symbols-outlined text-sm animate-spin">progress_activity</span>
+                            <span>Mengunggah foto...</span>
+                        </div>
+
+                        @if($receipt_photo)
+                            <div class="mt-2 flex items-center gap-3">
+                                <img src="{{ $receipt_photo->temporaryUrl() }}" alt="Preview bukti" class="w-20 h-20 rounded-xl object-cover border border-slate-200 dark:border-slate-700">
+                                <button type="button" wire:click="$set('receipt_photo', null)"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 rounded-lg">
+                                    <span class="material-symbols-outlined text-sm">delete</span>
+                                    <span>Hapus Foto</span>
+                                </button>
+                            </div>
+                        @endif
+                    </div>
+
+                    <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-700/80">
+                        <button wire:click="closeAcceptModal" type="button"
+                                class="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 transition-colors">
+                            Batal
+                        </button>
+                        <button type="submit"
+                                class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5">
+                            <span class="material-symbols-outlined text-sm">check_circle</span>
+                            <span>Konfirmasi Terima</span>
                         </button>
                     </div>
                 </form>

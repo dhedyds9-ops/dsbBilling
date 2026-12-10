@@ -40,6 +40,7 @@ class InventoryDispatch extends Model
         'dispatched_at',
         'received_at',
         'notes',
+        'pickup_photo_path',
     ];
 
     protected $casts = [
