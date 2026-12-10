@@ -27,6 +27,18 @@ class PaymentGatewaySettingsService
         'ewallet' => 'e-Wallet (OVO/GOPAY/DANA Legacy)',
     ];
 
+    /**
+     * Bersihkan nilai kredensial dari karakter tak terlihat yang sering ikut
+     * ter-copy dari dashboard (BOM, zero-width space, non-breaking space) lalu trim.
+     * SSOT untuk normalisasi seluruh kredensial payment gateway.
+     */
+    public static function sanitizeSecret(string $value): string
+    {
+        $clean = preg_replace('/[\x{FEFF}\x{200B}\x{200C}\x{200D}\x{00A0}]/u', '', $value);
+
+        return trim($clean ?? $value);
+    }
+
     protected function defaultConfig(string $key): array
     {
         return match ($key) {
@@ -72,11 +84,15 @@ class PaymentGatewaySettingsService
                 'environment' => 'sandbox',
                 'merchant_id' => '',
                 'merchant_code' => '',
+                'merchant_code_sandbox' => '',
+                'merchant_code_production' => '',
                 'server_key' => '',
                 'api_key_sandbox' => '',
                 'api_key_production' => '',
                 'client_key' => '',
                 'private_key' => '',
+                'private_key_sandbox' => '',
+                'private_key_production' => '',
                 'webhook_secret' => '',
                 'callback_url' => $this->generateCallbackUrl('tripay'),
                 'fee_percent' => 1.5,
@@ -234,12 +250,20 @@ class PaymentGatewaySettingsService
                 ? $config['public_key_' . $env] 
                 : (!empty($config['public_key_production']) ? $config['public_key_production'] : ($config['public_key_sandbox'] ?? $config['client_key'] ?? ''));
         } elseif ($key === 'tripay') {
-            $config['merchant_id'] = trim((string) (!empty($config['merchant_code']) ? $config['merchant_code'] : ($config['merchant_id'] ?? '')));
-            $config['merchant_code'] = $config['merchant_id'];
-            $config['webhook_secret'] = trim((string) (!empty($config['private_key']) ? $config['private_key'] : ($config['webhook_secret'] ?? '')));
-            $config['private_key'] = $config['webhook_secret'];
-            $envApiKey = trim((string) ($config['api_key_' . $env] ?? ''));
-            $config['server_key'] = $envApiKey !== '' ? $envApiKey : trim((string) ($config['server_key'] ?? ''));
+            // Tripay: Merchant Code & Private Key BERBEDA per environment (sandbox vs production),
+            // sama seperti API Key. Resolusi per-env dengan fallback ke nilai legacy tunggal.
+            $envCode = self::sanitizeSecret((string) ($config['merchant_code_' . $env] ?? ''));
+            $legacyCode = self::sanitizeSecret((string) (!empty($config['merchant_code']) ? $config['merchant_code'] : ($config['merchant_id'] ?? '')));
+            $config['merchant_code'] = $envCode !== '' ? $envCode : $legacyCode;
+            $config['merchant_id'] = $config['merchant_code'];
+
+            $envPrivateKey = self::sanitizeSecret((string) ($config['private_key_' . $env] ?? ''));
+            $legacyPrivateKey = self::sanitizeSecret((string) (!empty($config['private_key']) ? $config['private_key'] : ($config['webhook_secret'] ?? '')));
+            $config['private_key'] = $envPrivateKey !== '' ? $envPrivateKey : $legacyPrivateKey;
+            $config['webhook_secret'] = $config['private_key'];
+
+            $envApiKey = self::sanitizeSecret((string) ($config['api_key_' . $env] ?? ''));
+            $config['server_key'] = $envApiKey !== '' ? $envApiKey : self::sanitizeSecret((string) ($config['server_key'] ?? ''));
         } elseif ($key === 'duitku') {
             $config['server_key'] = !empty($config['api_key_' . $env]) 
                 ? $config['api_key_' . $env] 
@@ -266,6 +290,8 @@ class PaymentGatewaySettingsService
 
         foreach ([
             'merchant_code', 'merchant_id', 'private_key', 'webhook_secret',
+            'merchant_code_sandbox', 'merchant_code_production',
+            'private_key_sandbox', 'private_key_production',
             'api_key', 'api_key_sandbox', 'api_key_production',
             'server_key', 'server_key_sandbox', 'server_key_production',
             'client_key', 'client_key_sandbox', 'client_key_production',
@@ -274,7 +300,7 @@ class PaymentGatewaySettingsService
             'webhook_verification_token', 'va_number',
         ] as $credField) {
             if (isset($merged[$credField]) && is_string($merged[$credField])) {
-                $merged[$credField] = trim($merged[$credField]);
+                $merged[$credField] = self::sanitizeSecret($merged[$credField]);
             }
         }
 

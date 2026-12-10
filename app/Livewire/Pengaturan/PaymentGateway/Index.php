@@ -142,9 +142,13 @@ class Index extends AdminComponent
         'enabled'           => false,
         'environment'       => 'sandbox',
         'merchant_code'     => '',
+        'merchant_code_sandbox'    => '',
+        'merchant_code_production' => '',
         'api_key_sandbox'   => '',
         'api_key_production'=> '',
         'private_key'       => '',
+        'private_key_sandbox'    => '',
+        'private_key_production' => '',
         'callback_url'      => '',
         'expiry_hours'      => 24,
         'enabled_channels'  => [
@@ -235,6 +239,14 @@ class Index extends AdminComponent
             }
             if (empty($this->tripay['private_key']) && !empty($this->tripay['webhook_secret'])) {
                 $this->tripay['private_key'] = $this->tripay['webhook_secret'];
+            }
+            // Migrasi kredensial legacy (tunggal) → slot per-environment aktif agar bisa diverifikasi/diperbaiki.
+            $tripayEnv = $this->tripay['environment'] ?? 'sandbox';
+            if (empty($this->tripay['merchant_code_sandbox']) && empty($this->tripay['merchant_code_production']) && !empty($this->tripay['merchant_code'])) {
+                $this->tripay['merchant_code_' . $tripayEnv] = $this->tripay['merchant_code'];
+            }
+            if (empty($this->tripay['private_key_sandbox']) && empty($this->tripay['private_key_production']) && !empty($this->tripay['private_key'])) {
+                $this->tripay['private_key_' . $tripayEnv] = $this->tripay['private_key'];
             }
         }
         if (isset($all['ipaymu'])) {
@@ -538,21 +550,39 @@ class Index extends AdminComponent
                 $channels = collect($resp->json('data', []));
                 $activeChannels = $channels->filter(fn ($c) => !empty($c['active']));
                 $sampleCodes = $activeChannels->pluck('code')->take(6)->implode(', ');
+                // Fingerprint kredensial yang BENAR-BENAR dipakai mode aktif (per-env, fallback legacy) untuk verifikasi thd Dashboard Tripay.
+                $mc = \App\Services\Pengaturan\PaymentGatewaySettingsService::sanitizeSecret((string) ($this->tripay['merchant_code_' . $mode] ?? ''))
+                    ?: \App\Services\Pengaturan\PaymentGatewaySettingsService::sanitizeSecret((string) ($this->tripay['merchant_code'] ?? ''));
+                $pk = \App\Services\Pengaturan\PaymentGatewaySettingsService::sanitizeSecret((string) ($this->tripay['private_key_' . $mode] ?? ''))
+                    ?: \App\Services\Pengaturan\PaymentGatewaySettingsService::sanitizeSecret((string) ($this->tripay['private_key'] ?? ''));
                 $warnings = [];
-                if (trim((string) ($this->tripay['merchant_code'] ?? '')) === '') {
-                    $warnings[] = 'Merchant Code masih kosong';
+                if ($mc === '') {
+                    $warnings[] = 'Merchant Code masih kosong (mode ' . strtoupper($mode) . ')';
                 }
-                if (trim((string) ($this->tripay['private_key'] ?? '')) === '') {
-                    $warnings[] = 'Private Key masih kosong (wajib diisi untuk signature transaksi & webhook)';
+                if ($pk === '') {
+                    $warnings[] = 'Private Key masih kosong (mode ' . strtoupper($mode) . ') — wajib untuk signature transaksi & webhook';
                 }
+                $fingerprint = ($mc !== '' && $pk !== '')
+                    ? sprintf(
+                        ' | 🔑 Dipakai → Merchant: %s • Private Key: ••••%s (%d karakter)',
+                        $mc,
+                        substr($pk, -4),
+                        strlen($pk)
+                    )
+                    : '';
                 $warnText = !empty($warnings) ? ' | ⚠ Catatan: ' . implode('; ', $warnings) . '.' : '';
+                // Penting: cek ini HANYA memvalidasi API Key. Tripay tidak menyediakan endpoint uji
+                // signature tanpa membuat transaksi nyata, jadi Merchant Code & Private Key tidak terverifikasi.
+                $caveat = ' | ℹ️ Hanya API Key yang diuji; Merchant Code & Private Key tidak diverifikasi di sini.';
                 $this->balanceInfo = sprintf(
-                    '✅ Koneksi Tripay OK (Mode: %s) — %d channel aktif dari %d channel%s%s',
+                    '✅ Koneksi Tripay OK (Mode: %s) — %d channel aktif dari %d channel%s%s%s%s',
                     strtoupper($mode),
                     $activeChannels->count(),
                     $channels->count(),
                     $sampleCodes !== '' ? " ({$sampleCodes})" : '',
-                    $warnText
+                    $fingerprint,
+                    $warnText,
+                    $caveat
                 );
                 return;
             }
