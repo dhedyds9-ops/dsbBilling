@@ -1568,18 +1568,25 @@ class MobileAcsProxyController extends Controller
         }
 
         try {
+            ['id' => $realDeviceId] = $this->resolveLiveDeviceOrFail($cleanId);
+
             $kv = [
                 'InternetGatewayDevice.IPPingDiagnostics.Host' => $host,
                 'InternetGatewayDevice.IPPingDiagnostics.NumberOfRepetitions' => 4,
                 'InternetGatewayDevice.IPPingDiagnostics.Timeout' => 2000,
                 'InternetGatewayDevice.IPPingDiagnostics.DiagnosticsState' => 'Requested',
             ];
-            $this->driver->setParameterValues($cleanId, $kv);
+            $this->driver->setParameterValues($realDeviceId, $kv);
 
             return response()->json([
                 'success' => true,
                 'message' => "Tes Ping ke {$host} sedang dijalankan oleh modem...",
             ]);
+        } catch (\RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
         } catch (Exception $e) {
             return response()->json([
                 'success' => false,
@@ -1603,8 +1610,10 @@ class MobileAcsProxyController extends Controller
         }
 
         try {
+            ['id' => $realDeviceId] = $this->resolveLiveDeviceOrFail($cleanId);
+
             $user = $request->user();
-            $success = $this->driver->rebootDevice($cleanId);
+            $success = $this->driver->rebootDevice($realDeviceId);
 
             Log::info("ACS Reboot: User #{$user->id} ({$user->name}) rebooted device {$cleanId}.");
 
@@ -1623,6 +1632,11 @@ class MobileAcsProxyController extends Controller
                 'success' => $success,
                 'message' => $success ? "Perintah restart berhasil dikirim ke perangkat." : "Gagal mengirim perintah restart.",
             ]);
+        } catch (\RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
         } catch (Exception $e) {
             return response()->json([
                 'success' => false,
@@ -1658,17 +1672,8 @@ class MobileAcsProxyController extends Controller
         $user = $request->user();
 
         try {
-            $realDeviceId = $this->driver->resolveDeviceId($cleanId);
-            $params = $this->driver->getDeviceParameters($realDeviceId);
-
-            // Guard SSOT: bila perangkat tidak ada di GenieACS, task tulis pasti ditolak (HTTP 404
-            // "No such device"). Hentikan lebih awal dengan pesan yang jelas agar tidak menyesatkan operator.
-            if (empty($params)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "Perangkat tidak ditemukan di GenieACS. Pastikan modem '{$cleanId}' online dan sudah ter-inform, lalu coba lagi.",
-                ], 422);
-            }
+            // Guard SSOT: perangkat wajib ada di GenieACS, jika tidak task tulis pasti ditolak (HTTP 404).
+            ['id' => $realDeviceId, 'params' => $params] = $this->resolveLiveDeviceOrFail($cleanId);
 
             $ad = \App\Models\ACS\ACSDevice::withoutGlobalScopes()->where('uuid', $realDeviceId)->orWhere('serial_number', $realDeviceId)->first();
             $onu = $ad && $ad->onu_id ? \App\Models\ISP\Onu::withoutGlobalScopes()->find($ad->onu_id) : null;
@@ -1953,6 +1958,11 @@ class MobileAcsProxyController extends Controller
                 'task_id' => $verifyResult['task_id'] ?? null,
                 'message' => $verifyResult['message'],
             ]);
+        } catch (\RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
         } catch (Exception $e) {
             return response()->json([
                 'success' => false,
@@ -2019,6 +2029,16 @@ class MobileAcsProxyController extends Controller
             'password' => $request->input('password'),
             'service_list' => $request->input('service_list') ?: $request->input('service_type', 'INTERNET'),
         ]);
+
+        // Guard SSOT: pastikan perangkat ada di GenieACS sebelum mengubah konfigurasi WAN.
+        try {
+            $this->resolveLiveDeviceOrFail($cleanId);
+        } catch (\RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
 
         if ($request->boolean('is_new_instance')) {
             $res = $this->wanService->addWanConnection($cleanId, $payload, $user->id);
@@ -2351,13 +2371,15 @@ class MobileAcsProxyController extends Controller
         $user = $request->user();
 
         try {
+            ['id' => $realDeviceId] = $this->resolveLiveDeviceOrFail($cleanId);
+
             $kv = [
                 'InternetGatewayDevice.UserInterface.X_BROADCOM_COM_LoginCfg.AdminPassword' => $adminPass,
                 'VirtualParameters.AdminPassword' => $adminPass,
                 'VirtualParameters.AdminUsername' => $adminUser,
             ];
 
-            $success = $this->driver->setParameterValues($cleanId, $kv);
+            $success = $this->driver->setParameterValues($realDeviceId, $kv);
 
             Log::info("ACS SetAdminAccount: User #{$user->id} ({$user->name}) changed admin password on {$cleanId}.");
 
@@ -2376,6 +2398,11 @@ class MobileAcsProxyController extends Controller
                 'success' => $success,
                 'message' => $success ? "Kredensial SuperAdmin perangkat berhasil diperbarui." : "Gagal memperbarui akun admin perangkat.",
             ]);
+        } catch (\RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
         } catch (Exception $e) {
             return response()->json([
                 'success' => false,
@@ -2838,5 +2865,28 @@ class MobileAcsProxyController extends Controller
         } catch (\Throwable) {
             return $cleanId;
         }
+    }
+
+    /**
+     * Guard SSOT untuk semua endpoint tulis ACS: resolve device ID dan pastikan
+     * perangkat benar-benar ada di GenieACS. Bila tidak ada, task tulis pasti
+     * ditolak HTTP 404 "No such device". Kembalikan pesan yang dapat
+     * ditindaklanjuti operator alih-alih error mentah GenieACS.
+     *
+     * @return array{id: string, params: array}
+     * @throws \RuntimeException bila perangkat tidak ditemukan di GenieACS.
+     */
+    protected function resolveLiveDeviceOrFail(string $cleanId): array
+    {
+        $realDeviceId = $this->driver->resolveDeviceId($cleanId);
+        $params = $this->driver->getDeviceParameters($realDeviceId);
+
+        if (empty($params)) {
+            throw new \RuntimeException(
+                "Perangkat tidak ditemukan di GenieACS. Pastikan modem '{$cleanId}' online dan sudah ter-inform, lalu coba lagi."
+            );
+        }
+
+        return ['id' => $realDeviceId, 'params' => $params];
     }
 }
