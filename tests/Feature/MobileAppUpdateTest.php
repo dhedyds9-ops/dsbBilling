@@ -40,8 +40,8 @@ class MobileAppUpdateTest extends TestCase
 
     public function test_reports_update_required_when_below_minimum_supported(): void
     {
-        config(['mobile.minimum_supported_code' => 3]);
-        config(['mobile.latest_version_code' => 5]);
+        config(['mobile.staff.minimum_supported_code' => 3]);
+        config(['mobile.staff.latest_version_code' => 5]);
 
         $response = $this->getJson('/api/mobile/app/check-update?version_code=2');
 
@@ -53,7 +53,7 @@ class MobileAppUpdateTest extends TestCase
 
     public function test_reports_no_update_when_on_latest_version(): void
     {
-        config(['mobile.latest_version_code' => 2]);
+        config(['mobile.staff.latest_version_code' => 2]);
 
         $response = $this->getJson('/api/mobile/app/check-update?version_code=2');
 

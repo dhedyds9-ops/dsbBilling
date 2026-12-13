@@ -27,15 +27,17 @@ class MobileAppApiController extends Controller
         $apkFilename = (string) ($appConfig['apk_filename'] ?? ($canonicalApp === 'customer' ? 'dsbilling-customer.apk' : 'dsbilling-staff.apk'));
         $apkFullPath = public_path('downloads/' . basename($apkFilename));
 
-        $latestVersionCode = (int) (config('mobile.latest_version_code') ?? $appConfig['latest_version_code'] ?? 10101);
-        $latestVersionName = (string) (config('mobile.latest_version_name') ?? $appConfig['latest_version_name'] ?? '1.1.1');
-        $minimumSupportedCode = (int) (config('mobile.minimum_supported_code') ?? $appConfig['minimum_supported_code'] ?? 1);
+        // Config per-app (mobile.staff / mobile.customer) bersifat otoritatif.
+        // Key flat lama (mobile.latest_version_code, dsb.) dipertahankan hanya sebagai fallback legacy.
+        $latestVersionCode = (int) ($appConfig['latest_version_code'] ?? config('mobile.latest_version_code') ?? 10101);
+        $latestVersionName = (string) ($appConfig['latest_version_name'] ?? config('mobile.latest_version_name') ?? '1.1.1');
+        $minimumSupportedCode = (int) ($appConfig['minimum_supported_code'] ?? config('mobile.minimum_supported_code') ?? 1);
 
         // Always point to canonical Laravel APK streaming endpoint on the active reachable host
         // so Nginx serves proper application/vnd.android.package-archive headers and bypasses stale caches.
         $downloadUrl = $this->resolvePublicBaseUrl($request) . "/download-app/{$canonicalApp}.apk?v={$latestVersionCode}";
 
-        $releaseNotes = (string) (config('mobile.release_notes') ?? $appConfig['release_notes'] ?? "Versi {$latestVersionName} telah tersedia dengan berbagai peningkatan performa dan stabilitas.");
+        $releaseNotes = (string) ($appConfig['release_notes'] ?? config('mobile.release_notes') ?? "Versi {$latestVersionName} telah tersedia dengan berbagai peningkatan performa dan stabilitas.");
 
         $updateAvailable = $latestVersionCode > $currentVersionCode;
         $updateRequired = $currentVersionCode < $minimumSupportedCode;
