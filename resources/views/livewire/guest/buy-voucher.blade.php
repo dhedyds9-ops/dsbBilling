@@ -12,9 +12,8 @@
 
         $speedText = null;
         if (!empty($serviceProfile->download_speed)) {
-            $speedText = $serviceProfile->download_speed >= 1024 
-                ? round($serviceProfile->download_speed / 1024) . ' Mbps' 
-                : $serviceProfile->download_speed . ' Kbps';
+            // SSOT: ServiceProfile::download_speed disimpan dalam satuan Mbps.
+            $speedText = $serviceProfile->download_speed . ' Mbps';
         }
     @endphp
 

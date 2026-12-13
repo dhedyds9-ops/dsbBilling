@@ -99,8 +99,16 @@ class ChangeOnuWifiPassword extends Component
             $customerId = $customer?->id ?? 0;
 
             $selfService = app(CustomerSelfServiceService::class);
-            $credentials = $selfService->getOnuWifiCredentials($customerId, $this->onuId);
-            
+            $credentials = $selfService->getOnuWifiCredentials($customerId, $this->onuId, $this->activeWlanIndex);
+
+            // Sinkronkan slot WLAN aktif dengan slot kanonik yang benar-benar
+            // dialokasikan ke PPPoE pelanggan (driver melakukan redirect otomatis
+            // bila slot yang diminta terikat ke Bridge/Hotspot ISP). Ini menjaga
+            // agar slot yang DIBACA sama dengan slot yang DITULIS saat menyimpan.
+            if (!empty($credentials['wlan_index'])) {
+                $this->activeWlanIndex = (int) $credentials['wlan_index'];
+            }
+
             try {
                 $devices = $selfService->getOnuConnectedDevices($customerId, $this->onuId);
                 $this->connectedDevices = $devices;
