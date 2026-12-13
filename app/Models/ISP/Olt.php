@@ -305,6 +305,30 @@ class Olt extends Model
         );
     }
 
+    /**
+     * SSOT status OLT lintas UI (Web NOC /noc/olts, Web NOC /noc/olts/{id}, Mobile /api/mobile/network/olts).
+     * ONLINE  : status active & polling terakhir <= 60 menit.
+     * WARNING : aktif & ter-polling, tetapi suhu > 60°C.
+     * UNKNOWN : aktif namun belum pernah di-polling.
+     * OFFLINE : status bukan active, atau polling terakhir > 60 menit.
+     */
+    public function resolveStatusBadge(): string
+    {
+        if ($this->status !== 'active') {
+            return 'OFFLINE';
+        }
+        if (!$this->last_polled_at) {
+            return 'UNKNOWN';
+        }
+        if (abs($this->last_polled_at->diffInMinutes(now())) > 60) {
+            return 'OFFLINE';
+        }
+        if ($this->temperature && $this->temperature > 60) {
+            return 'WARNING';
+        }
+        return 'ONLINE';
+    }
+
     public function branch()
     {
         return $this->belongsTo(\App\Models\Master\Branch::class);

@@ -127,11 +127,7 @@ class Index extends AdminComponent
 
     public function getOltStatus(Olt $olt): string
     {
-        if ($olt->status !== 'active') return 'OFFLINE';
-        if (!$olt->last_polled_at) return 'UNKNOWN';
-        if ($olt->last_polled_at->diffInMinutes(now()) > 60) return 'OFFLINE';
-        if ($olt->temperature && $olt->temperature > 60) return 'WARNING';
-        return 'ONLINE';
+        return $olt->resolveStatusBadge();
     }
 
     #[\Livewire\Attributes\Layout('layouts.noc')]

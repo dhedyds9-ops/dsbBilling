@@ -77,6 +77,12 @@ class MobileNetworkApiController extends Controller
                 'brand' => is_string($olt->brand) ? $olt->brand : ($olt->brand?->name ?? ($olt->vendor?->name ?? (is_string($olt->vendor) ? $olt->vendor : null))),
                 'model' => $olt->model,
                 'status' => $olt->status ?? 'active',
+                // SSOT status badge (parity dengan Web NOC /noc/olts)
+                'olt_status' => $olt->resolveStatusBadge(),
+                'last_polled_at' => $olt->last_polled_at?->toIso8601String(),
+                'temperature' => $olt->temperature,
+                'uptime_text' => $olt->uptime_text,
+                'last_error' => $olt->last_error,
                 'pon_ports_count' => $olt->pon_ports_count,
                 'total_onus_count' => $olt->onus_count,
                 'online_onus_count' => $onlineCount,
@@ -150,6 +156,12 @@ class MobileNetworkApiController extends Controller
                 'brand' => $olt->brand ?? $olt->vendor,
                 'model' => $olt->model,
                 'status' => $olt->status ?? 'active',
+                // SSOT status badge (parity dengan Web NOC /noc/olts/{id})
+                'olt_status' => $olt->resolveStatusBadge(),
+                'last_polled_at' => $olt->last_polled_at?->toIso8601String(),
+                'temperature' => $olt->temperature,
+                'uptime_text' => $olt->uptime_text,
+                'last_error' => $olt->last_error,
                 'ports' => $ports,
             ],
         ]);
@@ -2390,6 +2402,12 @@ class MobileNetworkApiController extends Controller
             ]);
         } catch (\Throwable $e) {}
 
+        // 6. Resolusi status kanonik (SSOT) agar badge detail selaras dengan daftar ONU/ACS.
+        $canonicalService = app(\App\Services\Network\CanonicalOnuDataService::class);
+        $ponStatus = $canonicalService->resolvePonStatus($onu, $ad);
+        $tr069Status = $canonicalService->resolveTr069Status($onu, $ad);
+        $managementStatus = $canonicalService->resolveManagementStatus($ponStatus, $tr069Status);
+
         return response()->json([
             'success' => true,
             'data' => [
@@ -2398,6 +2416,10 @@ class MobileNetworkApiController extends Controller
                 'model' => $onu->model ?: ($ad?->model ?: 'ONT Terminal'),
                 'is_online' => $isOnline,
                 'status' => $isOnline ? 'online' : ($onu->status ?: 'offline'),
+                'pon_status' => $ponStatus,
+                'tr069_status' => $tr069Status,
+                'management_status' => $managementStatus,
+                'status_label' => $managementStatus,
                 'rx_power_dbm' => $rx,
                 'tx_power_dbm' => $tx,
                 'optical_quality' => $quality,
