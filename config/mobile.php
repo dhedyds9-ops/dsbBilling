@@ -2,12 +2,12 @@
 
 return [
     'staff' => [
-        'latest_version_code' => 10143,
-        'latest_version_name' => '1.1.43',
+        'latest_version_code' => 10144,
+        'latest_version_name' => '1.1.44',
         'minimum_supported_code' => 1,
         'apk_filename' => 'dsbilling-staff.apk',
         'download_url' => env('APP_URL', 'https://winets.mstore.id') . '/download-app/staff.apk',
-        'release_notes' => "dsBilling Staff & Reseller v1.1.43:\n- Sinkronisasi Status Voucher: Kartu Terpakai & Kedaluwarsa kini konsisten dengan daftar (voucher yang lewat masa aktif otomatis berstatus Kedaluwarsa).\n- Jatuh Tempo Voucher: Kolom menampilkan tanggal & jam, plus waktu login (aktivasi) dan waktu kedaluwarsa.\n- Masa Aktif Voucher mengikuti pengaturan paket (Service Profile) sehingga seragam dengan web dan RADIUS.",
+        'release_notes' => "dsBilling Staff & Reseller v1.1.44:\n- Sinkronisasi Status Voucher: Kartu Terpakai & Kedaluwarsa kini konsisten dengan daftar (voucher yang lewat masa aktif otomatis berstatus Kedaluwarsa).\n- Jatuh Tempo Voucher: Kolom menampilkan tanggal & jam, plus waktu login (aktivasi) dan waktu kedaluwarsa.\n- Masa Aktif Voucher mengikuti pengaturan paket (Service Profile) sehingga seragam dengan web dan RADIUS.",
     ],
     'customer' => [
         'latest_version_code' => 10116,
