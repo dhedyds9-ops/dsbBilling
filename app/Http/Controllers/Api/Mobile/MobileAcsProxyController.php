@@ -1908,6 +1908,12 @@ class MobileAcsProxyController extends Controller
                     if (in_array($vendorKey, ['huawei', 'fiberhome'], true) || array_key_exists("{$prefix}.IEEE80211iEncryptionModes", $flat)) {
                         $kv["{$prefix}.IEEE80211iEncryptionModes"] = 'AESEncryption';
                     }
+                } elseif ($sec === 'WPA') {
+                    $kv["{$prefix}.BeaconType"] = 'WPA';
+                    $kv["{$prefix}.IEEE80211iAuthenticationMode"] = 'PSKAuthentication';
+                    if (in_array($vendorKey, ['huawei', 'fiberhome'], true) || array_key_exists("{$prefix}.WPAEncryptionModes", $flat)) {
+                        $kv["{$prefix}.WPAEncryptionModes"] = 'TKIPEncryption';
+                    }
                 } else {
                     $kv["{$prefix}.BeaconType"] = 'WPAand11i';
                     $kv["{$prefix}.IEEE80211iAuthenticationMode"] = 'PSKAuthentication';
@@ -2746,10 +2752,11 @@ class MobileAcsProxyController extends Controller
 
         try {
             // 1. Delete from GenieACS via driver with non-blocking error handling
+            $deletedFromGenie = false;
             try {
-                $deletedFromGenie = $this->driver->deleteDevice($actualGenieId);
+                $deletedFromGenie = (bool) $this->driver->deleteDevice($actualGenieId);
                 if (!$deletedFromGenie && $actualGenieId !== $cleanId) {
-                    $this->driver->deleteDevice($cleanId);
+                    $deletedFromGenie = (bool) $this->driver->deleteDevice($cleanId);
                 }
             } catch (\Throwable $acsEx) {
                 Log::warning("MobileAcsProxy deleteDevice non-fatal GenieACS error: {$acsEx->getMessage()}");
@@ -2760,7 +2767,7 @@ class MobileAcsProxyController extends Controller
             $parts = explode('-', $cleanUpper);
             $candidateSn = end($parts);
 
-            \App\Models\ACS\ACSDevice::withoutGlobalScopes()
+            $acsDeleted = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
                 ->where(function ($q) use ($cleanUpper, $actualGenieId, $candidateSn) {
                     $q->where('uuid', $actualGenieId)
                       ->orWhere('serial_number', $cleanUpper)
@@ -2768,12 +2775,20 @@ class MobileAcsProxyController extends Controller
                 })
                 ->delete();
 
-            \App\Models\ISP\Onu::withoutGlobalScopes()
+            $onuDeleted = \App\Models\ISP\Onu::withoutGlobalScopes()
                 ->where(function ($q) use ($cleanUpper, $candidateSn) {
                     $q->where('serial_number', $cleanUpper)
                       ->orWhere('serial_number', $candidateSn);
                 })
                 ->delete();
+
+            // Jangan laporkan sukses palsu bila perangkat tidak terhapus di manapun
+            if (!$deletedFromGenie && $acsDeleted === 0 && $onuDeleted === 0) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Perangkat {$cleanId} tidak ditemukan di GenieACS maupun basis data lokal.",
+                ], 404);
+            }
 
             // 3. Audit Log
             AuditLog::record(

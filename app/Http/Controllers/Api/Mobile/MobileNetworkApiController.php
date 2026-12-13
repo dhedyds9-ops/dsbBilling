@@ -2545,6 +2545,7 @@ class MobileNetworkApiController extends Controller
         $validated = $request->validate([
             'transaction_id' => 'nullable|string|max:100',
             'old_serial_number' => 'required|string',
+            'old_onu_id' => 'nullable|integer',
             'new_serial_number' => 'required|string',
             'new_mac_address' => 'nullable|string',
             'new_model' => 'nullable|string',
@@ -2566,7 +2567,13 @@ class MobileNetworkApiController extends Controller
         $oldSn = strtoupper(trim($validated['old_serial_number']));
         $newSn = strtoupper(trim($validated['new_serial_number']));
 
-        $oldOnu = Onu::withoutGlobalScopes()->where('serial_number', $oldSn)->first();
+        $oldOnu = null;
+        if (!empty($validated['old_onu_id'])) {
+            $oldOnu = Onu::withoutGlobalScopes()->whereNull('deleted_at')->find((int) $validated['old_onu_id']);
+        }
+        if (!$oldOnu) {
+            $oldOnu = Onu::withoutGlobalScopes()->where('serial_number', $oldSn)->first();
+        }
         if (!$oldOnu && empty($validated['transaction_id'])) {
             return response()->json([
                 'success' => false,

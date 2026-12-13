@@ -73,6 +73,21 @@ class WanManager extends Component
         abort(403, "Anda tidak memiliki izin untuk {$actionLabel}.");
     }
 
+    /**
+     * Resolusi identifier perangkat untuk GenieACS (SSOT).
+     * Beberapa device baru hanya memiliki serial_number tanpa uuid; tanpa fallback ini
+     * seluruh aksi WAN gagal karena GenieACS dipanggil dengan id kosong.
+     */
+    private function targetId(): string
+    {
+        foreach ([$this->device->uuid, $this->device->serial_number] as $candidate) {
+            if (is_string($candidate) && trim($candidate) !== '') {
+                return trim($candidate);
+            }
+        }
+        return '';
+    }
+
     public function openModal()
     {
         $this->authorizeDeviceAction(
@@ -148,8 +163,16 @@ class WanManager extends Component
     public function loadWans()
     {
         try {
+            $targetId = $this->targetId();
+            if ($targetId === '') {
+                session()->flash('error', 'Perangkat ini belum memiliki UUID maupun Serial Number yang valid untuk diakses via GenieACS.');
+                $this->wanConnections = [];
+                $this->isLoading = false;
+                return;
+            }
+
             $driver = app(GenieACSDriver::class);
-            $params = $driver->getDeviceParameters($this->device->uuid);
+            $params = $driver->getDeviceParameters($targetId);
             $this->rawParams = $params;
 
             $this->detectedVendor = $this->detectVendor($params);
@@ -531,6 +554,7 @@ class WanManager extends Component
         }
 
         try {
+            $targetId = $this->targetId();
             $driver = new \App\Services\Adapters\Monitoring\GenieACSDriver();
             $vendor = $this->detectedVendor;
             $isFiberHome = str_contains($vendor, 'fiberhome');
@@ -726,14 +750,14 @@ JS;
                 $targetWdIdx = ($emptySlotIdx !== null) ? $emptySlotIdx : max(1, $maxIdx + 1);
 
                 if ($emptySlotIdx === null) {
-                    $driver->addObject($this->device->uuid, 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice');
+                    $driver->addObject($targetId, 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice');
                 }
-                $driver->addObject($this->device->uuid, "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.{$targetWdIdx}.{$connObj}");
+                $driver->addObject($targetId, "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.{$targetWdIdx}.{$connObj}");
             } catch (\Throwable) {}
 
-            $provName = "temp_add_wan_" . $this->device->uuid;
+            $provName = "temp_add_wan_" . $targetId;
             $driver->upsertProvision($provName, $script);
-            $driver->addProvisionTask($this->device->uuid, $provName);
+            $driver->addProvisionTask($targetId, $provName);
 
             session()->flash('success', 'Perintah pembuatan WAN (' . $connType . ') berhasil dikirim ke antrean GenieACS. Modem sedang di-trigger via Connection Request.');
             $this->isCreating = false;
@@ -789,6 +813,7 @@ JS;
             ]);
 
             try {
+                $targetId = $this->targetId();
                 $driver = new GenieACSDriver();
                 $connType = $isFiberHome ? "PPPoE_Routed" : "IP_Routed";
                 $username = addslashes($this->formUsername);
@@ -893,12 +918,12 @@ if ("{$escapedBind}" !== "") {
 JS;
 
                 try {
-                    $driver->addObject($this->device->uuid, "{$parentPath}.WANPPPConnection");
+                    $driver->addObject($targetId, "{$parentPath}.WANPPPConnection");
                 } catch (\Throwable) {}
 
-                $provName = "temp_migrate_wan_" . $this->device->uuid;
+                $provName = "temp_migrate_wan_" . $targetId;
                 $driver->upsertProvision($provName, $script);
-                $driver->addProvisionTask($this->device->uuid, $provName);
+                $driver->addProvisionTask($targetId, $provName);
 
                 // Optimistically update
                 foreach ($this->wanConnections as &$w) {
@@ -929,7 +954,7 @@ JS;
         try {
             $wanService = app(\App\Services\ACS\AcsWanManagerService::class);
             $res = $wanService->updateWanConnection(
-                $this->device->uuid,
+                $this->targetId(),
                 $this->editFullPath,
                 [
                     'mode' => $this->formMode,
@@ -980,7 +1005,7 @@ JS;
 
         try {
             $driver = new GenieACSDriver();
-            $success = $driver->rebootDevice($this->device->uuid);
+            $success = $driver->rebootDevice($this->targetId());
             if ($success) {
                 session()->flash('success', 'Perintah reboot berhasil dikirim. Modem akan segera memuat konfigurasi baru.');
             } else {
@@ -1000,7 +1025,7 @@ JS;
 
         try {
             $driver = new GenieACSDriver();
-            $res = $driver->summonDeviceResult($this->device->uuid);
+            $res = $driver->summonDeviceResult($this->targetId());
             if (!empty($res['connection_request_success'])) {
                 $this->device->update(['status' => 'online', 'last_contact' => now()]);
                 if ($this->device->onu_id) {
@@ -1066,13 +1091,13 @@ declare("{$fullPath}.Enable", {value: now}, {value: false});
 declare("{$fullPath}", null, {path: 0});
 JS;
 
-            $cleanId = preg_replace('/[^a-zA-Z0-9_-]/', '_', $this->device->uuid);
+            $cleanId = preg_replace('/[^a-zA-Z0-9_-]/', '_', $this->targetId());
             $provName = "temp_del_wan_" . $cleanId;
             $driver->upsertProvision($provName, $script);
-            $driver->addProvisionTask($this->device->uuid, $provName);
+            $driver->addProvisionTask($this->targetId(), $provName);
 
             try {
-                $driver->deleteObject($this->device->uuid, $fullPath);
+                $driver->deleteObject($this->targetId(), $fullPath);
             } catch (\Throwable) {}
 
             $this->wanConnections = collect($this->wanConnections)

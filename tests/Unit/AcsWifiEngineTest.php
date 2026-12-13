@@ -51,7 +51,7 @@ class AcsWifiEngineTest extends TestCase
         $this->assertEquals('2.4GHz', $ssid1['band']);
         $this->assertEquals(1, $ssid1['display_index']);
         $this->assertEquals(1, $ssid1['instance']);
-        $this->assertEquals('WPA2-PSK', $ssid1['security_mode']);
+        $this->assertEquals('WPA2', $ssid1['security_mode']);
         $this->assertEquals('••••••••', $ssid1['password_masked']);
         $this->assertEquals('InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID', $ssid1['ssid_path']);
     }
@@ -133,7 +133,7 @@ class AcsWifiEngineTest extends TestCase
         $result = AcsTelemetryParser::parseWifiDetailed($rawParams);
 
         $this->assertCount(1, $result['band_24_ssids']);
-        $this->assertEquals('Open', $result['band_24_ssids'][0]['security_mode']);
+        $this->assertEquals('OPEN', $result['band_24_ssids'][0]['security_mode']);
         $this->assertEmpty($result['band_24_ssids'][0]['password']);
     }
 }

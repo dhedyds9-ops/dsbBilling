@@ -393,8 +393,11 @@ class Show extends AdminComponent
             $dbPassword = $dbPassword ?: ($cs?->pppoeUser?->cleartext_password ?? $cs?->pppoeUser?->password ?? $cs?->password);
         }
 
+        // Perangkat telah lolos otorisasi pada mount() melalui ACSDevice::forReseller() (SSOT akses).
+        // Resolusi kredensial di sini murni untuk tampilan, sehingga scope reseller tidak boleh
+        // memblokir (mis. username/password tetap '-' tanpa alasan) — gunakan lookups tanpa scope.
         if ((!$dbUsername || !$dbPassword) && !empty($this->device->serial_number)) {
-            $onu = \App\Models\ISP\Onu::forReseller()
+            $onu = \App\Models\ISP\Onu::withoutGlobalScopes(['branch_isolation'])
                 ->with(['customerService' => fn ($q) => $q->withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
                     ->with(['pppoeUser' => fn ($pq) => $pq->withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])])])
                 ->where('serial_number', $this->device->serial_number)
@@ -404,7 +407,7 @@ class Show extends AdminComponent
         }
 
         if ((!$dbUsername || !$dbPassword) && !empty($this->device->mac_address)) {
-            $pppoeByMac = \App\Models\ISP\PPPoEUser::forReseller()
+            $pppoeByMac = \App\Models\ISP\PPPoEUser::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
                 ->where('mac_address', $this->device->mac_address)
                 ->first();
             $dbUsername = $dbUsername ?: $pppoeByMac?->username;

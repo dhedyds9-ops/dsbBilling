@@ -241,6 +241,14 @@ class Onu extends Model
                     });
                 }
 
+                // 3. ONU yang belum terikat ke layanan pelanggan mana pun (unclaimed).
+                //    Kebijakan: perangkat yang belum terikat boleh dilihat & dikonfigurasi
+                //    oleh reseller mana saja; yang sudah terikat reseller lain tetap tersaring
+                //    oleh excludeOtherResellersCustomers() pada blok 2 (karena memiliki customerService).
+                $q->orWhereDoesntHave('customerService', function ($csQ) {
+                    $csQ->withoutGlobalScopes(['reseller_isolation', 'branch_isolation']);
+                });
+
                 if (!$resellerId && !\App\Services\Auth\ResellerScopeHelper::hasTerritory($ctx)) {
                     $q->whereRaw('1 = 0');
                 }

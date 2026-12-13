@@ -1548,15 +1548,23 @@ class AcsTelemetryParser
                     $beacon = $wNode['BeaconType']['_value'] ?? ($flat["{$prefix}.BeaconType"] ?? null);
                     $basicEnc = $wNode['BasicEncryptionModes']['_value'] ?? ($flat["{$prefix}.BasicEncryptionModes"] ?? null);
                     $authMode = $wNode['IEEE80211iAuthenticationMode']['_value'] ?? ($flat["{$prefix}.IEEE80211iAuthenticationMode"] ?? null);
-                    $secMode = 'WPA/WPA2-PSK';
+                    // SSOT kanonik: OPEN | WPA | WPA2 | WPA_WPA2 (dipakai konsisten oleh Web & Mobile)
+                    $beaconNorm = strtolower(trim((string) $beacon));
+                    $secMode = 'WPA_WPA2';
                     if (
                         $beacon === 'Basic'
-                        || strcasecmp((string) $beacon, 'None') === 0
+                        || $beaconNorm === 'none'
                         || ($beacon === null && strcasecmp((string) $basicEnc, 'None') === 0)
                     ) {
-                        $secMode = 'Open';
-                    } elseif ($beacon === '11i' || $authMode === 'PSKAuthentication') {
-                        $secMode = 'WPA2-PSK';
+                        $secMode = 'OPEN';
+                    } elseif ($beaconNorm === '11i') {
+                        $secMode = 'WPA2';
+                    } elseif ($beaconNorm === 'wpa') {
+                        $secMode = 'WPA';
+                    } elseif ($beaconNorm === 'wpaand11i') {
+                        $secMode = 'WPA_WPA2';
+                    } elseif ($authMode === 'PSKAuthentication') {
+                        $secMode = 'WPA2';
                     }
 
                     // Passphrase resolution (TR-098 standard PreSharedKey.1.KeyPassphrase default for Huawei/FiberHome compatibility)
@@ -1673,7 +1681,7 @@ class AcsTelemetryParser
                         'is_hidden' => false,
                         'channel' => 'Auto',
                         'standard' => 'Auto',
-                        'security_mode' => 'WPA2-PSK',
+                        'security_mode' => 'WPA2',
                         'password' => $cleanPass,
                         'has_password' => !empty($cleanPass),
                         'password_masked' => !empty($cleanPass) ? '••••••••' : '-',
@@ -1706,7 +1714,7 @@ class AcsTelemetryParser
                 'is_hidden' => false,
                 'channel' => 'Auto',
                 'standard' => '802.11b/g/n',
-                'security_mode' => !empty($onu->wifi_password) ? 'WPA2-PSK' : 'OPEN',
+                'security_mode' => !empty($onu->wifi_password) ? 'WPA2' : 'OPEN',
                 'password' => $onu->wifi_password,
                 'has_password' => !empty($onu->wifi_password),
                 'password_masked' => !empty($onu->wifi_password) ? '••••••••' : '-',

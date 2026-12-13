@@ -321,8 +321,9 @@ class Index extends AdminComponent
                 $targetService = null;
 
                 // 1. Coba cari lewat PPPoEUser caller_id / mac_address
+                //    Isolasi reseller sudah otomatis via global scope HasResellerScope.
                 if ($mac) {
-                    $pppoe = \App\Models\ISP\PPPoEUser::forReseller()
+                    $pppoe = \App\Models\ISP\PPPoEUser::query()
                         ->where(function ($q) use ($mac, $onu) {
                             $q->where('mac_address', $onu->mac_address)
                               ->orWhere('caller_id', $onu->mac_address)
@@ -331,7 +332,7 @@ class Index extends AdminComponent
                         })
                         ->first();
                     if ($pppoe && $pppoe->customer_service_id) {
-                        $targetService = CustomerService::forReseller()->find($pppoe->customer_service_id);
+                        $targetService = CustomerService::find($pppoe->customer_service_id);
                     }
                 }
 
@@ -342,7 +343,7 @@ class Index extends AdminComponent
                         ->orWhere('uuid', $sn)
                         ->first();
                     if ($acs && !empty($acs->customer_service_id)) {
-                        $targetService = CustomerService::forReseller()->find($acs->customer_service_id);
+                        $targetService = CustomerService::find($acs->customer_service_id);
                     }
                 }
 

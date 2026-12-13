@@ -89,10 +89,23 @@ class ACSDevice extends Model
             $resellerId = $ctx['reseller_id'];
 
             return $query->where(function ($q) use ($user, $ctx, $resellerId) {
-                // 1. Unassigned / Baru Colok di GenieACS (Belum terikat ke ONU dan Layanan Pelanggan)
+                // 1. Perangkat yang BELUM terikat ke layanan pelanggan milik reseller mana pun.
+                //    Mencakup device baru tanpa ONU maupun device yang sudah punya relasi ONU
+                //    tetapi ONU-nya belum ditautkan ke pelanggan manapun.
+                //    Kebijakan (user): perangkat "belum terikat" boleh dilihat & dikonfigurasi
+                //    oleh reseller mana saja; yang disembunyikan hanyalah perangkat yang sudah
+                //    terikat reseller lain (lihat pengecualian di blok 3).
                 $q->where(function ($unassignedQ) {
                     $unassignedQ->whereNull('acs_devices.customer_service_id')
-                                ->whereNull('acs_devices.onu_id');
+                        ->where(function ($onuQ) {
+                            $onuQ->whereNull('acs_devices.onu_id')
+                                ->orWhereDoesntHave('onu', function ($oq) {
+                                    $oq->withoutGlobalScopes(['branch_isolation'])
+                                        ->whereHas('customerService', function ($csQ) {
+                                            $csQ->withoutGlobalScopes(['reseller_isolation', 'branch_isolation']);
+                                        });
+                                });
+                        });
                 });
 
                 // 2. Kepemilikan langsung via CustomerService, ONU pelanggan, atau created_by
