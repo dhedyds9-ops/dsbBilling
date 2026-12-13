@@ -119,7 +119,12 @@ class MobileAcsProxyController extends Controller
         }
 
         if (!$hasPerm && ($user->isReseller() || $user->hasRole('reseller'))) {
-            if (in_array($operation, ['summon', 'read', 'ping', 'tasks.view', 'reboot', 'delete', 'tags'])) {
+            // Paritas dengan Web Portal Reseller (AcsDevice/Show: saveWifi tanpa gate permission;
+            // operate hanya pada perangkat ter-scope). Gate ownership/branch/tenant di bawah
+            // (Layer C) yang menjadi batas keamanan sesungguhnya — bukan daftar permission ini.
+            // Tanpa wifi/wan di sini, Reseller berhasil di Web namun selalu 403 di Android.
+            // 'tag' (tunggal) & 'tags' (jamak) keduanya dipakai oleh call-site (addTag/removeTag).
+            if (in_array($operation, ['summon', 'read', 'ping', 'tasks.view', 'reboot', 'delete', 'tag', 'tags', 'wifi', 'wifi.update', 'wan', 'wan.update'], true)) {
                 $hasPerm = true;
             }
         }
@@ -183,7 +188,7 @@ class MobileAcsProxyController extends Controller
         // Must exist in registered database records, or exist in GenieACS for diagnostic/unassigned activation operations
         if (!$dbDevice && !$dbOnu) {
             $isDiagnosticOp = in_array($operation, ['summon', 'read', 'ping', 'tasks.view']);
-            $isUnassignedMutateOp = in_array($operation, ['wifi', 'wan', 'wifi.update', 'wan.update', 'reboot', 'tags']);
+            $isUnassignedMutateOp = in_array($operation, ['wifi', 'wan', 'wifi.update', 'wan.update', 'reboot', 'tag', 'tags']);
 
             $existsInGenie = false;
             if ($isUnassignedMutateOp) {
@@ -300,7 +305,7 @@ class MobileAcsProxyController extends Controller
 
             $isDiagnosticOp = in_array($operation, ['summon', 'read', 'ping', 'tasks.view']);
             $isUnassignedDevice = !$cs || empty($cs->customer_id);
-            $isActivationOp = in_array($operation, ['wifi', 'wan', 'wifi.update', 'wan.update', 'reboot', 'tags']);
+            $isActivationOp = in_array($operation, ['wifi', 'wan', 'wifi.update', 'wan.update', 'reboot', 'tag', 'tags']);
 
             // Resolusi Branch Device untuk Reseller
             $resellerDevBranchId = null;
