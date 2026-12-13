@@ -1661,6 +1661,15 @@ class MobileAcsProxyController extends Controller
             $realDeviceId = $this->driver->resolveDeviceId($cleanId);
             $params = $this->driver->getDeviceParameters($realDeviceId);
 
+            // Guard SSOT: bila perangkat tidak ada di GenieACS, task tulis pasti ditolak (HTTP 404
+            // "No such device"). Hentikan lebih awal dengan pesan yang jelas agar tidak menyesatkan operator.
+            if (empty($params)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Perangkat tidak ditemukan di GenieACS. Pastikan modem '{$cleanId}' online dan sudah ter-inform, lalu coba lagi.",
+                ], 422);
+            }
+
             $ad = \App\Models\ACS\ACSDevice::withoutGlobalScopes()->where('uuid', $realDeviceId)->orWhere('serial_number', $realDeviceId)->first();
             $onu = $ad && $ad->onu_id ? \App\Models\ISP\Onu::withoutGlobalScopes()->find($ad->onu_id) : null;
             if (!$onu) {

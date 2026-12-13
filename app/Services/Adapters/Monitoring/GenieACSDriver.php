@@ -859,6 +859,12 @@ class GenieACSDriver
                 $this->lastSetTaskId = is_array($json) ? ($json['_id'] ?? null) : null;
                 return true;
             }
+            if ($response->status() === 404) {
+                // GenieACS menolak karena device _id tidak dikenal (belum ter-inform / sudah dihapus dari ACS).
+                // Kembalikan pesan yang dapat ditindaklanjuti operator, bukan body mentah GenieACS.
+                $this->lastError = "Perangkat tidak ditemukan di GenieACS (belum ter-inform atau sudah dihapus dari ACS). ID: {$realDeviceId}";
+                throw new Exception($this->lastError);
+            }
             $body = (string)$response->body();
             $this->lastError = "setParameterValues HTTP {$response->status()}: {$body}";
             throw new Exception($this->lastError);

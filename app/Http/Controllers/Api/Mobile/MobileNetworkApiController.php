@@ -2054,6 +2054,7 @@ class MobileNetworkApiController extends Controller
      */
     public function diagnostics(Request $request, string $serialNumber): JsonResponse
     {
+        $user = $request->user();
         $sn = strtoupper(trim($serialNumber));
         $onu = Onu::withoutGlobalScopes()
             ->where('serial_number', $sn)
@@ -2130,7 +2131,6 @@ class MobileNetworkApiController extends Controller
             ], 404);
         }
 
-        $user = $request->user();
         if ($user) {
             $effectiveResellerId = $user->getEffectiveResellerId() ?: ($user->hasRole('reseller') ? $user->id : null);
             if ($effectiveResellerId) {
