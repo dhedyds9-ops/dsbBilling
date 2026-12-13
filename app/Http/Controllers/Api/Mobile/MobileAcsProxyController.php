@@ -939,11 +939,7 @@ class MobileAcsProxyController extends Controller
                 $devIp = $d['_ip'] ?? $d['ip_address'] ?? $dbAcsRec?->ip_address ?? null;
                 $hasActiveIp = !empty($devIp) && isset($activeIpFlip[$devIp]);
 
-                if ($isOfflineConfirmed) {
-                    $isOnline = false;
-                    $mgmtStatus = 'OFFLINE';
-                    $tr069Status = 'offline';
-                } elseif ($isLos) {
+                if ($isLos) {
                     $isOnline = false;
                     $mgmtStatus = 'LOS';
                     $tr069Status = ($diffMin <= 15) ? 'online' : 'offline';
@@ -952,10 +948,14 @@ class MobileAcsProxyController extends Controller
                     $mgmtStatus = 'OFFLINE';
                     $tr069Status = 'offline';
                 } elseif ($lastInform && $diffMin <= 15) {
-                    // Fresh live Inform <= 15m: ONLINE (NEVER overridden by stale dbAcs->status === 'offline'!)
+                    // Fresh live Inform <= 15m: ONLINE — mengalahkan cache offline & status DB yang basi.
                     $isOnline = true;
                     $mgmtStatus = ($d['rx_power'] !== null && $d['rx_power'] < -27.0) ? 'LOW_RX' : 'ONLINE';
                     $tr069Status = 'online';
+                } elseif ($isOfflineConfirmed) {
+                    $isOnline = false;
+                    $mgmtStatus = 'OFFLINE';
+                    $tr069Status = 'offline';
                 } elseif ($hasActiveOnu && $lastInform && $diffMin <= 60) {
                     $isOnline = true;
                     $mgmtStatus = ($d['rx_power'] !== null && $d['rx_power'] < -27.0) ? 'LOW_RX' : 'ONLINE';
@@ -1382,34 +1382,60 @@ class MobileAcsProxyController extends Controller
             $params['connected_devices_count'] = count($connectedDevices);
             $params['wlans'] = $wlans;
 
-            // Calculate real-time online status
+            // --- Status SSOT ---
+            // Sumber freshness utama adalah inform LIVE dari GenieACS (_lastInform). Kolom
+            // acs_devices.status / last_inform di DB diupdate berkala oleh cron sehingga bisa
+            // basi — karena itu TIDAK boleh mengalahkan inform terbaru yang nyata dari perangkat.
+            $liveInform = $params['_lastInform'] ?? null;
+            $freshInform = false;
+            if (!empty($liveInform)) {
+                try {
+                    $freshInform = abs((int) now()->diffInSeconds(\Carbon\Carbon::parse($liveInform)))
+                        <= (\App\Services\Network\CanonicalOnuDataService::TR069_FRESH_MINUTES * 60);
+                } catch (\Throwable) {
+                    $freshInform = false;
+                }
+            }
+
             $isOfflineConfirmed = \Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$cleanUpper}")
                 || \Illuminate\Support\Facades\Cache::has("acs_offline_confirmed_{$candidateSn}");
 
-            $isDeviceOnline = false;
-            if ($isOfflineConfirmed) {
-                $isDeviceOnline = false;
-            } elseif ($ad && strtolower((string)$ad->status) === 'offline') {
-                $isDeviceOnline = false;
-            } elseif ($onu && in_array(strtolower((string)$onu->status), ['inactive', 'dismantled', 'replaced'], true)) {
-                $isDeviceOnline = false;
-            } elseif ($onu && ($onu->status === 'los' || ($onu->rx_power_dbm !== null && (float)$onu->rx_power_dbm <= -35.0))) {
-                $isDeviceOnline = false;
+            // Lifecycle tertutup (dismantle/replace/inactive) selalu OFFLINE.
+            $isLifecycleClosed = $onu && in_array(strtolower((string) $onu->status), ['inactive', 'dismantled', 'replaced'], true);
+            $onuRx = ($onu && $onu->rx_power_dbm !== null) ? (float) $onu->rx_power_dbm : null;
+            $onuStatus = $onu ? strtolower((string) $onu->status) : '';
+
+            // Prioritas: lifecycle tertutup → inform fresh → LOS → LOW_RX → cache offline → fallback DB.
+            $canonicalStatus = 'OFFLINE';
+            if ($isLifecycleClosed) {
+                $canonicalStatus = 'OFFLINE';
+            } elseif ($freshInform) {
+                // Perangkat baru saja ter-inform → link TR-069 hidup. Abaikan cache/DB yang basi.
+                $canonicalStatus = ($rxPower !== null && (float) $rxPower < -27.0) ? 'LOW_RX' : 'ONLINE';
+            } elseif ($onuStatus === 'los' || ($onuRx !== null && $onuRx <= -30.0)) {
+                $canonicalStatus = 'LOS';
+            } elseif ($onuRx !== null && $onuRx < -27.0) {
+                $canonicalStatus = 'LOW_RX';
+            } elseif ($isOfflineConfirmed) {
+                $canonicalStatus = 'OFFLINE';
             } elseif ($ad) {
-                $isDeviceOnline = strtolower((string)$ad->status) === 'online'
-                    && ($ad->last_inform && \Carbon\Carbon::parse($ad->last_inform)->diffInMinutes(now()) <= \App\Services\Network\CanonicalOnuDataService::TR069_FRESH_MINUTES);
-            } elseif ($onu) {
-                $isDeviceOnline = in_array(strtolower((string)$onu->status), ['online', 'active'], true)
-                    && ($onu->last_seen_at && \Carbon\Carbon::parse($onu->last_seen_at)->diffInMinutes(now()) <= \App\Services\Network\CanonicalOnuDataService::TR069_FRESH_MINUTES);
-            } elseif (!empty($params['_lastInform'])) {
-                $diffSec = abs(now()->diffInSeconds(\Carbon\Carbon::parse($params['_lastInform'])));
-                $isDeviceOnline = $diffSec <= (\App\Services\Network\CanonicalOnuDataService::TR069_FRESH_MINUTES * 60);
+                $adFreshInform = $ad->last_inform
+                    && abs(\Carbon\Carbon::parse($ad->last_inform)->diffInMinutes(now())) <= \App\Services\Network\CanonicalOnuDataService::TR069_FRESH_MINUTES;
+                $adFreshContact = $ad->last_contact
+                    && abs(\Carbon\Carbon::parse($ad->last_contact)->diffInMinutes(now())) <= \App\Services\Network\CanonicalOnuDataService::TR069_FRESH_MINUTES;
+                $canonicalStatus = (strtolower((string) $ad->status) === 'online' && ($adFreshInform || $adFreshContact))
+                    ? 'ONLINE' : 'OFFLINE';
+            } elseif ($onu && in_array($onuStatus, ['online', 'active'], true)
+                && $onu->last_seen_at
+                && abs(\Carbon\Carbon::parse($onu->last_seen_at)->diffInMinutes(now())) <= \App\Services\Network\CanonicalOnuDataService::TR069_FRESH_MINUTES) {
+                $canonicalStatus = 'ONLINE';
             }
 
+            $isDeviceOnline = $canonicalStatus === 'ONLINE';
             $params['is_online'] = $isDeviceOnline;
             $params['status'] = $isDeviceOnline ? 'online' : 'offline';
-            $params['status_label'] = $isDeviceOnline ? 'ONLINE' : 'OFFLINE';
-            $params['management_status'] = $isDeviceOnline ? 'ONLINE' : 'OFFLINE';
+            $params['status_label'] = $canonicalStatus;
+            $params['management_status'] = $canonicalStatus;
 
             return response()->json([
                 'success' => true,
