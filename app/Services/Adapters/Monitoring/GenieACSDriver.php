@@ -2416,17 +2416,70 @@ JS;
     ): bool {
         $prefix = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{$wlanIndex}.";
         $dbMap = \App\Services\ACS\AcsParameterMapResolver::resolveCategory('wifi', $vendor, $model, $productClass);
-        $resolveWifiField = function (string $key, string $defaultPath) use ($dbMap, $wlanIndex): array {
-            $entry = $dbMap[$key] ?? null;
-            if ($entry && ($entry['source'] ?? '') === 'db' && !empty($entry['writable']) && !empty($entry['path'])) {
-                $path = \App\Services\ACS\AcsParameterMapResolver::formatIndexedPath(
-                    $entry['path'],
-                    $wlanIndex,
-                    !empty($entry['wlan_indexed'])
-                );
-                return [$path, $entry['xsd_type'] ?? null];
+
+        // Ambil parameter perangkat SEKALI agar pemilihan path mengikuti node yang benar-benar ada
+        // (path-aware) dan task tulis memakai _id kanonik, bukan alias komposit sintesis dsBilling.
+        $deviceParams = [];
+        try {
+            $deviceParams = $this->getDeviceParameters($deviceId);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::debug("updateWifiSsidAndPassword: gagal memuat parameter perangkat {$deviceId}: {$e->getMessage()}");
+        }
+        $canonicalId = (string) ($deviceParams['_id'] ?? $deviceId);
+
+        $pathExists = function (string $path) use ($deviceParams): bool {
+            if (empty($deviceParams)) {
+                return false;
             }
-            return [$defaultPath, null];
+            $node = $deviceParams;
+            foreach (explode('.', $path) as $part) {
+                if (!is_array($node) || !array_key_exists($part, $node)) {
+                    return false;
+                }
+                $node = $node[$part];
+            }
+            return true;
+        };
+
+        // Kandidat path: Layer 1/2 (DB/config) lebih dulu, lalu default TR-098 & TR-181 sebagai fallback.
+        $candidates = function (string $key, array $fallbacks) use ($dbMap, $wlanIndex): array {
+            $list = [];
+            $entry = $dbMap[$key] ?? null;
+            if ($entry && !empty($entry['writable']) && !empty($entry['path'])) {
+                $list[] = [
+                    'path' => \App\Services\ACS\AcsParameterMapResolver::formatIndexedPath(
+                        (string) $entry['path'],
+                        $wlanIndex,
+                        !empty($entry['wlan_indexed'])
+                    ),
+                    'type' => $entry['xsd_type'] ?? null,
+                ];
+            }
+            foreach ($fallbacks as $path) {
+                $list[] = ['path' => $path, 'type' => null];
+            }
+            $seen = [];
+            $unique = [];
+            foreach ($list as $item) {
+                if ($item['path'] === '' || isset($seen[$item['path']])) {
+                    continue;
+                }
+                $seen[$item['path']] = true;
+                $unique[] = $item;
+            }
+            return $unique;
+        };
+
+        // Pilih path pertama yang eksis di perangkat; bila tak ada yang eksis, pakai kandidat utama.
+        $resolveWifiField = function (string $key, array $fallbacks) use ($candidates, $pathExists): array {
+            $list = $candidates($key, $fallbacks);
+            foreach ($list as $item) {
+                if ($pathExists($item['path'])) {
+                    return [$item['path'], $item['type']];
+                }
+            }
+            $first = $list[0] ?? ['path' => '', 'type' => null];
+            return [$first['path'], $first['type']];
         };
 
         $params = [];
@@ -2434,7 +2487,10 @@ JS;
 
         // 1. Radio status (Enable)
         $targetEnabled = $isEnabled !== null ? (bool) $isEnabled : true;
-        [$enablePath, $enableType] = $resolveWifiField('enabled', $prefix . 'Enable');
+        [$enablePath, $enableType] = $resolveWifiField('enabled', [
+            $prefix . 'Enable',
+            "Device.WiFi.SSID.{$wlanIndex}.Enable",
+        ]);
         $params[$enablePath] = $targetEnabled;
         if ($enableType) {
             $typeOverrides[$enablePath] = $enableType;
@@ -2444,7 +2500,7 @@ JS;
 
         // 2. SSID Broadcast (Hidden / Visible)
         if ($isHidden !== null && ($targetEnabled || $trimmedSsid !== '')) {
-            [$hiddenPath, $hiddenType] = $resolveWifiField('hidden', $prefix . 'SSIDAdvertisementEnabled');
+            [$hiddenPath, $hiddenType] = $resolveWifiField('hidden', [$prefix . 'SSIDAdvertisementEnabled']);
             $isHideFlag = str_contains(strtolower($hiddenPath), 'hide') && !str_contains(strtolower($hiddenPath), 'advertisement');
             $params[$hiddenPath] = $isHideFlag ? (bool) $isHidden : !(bool) $isHidden;
             if ($hiddenType) {
@@ -2453,7 +2509,10 @@ JS;
         }
 
         // 3. SSID Name (Standard TR-098) — jangan timpa SSID dengan string kosong saat disable
-        [$ssidPath, $ssidType] = $resolveWifiField('ssid', $prefix . 'SSID');
+        [$ssidPath, $ssidType] = $resolveWifiField('ssid', [
+            $prefix . 'SSID',
+            "Device.WiFi.SSID.{$wlanIndex}.SSID",
+        ]);
         if ($trimmedSsid !== '') {
             $params[$ssidPath] = $trimmedSsid;
             if ($ssidType) {
@@ -2461,76 +2520,128 @@ JS;
             }
         }
 
-        $isZteVendor = strtolower($vendor) === 'zte' || str_contains(strtolower($deviceId), 'zte');
-        $defaultPassPath = $isZteVendor ? $prefix . 'KeyPassphrase' : $prefix . 'PreSharedKey.1.KeyPassphrase';
-        [$passPath, $passType] = $resolveWifiField('password', $defaultPassPath);
-        [$secPath, $secType] = $resolveWifiField('security_mode', $prefix . 'BeaconType');
+        // Path sandi & security dipilih dari node yang benar-benar ada pada perangkat:
+        // TR-098 umumnya PreSharedKey.1.KeyPassphrase / KeyPassphrase / PreSharedKey.1.PreSharedKey,
+        // TR-181 memakai Device.WiFi.AccessPoint.{n}.Security.KeyPassphrase.
+        [$passPath, $passType] = $resolveWifiField('password', [
+            $prefix . 'PreSharedKey.1.KeyPassphrase',
+            $prefix . 'KeyPassphrase',
+            $prefix . 'PreSharedKey.1.PreSharedKey',
+            "Device.WiFi.AccessPoint.{$wlanIndex}.Security.KeyPassphrase",
+        ]);
+        [$secPath, $secType] = $resolveWifiField('security_mode', [
+            $prefix . 'BeaconType',
+            "Device.WiFi.AccessPoint.{$wlanIndex}.Security.ModeEnabled",
+        ]);
+
+        $normalizedMode = $this->normalizeWifiSecurityMode($securityMode);
+        $isTr098 = str_contains($secPath, 'BeaconType');
+        $openBeacon = $this->resolveOpenBeaconValue($vendor, $deviceId);
 
         // 4. Security Mode & Password
-        if ($password !== null && $password !== '') {
+        if ($password !== null && $password !== '' && !in_array($normalizedMode, ['open', 'wep'], true)) {
             $trimmedPass = (string) $password;
-            $openBeacon = $this->resolveOpenBeaconValue($vendor, $deviceId);
 
-            if ($securityMode === 'OPEN' || $securityMode === 'None' || $securityMode === 'none') {
-                $params[$secPath] = $openBeacon;
-                if ($openBeacon === 'Basic') {
-                    $params[$prefix . 'BasicEncryptionModes'] = 'None';
+            $tr098Values = ['wpa2' => '11i', 'wpa_wpa2' => '11i', 'wpa' => 'WPA'];
+            $tr181Values = [
+                'wpa2' => 'WPA2-Personal',
+                'wpa_wpa2' => 'WPA-WPA2-Personal',
+                'wpa' => 'WPA-Personal',
+            ];
+            $params[$secPath] = $isTr098
+                ? ($tr098Values[$normalizedMode] ?? '11i')
+                : ($tr181Values[$normalizedMode] ?? 'WPA2-Personal');
+            $params[$passPath] = $trimmedPass;
+
+            // Sub-parameter enkripsi TR-098 hanya bila node BeaconType dipakai dan path-nya eksis,
+            // agar param opsional yang tak didukung CPE tidak membuat seluruh batch di-Fault.
+            if ($isTr098) {
+                $tr098Extras = [
+                    'wpa2' => [
+                        'IEEE80211iAuthenticationMode' => 'PSKAuthentication',
+                        'IEEE80211iEncryptionModes' => 'AESEncryption',
+                        'WPAEncryptionModes' => 'AESEncryption',
+                    ],
+                    'wpa_wpa2' => [
+                        'IEEE80211iAuthenticationMode' => 'PSKAuthentication',
+                        'IEEE80211iEncryptionModes' => 'TKIPandAESEncryption',
+                        'WPAEncryptionModes' => 'TKIPandAESEncryption',
+                    ],
+                    'wpa' => [
+                        'WPAEncryptionModes' => 'TKIPEncryption',
+                    ],
+                ];
+                foreach ($tr098Extras[$normalizedMode] ?? [] as $suffix => $value) {
+                    $subPath = $prefix . $suffix;
+                    if (empty($deviceParams) || $pathExists($subPath)) {
+                        $params[$subPath] = $value;
+                    }
                 }
-            } elseif ($securityMode === 'WPA2') {
-                $params[$secPath] = '11i';
-                $params[$prefix . 'IEEE80211iAuthenticationMode'] = 'PSKAuthentication';
-                $params[$prefix . 'IEEE80211iEncryptionModes'] = 'AESEncryption';
-                $params[$prefix . 'WPAEncryptionModes'] = 'AESEncryption';
-                $params[$passPath] = $trimmedPass;
-            } elseif ($securityMode === 'WPA') {
-                $params[$secPath] = 'WPA';
-                $params[$prefix . 'WPAEncryptionModes'] = 'TKIPEncryption';
-                $params[$passPath] = $trimmedPass;
-            } else { // WPA_WPA2 (Default Rekomendasi)
-                $params[$secPath] = '11i';
-                $params[$prefix . 'IEEE80211iAuthenticationMode'] = 'PSKAuthentication';
-                $params[$prefix . 'IEEE80211iEncryptionModes'] = 'TKIPandAESEncryption';
-                $params[$prefix . 'WPAEncryptionModes'] = 'TKIPandAESEncryption';
-                $params[$passPath] = $trimmedPass;
             }
+
             if ($secType) {
                 $typeOverrides[$secPath] = $secType;
             }
-            if ($passType && isset($params[$passPath])) {
+            if ($passType) {
                 $typeOverrides[$passPath] = $passType;
             }
 
-            // Vendor-specific ZTE fallback if ZTE-specific WPAKey is configured
-            if ($isZteVendor && $passPath !== $prefix . 'X_ZTE-COM_WPAKey') {
-                $params[$prefix . 'X_ZTE-COM_WPAKey'] = $trimmedPass;
+            // Vendor-specific ZTE fallback bila node WPAKey khusus tersedia.
+            $zteKeyPath = $prefix . 'X_ZTE-COM_WPAKey';
+            $isZteVendor = strtolower($vendor) === 'zte' || str_contains(strtolower($deviceId), 'zte');
+            if ($isZteVendor && $passPath !== $zteKeyPath && (empty($deviceParams) || $pathExists($zteKeyPath))) {
+                $params[$zteKeyPath] = $trimmedPass;
             }
-        } elseif ($securityMode === 'OPEN' || $securityMode === 'None' || $securityMode === 'none') {
-            $openBeacon = $this->resolveOpenBeaconValue($vendor, $deviceId);
-            $params[$secPath] = $openBeacon;
+        } elseif (in_array($normalizedMode, ['open', 'wep'], true)) {
+            $isWep = $normalizedMode === 'wep';
+            $openValue = $isWep ? 'Basic' : $openBeacon;
+            $params[$secPath] = $isTr098
+                ? $openValue
+                : ($isWep ? 'WEP-128' : 'None');
             if ($secType) {
                 $typeOverrides[$secPath] = $secType;
             }
-            if ($openBeacon === 'Basic') {
-                $params[$prefix . 'BasicEncryptionModes'] = 'None';
+            if ($isTr098 && $openValue === 'Basic') {
+                $basicPath = $prefix . 'BasicEncryptionModes';
+                if (empty($deviceParams) || $pathExists($basicPath)) {
+                    $params[$basicPath] = 'None';
+                }
             }
         }
 
         // Try primary batch with fallback to essential parameters if CPE rejects optional vendor keys
         try {
-            return $this->setParameterValues($deviceId, $params, $typeOverrides);
+            return $this->setParameterValues($canonicalId, $params, $typeOverrides);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning("updateWifiSsidAndPassword primary batch failed for device {$deviceId}: {$e->getMessage()}, attempting fallback to core parameters.");
+            \Illuminate\Support\Facades\Log::warning("updateWifiSsidAndPassword primary batch failed for device {$canonicalId}: {$e->getMessage()}, attempting fallback to core parameters.");
             $coreParams = [
                 $enablePath => $targetEnabled,
             ];
             if ($trimmedSsid !== '') {
                 $coreParams[$ssidPath] = $trimmedSsid;
             }
-            if ($password !== null && $password !== '' && !in_array($securityMode, ['OPEN', 'None', 'none'], true)) {
+            if ($password !== null && $password !== '' && !in_array($normalizedMode, ['open', 'wep'], true)) {
                 $coreParams[$passPath] = (string)$password;
             }
-            return $this->setParameterValues($deviceId, $coreParams, $typeOverrides);
+            return $this->setParameterValues($canonicalId, $coreParams, $typeOverrides);
         }
+    }
+
+    /**
+     * Normalisasi token mode keamanan WiFi dari berbagai portal menjadi mode kanonik internal:
+     * Admin (OPEN|WPA|WPA2|WPA_WPA2) dan Reseller (None|WPA2PSK|WPAPSKWPA2PSK|Basic).
+     */
+    private function normalizeWifiSecurityMode(string $token): string
+    {
+        $normalized = strtoupper(str_replace([' ', '-', '_'], '', trim($token)));
+
+        return match (true) {
+            in_array($normalized, ['OPEN', 'NONE', 'DISABLE', 'DISABLED', 'NOPASS'], true) => 'open',
+            in_array($normalized, ['WPA', 'WPAPSK', 'WPAPERSONAL'], true) => 'wpa',
+            in_array($normalized, ['WPA2', 'WPA2PSK', 'WPA2PERSONAL', '11I'], true) => 'wpa2',
+            in_array($normalized, ['BASIC', 'WEP', 'WEP128', 'WEP64', 'SHARED'], true) => 'wep',
+            default => 'wpa_wpa2',
+        };
     }
 
     /**
