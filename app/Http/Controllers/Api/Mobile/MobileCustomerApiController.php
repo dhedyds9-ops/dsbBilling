@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\CRM\Customer;
 use App\Models\Customer\CustomerService;
 use App\Models\ISP\ServiceProfile;
+use App\Services\Billing\CustomerBillingDueDateService;
 use App\Services\Provisioning\ProvisioningService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -113,11 +114,14 @@ class MobileCustomerApiController extends Controller
                 ?? $primaryService?->pppoeUser?->serviceProfile?->name
                 ?? $primaryService?->hotspotUser?->serviceProfile?->name
                 ?? $primaryService?->service?->name
-                ?? $primaryService?->pppoeUser?->profile
-                ?? $primaryService?->hotspotUser?->profile
                 ?? null;
 
             $profileId = $primaryService?->service_profile_id ?? $primaryService?->serviceProfile?->id;
+
+            // Status koneksi nyata (SSOT parity web crm/customer/index): sesi RADIUS aktif.
+            $isOnline = (bool) ($primaryService?->pppoeUser?->is_online
+                ?? $primaryService?->hotspotUser?->is_online
+                ?? false);
 
             return [
                 'id' => $c->id,
@@ -140,9 +144,11 @@ class MobileCustomerApiController extends Controller
                     'profile_name' => $profileName,
                     'onu_serial' => $primaryService->onu->serial_number ?? null,
                     'service_type' => $serviceType,
+                    'is_online' => $isOnline,
                     'ip_address' => $primaryService->ip_address ?? $primaryService->pppoeUser?->ip_address ?? '-',
                     'mac_address' => $primaryService->onu?->mac_address ?? $primaryService->pppoeUser?->caller_id ?? '-',
                     'olt_name' => $primaryService->onu?->olt?->name ?? 'OLT-01',
+                    'due_date' => app(CustomerBillingDueDateService::class)->getDueDate($primaryService),
                 ] : null,
                 'created_at' => $c->created_at?->toIso8601String(),
             ];
@@ -230,8 +236,8 @@ class MobileCustomerApiController extends Controller
                 'created_at' => $customer->created_at?->toIso8601String(),
                 'services' => $customer->customerServices->map(function (CustomerService $cs) use ($user, $customer) {
                     $profName = $cs->serviceProfile?->name
-                        ?? $cs->pppoeUser?->profile
-                        ?? $cs->hotspotUser?->profile
+                        ?? $cs->pppoeUser?->serviceProfile?->name
+                        ?? $cs->hotspotUser?->serviceProfile?->name
                         ?? null;
 
                     // BUG-06: Strict credential exposure check & audit trail
@@ -263,12 +269,19 @@ class MobileCustomerApiController extends Controller
 
                     $stype = $cs->hotspotUser ? 'hotspot' : ($cs->pppoeUser ? 'pppoe' : (in_array(strtolower($cs->serviceProfile?->service_type ?? ''), ['hotspot', 'member_hotspot', 'voucher']) ? 'hotspot' : 'pppoe'));
 
+                    // Status koneksi nyata (SSOT parity web crm/customer/index): sesi RADIUS aktif.
+                    $isOnline = (bool) ($cs->pppoeUser?->is_online
+                        ?? $cs->hotspotUser?->is_online
+                        ?? false);
+
                     return [
                         'id' => $cs->id,
                         'username' => $cs->username,
                         'password' => $pass,
                         'service_type' => $stype,
                         'status' => $cs->status,
+                        'is_online' => $isOnline,
+                        'due_date' => app(CustomerBillingDueDateService::class)->getDueDate($cs),
                         'profile' => [
                             'id' => $cs->service_profile_id ?? $cs->serviceProfile?->id,
                             'name' => $profName,
@@ -535,7 +548,21 @@ class MobileCustomerApiController extends Controller
             'service_profile_id' => 'nullable|integer|exists:service_profiles,id',
             'username' => 'nullable|string|max:100',
             'password' => 'nullable|string|min:3',
+            'due_date' => 'nullable|date',
+            'due_date_reason' => 'nullable|string|max:255',
         ]);
+
+        // Billing due date changes must pass the SSOT authorization check up-front so the
+        // atomic customer update is never partially applied when the actor lacks billing rights.
+        if (!empty($validated['due_date'])) {
+            $primaryServiceForAuth = $customer->customerServices->first();
+            if ($primaryServiceForAuth && !app(CustomerBillingDueDateService::class)->canManageDueDate($user, $primaryServiceForAuth)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda tidak memiliki izin billing untuk mengubah tanggal jatuh tempo pelanggan ini.',
+                ], 403);
+            }
+        }
 
         return DB::transaction(function () use ($customer, $validated, $user) {
             if (isset($validated['name'])) $customer->name = trim($validated['name']);
@@ -560,12 +587,14 @@ class MobileCustomerApiController extends Controller
                 if (!empty($validated['service_profile_id'])) {
                     $primaryService->service_profile_id = $validated['service_profile_id'];
                     $profile = ServiceProfile::withoutGlobalScopes()->find($validated['service_profile_id']);
+                    // SSOT parity web (ResellerPortal\Customer\Edit): profil user radius dirujuk
+                    // lewat kolom service_profile_id, bukan kolom `profile` yang tidak ada di tabel.
                     if ($profile && $primaryService->pppoeUser) {
-                        $primaryService->pppoeUser->profile = $profile->name;
+                        $primaryService->pppoeUser->service_profile_id = $profile->id;
                         $primaryService->pppoeUser->save();
                     }
                     if ($profile && $primaryService->hotspotUser) {
-                        $primaryService->hotspotUser->profile = $profile->name;
+                        $primaryService->hotspotUser->service_profile_id = $profile->id;
                         $primaryService->hotspotUser->save();
                     }
                 }
@@ -611,6 +640,17 @@ class MobileCustomerApiController extends Controller
                     $primaryService->status = $normalizedStatus;
                 }
                 $primaryService->save();
+
+                // 5. Delegasikan perubahan jatuh tempo ke SSOT service (sinkron ke Subscription,
+                //    invoice belum lunas, auto-reaktivasi pelanggan ter-isolir, dan audit log).
+                if (!empty($validated['due_date'])) {
+                    app(CustomerBillingDueDateService::class)->updateDueDate(
+                        $primaryService,
+                        $validated['due_date'],
+                        $validated['due_date_reason'] ?? null,
+                        $user?->id
+                    );
+                }
             }
 
             return response()->json([
