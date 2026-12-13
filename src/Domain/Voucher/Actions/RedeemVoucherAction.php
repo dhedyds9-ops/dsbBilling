@@ -47,12 +47,9 @@ class RedeemVoucherAction
                 return null;
             }
 
-            $expiresAt = null;
-            if ($voucher->validity_days > 0) {
-                $expiresAt = now()->addDays($voucher->validity_days);
-            } elseif ($pool?->validity_days > 0) {
-                $expiresAt = now()->addDays($pool->validity_days);
-            }
+            // SSOT masa aktif: jatuh tempo dihitung dari pengaturan Service Profile (paket),
+            // bukan dari validity_days pool — agar konsisten dengan web & RADIUS.
+            $expiresAt = $voucher->resolveValidityExpiry();
 
             $resolvedUserId = $userId ?? User::query()->value('id') ?? 1;
             $hotspotUser = null;

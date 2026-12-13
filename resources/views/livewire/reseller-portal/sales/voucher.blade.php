@@ -166,9 +166,11 @@
                     <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
                         @forelse($vouchers as $voucher)
                             @php
-                                $isAvailable = $voucher->status === 'available';
-                                $isUsed = $voucher->status === 'used';
-                                $isExpired = $voucher->status === 'expired';
+                                // Status lifecycle-aware: voucher yang sudah melewati jatuh tempo selalu dianggap kedaluwarsa.
+                                $hasExpiredTime = $voucher->expires_at && $voucher->expires_at <= now();
+                                $isExpired = $voucher->status === 'expired' || $hasExpiredTime;
+                                $isUsed = !$isExpired && ($voucher->status === 'used' || !empty($voucher->activated_at));
+                                $isAvailable = !$isExpired && !$isUsed;
                                 
                                 $rowBg = 'hover:bg-slate-50 dark:bg-slate-800/50 transition-colors';
                                 $textPrimary = 'text-slate-900 dark:text-slate-100 font-medium';
@@ -212,7 +214,8 @@
                                     'server' => $voucher->nasDevice?->name ?? 'Semua Server',
                                     'service' => strtoupper((string) ($voucher->type ?? 'HOTSPOT')),
                                     'created_at' => $voucher->created_at ? 'vc-' . $voucher->created_at->format('d-m-Y-H:i:s') : '-',
-                                    'expires_at' => $voucher->expires_at ? $voucher->expires_at->format('d-m-Y') : '-',
+                                    'activated_at' => $voucher->activated_at ? $voucher->activated_at->format('d-m-Y H:i:s') : '-',
+                                    'expires_at' => $voucher->expires_at ? $voucher->expires_at->format('d-m-Y H:i:s') : '-',
                                     'owner' => $voucher->reseller?->name ?? 'Pusat (HQ)',
                                 ];
                             @endphp
@@ -257,8 +260,15 @@
                                         -
                                     @endif
                                 </td>
-                                <td class="px-4 py-3 {{ $textSecondary }} text-xs">
-                                    {{ $voucher->expires_at ? $voucher->expires_at->format('d-m-Y') : '-' }}
+                                <td class="px-4 py-3 {{ $textSecondary }} text-xs whitespace-nowrap">
+                                    @if($voucher->expires_at)
+                                        <span class="font-mono font-medium">{{ $voucher->expires_at->format('d-m-Y H:i') }}</span>
+                                    @else
+                                        -
+                                    @endif
+                                    @if($voucher->activated_at)
+                                        <div class="text-[10px] text-slate-400 mt-0.5 font-mono">Login: {{ $voucher->activated_at->format('d-m-Y H:i') }}</div>
+                                    @endif
                                 </td>
                                 <td class="px-4 py-3 {{ $textSecondary }}">
                                     {{ $voucher->reseller?->name ?? 'Pusat (HQ)' }}
@@ -572,6 +582,10 @@
                 <div>
                     <div class="text-[10px] uppercase tracking-wider text-slate-400">Jatuh Tempo</div>
                     <div class="text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.expires_at || '-'"></div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Jam Login</div>
+                    <div class="text-slate-700 dark:text-slate-200 mt-0.5" x-text="activeItem.activated_at || '-'"></div>
                 </div>
             </div>
         </div>

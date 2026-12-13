@@ -34,18 +34,29 @@ class MobileVoucherApiController extends Controller
             $query->where('branch_id', $user->branch_id);
         }
 
-        // Stats calculation
-        $totalVouchers = (clone $query)->count();
-        $activeCount = (clone $query)->where('status', 'available')->count();
-        $usedCount = (clone $query)->where('status', 'used')->count();
-        $unusedCount = (clone $query)->where('status', 'unused')->count();
-        $expiredCount = (clone $query)->where('status', 'expired')->count();
-        $totalRevenue = (float) (clone $query)->whereIn('status', ['used', 'available'])->sum('fee_seller');
+        // Stats — lifecycle-aware agar konsisten dengan web (available/used/expired).
+        // Voucher yang sudah lewat jatuh tempo selalu dihitung kedaluwarsa.
+        $now = now();
+        $notExpired = fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', $now);
 
-        // Status Filter
+        $totalVouchers = (clone $query)->count();
+        $availableCount = (clone $query)->where('status', 'available')->whereNull('activated_at')->where($notExpired)->count();
+        $usedCount = (clone $query)->where(fn ($q) => $q->where('status', 'used')->orWhereNotNull('activated_at'))->where($notExpired)->count();
+        $expiredCount = (clone $query)->where(fn ($q) => $q->where('status', 'expired')
+            ->orWhere(fn ($sq) => $sq->whereNotNull('expires_at')->where('expires_at', '<=', $now)))->count();
+        $totalCommission = (float) (clone $query)->whereIn('status', ['available', 'used'])->sum('fee_seller');
+
+        // Status Filter (lifecycle-aware, selaras dengan web)
         $status = strtolower(trim((string) $request->input('status', 'all')));
-        if ($status !== 'all' && in_array($status, ['available', 'active', 'used', 'unused', 'expired'])) {
-            $query->where('status', $status);
+        if (in_array($status, ['available', 'used', 'expired'], true)) {
+            if ($status === 'available') {
+                $query->where('status', 'available')->whereNull('activated_at')->where($notExpired);
+            } elseif ($status === 'used') {
+                $query->where(fn ($q) => $q->where('status', 'used')->orWhereNotNull('activated_at'))->where($notExpired);
+            } else {
+                $query->where(fn ($q) => $q->where('status', 'expired')
+                    ->orWhere(fn ($sq) => $sq->whereNotNull('expires_at')->where('expires_at', '<=', $now)));
+            }
         }
 
         // Search Filter
@@ -69,6 +80,14 @@ class MobileVoucherApiController extends Controller
                     $v->reseller
                 ));
 
+                // Status efektif (lifecycle): lewat jatuh tempo → kedaluwarsa; sudah dipakai → terpakai.
+                $effectiveStatus = $v->status ?? 'available';
+                if ($v->expires_at && $v->expires_at->isPast()) {
+                    $effectiveStatus = 'expired';
+                } elseif ($effectiveStatus === 'available' && $v->activated_at) {
+                    $effectiveStatus = 'used';
+                }
+
                 return [
                     'id' => $v->id,
                     'code' => $v->code,
@@ -76,7 +95,7 @@ class MobileVoucherApiController extends Controller
                     'service_profile_name' => $profileName,
                     'price' => $price,
                     'fee_seller' => $feeSeller,
-                    'status' => $v->status ?? 'available',
+                    'status' => $effectiveStatus,
                     'validity_days' => $v->validity_days ?? 1,
                     'activated_at' => $v->activated_at?->format('d M Y H:i'),
                     'expires_at' => $v->expires_at?->format('d M Y H:i'),
@@ -90,10 +109,9 @@ class MobileVoucherApiController extends Controller
             'message' => 'Data voucher berhasil dimuat.',
             'summary' => [
                 'total_vouchers' => $totalVouchers,
-                'total_revenue' => $totalRevenue,
-                'active_count' => $activeCount,
+                'total_commission' => $totalCommission,
+                'available_count' => $availableCount,
                 'used_count' => $usedCount,
-                'unused_count' => $unusedCount,
                 'expired_count' => $expiredCount,
             ],
             'count' => $vouchers->count(),

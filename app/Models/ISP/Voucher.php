@@ -5,10 +5,12 @@ namespace App\Models\ISP;
 use App\Traits\HasResellerScope;
 
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\MassPrunable;
+use Illuminate\Support\Carbon;
 
 class Voucher extends Model
  {
@@ -118,6 +120,53 @@ class Voucher extends Model
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * Hitung waktu kedaluwarsa (jatuh tempo) voucher berdasarkan "masa aktif"
+     * yang dikonfigurasi pada Service Profile (paket) — SSOT masa aktif voucher.
+     *
+     * Logika mengikuti perhitungan sisi RADIUS (RadiusAccountingStateMachine)
+     * agar jatuh tempo yang tampil di web/mobile konsisten dengan yang ditegakkan RADIUS.
+     * Mengembalikan null jika masa aktif tidak dikonfigurasi (unlimited).
+     */
+    public function resolveValidityExpiry(?CarbonInterface $base = null): ?Carbon
+    {
+        $base = $base ? Carbon::instance($base) : now();
+        $sp = $this->serviceProfile ?? $this->voucherPool?->serviceProfile;
+
+        $unit = strtolower((string) ($sp?->validity_unit ?: ($sp?->duration_unit ?: '')));
+
+        if ($unit === 'hours' || $unit === 'hour') {
+            $dur = (int) ($sp?->validity_hours ?: ($sp?->duration_value ?: ($this->validity_days ? $this->validity_days * 24 : 0)));
+
+            return $dur > 0 ? $base->copy()->addHours($dur) : null;
+        }
+
+        if ($unit === 'months' || $unit === 'month') {
+            $dur = (int) ($sp?->validity_days ? (int) ($sp->validity_days / 30) : ($sp?->duration_value ?: 1));
+
+            return $base->copy()->addMonths(max(1, $dur));
+        }
+
+        if ($unit === 'days' || $unit === 'day') {
+            $dur = (int) ($this->validity_days ?: ($sp?->validity_days ?: ($sp?->duration_value ?: 0)));
+
+            return $dur > 0 ? $base->copy()->addDays($dur) : null;
+        }
+
+        // Unit tidak dikenali: resolusi fallback jam → hari → validity_days voucher.
+        if ((int) ($sp?->validity_hours ?? 0) > 0) {
+            return $base->copy()->addHours((int) $sp->validity_hours);
+        }
+        if ((int) ($sp?->validity_days ?? 0) > 0) {
+            return $base->copy()->addDays((int) $sp->validity_days);
+        }
+        if ((int) ($this->validity_days ?? 0) > 0) {
+            return $base->copy()->addDays((int) $this->validity_days);
+        }
+
+        return null;
     }
 
     /**

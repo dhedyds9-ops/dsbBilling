@@ -103,10 +103,9 @@ class VoucherService
             }
 
             $voucherPool = $voucher->voucherPool;
-            
-            $expiresAt = $voucherPool->validity_days 
-                ? now()->addDays($voucherPool->validity_days)
-                : null;
+
+            // SSOT masa aktif: jatuh tempo dihitung dari pengaturan Service Profile (paket).
+            $expiresAt = $voucher->resolveValidityExpiry();
 
             $voucher->update([
                 'status' => 'used',

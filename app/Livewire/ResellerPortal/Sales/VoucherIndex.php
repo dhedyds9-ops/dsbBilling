@@ -367,16 +367,38 @@ class VoucherIndex extends \App\Livewire\ISP\BaseNetworkComponent
 
         $vouchers = $query->paginate((int) $this->perPage);
 
-        // Stats calculation
-        $statsQuery = clone $query;
-        // avoid pagination for stats
-        $statsQuery->limit(PHP_INT_MAX)->offset(0);
-        
+        // SSOT masa aktif: sinkronkan voucher yang sudah melewati jatuh tempo menjadi 'expired'
+        // agar kartu statistik & tabel selalu konsisten (parity dengan halaman Admin).
+        $effectiveResellerId = auth()->user()->getEffectiveResellerId();
+        try {
+            Voucher::where('reseller_id', $effectiveResellerId)
+                ->where('type', '!=', 'evoucher')
+                ->where('status', 'used')
+                ->whereNotNull('expires_at')
+                ->where('expires_at', '<=', now())
+                ->update(['status' => 'expired']);
+        } catch (Throwable $e) {
+            Log::warning('Reseller voucher auto-expire sync gagal', ['err' => $e->getMessage()]);
+        }
+
+        // Statistik lifecycle-aware — memakai definisi yang sama dengan filter VoucherListQuery
+        // sehingga angka pada kartu selalu sama dengan jumlah baris tabel saat kartu diklik.
+        $baseStats = Voucher::where('reseller_id', $effectiveResellerId)->where('type', '!=', 'evoucher');
         $stats = [
-            'total' => Voucher::where('reseller_id', auth()->user()->getEffectiveResellerId())->where('type', '!=', 'evoucher')->count(),
-            'available' => Voucher::where('reseller_id', auth()->user()->getEffectiveResellerId())->where('type', '!=', 'evoucher')->where('status', 'available')->count(),
-            'used' => Voucher::where('reseller_id', auth()->user()->getEffectiveResellerId())->where('type', '!=', 'evoucher')->where('status', 'used')->count(),
-            'expired' => Voucher::where('reseller_id', auth()->user()->getEffectiveResellerId())->where('type', '!=', 'evoucher')->where('status', 'expired')->count(),
+            'total' => (clone $baseStats)->count(),
+            'available' => (clone $baseStats)
+                ->where('status', 'available')
+                ->whereNull('activated_at')
+                ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                ->count(),
+            'used' => (clone $baseStats)
+                ->where(fn ($q) => $q->where('status', 'used')->orWhereNotNull('activated_at'))
+                ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                ->count(),
+            'expired' => (clone $baseStats)
+                ->where(fn ($q) => $q->where('status', 'expired')
+                    ->orWhere(fn ($sq) => $sq->whereNotNull('expires_at')->where('expires_at', '<=', now())))
+                ->count(),
         ];
 
         $voucherPools = \App\Models\ISP\VoucherPool::orderBy('id', 'desc')->get(['id', 'name', 'created_at']);
