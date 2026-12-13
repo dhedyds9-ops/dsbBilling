@@ -194,7 +194,16 @@ class GenieACSDriver
             return $deviceId;
         }
 
+        // Id komposit (mis. "OUI-ProductClass-Serial") BUKAN jaminan _id GenieACS: bisa jadi
+        // alias yang disintesis dsBilling (uuid kosong) atau uuid DB yang usang. Verifikasi ke
+        // NBI agar task tulis memakai _id kanonik, bukan 404 "No such device".
         if (substr_count($cleanId, '-') >= 2) {
+            try {
+                $params = $this->getDeviceParameters($cleanId);
+                if (!empty($params['_id'])) {
+                    return (string) $params['_id'];
+                }
+            } catch (\Throwable) {}
             return $cleanId;
         }
 
