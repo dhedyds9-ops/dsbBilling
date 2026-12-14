@@ -12,6 +12,7 @@ use App\Enums\UserRole;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class CustomerBillingDueDateService
 {
@@ -32,7 +33,7 @@ class CustomerBillingDueDateService
             ->whereNull('deleted_at')
             ->where('customer_id', $customerService->customer_id)
             ->where('customer_service_id', $customerService->id)
-            ->whereIn('status', ['unpaid', 'pending', 'overdue', 'partial'])
+            ->whereIn('status', Invoice::OUTSTANDING_STATUSES)
             ->latest('due_date')
             ->first();
 
@@ -42,7 +43,7 @@ class CustomerBillingDueDateService
                 ->with('items')
                 ->where('customer_id', $customerService->customer_id)
                 ->whereNull('customer_service_id')
-                ->whereIn('status', ['unpaid', 'pending', 'overdue', 'partial'])
+                ->whereIn('status', Invoice::OUTSTANDING_STATUSES)
                 ->latest('due_date')
                 ->get()
                 ->first(fn (Invoice $candidate) => $this->invoiceMatchesCustomerService($candidate, $customerService));
@@ -141,7 +142,7 @@ class CustomerBillingDueDateService
         $parsedNewDueDate = Carbon::parse($newDueDate)->format('Y-m-d');
         $oldDueDate = $this->getDueDate($customerService);
 
-        return DB::transaction(function () use ($customerService, $parsedNewDueDate, $oldDueDate, $reason, $actorId) {
+        $result = DB::transaction(function () use ($customerService, $parsedNewDueDate, $oldDueDate, $reason, $actorId) {
             // 1. Update CustomerService attributes
             $attrs = is_array($customerService->attributes) ? $customerService->attributes : [];
             $attrs['due_date'] = $parsedNewDueDate;
@@ -173,7 +174,7 @@ class CustomerBillingDueDateService
                     $query->where('customer_service_id', $customerService->id)
                         ->orWhereNull('customer_service_id');
                 })
-                ->whereIn('status', ['unpaid', 'pending', 'overdue', 'partial'])
+                ->whereIn('status', Invoice::OUTSTANDING_STATUSES)
                 ->get();
 
             $updatedInvoicesCount = 0;
@@ -225,6 +226,36 @@ class CustomerBillingDueDateService
                 'reactivated' => $reactivated,
             ];
         });
+
+        // Bila jatuh tempo digeser ke tanggal lampau, jalankan isolir segera melalui
+        // engine SSOT agar status layanan konsisten tanpa menunggu proses terjadwal.
+        $result['isolation'] = $this->suspendIfPastDue($customerService, $parsedNewDueDate);
+
+        return $result;
+    }
+
+    /**
+     * Jalankan isolir on-demand bila jatuh tempo baru sudah lewat (sebelum hari ini).
+     *
+     * @return array{scanned:int,suspended:int,skipped:int,failed:int,errors:array<int,string>}|null
+     */
+    protected function suspendIfPastDue(CustomerService $customerService, string $newDueDate): ?array
+    {
+        if (!Carbon::parse($newDueDate)->lt(Carbon::today())) {
+            return null;
+        }
+
+        try {
+            return app(BillingAutomationService::class)
+                ->suspendOverdueForCustomer($customerService->customer_id);
+        } catch (\Throwable $e) {
+            Log::error('updateDueDate isolir on-demand gagal', [
+                'customer_service_id' => $customerService->id,
+                'err' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
     }
 
     /**
@@ -244,7 +275,7 @@ class CustomerBillingDueDateService
 
         $stillOverdue = Invoice::withoutGlobalScopes()
             ->where('customer_id', $customerService->customer_id)
-            ->whereIn('status', ['unpaid', 'pending', 'overdue', 'partial'])
+            ->whereIn('status', Invoice::OUTSTANDING_STATUSES)
             ->whereDate('due_date', '<', Carbon::today())
             ->exists();
 

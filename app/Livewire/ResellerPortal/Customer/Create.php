@@ -163,6 +163,8 @@ class Create extends AdminComponent
                 'port_number'        => $this->port_number,
                 'billing_cycle'      => $this->billing_cycle,
                 'setup_fee'          => $this->setup_fee,
+                'activation_date'    => $this->activation_date,
+                'due_date'           => $this->resolveDueDate(),
                 'notes'              => json_encode(['notes' => $this->notes, 'lat' => $this->latitude, 'lng' => $this->longitude]),
             ], $ownershipData), $ownerId);
 
@@ -216,5 +218,18 @@ class Create extends AdminComponent
     private function generateCustomerCode()
     {
         return \App\Services\CRM\CustomerCodeGenerator::generate();
+    }
+
+    /**
+     * Jatuh tempo invoice pertama = tanggal aktivasi + billing.due_days (default 7 hari).
+     * Selaras dengan default form admin, agar jatuh tempo yang tampil = yang diisolir engine.
+     */
+    private function resolveDueDate(): string
+    {
+        $base = !empty($this->activation_date)
+            ? \Illuminate\Support\Carbon::parse($this->activation_date)
+            : now();
+
+        return $base->copy()->addDays((int) \App\Models\Setting::getValue('billing.due_days', 7))->format('Y-m-d');
     }
 }

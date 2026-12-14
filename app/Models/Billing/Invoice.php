@@ -18,6 +18,15 @@ class Invoice extends Model
     use \App\Traits\HasBranchScope;
     use HasFactory, SoftDeletes;
 
+    /**
+     * Status invoice yang dianggap masih terutang (belum lunas).
+     *
+     * SSOT definisi "invoice terbuka" — dipakai engine isolir, penentuan tampilan
+     * jatuh tempo, dan perubahan jatuh tempo agar tidak ada perbedaan definisi.
+     * `pending` mengikuti form Invoice (default) = tagihan terbit & belum dibayar.
+     */
+    public const OUTSTANDING_STATUSES = ['unpaid', 'pending', 'overdue', 'partial'];
+
     protected $fillable = [
         'uuid',
         'customer_id',
