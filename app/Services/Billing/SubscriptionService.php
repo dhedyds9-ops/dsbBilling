@@ -86,6 +86,8 @@ class SubscriptionService
 
         switch ($billingCycle) {
             case 'monthly':
+            case 'prepaid':   // Prabayar: siklus tetap bulanan, ditagih di awal periode.
+            case 'postpaid':  // Pascabayar: siklus tetap bulanan, invoice terbit di akhir periode.
                 $nextDate->addMonthNoOverflow();
                 break;
             case 'quarterly':

@@ -26,6 +26,7 @@ class Invoice extends Model
         'invoice_number',
         'issue_date',
         'due_date',
+        'grace_period_until',
         'total_amount',
         'paid_amount',
         'currency',
@@ -57,6 +58,7 @@ class Invoice extends Model
     protected $casts = [
         'issue_date' => 'datetime',
         'due_date' => 'datetime',
+        'grace_period_until' => 'datetime',
         'total_amount' => 'decimal:2',
         'paid_amount' => 'decimal:2',
         'item_details' => 'array',
@@ -193,17 +195,43 @@ class Invoice extends Model
     }
 
     /**
-     * Cek apakah invoice masih dalam grace period
-     * (due_date + x hari masih >= hari ini)
+     * Cek apakah invoice masih dalam grace period.
+     *
+     * Prioritas:
+     *  1. Janji Bayar eksplisit per-invoice (grace_period_until diisi dari UI "Janji Bayar").
+     *  2. Grace period global (billing.grace_period_days) dihitung dari due_date.
      */
     public function hasActiveGracePeriod(): bool
     {
+        if (!empty($this->grace_period_until)) {
+            return now()->lessThanOrEqualTo(
+                \Illuminate\Support\Carbon::parse($this->grace_period_until)->endOfDay()
+            );
+        }
+
         $graceDays = (int) \App\Models\Setting::getValue('billing.grace_period_days', 0);
-        if ($graceDays <= 0) {
+        if ($graceDays <= 0 || empty($this->due_date)) {
             return false;
         }
-        
+
         $graceEnd = $this->due_date->copy()->addDays($graceDays)->endOfDay();
         return now()->lessThanOrEqualTo($graceEnd);
+    }
+
+    /**
+     * Tanggal berakhirnya masa Janji Bayar (untuk ditampilkan ke user).
+     */
+    public function gracePeriodEndDate(): ?\Illuminate\Support\Carbon
+    {
+        if (!empty($this->grace_period_until)) {
+            return \Illuminate\Support\Carbon::parse($this->grace_period_until)->endOfDay();
+        }
+
+        $graceDays = (int) \App\Models\Setting::getValue('billing.grace_period_days', 0);
+        if ($graceDays <= 0 || empty($this->due_date)) {
+            return null;
+        }
+
+        return $this->due_date->copy()->addDays($graceDays)->endOfDay();
     }
 }

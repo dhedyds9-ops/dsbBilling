@@ -178,6 +178,15 @@ class Edit extends AdminComponent
                 'status' => $this->status,
             ]);
 
+            // SSOT: sinkronkan tipe penagihan (billing_cycle) ke Subscription terkait
+            // agar engine tagih tidak memakai nilai lama.
+            \App\Models\Billing\Subscription::withoutGlobalScopes()
+                ->where('customer_service_id', $this->hotspotUser->customerService->id)
+                ->update([
+                    'billing_cycle' => $this->billing_cycle,
+                    'updated_by' => auth()->id(),
+                ]);
+
             if (!empty($this->due_date)) {
                 $dueDateService = app(\App\Services\Billing\CustomerBillingDueDateService::class);
                 $currentDueDate = $dueDateService->getDueDate($this->hotspotUser->customerService);

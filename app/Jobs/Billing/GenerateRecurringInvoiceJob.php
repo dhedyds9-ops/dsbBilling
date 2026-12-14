@@ -117,6 +117,8 @@ class GenerateRecurringInvoiceJob implements ShouldQueue
                     $nextDate->addYearNoOverflow();
                     break;
                 case 'monthly':
+                case 'prepaid':
+                case 'postpaid':
                 default:
                     $nextDate->addMonthNoOverflow();
                     break;

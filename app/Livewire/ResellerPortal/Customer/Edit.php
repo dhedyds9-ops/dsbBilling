@@ -242,6 +242,14 @@ class Edit extends AdminComponent
             $cs->update($serviceData);
         }
 
+        // SSOT: sinkronkan tipe penagihan (billing_cycle) ke Subscription terkait.
+        \App\Models\Billing\Subscription::withoutGlobalScopes()
+            ->where('customer_service_id', $cs->id)
+            ->update([
+                'billing_cycle' => $this->billing_cycle ?: 'monthly',
+                'updated_by'    => auth()->id(),
+            ]);
+
         // 4. Update / Create PPPoE or Hotspot User
         $formattedMac = $this->mac_address ? strtoupper(str_replace('-', ':', trim($this->mac_address))) : null;
 

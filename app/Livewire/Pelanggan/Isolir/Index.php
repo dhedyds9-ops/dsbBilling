@@ -293,7 +293,11 @@ class Index extends BaseEnterpriseList
             }
 
             if ($invoice->hasActiveGracePeriod()) {
-                throw new \Exception('Pelanggan ini sedang dalam masa Janji Bayar hingga ' . $invoice->grace_period_until->format('d/m/Y'));
+                $graceUntil = $invoice->gracePeriodEndDate();
+                throw new \Exception(
+                    'Pelanggan ini sedang dalam masa Janji Bayar'
+                    . ($graceUntil ? ' hingga ' . $graceUntil->format('d/m/Y') : '')
+                );
             }
 
             // Batasi janji bayar maksimal 1 kali jika sudah pernah ada tapi lewat (opsional)

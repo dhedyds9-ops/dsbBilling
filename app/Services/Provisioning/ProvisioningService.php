@@ -208,6 +208,8 @@ class ProvisioningService
             // Step 5: Create or Retrieve Subscription
             $isFreePackage = $serviceProfile && ($serviceProfile->is_free || (float) $serviceProfile->base_price === 0.0);
             $recurringPrice = $isFreePackage ? 0.0 : (float) ($serviceProfile?->base_price ?? 0);
+            $billingCycle = !empty($data['billing_cycle']) ? $data['billing_cycle'] : 'monthly';
+            $isPostpaid = $billingCycle === 'postpaid';
 
             $subscription = \App\Models\Billing\Subscription::withoutGlobalScopes()
                 ->where('customer_service_id', $customerService->id)
@@ -218,11 +220,13 @@ class ProvisioningService
                     $customerService,
                     $contract,
                     $recurringPrice,
-                    $userId
+                    $userId,
+                    $billingCycle
                 );
             }
 
-            if ($subscription && !empty($data['due_date'])) {
+            // Pascabayar ditagih di akhir periode, jadi due_date awal tidak menggeser jadwal tagih.
+            if ($subscription && !empty($data['due_date']) && !$isPostpaid) {
                 $subscription->update([
                     'next_billing_date' => \Illuminate\Support\Carbon::parse($data['due_date']),
                 ]);
@@ -237,7 +241,8 @@ class ProvisioningService
                 ]);
             }
 
-            if (!$invoice && ($recurringPrice > 0 || $isFreePackage)) {
+            // Pascabayar: invoice pertama terbit di akhir periode (ditagih belakangan).
+            if (!$invoice && !$isPostpaid && ($recurringPrice > 0 || $isFreePackage)) {
                 $invoiceStatus = $isFreePackage ? 'paid' : 'unpaid';
                 $packageName = $serviceProfile?->name ?? 'Bulanan';
                 $itemDescription = $isFreePackage ? "Langganan {$packageName} (Gratis)" : "Langganan {$packageName}";
@@ -694,6 +699,8 @@ class ProvisioningService
             // Step 5: Create or Retrieve Subscription if base_price exists or profile is free
             $isFreePackage = $serviceProfile && ($serviceProfile->is_free || (float) $serviceProfile->base_price === 0.0);
             $recurringPrice = $isFreePackage ? 0.0 : (float) ($serviceProfile?->base_price ?? 0);
+            $billingCycle = !empty($data['billing_cycle']) ? $data['billing_cycle'] : 'monthly';
+            $isPostpaid = $billingCycle === 'postpaid';
 
             $subscription = \App\Models\Billing\Subscription::withoutGlobalScopes()
                 ->where('customer_service_id', $customerService->id)
@@ -704,11 +711,13 @@ class ProvisioningService
                     $customerService,
                     $contract,
                     $recurringPrice,
-                    $userId
+                    $userId,
+                    $billingCycle
                 );
             }
 
-            if ($subscription && !empty($data['due_date'])) {
+            // Pascabayar ditagih di akhir periode, jadi due_date awal tidak menggeser jadwal tagih.
+            if ($subscription && !empty($data['due_date']) && !$isPostpaid) {
                 $subscription->update([
                     'next_billing_date' => \Illuminate\Support\Carbon::parse($data['due_date']),
                 ]);
@@ -723,7 +732,8 @@ class ProvisioningService
                 ]);
             }
 
-            if (!$invoice && ($recurringPrice > 0 || $isFreePackage)) {
+            // Pascabayar: invoice pertama terbit di akhir periode (ditagih belakangan).
+            if (!$invoice && !$isPostpaid && ($recurringPrice > 0 || $isFreePackage)) {
                 $invoiceStatus = $isFreePackage ? 'paid' : 'unpaid';
                 $packageName = $serviceProfile?->name ?? 'Bulanan';
                 $itemDescription = $isFreePackage ? "Langganan {$packageName} (Gratis)" : "Langganan {$packageName}";
