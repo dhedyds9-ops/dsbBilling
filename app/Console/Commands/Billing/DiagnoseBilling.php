@@ -59,19 +59,27 @@ class DiagnoseBilling extends Command
             ]
         );
 
-        // ── Invoice terbuka ────────────────────────────────────────────────────
+        // ── Invoice terbuka (soft-deleted DIKECUALIKAN — sama seperti engine) ───
         $invoices = Invoice::withoutGlobalScopes()
+            ->whereNull('deleted_at')
             ->where('customer_id', $customerService->customer_id)
             ->whereIn('status', Invoice::OUTSTANDING_STATUSES)
             ->orderBy('due_date')
+            ->get();
+
+        // Invoice terutang yang sudah dihapus (soft-deleted) — pelengkap diagnosa.
+        $trashedInvoices = Invoice::onlyTrashed()
+            ->where('customer_id', $customerService->customer_id)
+            ->whereIn('status', Invoice::OUTSTANDING_STATUSES)
+            ->orderByDesc('deleted_at')
             ->get();
 
         $this->line('');
         $this->info('Invoice terbuka (status dianggap terutang: ' . implode(', ', Invoice::OUTSTANDING_STATUSES) . ')');
 
         if ($invoices->isEmpty()) {
-            $this->warn('  Tidak ada invoice terbuka untuk pelanggan ini.');
-            $this->warn('  → Pastikan tagihan sudah diterbitkan. Tanpa invoice terbuka, engine tidak akan mengisolir.');
+            $this->warn('  Tidak ada invoice terbuka AKTIF untuk pelanggan ini.');
+            $this->warn('  → Pastikan tagihan sudah diterbitkan DAN tidak terhapus. Tanpa invoice terbuka aktif, engine tidak akan mengisolir.');
         } else {
             $rows = [];
             foreach ($invoices as $inv) {
@@ -89,6 +97,27 @@ class DiagnoseBilling extends Command
             $this->table(
                 ['ID', 'No Invoice', 'Status', 'Due Date', 'Lewat jatuh tempo?', 'Grace/Janji Bayar?', 'CS ID'],
                 $rows
+            );
+        }
+
+        // ── Invoice terutang yang DIHAPUS (soft-deleted) ───────────────────────
+        if ($trashedInvoices->isNotEmpty()) {
+            $this->line('');
+            $this->warn('Invoice terutang yang DIHAPUS (soft-deleted) — engine MENGABAIKAN ini:');
+            $trashedRows = [];
+            foreach ($trashedInvoices as $inv) {
+                $trashedRows[] = [
+                    $inv->id,
+                    $inv->invoice_number,
+                    $inv->status,
+                    optional($inv->due_date)->format('Y-m-d') ?? '-',
+                    optional($inv->deleted_at)->format('Y-m-d H:i') ?? '-',
+                    $inv->customer_service_id ?? 'null',
+                ];
+            }
+            $this->table(
+                ['ID', 'No Invoice', 'Status', 'Due Date', 'Dihapus Pada', 'CS ID'],
+                $trashedRows
             );
         }
 
@@ -133,10 +162,13 @@ class DiagnoseBilling extends Command
 
         if ($miickable->isEmpty()) {
             if ($invoices->isEmpty()) {
-                $reasons[] = 'Tidak ada invoice terbuka.';
+                $reasons[] = 'Tidak ada invoice terbuka aktif.';
             } else {
                 $reasons[] = 'Tidak ada invoice yang melewati tanggal jatuh tempo (due_date < hari ini) tanpa grace period.';
                 $reasons[] = 'Catatan: jatuh tempo HARI INI belum diisolir — engine memakai due_date < startOfDay (isolir efektif H+1).';
+            }
+            if ($trashedInvoices->isNotEmpty()) {
+                $reasons[] = $trashedInvoices->count() . ' invoice terutang DIHAPUS (soft-deleted) — engine mengabaikannya. Pulihkan bila seharusnya masih berlaku.';
             }
             $this->warn('Layanan ini TIDAK akan diisolir oleh engine saat ini. Alasan:');
             foreach ($reasons as $r) {
