@@ -3,10 +3,8 @@
 namespace App\Console\Commands\Billing;
 
 use App\Jobs\Billing\GenerateInvoiceJob;
-use App\Models\Billing\Invoice;
 use App\Models\Billing\Subscription;
-use App\Models\Customer\CustomerService;
-use App\Services\ISP\ISPProvisioningService;
+use App\Services\Billing\BillingAutomationService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -31,7 +29,7 @@ class RunBillingAutomation extends Command
 
     protected $description = 'Pipeline otomasi billing harian ISP: generate invoice, overdue marking, isolir otomatis';
 
-    public function handle(ISPProvisioningService $provisioning): int
+    public function handle(BillingAutomationService $engine): int
     {
         $dryRun       = (bool) $this->option('dry-run');
         $skipSuspend  = (bool) $this->option('skip-suspend');
@@ -83,86 +81,35 @@ class RunBillingAutomation extends Command
             }
         }
 
-        // ─── STEP 2: Tandai invoice jatuh tempo sebagai overdue ─────────────────
+        // ─── STEP 2: Tandai invoice jatuh tempo sebagai overdue (SSOT) ──────────
         $this->line('');
         $this->info('[2/3] Menandai invoice overdue...');
 
         try {
-            $overdueQuery = Invoice::where('status', 'unpaid')
-                ->where('due_date', '<', now()->startOfDay());
-
-            $overdueCount = $overdueQuery->count();
-            $this->line("  Ditemukan: {$overdueCount} invoice unpaid melewati due_date.");
-
-            if (!$dryRun && $overdueCount > 0) {
-                $updated = Invoice::where('status', 'unpaid')
-                    ->where('due_date', '<', now()->startOfDay())
-                    ->update(['status' => 'overdue', 'updated_at' => now()]);
-                $stats['overdue_marked'] = $updated;
-                $this->info("  ✓ {$updated} invoice ditandai overdue.");
-            } else {
-                $stats['overdue_marked'] = $overdueCount;
-            }
+            $stats['overdue_marked'] = $engine->markOverdueInvoices($dryRun);
+            $this->line("  Ditemukan: {$stats['overdue_marked']} invoice unpaid melewati due_date.");
         } catch (Throwable $e) {
             $this->error('  FATAL saat marking overdue: ' . $e->getMessage());
             Log::error('billing:run-automation overdue step failed', ['err' => $e->getMessage()]);
         }
 
-        // ─── STEP 3: Isolir (suspend) pelanggan overdue ──────────────────────────
+        // ─── STEP 3: Isolir (suspend) pelanggan overdue (SSOT) ──────────────────
         if (!$skipSuspend) {
             $this->line('');
             $this->info('[3/3] Memproses isolir otomatis pelanggan overdue...');
 
             try {
-                Invoice::with(['customer'])
-                    ->whereIn('status', ['overdue'])
-                    ->where('due_date', '<', now()->startOfDay())
-                    ->chunkById(50, function ($invoices) use ($provisioning, &$stats, $dryRun) {
-                        foreach ($invoices as $invoice) {
-                            // Skip jika masih dalam grace period / janji bayar
-                            if (method_exists($invoice, 'hasActiveGracePeriod') && $invoice->hasActiveGracePeriod()) {
-                                $stats['skipped_grace']++;
-                                $this->line("  ⏭ Dilewati (grace period): Invoice #{$invoice->invoice_number}");
-                                continue;
-                            }
+                $suspendStats = $engine->suspendOverdueCustomers($dryRun);
 
-                            $services = CustomerService::where('customer_id', $invoice->customer_id)
-                                ->when($invoice->customer_service_id, fn ($query) => $query->whereKey($invoice->customer_service_id))
-                                ->where('status', 'active')
-                                ->get();
-
-                            if ($services->isEmpty()) {
-                                $stats['skipped_grace']++;
-                                continue;
-                            }
-
-                            foreach ($services as $service) {
-                                try {
-                                    if (!$dryRun) {
-                                        $result = $provisioning->suspendCustomerService($service);
-                                        if ($result['success'] ?? false) {
-                                            $stats['suspended']++;
-                                            $this->line("  ✓ Layanan #{$service->id} customer #{$invoice->customer_id} diisolir.");
-                                        } else {
-                                            $stats['failed']++;
-                                            $this->warn("  ✗ Gagal isolir layanan #{$service->id}");
-                                        }
-                                    } else {
-                                        $stats['suspended']++;
-                                        $this->line("  [DRY] Akan isolir layanan #{$service->id} (Invoice #{$invoice->invoice_number})");
-                                    }
-                                } catch (Throwable $e) {
-                                    $stats['failed']++;
-                                    Log::error('billing:run-automation suspend failed', [
-                                        'service_id' => $service->id,
-                                        'err'        => $e->getMessage(),
-                                    ]);
-                                }
-                            }
-                        }
-                    });
+                $stats['suspended']     = $suspendStats['suspended'];
+                $stats['skipped_grace'] = $suspendStats['skipped'];
+                $stats['failed']       += $suspendStats['failed'];
 
                 $this->info("  Selesai: {$stats['suspended']} layanan diisolir, {$stats['skipped_grace']} dilewati (grace period).");
+
+                foreach ($suspendStats['errors'] as $error) {
+                    $this->warn('  ✗ ' . $error);
+                }
             } catch (Throwable $e) {
                 $this->error('  FATAL saat proses isolir: ' . $e->getMessage());
                 Log::error('billing:run-automation suspend step failed', ['err' => $e->getMessage()]);

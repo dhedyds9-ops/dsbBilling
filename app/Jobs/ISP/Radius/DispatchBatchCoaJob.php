@@ -26,8 +26,7 @@ use Throwable;
  * Dispatch Batch COA: chunking PPPoE Users → create audit → dispatch SingleCoaJob dalam Batch.
  *
  * Digunakan oleh:
- *   - CheckOverdueInvoicesJob (suspend massal untuk overdue)
- *   - ReactivateCustomerJob (reactivate massal setelah payment)
+ *   - InvoicePaidListener / ReactivateCustomerJob (reactivate massal setelah payment)
  *   - Rebalance profile massal
  *   - Admin force-disconnect massal
  *

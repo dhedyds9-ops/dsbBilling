@@ -1,6 +1,5 @@
 <?php
 
-use App\Jobs\ISP\CheckOverdueInvoicesJob;
 use App\Jobs\Monitoring\RunCollectorJob;
 use App\Services\ISP\FiberLinkStatusService;
 use App\Services\ISP\OdpOccupancyService;
@@ -21,11 +20,6 @@ Schedule::command('billing:mass-generate')
 Schedule::command('billing:run-automation')
     ->dailyAt('18:00')
     ->timezone('Asia/Jakarta');
-
-Schedule::job(new CheckOverdueInvoicesJob())
-    ->dailyAt('09:00')
-    ->timezone('Asia/Jakarta')
-    ->name('Check Overdue Invoices and Isolate Users');
 
 Schedule::command('billing:auto-suspend')
     ->dailyAt('00:01')

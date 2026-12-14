@@ -298,9 +298,10 @@ class PeriodeTagihanService
         $invoiceNumber = 'INV-' . $tahun . str_pad($bulan, 2, '0', STR_PAD_LEFT)
             . '-' . str_pad(Invoice::count() + 1, 6, '0', STR_PAD_LEFT);
 
-        // Due date calculation (e.g. 7 days from issue date)
-        // Can be improved later by fetching from a global settings table
-        $dueDate = $issueDate->copy()->addDays(7);
+        // Due date mengikuti SSOT global: billing.due_days (default 7 hari), sama seperti
+        // InvoiceService::createInvoice() dan GenerateInvoiceJob agar tidak ada drift.
+        $dueDays = (int) \App\Models\Setting::getValue('billing.due_days', 7);
+        $dueDate = $issueDate->copy()->addDays($dueDays);
 
         $invoice = $this->invoiceRepository->create([
             'uuid' => (string) Str::uuid(),

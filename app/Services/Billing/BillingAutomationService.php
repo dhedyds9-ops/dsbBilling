@@ -6,6 +6,7 @@ use App\Jobs\Billing\GenerateInvoiceJob;
 use App\Jobs\Billing\ReactivateCustomerJob;
 use App\Models\Billing\Invoice;
 use App\Models\Billing\Subscription;
+use App\Models\Customer\CustomerService;
 use App\Services\ISP\ISPProvisioningService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -27,71 +28,109 @@ class BillingAutomationService
         }
     }
 
-    public function processOverdueInvoices(): void
+    /**
+     * Tandai invoice yang belum lunas dan sudah lewat jatuh tempo sebagai overdue.
+     *
+     * SSOT penandaan status overdue — dipakai oleh engine isolir dan pipeline
+     * otomasi billing harian agar tidak ada drift status antar jalur.
+     *
+     * @return int jumlah invoice yang (akan) ditandai overdue
+     */
+    public function markOverdueInvoices(bool $dryRun = false): int
     {
-        $overdueInvoices = Invoice::where('status', 'pending')
-            ->where('due_date', '<=', now())
-            ->get();
+        $query = Invoice::where('status', 'unpaid')
+            ->where('due_date', '<', now()->startOfDay());
 
-        foreach ($overdueInvoices as $invoice) {
-            if ($invoice->status === 'pending') {
-                $invoice->update(['status' => 'overdue']);
-            }
+        $count = (clone $query)->count();
+
+        if ($dryRun || $count === 0) {
+            return $count;
         }
+
+        $query->update(['status' => 'overdue', 'updated_at' => now()]);
+
+        return $count;
     }
 
-    public function processGracePeriodExpiry(): void
+    /**
+     * Engine isolir SSOT: isolir seluruh layanan aktif dari invoice yang lewat
+     * jatuh tempo. Enforcement jaringan (soft/hard, PoD, notifikasi WhatsApp)
+     * didelegasikan ke ISPProvisioningService::suspendCustomerService() sehingga
+     * tidak ada jalur isolir yang menyimpang. Grace period (janji bayar) dihormati
+     * per invoice.
+     *
+     * @return array{scanned:int,suspended:int,skipped:int,failed:int,errors:array<int,string>}
+     */
+    public function suspendOverdueCustomers(bool $dryRun = false): array
     {
-        $expiredInvoices = Invoice::where('status', 'overdue')
-            ->where('due_date', '<=', now()->subDays(7))
+        $stats = [
+            'scanned'   => 0,
+            'suspended' => 0,
+            'skipped'   => 0,
+            'failed'    => 0,
+            'errors'    => [],
+        ];
+
+        $invoices = Invoice::with(['customer'])
+            ->whereIn('status', ['unpaid', 'overdue', 'partial'])
+            ->where('due_date', '<', now()->startOfDay())
             ->get();
 
-        foreach ($expiredInvoices as $invoice) {
-            $subscription = Subscription::where('customer_id', $invoice->customer_id)->first();
-            if (!$subscription || !$subscription->customer_service_id) {
+        $stats['scanned'] = $invoices->count();
+
+        foreach ($invoices as $invoice) {
+            // Hormati janji bayar / grace period.
+            if ($invoice->hasActiveGracePeriod()) {
+                $stats['skipped']++;
                 continue;
             }
 
-            $customerService = \App\Models\Customer\CustomerService::find($subscription->customer_service_id);
-            if (!$customerService) {
+            $services = CustomerService::where('customer_id', $invoice->customer_id)
+                ->when($invoice->customer_service_id, fn ($query) => $query->whereKey($invoice->customer_service_id))
+                ->where('status', 'active')
+                ->get();
+
+            if ($services->isEmpty()) {
+                $stats['skipped']++;
                 continue;
             }
 
-            if ($customerService->status === 'suspended' || $customerService->status === 'terminated') {
-                continue;
-            }
+            foreach ($services as $service) {
+                if ($dryRun) {
+                    $stats['suspended']++;
+                    continue;
+                }
 
-            try {
-                $customerService->update([
-                    'status' => 'suspended',
-                    'suspended_at' => $customerService->suspended_at ?? now(),
-                ]);
-            } catch (\Throwable $e) {
-                Log::warning('Update DB status suspend gagal', [
-                    'cs_id' => $customerService->id,
-                    'invoice_id' => $invoice->id,
-                    'err' => $e->getMessage(),
-                ]);
-            }
+                try {
+                    $result = $this->provisioningService->suspendCustomerService($service);
 
-            try {
-                $provisionResult = $this->provisioningService->suspendCustomerService($customerService);
-                Log::info('BillingAutomation suspend provisioning', [
-                    'invoice_id' => $invoice->id,
-                    'cs_id' => $customerService->id,
-                    'disabled' => $provisionResult['disabled'] ?? 0,
-                    'kicked' => $provisionResult['kicked'] ?? 0,
-                    'errors' => $provisionResult['errors'] ?? [],
-                ]);
-            } catch (\Throwable $e) {
-                Log::error('BillingAutomation suspend provisioning FATAL', [
-                    'cs_id' => $customerService->id,
-                    'invoice_id' => $invoice->id,
-                    'err' => $e->getMessage(),
-                    'trace' => $e->getTraceAsString(),
-                ]);
+                    if ($result['success'] ?? false) {
+                        $stats['suspended']++;
+                    } else {
+                        $stats['failed']++;
+                        $stats['errors'][] = sprintf('CS#%d: %s', $service->id, implode(' | ', $result['errors'] ?? []));
+                    }
+                } catch (\Throwable $e) {
+                    $stats['failed']++;
+                    $stats['errors'][] = sprintf('CS#%d: %s', $service->id, $e->getMessage());
+                    Log::error('BillingAutomation suspendOverdueCustomers failed', [
+                        'cs_id' => $service->id,
+                        'invoice_id' => $invoice->id,
+                        'err' => $e->getMessage(),
+                    ]);
+                }
             }
         }
+
+        Log::info('BillingAutomation suspendOverdueCustomers selesai', [
+            'scanned'   => $stats['scanned'],
+            'suspended' => $stats['suspended'],
+            'skipped'   => $stats['skipped'],
+            'failed'    => $stats['failed'],
+            'dry_run'   => $dryRun,
+        ]);
+
+        return $stats;
     }
 
     public function verifyPayment(Invoice $invoice, float $amount): void

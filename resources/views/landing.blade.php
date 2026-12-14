@@ -547,7 +547,7 @@
                         </div>
                         <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-surface-container-lowest/60 border border-slate-200/60 dark:border-white/5">
                             <span class="text-[9px] font-bold uppercase text-slate-400 block mb-0.5">Shared Perangkat</span>
-                            <strong class="text-slate-800 dark:text-on-surface text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-purple-500 dark:text-purple-400 text-[14px]">devices</span> {{ $pkg->max_devices ? $pkg->max_devices . ' Device' : 'Multi-Device' }}</strong>
+                            <strong class="text-slate-800 dark:text-on-surface text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-purple-500 dark:text-purple-400 text-[14px]">devices</span> {{ ($pkg->max_devices && $pkg->max_devices > 0) ? $pkg->max_devices . ' Device' : 'Tanpa Batas User' }}</strong>
                         </div>
                         <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-surface-container-lowest/60 border border-slate-200/60 dark:border-white/5">
                             <span class="text-[9px] font-bold uppercase text-slate-400 block mb-0.5">Jenis Layanan</span>
@@ -629,7 +629,7 @@
                             </div>
                             <div class="p-2 rounded-lg bg-slate-50 dark:bg-surface-container-lowest/80 border border-slate-200/60 dark:border-white/5">
                                 <span class="text-[9px] uppercase font-bold text-slate-400 block">Kuota</span>
-                                <strong class="text-emerald-600 dark:text-emerald-400 text-[11px]">{{ $hot->quota_value ? $hot->quota_value . ' ' . ($hot->quota_unit ?: 'MB') : 'Unlimited' }}</strong>
+                                <strong class="text-emerald-600 dark:text-emerald-400 text-[11px]">{{ $type }}</strong>
                             </div>
                             <div class="p-2 rounded-lg bg-slate-50 dark:bg-surface-container-lowest/80 border border-slate-200/60 dark:border-white/5">
                                 <span class="text-[9px] uppercase font-bold text-slate-400 block">Shared</span>

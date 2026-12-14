@@ -479,9 +479,13 @@ class OltPollingService
                             $status = 'online';
                         }
 
-                        // Golden rule 2: Korelasi live dengan GenieACS TR-069
-                        // Jika CPE/modem berstatus online di ACS atau baru saja Inform dalam 2 jam terakhir, modem 100% online di jaringan optik!
-                        if ($status !== 'online') {
+                        // Golden rule 2: Korelasi live dengan GenieACS TR-069.
+                        // HANYA dipakai bila OLT TIDAK mengekspos status pasti ('unknown').
+                        // Jika OLT secara eksplisit menyatakan 'offline' (ada bukti status dari
+                        // CLI/SNMP), keputusan OLT bersifat final (PON precedence): status offline
+                        // TIDAK boleh ditimpa menjadi online hanya karena ada Inform ACS yang masih
+                        // tersimpan (last_inform) — penyebab ONU yang sudah dicabut tetap terbaca Online.
+                        if ($status === 'unknown') {
                             $acsActive = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
                                 ->where(function($q) use ($candidates, $macAddress) {
                                     $q->whereIn('serial_number', $candidates);
