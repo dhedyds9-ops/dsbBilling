@@ -120,9 +120,19 @@
                             Cut-off ({{ $cfgCutoffStartDay }}-{{ $cfgCutoffEndDay }})
                         </button>
                         <button type="button" wire:click="exportCsv"
+                            class="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium transition-colors">
+                            <span class="material-symbols-outlined notranslate" style="font-size:16px">description</span>
+                            CSV
+                        </button>
+                        <button type="button" wire:click="exportExcel"
                             class="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-lg text-xs font-semibold transition-colors">
-                            <span class="material-symbols-outlined notranslate" style="font-size:16px">download</span>
-                            CSV/Excel
+                            <span class="material-symbols-outlined notranslate" style="font-size:16px">table_view</span>
+                            Excel
+                        </button>
+                        <button type="button" wire:click="exportPdf"
+                            class="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-lg text-xs font-semibold transition-colors">
+                            <span class="material-symbols-outlined notranslate" style="font-size:16px">picture_as_pdf</span>
+                            PDF
                         </button>
                         <button type="button" onclick="window.print()"
                             class="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium transition-colors">

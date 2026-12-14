@@ -3,12 +3,15 @@
 namespace App\Livewire\Keuangan\BagiHasilReseller;
 
 use App\Enums\UserRole;
+use App\Exports\BagiHasilResellerExport;
 use App\Livewire\AdminComponent;
 use App\Models\Keuangan\ResellerSharingPeriod;
 use App\Services\Keuangan\ResellerProfitSharingService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
+use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class Index extends AdminComponent
@@ -624,6 +627,40 @@ class Index extends AdminComponent
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
+    }
+
+    public function exportExcel()
+    {
+        $calc = $this->calculation;
+        $filename = 'bagi-hasil-reseller-' . $this->startDate . '-sd-' . $this->endDate . '-' . now()->format('His') . '.xlsx';
+
+        return response()->streamDownload(function () use ($calc) {
+            echo Excel::raw(
+                new BagiHasilResellerExport($calc, $this->startDate, $this->endDate, $this->periodTitle),
+                \Maatwebsite\Excel\Excel::XLSX
+            );
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+        ]);
+    }
+
+    public function exportPdf()
+    {
+        $calc = $this->calculation;
+
+        $pdf = Pdf::loadView('exports.bagi-hasil-reseller-pdf', [
+            'calc' => $calc,
+            'startDate' => $this->startDate,
+            'endDate' => $this->endDate,
+            'periodTitle' => $this->periodTitle,
+            'monthlyCash' => $this->canViewMonthlyCash ? $this->monthlyCashSummary : null,
+            'officeLedger' => $this->canViewOfficeLedger ? $this->officeLedgerSummary : null,
+        ])->setPaper('a4', 'landscape');
+
+        return response()->streamDownload(function () use ($pdf) {
+            echo $pdf->output();
+        }, 'bagi-hasil-reseller-' . now()->format('YmdHis') . '.pdf');
     }
 
     #[Computed]
