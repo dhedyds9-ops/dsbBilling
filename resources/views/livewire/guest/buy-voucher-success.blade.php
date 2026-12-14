@@ -49,10 +49,10 @@
 
                 <div class="space-y-3">
                     <!-- Username -->
-                    <div class="bg-white dark:bg-slate-900/90 rounded-xl p-3 border border-slate-200/80 dark:border-slate-700 flex items-center justify-between">
-                        <div>
+                    <div class="bg-white dark:bg-slate-900/90 rounded-xl p-3 border border-slate-200/80 dark:border-slate-700 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
                             <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Username / Kode Voucher</p>
-                            <p class="text-lg font-black text-slate-900 dark:text-white tracking-widest font-mono select-all">{{ $voucherOrder->voucher_username }}</p>
+                            <p class="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-widest font-mono select-all break-all">{{ $voucherOrder->voucher_username }}</p>
                         </div>
                         <div x-data="{ copied: false }">
                             <button type="button" 
@@ -68,10 +68,10 @@
 
                     @if(!empty($voucherOrder->voucher_password))
                     <!-- Password -->
-                    <div class="bg-white dark:bg-slate-900/90 rounded-xl p-3 border border-slate-200/80 dark:border-slate-700 flex items-center justify-between">
-                        <div>
+                    <div class="bg-white dark:bg-slate-900/90 rounded-xl p-3 border border-slate-200/80 dark:border-slate-700 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
                             <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Password / Sandi</p>
-                            <p class="text-lg font-black text-slate-900 dark:white tracking-widest font-mono select-all">{{ $voucherOrder->voucher_password }}</p>
+                            <p class="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-widest font-mono select-all break-all">{{ $voucherOrder->voucher_password }}</p>
                         </div>
                         <div x-data="{ copied: false }">
                             <button type="button" 
@@ -87,7 +87,7 @@
                     @endif
                 </div>
 
-                <div class="mt-4 pt-3 border-t border-slate-200/60 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
+                <div class="mt-4 pt-3 border-t border-slate-200/60 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
                     <span>No. WhatsApp: {{ $voucherOrder->wa_number }}</span>
                     <span>Rp {{ number_format($voucherOrder->total_amount, 0, ',', '.') }}</span>
                 </div>

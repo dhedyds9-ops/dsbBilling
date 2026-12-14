@@ -18,11 +18,11 @@
     @endphp
 
     <!-- Header Section -->
-    <div class="text-center mb-6">
+    <div class="text-center mb-5 sm:mb-6">
         <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 text-white shadow-lg shadow-cyan-500/25 mb-3">
             <span class="material-symbols-outlined text-[24px]">wifi</span>
         </div>
-        <h2 class="text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">
+        <h2 class="text-xl sm:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">
             Konfirmasi Pembelian
         </h2>
         <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -48,25 +48,25 @@
             <div class="absolute -right-6 -bottom-6 w-28 h-28 bg-cyan-400/10 dark:bg-cyan-400/5 rounded-full blur-xl pointer-events-none"></div>
 
             <div class="flex items-start justify-between gap-3 mb-3">
-                <div>
+                <div class="min-w-0">
                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 mb-1.5">
                         <span class="w-1.5 h-1.5 rounded-full bg-cyan-500 animate-pulse"></span>
                         Paket Pilihan
                     </span>
-                    <h3 class="text-base font-bold text-slate-900 dark:text-slate-100 leading-snug">
+                    <h3 class="text-base font-bold text-slate-900 dark:text-slate-100 leading-snug break-words">
                         {{ $serviceProfile->name }}
                     </h3>
                 </div>
                 <div class="text-right shrink-0">
                     <span class="text-xs text-slate-400 dark:text-slate-500 block">Total Bayar</span>
-                    <span class="text-lg font-black text-cyan-600 dark:text-cyan-400 font-mono">
+                    <span class="text-base sm:text-lg font-black text-cyan-600 dark:text-cyan-400 font-mono">
                         Rp {{ number_format($serviceProfile->base_price, 0, ',', '.') }}
                     </span>
                 </div>
             </div>
 
             <!-- Features Grid -->
-            <div class="grid grid-cols-2 gap-2 pt-3 border-t border-slate-200/60 dark:border-slate-700/60 text-xs">
+            <div class="grid grid-cols-2 gap-x-3 gap-y-2 pt-3 border-t border-slate-200/60 dark:border-slate-700/60 text-xs">
                 <div class="flex items-center gap-2 text-slate-600 dark:text-slate-300">
                     <span class="material-symbols-outlined text-[16px] text-cyan-600 dark:text-cyan-400">schedule</span>
                     <span>Durasi: <strong class="text-slate-800 dark:text-slate-100">{{ $durationText }}</strong></span>
@@ -151,7 +151,7 @@
         <div class="pt-2">
             <button type="submit" 
                 @if(empty($availableGateways)) disabled @endif
-                class="w-full relative py-3.5 px-6 rounded-xl text-base font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/30 active:scale-[0.99] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
+                class="w-full relative py-3.5 px-4 sm:px-6 rounded-xl text-sm sm:text-base font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/30 active:scale-[0.99] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
                 wire:loading.attr="disabled">
                 <span wire:loading.remove wire:target="checkout" class="flex items-center justify-center gap-2 w-full">
                     <span class="material-symbols-outlined text-[20px]">payments</span>
@@ -171,7 +171,7 @@
     
     <!-- Trust Badges & Guarantees -->
     <div class="mt-6 pt-5 border-t border-slate-200/80 dark:border-slate-700/80">
-        <div class="flex items-center justify-center gap-6 text-[11px] text-slate-500 dark:text-slate-400">
+        <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:gap-x-6 text-[11px] text-slate-500 dark:text-slate-400">
             <div class="flex items-center gap-1.5">
                 <span class="material-symbols-outlined text-[16px] text-emerald-500">lock</span>
                 <span>Enkripsi 256-bit</span>
