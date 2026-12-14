@@ -183,6 +183,11 @@
                 </div>
             </div>
 
+            @php
+                $periodExpenses = $calc['expenses_period'] ?? array_values(array_filter($calc['expenses'], fn ($e) => ($e['expense_group'] ?? 'period') === 'period'));
+                $mgmtExpenses = $calc['expenses_management'] ?? array_values(array_filter($calc['expenses'], fn ($e) => ($e['expense_group'] ?? 'period') === 'management'));
+            @endphp
+
             {{-- SECTION 1: PENDAPATAN (+) MEMBER DAN VOUCHER PER RESELLER --}}
             <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm">
                 <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 flex flex-wrap items-center justify-between gap-2">
@@ -293,7 +298,7 @@
                             3. Pengeluaran (-) Per Periode
                         </h3>
                         <p class="text-xs text-slate-500 dark:text-slate-400">
-                            Daftar beban bersama (ISP, Gaji Karyawan, Setoran Kas Bulanan) s/d {{ \Carbon\Carbon::parse($calc['expense_window_end'] ?? $endDate)->format('d M Y') }}
+                            Beban bersama per periode: Pembayaran ISP, Manajemen (otomatis {{ $pct($calc['settings']['management_percent'] ?? 0) }} dari Omzet Kotor) &amp; Pembayaran Lainnya s/d {{ \Carbon\Carbon::parse($calc['expense_window_end'] ?? $endDate)->format('d M Y') }}
                         </p>
                     </div>
                     <div class="overflow-x-auto flex-1">
@@ -311,20 +316,20 @@
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 dark:divide-slate-700/60">
-                                @forelse ($calc['expenses'] as $i => $exp)
+                                @forelse ($periodExpenses as $i => $exp)
                                     <tr class="hover:bg-slate-50/60 dark:hover:bg-slate-700/20">
                                         <td class="px-3 py-2.5 text-slate-500">{{ $i + 1 }}</td>
                                         <td class="px-3 py-2.5 font-semibold text-slate-800 dark:text-slate-100">
                                             {{ $exp['category'] }}
+                                            @if (($exp['expense_role'] ?? 'general') === 'management')
+                                                <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">Manajemen</span>
+                                            @elseif (($exp['expense_role'] ?? 'general') === 'isp')
+                                                <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">ISP</span>
+                                            @endif
                                             @if ($exp['source_type'] === 'expense_table')
                                                 <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">Pengeluaran</span>
-                                            @elseif ($exp['source_type'] === 'payroll_table')
-                                                <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Gaji</span>
                                             @elseif ($exp['source_type'] === 'percent_rule')
                                                 <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">%</span>
-                                            @endif
-                                            @if (($exp['expense_role'] ?? 'general') === 'kas_bulanan')
-                                                <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Kas Bulanan</span>
                                             @endif
                                         </td>
                                         <td class="px-3 py-2.5 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
@@ -353,8 +358,8 @@
                             </tbody>
                             <tfoot class="bg-slate-100/80 dark:bg-slate-900/70 border-t-2 border-slate-300 dark:border-slate-600 font-bold text-sm">
                                 <tr>
-                                    <td class="px-3 py-3" colspan="3">TOTAL PENGELUARAN</td>
-                                    <td class="px-3 py-3 text-right font-mono text-rose-700 dark:text-rose-300">{{ $fmt($calc['totals']['total_expense']) }}</td>
+                                    <td class="px-3 py-3" colspan="3">TOTAL PENGELUARAN PERIODE</td>
+                                    <td class="px-3 py-3 text-right font-mono text-rose-700 dark:text-rose-300">{{ $fmt($calc['totals']['total_expense_period'] ?? 0) }}</td>
                                     <td colspan="{{ $this->isManager ? 2 : 1 }}"></td>
                                 </tr>
                             </tfoot>
@@ -367,10 +372,9 @@
                                 <label class="block text-[11px] font-medium text-slate-500 mb-1">Jenis Pos</label>
                                 <select wire:model="expRole"
                                     class="w-full px-2 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
-                                    <option value="general">Umum / Lainnya</option>
                                     <option value="isp">Pembayaran ISP</option>
-                                    <option value="kas_bulanan">Setoran Kas Bulanan</option>
-                                    <option value="payroll">Gaji Karyawan / Teknisi</option>
+                                    <option value="management">Manajemen</option>
+                                    <option value="general">Pembayaran Lainnya</option>
                                 </select>
                             </div>
                             <div class="sm:col-span-3">
@@ -404,6 +408,128 @@
                         </form>
                     @endif
                 </div>
+            </div>
+
+            {{-- SECTION 3B: PENGELUARAN MANAJEMEN --}}
+            <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm">
+                @php
+                    $mgRoleLabels = [
+                        'payroll' => 'Gaji Karyawan',
+                        'bps' => 'Bayar BPS',
+                        'server' => 'Bayar Server',
+                        'kas_bulanan' => 'Stor Kas Bulanan',
+                        'management_other' => 'Lainnya',
+                    ];
+                @endphp
+                <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40">
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wide">
+                        3B. Pengeluaran Manajemen
+                    </h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">
+                        Beban manajemen internal (Gaji Karyawan, Bayar BPS, Bayar Server, Stor Kas Bulanan, Lainnya). Tetap dibebankan proporsional ke bagi hasil Reseller.
+                    </p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-slate-50 dark:bg-slate-900/60 text-xs uppercase text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+                            <tr>
+                                <th class="px-3 py-2.5 text-left w-10">No</th>
+                                <th class="px-3 py-2.5 text-left">Jenis Pos</th>
+                                <th class="px-3 py-2.5 text-left">Tgl</th>
+                                <th class="px-3 py-2.5 text-right">Jumlah</th>
+                                <th class="px-3 py-2.5 text-left">Keterangan</th>
+                                @if ($this->isManager)
+                                    <th class="print:hidden px-3 py-2.5 text-center w-10"></th>
+                                @endif
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-700/60">
+                            @forelse ($mgmtExpenses as $i => $exp)
+                                <tr class="hover:bg-slate-50/60 dark:hover:bg-slate-700/20">
+                                    <td class="px-3 py-2.5 text-slate-500">{{ $i + 1 }}</td>
+                                    <td class="px-3 py-2.5 font-semibold text-slate-800 dark:text-slate-100">
+                                        {{ $exp['category'] }}
+                                        <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                                            {{ $mgRoleLabels[$exp['expense_role'] ?? 'management_other'] ?? 'Lainnya' }}
+                                        </span>
+                                    </td>
+                                    <td class="px-3 py-2.5 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                        {{ $exp['expense_date'] ? \Carbon\Carbon::parse($exp['expense_date'])->format('d/m/Y') : '-' }}
+                                    </td>
+                                    <td class="px-3 py-2.5 text-right font-mono text-rose-700 dark:text-rose-300">{{ $fmt($exp['amount']) }}</td>
+                                    <td class="px-3 py-2.5 text-xs text-slate-500 dark:text-slate-400">{{ $exp['notes'] ?: '-' }}</td>
+                                    @if ($this->isManager)
+                                        <td class="print:hidden px-3 py-2.5 text-center">
+                                            @if (!empty($exp['editable']) && !empty($exp['id']))
+                                                <button type="button" wire:click="removeManualExpense({{ $exp['id'] }})"
+                                                    class="text-rose-500 hover:text-rose-700" title="Hapus item">
+                                                    <span class="material-symbols-outlined notranslate" style="font-size:17px">delete</span>
+                                                </button>
+                                            @endif
+                                        </td>
+                                    @endif
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="{{ $this->isManager ? 6 : 5 }}" class="px-4 py-5 text-center text-xs text-slate-500 dark:text-slate-400">
+                                        Belum ada pengeluaran manajemen pada periode ini.
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                        <tfoot class="bg-slate-100/80 dark:bg-slate-900/70 border-t-2 border-slate-300 dark:border-slate-600 font-bold text-sm">
+                            <tr>
+                                <td class="px-3 py-3" colspan="3">TOTAL PENGELUARAN MANAJEMEN</td>
+                                <td class="px-3 py-3 text-right font-mono text-rose-700 dark:text-rose-300">{{ $fmt($calc['totals']['total_expense_management'] ?? 0) }}</td>
+                                <td colspan="{{ $this->isManager ? 2 : 1 }}"></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                @if ($this->isManager)
+                    <form wire:submit.prevent="addManagementExpense" class="print:hidden p-3 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                        <div class="sm:col-span-3">
+                            <label class="block text-[11px] font-medium text-slate-500 mb-1">Jenis Pos</label>
+                            <select wire:model="mgPos"
+                                class="w-full px-2 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                                <option value="payroll">Gaji Karyawan</option>
+                                <option value="bps">Bayar BPS</option>
+                                <option value="server">Bayar Server</option>
+                                <option value="kas_bulanan">Stor Kas Bulanan</option>
+                                <option value="management_other">Lainnya</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-3">
+                            <label class="block text-[11px] font-medium text-slate-500 mb-1">Kategori / Pos</label>
+                            <input type="text" wire:model="mgCategory" placeholder="Misal: Gaji Teknisi Desember"
+                                class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-[11px] font-medium text-slate-500 mb-1">Tanggal</label>
+                            <input type="date" wire:model="mgDate"
+                                class="w-full px-2 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-[11px] font-medium text-slate-500 mb-1">Jumlah (Rp)</label>
+                            <input type="number" step="any" min="0" wire:model="mgAmount" placeholder="5000000"
+                                class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <button type="submit"
+                                class="w-full inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors">
+                                <span class="material-symbols-outlined notranslate" style="font-size:15px">add</span>
+                                Tambah
+                            </button>
+                        </div>
+                        <div class="sm:col-span-12">
+                            <input type="text" wire:model="mgNotes" placeholder="Keterangan (opsional)"
+                                class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 dark:text-slate-100">
+                        </div>
+                        @error('mgCategory') <p class="sm:col-span-12 text-xs text-rose-600">{{ $message }}</p> @enderror
+                        @error('mgAmount') <p class="sm:col-span-12 text-xs text-rose-600">{{ $message }}</p> @enderror
+                    </form>
+                @endif
             </div>
 
             {{-- SECTION 4: SUB TOTAL PENDAPATAN DAN PENGELUARAN --}}
@@ -821,6 +947,12 @@
                             <option value="net_setoran">Net Setoran (Setelah Komisi Reseller)</option>
                             <option value="gross">Omzet Kotor (Sebelum Komisi Reseller)</option>
                         </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase mb-1">Persen Manajemen (%)</label>
+                        <input type="number" step="0.01" min="0" max="100" wire:model="cfgManagementPercent"
+                            class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-sm bg-slate-50 dark:bg-slate-900 dark:text-slate-100">
+                        <p class="text-[11px] text-slate-400 mt-1">Beban Manajemen otomatis dari Omzet Kotor (default 10%)</p>
                     </div>
 
                     <div>

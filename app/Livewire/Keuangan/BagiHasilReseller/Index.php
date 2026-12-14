@@ -30,6 +30,13 @@ class Index extends AdminComponent
     public $expAmount = '';
     public string $expNotes = '';
 
+    // Manual management expense inline form (Gaji, BPS, Server, Kas Bulanan, dll)
+    public string $mgPos = 'payroll';
+    public string $mgCategory = '';
+    public string $mgDate = '';
+    public $mgAmount = '';
+    public string $mgNotes = '';
+
     // Kas Bulanan manual ledger form
     public string $mcEntryType = 'expense';
     public string $mcEntryDate = '';
@@ -67,6 +74,7 @@ class Index extends AdminComponent
     public bool $cfgShowOfficeLedgerToReseller = false;
     public array $cfgCustomPercents = [];
     public array $cfgDeductionRules = [];
+    public float $cfgManagementPercent = 10.0;
 
     protected ResellerProfitSharingService $sharingService;
 
@@ -116,6 +124,7 @@ class Index extends AdminComponent
         $this->startDate = $defaultStart;
         $this->endDate = $defaultEnd;
         $this->expDate = $defaultEnd;
+        $this->mgDate = $defaultEnd;
         $this->mcEntryDate = now()->toDateString();
         $this->ofEntryDate = now()->toDateString();
         $this->periodTitle = $this->formatPeriodLabel($defaultStart, $defaultEnd);
@@ -156,6 +165,7 @@ class Index extends AdminComponent
         $this->cfgShowMonthlyCashToReseller = (bool) ($settings['show_monthly_cash_to_reseller'] ?? false);
         $this->cfgShowOfficeLedgerToReseller = (bool) ($settings['show_office_ledger_to_reseller'] ?? false);
         $this->cfgDeductionRules = array_values((array) $settings['deduction_rules']);
+        $this->cfgManagementPercent = (float) ($settings['management_percent'] ?? 10);
 
         $eligible = $this->sharingService->getEligibleResellers();
         $savedPercents = (array) $settings['custom_percents'];
@@ -190,6 +200,7 @@ class Index extends AdminComponent
         if ($this->startDate && $this->endDate) {
             $this->periodTitle = $this->formatPeriodLabel($this->startDate, $this->endDate);
             $this->expDate = $this->endDate;
+            $this->mgDate = $this->endDate;
         }
     }
 
@@ -213,6 +224,7 @@ class Index extends AdminComponent
         $this->startDate = $defaultStart;
         $this->endDate = $defaultEnd;
         $this->expDate = $defaultEnd;
+        $this->mgDate = $defaultEnd;
         $this->mcEntryDate = now()->toDateString();
         $this->ofEntryDate = now()->toDateString();
         $this->periodTitle = $this->formatPeriodLabel($defaultStart, $defaultEnd);
@@ -236,7 +248,7 @@ class Index extends AdminComponent
 
         $this->validate([
             'expCategory' => 'required|string|max:120',
-            'expRole' => 'required|in:general,isp,kas_bulanan,payroll',
+            'expRole' => 'required|in:general,isp,management',
             'expDate' => 'nullable|date',
             'expAmount' => 'required|numeric|min:0',
             'expNotes' => 'nullable|string|max:255',
@@ -259,6 +271,39 @@ class Index extends AdminComponent
         $this->expDate = $this->endDate;
         unset($this->calculation);
         $this->dispatch('notify', type: 'success', message: 'Item pengeluaran ditambahkan.');
+    }
+
+    public function addManagementExpense(): void
+    {
+        if (!$this->canManageSettings()) {
+            abort(403);
+        }
+
+        $this->validate([
+            'mgPos' => 'required|in:payroll,bps,server,kas_bulanan,management_other',
+            'mgCategory' => 'required|string|max:120',
+            'mgDate' => 'nullable|date',
+            'mgAmount' => 'required|numeric|min:0',
+            'mgNotes' => 'nullable|string|max:255',
+        ], [
+            'mgCategory.required' => 'Kategori pengeluaran manajemen wajib diisi.',
+            'mgAmount.required' => 'Jumlah pengeluaran wajib diisi.',
+            'mgAmount.min' => 'Jumlah tidak boleh negatif.',
+        ]);
+
+        $this->sharingService->addManualExpense($this->startDate, $this->endDate, [
+            'category' => $this->mgCategory,
+            'expense_role' => $this->mgPos,
+            'expense_date' => $this->mgDate ?: $this->endDate,
+            'amount' => $this->mgAmount,
+            'notes' => $this->mgNotes,
+        ], (int) Auth::id());
+
+        $this->reset(['mgCategory', 'mgAmount', 'mgNotes']);
+        $this->mgPos = 'payroll';
+        $this->mgDate = $this->endDate;
+        unset($this->calculation);
+        $this->dispatch('notify', type: 'success', message: 'Pengeluaran Manajemen ditambahkan.');
     }
 
     public function addMonthlyCashEntry(): void
@@ -382,6 +427,7 @@ class Index extends AdminComponent
             'cfgExpenseSource' => 'required|in:manual_and_approved,manual_only,approved_only',
             'cfgRoundingMode' => 'required|in:largest_remainder,standard_round',
             'cfgOfficeLabel' => 'nullable|string|max:60',
+            'cfgManagementPercent' => 'required|numeric|min:0|max:100',
         ]);
 
         $this->sharingService->saveSettings([
@@ -404,6 +450,7 @@ class Index extends AdminComponent
             'show_office_ledger_to_reseller' => $this->cfgShowOfficeLedgerToReseller,
             'custom_percents' => $this->cfgCustomPercents,
             'deduction_rules' => $this->cfgDeductionRules,
+            'management_percent' => $this->cfgManagementPercent,
         ]);
 
         $this->loadConfigFromService();
@@ -510,7 +557,7 @@ class Index extends AdminComponent
 
             fputcsv($out, ['PENGELUARAN (-) PER PERIODE']);
             fputcsv($out, ['No', 'Kategori', 'Tanggal', 'Jumlah', 'Keterangan']);
-            foreach ($calc['expenses'] as $i => $exp) {
+            foreach (($calc['expenses_period'] ?? []) as $i => $exp) {
                 fputcsv($out, [
                     $i + 1,
                     $exp['category'],
@@ -519,6 +566,21 @@ class Index extends AdminComponent
                     $exp['notes'] ?? '',
                 ]);
             }
+            fputcsv($out, ['', 'TOTAL PENGELUARAN PERIODE', '', $calc['totals']['total_expense_period'] ?? 0, '']);
+            fputcsv($out, []);
+
+            fputcsv($out, ['PENGELUARAN MANAJEMEN']);
+            fputcsv($out, ['No', 'Kategori', 'Tanggal', 'Jumlah', 'Keterangan']);
+            foreach (($calc['expenses_management'] ?? []) as $i => $exp) {
+                fputcsv($out, [
+                    $i + 1,
+                    $exp['category'],
+                    $exp['expense_date'] ?? '-',
+                    $exp['amount'],
+                    $exp['notes'] ?? '',
+                ]);
+            }
+            fputcsv($out, ['', 'TOTAL PENGELUARAN MANAJEMEN', '', $calc['totals']['total_expense_management'] ?? 0, '']);
             fputcsv($out, ['', 'TOTAL PENGELUARAN', '', $calc['totals']['total_expense'], '']);
             fputcsv($out, []);
 

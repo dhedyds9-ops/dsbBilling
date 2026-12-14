@@ -61,6 +61,7 @@ class ResellerProfitSharingService
             'show_office_ledger_to_reseller' => (bool) Setting::getValue(self::PREFIX . '.show_office_ledger_to_reseller', false),
             'custom_percents' => (array) Setting::getValue(self::PREFIX . '.custom_percents', []),
             'deduction_rules' => array_values((array) Setting::getValue(self::PREFIX . '.deduction_rules', [])),
+            'management_percent' => max(0.0, min(100.0, (float) Setting::getValue(self::PREFIX . '.management_percent', 10))),
         ];
     }
 
@@ -197,6 +198,7 @@ class ResellerProfitSharingService
             self::PREFIX . '.show_office_ledger_to_reseller' => (bool) ($input['show_office_ledger_to_reseller'] ?? false),
             self::PREFIX . '.custom_percents' => $cleanPercents,
             self::PREFIX . '.deduction_rules' => $cleanRules,
+            self::PREFIX . '.management_percent' => max(0.0, min(100.0, round((float) ($input['management_percent'] ?? 10), 2))),
         ];
 
         foreach ($payload as $key => $value) {
@@ -380,11 +382,15 @@ class ResellerProfitSharingService
             'settings' => $settings,
             'rows' => $distributed,
             'expenses' => $expenseBundle['items'],
+            'expenses_period' => array_values(array_filter($expenseBundle['items'], fn ($e) => ($e['expense_group'] ?? 'period') === 'period')),
+            'expenses_management' => array_values(array_filter($expenseBundle['items'], fn ($e) => ($e['expense_group'] ?? 'period') === 'management')),
             'totals' => [
                 'member_revenue' => round($totalMemberRevenue, 2),
                 'voucher_revenue' => round($totalVoucherRevenue, 2),
                 'total_revenue' => round($totalRevenue, 2),
                 'total_expense' => round($totalExpense, 2),
+                'total_expense_period' => round((float) ($expenseBundle['period_total'] ?? 0), 2),
+                'total_expense_management' => round((float) ($expenseBundle['management_total'] ?? 0), 2),
                 'total_expense_distributed' => round($totalExpenseDistributed, 2),
                 'total_net' => round($totalNet, 2),
                 'total_share_percent' => round($totalSharePercent, 2),
@@ -607,6 +613,16 @@ class ResellerProfitSharingService
         return null;
     }
 
+    /**
+     * Classify an expense role into the "period" (shared per-period burden) or "management" group.
+     */
+    protected function expenseGroupForRole(string $role): string
+    {
+        return in_array($role, ['payroll', 'bps', 'server', 'kas_bulanan', 'management_other'], true)
+            ? 'management'
+            : 'period';
+    }
+
     protected function collectExpenses(string $startDate, string $endDate, float $totalRevenue, array $settings): array
     {
         $source = $settings['expense_source'] ?? 'manual_and_approved';
@@ -616,6 +632,27 @@ class ResellerProfitSharingService
 
         $items = [];
         $totalExpense = 0.0;
+
+        // Automatic "Manajemen" burden = management_percent% of Gross Revenue (Omzet Kotor)
+        $managementPercent = max(0.0, min(100.0, (float) ($settings['management_percent'] ?? 0)));
+        if ($managementPercent > 0 && $totalRevenue > 0) {
+            $mgmtAmount = round($totalRevenue * ($managementPercent / 100), 0);
+            $mgmtLabel = rtrim(rtrim(number_format($managementPercent, 2, ',', '.'), '0'), ',');
+            $totalExpense += $mgmtAmount;
+            $items[] = [
+                'id' => null,
+                'source_expense_id' => null,
+                'source_ref_id' => null,
+                'category' => 'Manajemen (' . $mgmtLabel . '%)',
+                'expense_role' => 'management',
+                'expense_group' => 'period',
+                'expense_date' => $endDate,
+                'amount' => $mgmtAmount,
+                'notes' => 'Otomatis ' . $mgmtLabel . '% dari Omzet Kotor',
+                'source_type' => 'auto_management',
+                'editable' => false,
+            ];
+        }
 
         if (in_array($source, ['manual_only', 'manual_and_approved'], true)) {
             $manualItems = ResellerSharingExpense::whereNull('period_id')
@@ -627,11 +664,13 @@ class ResellerProfitSharingService
 
             foreach ($manualItems as $item) {
                 $amt = round((float) $item->amount, 2);
+                $role = $item->expense_role ?? 'general';
                 $totalExpense += $amt;
                 $items[] = [
                     'id' => $item->id,
                     'category' => $item->category,
-                    'expense_role' => $item->expense_role ?? 'general',
+                    'expense_role' => $role,
+                    'expense_group' => $this->expenseGroupForRole($role),
                     'expense_date' => $item->expense_date ? $item->expense_date->format('Y-m-d') : null,
                     'amount' => $amt,
                     'notes' => $item->notes,
@@ -666,6 +705,8 @@ class ResellerProfitSharingService
                     'isp_tools', 'isp' => 'isp',
                     'pegawai', 'gaji', 'payroll' => 'payroll',
                     'kas_bulanan' => 'kas_bulanan',
+                    'bps' => 'bps',
+                    'server' => 'server',
                     default => 'general',
                 };
                 $items[] = [
@@ -674,6 +715,7 @@ class ResellerProfitSharingService
                     'source_ref_id' => $exp->id,
                     'category' => $exp->category,
                     'expense_role' => $role,
+                    'expense_group' => $this->expenseGroupForRole($role),
                     'expense_date' => $exp->expense_date ? $exp->expense_date->format('Y-m-d') : null,
                     'amount' => $amt,
                     'notes' => $exp->description ?: $exp->code,
@@ -716,6 +758,7 @@ class ResellerProfitSharingService
                     'source_ref_id' => $payroll->id,
                     'category' => 'GAJI: ' . $empName,
                     'expense_role' => 'payroll',
+                    'expense_group' => 'management',
                     'expense_date' => $payDate ? $payDate->format('Y-m-d') : $endDate,
                     'amount' => $amt,
                     'notes' => $payroll->notes ?: ('Gaji periode ' . $payroll->period_month . '/' . $payroll->period_year),
@@ -742,6 +785,7 @@ class ResellerProfitSharingService
                 'source_ref_id' => null,
                 'category' => ($rule['name'] ?? 'Potongan') . ' (' . rtrim(rtrim(number_format($pct, 2, ',', '.'), '0'), ',') . '%)',
                 'expense_role' => 'percent_rule',
+                'expense_group' => 'period',
                 'expense_date' => $endDate,
                 'amount' => $amt,
                 'notes' => 'Otomatis ' . $pct . '% dari Total Pendapatan',
@@ -750,9 +794,21 @@ class ResellerProfitSharingService
             ];
         }
 
+        $periodTotal = 0.0;
+        $managementTotal = 0.0;
+        foreach ($items as $item) {
+            if (($item['expense_group'] ?? 'period') === 'management') {
+                $managementTotal += (float) $item['amount'];
+            } else {
+                $periodTotal += (float) $item['amount'];
+            }
+        }
+
         return [
             'items' => $items,
             'total_expense' => round($totalExpense, 2),
+            'period_total' => round($periodTotal, 2),
+            'management_total' => round($managementTotal, 2),
             'window_end' => $windowEnd,
         ];
     }
@@ -839,7 +895,7 @@ class ResellerProfitSharingService
 
     public function addManualExpense(string $startDate, string $endDate, array $data, int $userId): ResellerSharingExpense
     {
-        $role = in_array(($data['expense_role'] ?? 'general'), ['general', 'isp', 'kas_bulanan', 'payroll'], true)
+        $role = in_array(($data['expense_role'] ?? 'general'), ['general', 'isp', 'management', 'payroll', 'bps', 'server', 'kas_bulanan', 'management_other'], true)
             ? ($data['expense_role'] ?? 'general')
             : 'general';
 
