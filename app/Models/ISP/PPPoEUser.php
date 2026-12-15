@@ -111,6 +111,34 @@ class PPPoEUser extends Model
                 }
             }
         });
+
+        static::deleted(function ($model) {
+            // SSOT cascade: menghapus user PPPoE (halaman ISP, bulk, maupun reseller)
+            // otomatis menonaktifkan layanan pelanggan terkait dengan soft delete
+            // CustomerService. Customer & tagihan tetap utuh.
+            if ($model->isForceDeleting() || empty($model->customer_service_id)) {
+                return;
+            }
+            $cs = \App\Models\Customer\CustomerService::withoutGlobalScopes()
+                ->find($model->customer_service_id);
+            if ($cs && !$cs->trashed()) {
+                $cs->delete();
+            }
+        });
+
+        static::restoring(function ($model) {
+            // Simetri cascade: pulihkan layanan pelanggan bila ikut terhapus bersama
+            // user ini. Memakai query builder (bukan $cs->restore()) agar tidak
+            // rekursi dengan CustomerService::restoring yang memulihkan user ISP.
+            if (empty($model->customer_service_id)) {
+                return;
+            }
+            \App\Models\Customer\CustomerService::withoutGlobalScopes()
+                ->withTrashed()
+                ->where('id', $model->customer_service_id)
+                ->whereNotNull('deleted_at')
+                ->update(['deleted_at' => null]);
+        });
     }
 
     public const SESSION_FRESH_MINUTES = 10;

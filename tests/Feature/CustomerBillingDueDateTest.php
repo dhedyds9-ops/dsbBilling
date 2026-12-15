@@ -1395,4 +1395,122 @@ class CustomerBillingDueDateTest extends TestCase
         $this->assertNotNull($firstItem);
         $this->assertEqualsWithDelta(200000, (float) $firstItem->unit_price, 0.01);
     }
+
+    public function test_26_deleting_pppoe_user_cascades_soft_delete_to_customer_service(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        $customer = Customer::create([
+            'name' => 'Pelanggan Cascade PPPoE',
+            'phone' => '081234567850',
+            'branch_id' => $this->branch1->id,
+            'status' => 'active',
+        ]);
+
+        $cs = CustomerService::create([
+            'customer_id' => $customer->id,
+            'service_profile_id' => $this->pppoeProfile->id,
+            'username' => 'cascade_pppoe_' . Str::random(4),
+            'password' => 'secret',
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        $pppoe = PPPoEUser::create([
+            'uuid' => (string) Str::uuid(),
+            'username' => $cs->username,
+            'password' => 'secret',
+            'customer_service_id' => $cs->id,
+            'service_profile_id' => $this->pppoeProfile->id,
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        $pppoe->delete();
+
+        // Menghapus user PPPoE otomatis menonaktifkan (soft delete) layanan pelanggan.
+        $this->assertSoftDeleted('pppoe_users', ['id' => $pppoe->id]);
+        $this->assertSoftDeleted('customer_services', ['id' => $cs->id]);
+        // Customer tetap utuh (tidak ikut terhapus).
+        $this->assertDatabaseHas('customers', ['id' => $customer->id, 'deleted_at' => null]);
+
+        // Restore user memulihkan layanan pelanggan (simetri cascade).
+        $pppoe->restore();
+        $this->assertDatabaseHas('customer_services', ['id' => $cs->id, 'deleted_at' => null]);
+    }
+
+    public function test_27_deleting_hotspot_user_cascades_soft_delete_to_customer_service(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        $customer = Customer::create([
+            'name' => 'Pelanggan Cascade Hotspot',
+            'phone' => '081234567851',
+            'branch_id' => $this->branch1->id,
+            'status' => 'active',
+        ]);
+
+        $cs = CustomerService::create([
+            'customer_id' => $customer->id,
+            'service_profile_id' => $this->hotspotProfile->id,
+            'username' => 'cascade_hs_' . Str::random(4),
+            'password' => 'secret',
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        $hotspot = HotspotUser::create([
+            'uuid' => (string) Str::uuid(),
+            'username' => $cs->username,
+            'password' => 'secret',
+            'customer_service_id' => $cs->id,
+            'service_profile_id' => $this->hotspotProfile->id,
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        $hotspot->delete();
+
+        $this->assertSoftDeleted('hotspot_users', ['id' => $hotspot->id]);
+        $this->assertSoftDeleted('customer_services', ['id' => $cs->id]);
+        $this->assertDatabaseHas('customers', ['id' => $customer->id, 'deleted_at' => null]);
+    }
+
+    public function test_28_deleting_customer_still_cascades_without_recursion(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        $customer = Customer::create([
+            'name' => 'Pelanggan Cascade Customer',
+            'phone' => '081234567852',
+            'branch_id' => $this->branch1->id,
+            'status' => 'active',
+        ]);
+
+        $cs = CustomerService::create([
+            'customer_id' => $customer->id,
+            'service_profile_id' => $this->pppoeProfile->id,
+            'username' => 'cascade_cust_' . Str::random(4),
+            'password' => 'secret',
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        $pppoe = PPPoEUser::create([
+            'uuid' => (string) Str::uuid(),
+            'username' => $cs->username,
+            'password' => 'secret',
+            'customer_service_id' => $cs->id,
+            'service_profile_id' => $this->pppoeProfile->id,
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        // Cascade Customer -> CustomerService -> PPPoEUser tanpa rekursi tak berujung.
+        $customer->delete();
+
+        $this->assertSoftDeleted('customers', ['id' => $customer->id]);
+        $this->assertSoftDeleted('customer_services', ['id' => $cs->id]);
+        $this->assertSoftDeleted('pppoe_users', ['id' => $pppoe->id]);
+    }
 }
