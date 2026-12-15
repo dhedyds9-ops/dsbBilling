@@ -321,7 +321,67 @@ class Index extends BaseEnterpriseList
 
     public function submitGantiPaket(): void
     {
-        session()->flash('success', 'Ganti paket berhasil dicatat (demo).');
+        $this->validate([
+            'formParams.package_id' => 'required|exists:service_profiles,id',
+        ], [
+            'formParams.package_id.required' => 'Paket baru wajib dipilih.',
+            'formParams.package_id.exists' => 'Paket yang dipilih tidak valid.',
+        ]);
+
+        try {
+            $svc = app(IsolirService::class);
+            $parsed = $svc->parseDisplayId($this->selectedUser['id'] ?? '');
+            if (!$parsed || !$parsed[0]) {
+                throw new \Exception('Data pelanggan tidak valid.');
+            }
+
+            [$type, $realId] = $parsed;
+            $packageId = (int) $this->formParams['package_id'];
+
+            $user = $type === 'pppoe'
+                ? \App\Models\ISP\PPPoEUser::find($realId)
+                : \App\Models\ISP\HotspotUser::find($realId);
+
+            if (!$user) {
+                throw new \Exception('Pelanggan tidak ditemukan.');
+            }
+
+            $customerService = $user->customerService;
+            if (!$customerService) {
+                throw new \Exception('Layanan pelanggan tidak ditemukan.');
+            }
+
+            $userId = Auth::id() ?? 1;
+
+            // 1. Ganti paket pada perangkat layanan (PPPoE / Hotspot).
+            $user->update([
+                'service_profile_id' => $packageId,
+                'updated_by' => $userId,
+            ]);
+
+            // 2. Ganti paket pada CustomerService (SSOT atribut layanan).
+            $attrs = is_array($customerService->attributes) ? $customerService->attributes : [];
+            $notes = trim((string) ($this->formParams['notes'] ?? ''));
+            if ($notes !== '') {
+                $attrs['notes'] = $notes;
+            }
+            $customerService->update([
+                'service_profile_id' => $packageId,
+                'attributes' => $attrs,
+                'updated_by' => $userId,
+            ]);
+
+            // 3. SSOT billing: sinkronkan harga langganan + invoice periode berjalan
+            //    yang belum lunas agar ikut mengikuti paket baru.
+            app(\App\Services\Billing\ServiceBillingProvisioner::class)
+                ->syncSubscriptionPrice($customerService->fresh());
+
+            session()->flash('success', 'Paket berhasil diganti. Tagihan periode berjalan yang belum lunas telah disesuaikan ke paket baru.');
+            $this->loadSummary();
+        } catch (\Exception $e) {
+            session()->flash('error', 'Gagal: ' . $e->getMessage());
+        }
+
         $this->closeModals();
     }
 

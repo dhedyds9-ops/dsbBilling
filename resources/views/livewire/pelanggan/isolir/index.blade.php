@@ -255,36 +255,36 @@
   @include('partials.enterprise.confirm-modal')
 
   @if ($showPerpanjangModal)
-    <div x-data="{ show: true }" x-show="show" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-      <div class="w-full max-w-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl">
-        <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
-          <h3 class="font-semibold text-slate-900 dark:text-slate-100">Beri Kelonggaran Waktu (Janji Bayar)</h3>
-          <button wire:click="closeModals" class="p-1 rounded text-slate-400 hover:text-slate-600 dark:text-slate-400 dark:hover:text-slate-200">
+    <div x-data="{ show: true }" x-show="show" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
+      <div class="w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl">
+        <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-700 flex items-start justify-between gap-3 shrink-0">
+          <h3 class="font-semibold text-slate-900 dark:text-slate-100 break-words min-w-0">Beri Kelonggaran Waktu (Janji Bayar)</h3>
+          <button wire:click="closeModals" class="p-1 rounded text-slate-400 hover:text-slate-600 dark:text-slate-400 dark:hover:text-slate-200 shrink-0">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
           </button>
         </div>
-        <div class="grid grid-cols-1 gap-3 px-5 py-4">
+        <div class="grid grid-cols-1 gap-3 px-5 py-4 min-h-0 overflow-y-auto">
           <div class="p-3 rounded-md bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-700">
             <div class="text-xs text-slate-500 dark:text-slate-400">Pelanggan</div>
-            <div class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ $selectedUser['name'] ?? '-' }}</div>
+            <div class="text-sm font-semibold text-slate-800 dark:text-slate-100 break-words">{{ $selectedUser['name'] ?? '-' }}</div>
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Janji Bayar (Hari)</label>
-            <select wire:model.live="formParams.grace_days" class="w-full text-sm rounded-md border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 dark:bg-slate-700 dark:text-slate-100 py-1.5 px-2 dark:bg-slate-900 dark:text-slate-100">
+            <select wire:model.live="formParams.grace_days" class="w-full text-sm rounded-md border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 py-1.5 px-2">
               <option value="1">1 Hari</option>
               <option value="2">2 Hari</option>
               <option value="3">3 Hari</option>
               <option value="5">5 Hari</option>
               <option value="7">7 Hari</option>
             </select>
-            @error('formParams.grace_days') <span class="text-red-500 text-xs mt-1">{{ $message }}</span> @enderror
+            @error('formParams.grace_days') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Catatan</label>
-            <textarea wire:model.live="formParams.notes" rows="2" class="w-full text-sm rounded-md border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 dark:bg-slate-700 dark:text-slate-100 py-1.5 px-2 dark:bg-slate-900 dark:text-slate-100"></textarea>
+            <textarea wire:model.live="formParams.notes" rows="2" class="w-full text-sm rounded-md border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 py-1.5 px-2"></textarea>
           </div>
         </div>
-        <div class="px-5 py-4 flex items-center justify-end gap-2 bg-slate-50 dark:bg-slate-800/70 rounded-b-xl">
+        <div class="px-5 py-4 flex flex-wrap items-center justify-end gap-2 bg-slate-50 dark:bg-slate-800/70 rounded-b-xl shrink-0">
           <button wire:click="closeModals" class="px-3 py-1.5 text-sm rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-white dark:bg-slate-800 dark:hover:bg-slate-700">Batal</button>
           <button wire:click="submitPerpanjang" class="px-4 py-1.5 text-sm font-medium rounded-md bg-blue-600 hover:bg-blue-700 text-white shadow-sm">Simpan Perpanjangan</button>
         </div>
@@ -293,34 +293,35 @@
   @endif
 
   @if ($showGantiPaketModal)
-    <div x-data="{ show: true }" x-show="show" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-      <div class="w-full max-w-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl">
-        <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
-          <h3 class="font-semibold text-slate-900 dark:text-slate-100">Ganti Paket Pelanggan</h3>
-          <button wire:click="closeModals" class="p-1 rounded text-slate-400 hover:text-slate-600 dark:text-slate-400 dark:hover:text-slate-200">
+    <div x-data="{ show: true }" x-show="show" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
+      <div class="w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl">
+        <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-700 flex items-start justify-between gap-3 shrink-0">
+          <h3 class="font-semibold text-slate-900 dark:text-slate-100 break-words min-w-0">Ganti Paket Pelanggan</h3>
+          <button wire:click="closeModals" class="p-1 rounded text-slate-400 hover:text-slate-600 dark:text-slate-400 dark:hover:text-slate-200 shrink-0">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
           </button>
         </div>
-        <div class="grid grid-cols-1 gap-3 px-5 py-4">
+        <div class="grid grid-cols-1 gap-3 px-5 py-4 min-h-0 overflow-y-auto">
           <div class="p-3 rounded-md bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-700">
             <div class="text-xs text-slate-500 dark:text-slate-400">Pelanggan</div>
-            <div class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ $selectedUser['name'] ?? '-' }}</div>
+            <div class="text-sm font-semibold text-slate-800 dark:text-slate-100 break-words">{{ $selectedUser['name'] ?? '-' }}</div>
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Pilih Paket Baru</label>
-            <select wire:model.live="formParams.package_id" class="w-full text-sm rounded-md border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 dark:bg-slate-700 dark:text-slate-100 py-1.5 px-2 dark:bg-slate-900 dark:text-slate-100">
+            <select wire:model.live="formParams.package_id" class="w-full text-sm rounded-md border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 py-1.5 px-2">
               <option value="">Pilih Paket</option>
               @foreach ($filterOptions['packages'] ?? [] as $id => $name)
                 <option value="{{ $id }}">{{ $name }}</option>
               @endforeach
             </select>
+            @error('formParams.package_id') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Catatan</label>
-            <textarea wire:model.live="formParams.notes" rows="2" class="w-full text-sm rounded-md border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 dark:bg-slate-700 dark:text-slate-100 py-1.5 px-2 dark:bg-slate-900 dark:text-slate-100"></textarea>
+            <textarea wire:model.live="formParams.notes" rows="2" class="w-full text-sm rounded-md border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 py-1.5 px-2"></textarea>
           </div>
         </div>
-        <div class="px-5 py-4 flex items-center justify-end gap-2 bg-slate-50 dark:bg-slate-800/70 rounded-b-xl">
+        <div class="px-5 py-4 flex flex-wrap items-center justify-end gap-2 bg-slate-50 dark:bg-slate-800/70 rounded-b-xl shrink-0">
           <button wire:click="closeModals" class="px-3 py-1.5 text-sm rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-white dark:bg-slate-800 dark:hover:bg-slate-700">Batal</button>
           <button wire:click="submitGantiPaket" class="px-4 py-1.5 text-sm font-medium rounded-md bg-purple-600 hover:bg-purple-700 text-white shadow-sm">Ganti Paket</button>
         </div>

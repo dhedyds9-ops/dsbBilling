@@ -146,6 +146,11 @@ class ServiceBillingProvisioner
      * Aturan harga identik dengan ProvisioningService: paket ditandai gratis
      * (is_free) atau base_price = 0 → recurring_price = 0. Selain itu → base_price.
      *
+     * Sejak revisi ini, method ini juga menyelaraskan invoice yang BELUM LUNAS
+     * (unpaid/partial/overdue/pending) pada periode berjalan agar baris langganan
+     * mengikuti paket baru. Invoice yang sudah LUNAS bersifat immutable dan tidak
+     * pernah diubah.
+     *
      * @return ?Subscription Subscription yang diupdate (null jika paket tidak ditemukan).
      */
     public function syncSubscriptionPrice(CustomerService $customerService): ?Subscription
@@ -174,6 +179,123 @@ class ServiceBillingProvisioner
             ]);
         }
 
+        // SSOT: invoice periode berjalan yang belum lunas wajib ikut berubah
+        // mengikuti paket baru (invoice lunas tidak pernah disentuh).
+        $this->syncOutstandingInvoicesToPackage($customerService, $serviceProfile, $isFreePackage, $recurringPrice);
+
         return $subscription;
+    }
+
+    /**
+     * Selaraskan baris langganan pada invoice yang belum lunas ke paket terbaru.
+     *
+     * Hanya menyentuh invoice yang tertaut langsung ke layanan ini
+     * (customer_service_id) dan berstatus outstanding. Baris langganan dikenali
+     * dari deskripsi yang mengandung "Langganan" (dibuat oleh provisioner/renew);
+     * untuk invoice legacy dengan satu baris, baris tunggal tersebut dianggap
+     * sebagai baris langganan.
+     *
+     * @return int Jumlah invoice yang diperbarui.
+     */
+    protected function syncOutstandingInvoicesToPackage(
+        CustomerService $customerService,
+        ServiceProfile $serviceProfile,
+        bool $isFreePackage,
+        float $recurringPrice
+    ): int {
+        $invoices = Invoice::withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where('customer_service_id', $customerService->id)
+            ->whereIn('status', Invoice::OUTSTANDING_STATUSES)
+            ->with('items')
+            ->get();
+
+        if ($invoices->isEmpty()) {
+            return 0;
+        }
+
+        $actorId = auth()->id() ?? 1;
+        $packageName = $serviceProfile->name ?? 'Bulanan';
+        $description = $isFreePackage ? "Langganan {$packageName} (Gratis)" : "Langganan {$packageName}";
+        $updated = 0;
+
+        foreach ($invoices as $invoice) {
+            $rows = is_array($invoice->item_details) ? $invoice->item_details : [];
+            $rowCount = count($rows);
+            $normalized = [];
+            $total = 0.0;
+            $changed = false;
+
+            foreach ($rows as $row) {
+                $quantity = (int) ($row['quantity'] ?? 1);
+                $rowDescription = (string) ($row['description'] ?? '');
+
+                if ($this->isSubscriptionLine($rowDescription, $rowCount)) {
+                    $rowDescription = $description;
+                    $unitPrice = $recurringPrice;
+                    $changed = true;
+                } else {
+                    $unitPrice = (float) ($row['unit_price'] ?? 0);
+                }
+
+                $normalized[] = [
+                    'description' => $rowDescription,
+                    'quantity' => $quantity,
+                    'unit_price' => $unitPrice,
+                    'subtotal' => round($quantity * $unitPrice, 2),
+                ];
+                $total += $quantity * $unitPrice;
+            }
+
+            if (!$changed) {
+                continue;
+            }
+
+            $total = round($total, 2);
+
+            // Sinkronkan baris relasional invoice_items (dipakai dokumen & laporan).
+            $itemRowCount = $invoice->items->count();
+            foreach ($invoice->items as $itemRow) {
+                if (!$this->isSubscriptionLine((string) $itemRow->description, $itemRowCount)) {
+                    continue;
+                }
+                $itemRow->update([
+                    'description' => $description,
+                    'unit_price' => $recurringPrice,
+                    'subtotal' => round((int) $itemRow->quantity * $recurringPrice, 2),
+                    'updated_by' => $actorId,
+                ]);
+            }
+
+            $payload = [
+                'item_details' => $normalized,
+                'total_amount' => $total,
+                'updated_by' => $actorId,
+            ];
+
+            // Bila paket baru (mis. downgrade ke gratis/0) membuat tagihan lunas
+            // dengan sendirinya, samakan status agar tidak lagi dianggap tunggakan.
+            if (round((float) $invoice->paid_amount, 2) >= $total) {
+                $payload['status'] = 'paid';
+            }
+
+            $invoice->update($payload);
+            $updated++;
+        }
+
+        return $updated;
+    }
+
+    /**
+     * Tentukan apakah sebuah baris invoice adalah baris langganan (mengikuti harga paket).
+     */
+    protected function isSubscriptionLine(string $description, int $rowCount): bool
+    {
+        if (stripos($description, 'langganan') !== false) {
+            return true;
+        }
+
+        // Invoice legacy (mis. hotspot lama) sering hanya punya satu baris generik.
+        return $rowCount === 1;
     }
 }

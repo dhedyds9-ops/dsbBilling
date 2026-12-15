@@ -1342,10 +1342,10 @@ class CustomerBillingDueDateTest extends TestCase
 
     /**
      * 25. Saat pelanggan ganti paket, Subscription.recurring_price harus ikut ter-sync
-     *     ke harga paket baru (agar invoice periode berikutnya tidak pakai harga lama),
-     *     tetapi invoice yang sudah terbit TIDAK boleh berubah.
+     *     ke harga paket baru, DAN invoice periode berjalan yang BELUM LUNAS harus
+     *     ikut menyesuaikan ke paket baru. Invoice yang sudah LUNAS bersifat immutable.
      */
-    public function test_25_package_change_updates_subscription_price_but_not_existing_invoice(): void
+    public function test_25_package_change_updates_subscription_price_and_outstanding_invoice(): void
     {
         $this->actingAs($this->adminUser);
 
@@ -1375,25 +1375,24 @@ class CustomerBillingDueDateTest extends TestCase
         $existingInvoice = Invoice::where('customer_service_id', $cs->id)->first();
         $this->assertNotNull($existingInvoice);
         $this->assertEqualsWithDelta(100000, (float) $existingInvoice->total_amount, 0.01);
-        $invoiceBefore = [
-            'id' => $existingInvoice->id,
-            'total_amount' => (float) $existingInvoice->total_amount,
-            'status' => $existingInvoice->status,
-        ];
+        $this->assertContains($existingInvoice->status, Invoice::OUTSTANDING_STATUSES);
 
         // Simulasikan ganti paket: 100k -> 200k.
         $cs->update(['service_profile_id' => $this->pppoeProfile->id]);
 
-        // Sinkronkan harga Subscription (dipanggil oleh form Edit Hotspot/PPPoE/Reseller).
+        // Sinkronkan harga Subscription (dipanggil oleh form Edit Hotspot/PPPoE/Reseller & popup Ganti Paket Isolir).
         $result = app(ServiceBillingProvisioner::class)->syncSubscriptionPrice($cs->fresh());
 
         $this->assertNotNull($result);
         $this->assertEqualsWithDelta(200000, (float) $result->fresh()->recurring_price, 0.01);
 
-        // Invoice yang sudah terbit TIDAK berubah.
+        // Invoice belum lunas wajib ikut berubah mengikuti paket baru.
         $invoiceAfter = Invoice::find($existingInvoice->id);
-        $this->assertSame($invoiceBefore['id'], $invoiceAfter->id);
-        $this->assertEqualsWithDelta($invoiceBefore['total_amount'], (float) $invoiceAfter->total_amount, 0.01);
-        $this->assertSame($invoiceBefore['status'], $invoiceAfter->status);
+        $this->assertSame($existingInvoice->id, $invoiceAfter->id);
+        $this->assertEqualsWithDelta(200000, (float) $invoiceAfter->fresh()->total_amount, 0.01);
+
+        $firstItem = $invoiceAfter->fresh()->items()->first();
+        $this->assertNotNull($firstItem);
+        $this->assertEqualsWithDelta(200000, (float) $firstItem->unit_price, 0.01);
     }
 }
