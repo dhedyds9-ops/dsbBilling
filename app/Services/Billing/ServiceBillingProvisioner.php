@@ -6,6 +6,7 @@ use App\Models\Billing\Invoice;
 use App\Models\Billing\Subscription;
 use App\Models\CRM\Contract;
 use App\Models\Customer\CustomerService;
+use App\Models\ISP\ServiceProfile;
 use Illuminate\Support\Carbon;
 
 /**
@@ -135,5 +136,44 @@ class ServiceBillingProvisioner
         }
 
         return $result;
+    }
+
+    /**
+     * Sinkronkan harga berlangganan (recurring_price) Subscription dengan paket
+     * layanan saat ini. Wajib dipanggil saat pelanggan ganti paket agar invoice
+     * periode berikutnya memakai harga paket baru (bukan harga paket lama).
+     *
+     * Aturan harga identik dengan ProvisioningService: paket ditandai gratis
+     * (is_free) atau base_price = 0 → recurring_price = 0. Selain itu → base_price.
+     *
+     * @return ?Subscription Subscription yang diupdate (null jika paket tidak ditemukan).
+     */
+    public function syncSubscriptionPrice(CustomerService $customerService): ?Subscription
+    {
+        $serviceProfile = $customerService->relationLoaded('serviceProfile')
+            ? $customerService->serviceProfile
+            : ($customerService->service_profile_id
+                ? ServiceProfile::withoutGlobalScopes()->find($customerService->service_profile_id)
+                : null);
+
+        if (!$serviceProfile) {
+            return null;
+        }
+
+        $isFreePackage = (bool) $serviceProfile->is_free || (float) ($serviceProfile->base_price ?? 0) === 0.0;
+        $recurringPrice = $isFreePackage ? 0.0 : (float) ($serviceProfile->base_price ?? 0);
+
+        $subscription = Subscription::withoutGlobalScopes()
+            ->where('customer_service_id', $customerService->id)
+            ->first();
+
+        if ($subscription) {
+            $subscription->update([
+                'recurring_price' => $recurringPrice,
+                'updated_by' => auth()->id() ?? 1,
+            ]);
+        }
+
+        return $subscription;
     }
 }

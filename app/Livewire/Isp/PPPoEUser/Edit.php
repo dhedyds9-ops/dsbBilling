@@ -371,6 +371,11 @@ class Edit extends AdminComponent
                     'updated_by' => auth()->id(),
                 ]);
 
+            // SSOT: sinkronkan harga berlangganan (recurring_price) saat pelanggan
+            // ganti paket agar invoice periode berikutnya memakai harga paket baru.
+            app(\App\Services\Billing\ServiceBillingProvisioner::class)
+                ->syncSubscriptionPrice($this->pppoeUser->customerService);
+
             if (!empty($this->due_date)) {
                 $dueDateService = app(\App\Services\Billing\CustomerBillingDueDateService::class);
                 $currentDueDate = $dueDateService->getDueDate($this->pppoeUser->customerService);

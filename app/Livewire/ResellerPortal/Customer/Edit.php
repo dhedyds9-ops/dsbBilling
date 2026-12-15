@@ -250,6 +250,11 @@ class Edit extends AdminComponent
                 'updated_by'    => auth()->id(),
             ]);
 
+        // SSOT: sinkronkan harga berlangganan (recurring_price) saat pelanggan
+        // ganti paket agar invoice periode berikutnya memakai harga paket baru.
+        app(\App\Services\Billing\ServiceBillingProvisioner::class)
+            ->syncSubscriptionPrice($cs);
+
         // 4. Update / Create PPPoE or Hotspot User
         $formattedMac = $this->mac_address ? strtoupper(str_replace('-', ':', trim($this->mac_address))) : null;
 

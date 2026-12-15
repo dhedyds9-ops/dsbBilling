@@ -1339,4 +1339,61 @@ class CustomerBillingDueDateTest extends TestCase
             Invoice::where('customer_service_id', $cs->id)->where('status', 'unpaid')->count()
         );
     }
+
+    /**
+     * 25. Saat pelanggan ganti paket, Subscription.recurring_price harus ikut ter-sync
+     *     ke harga paket baru (agar invoice periode berikutnya tidak pakai harga lama),
+     *     tetapi invoice yang sudah terbit TIDAK boleh berubah.
+     */
+    public function test_25_package_change_updates_subscription_price_but_not_existing_invoice(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        $customer = Customer::create([
+            'name' => 'Pelanggan Ganti Paket',
+            'phone' => '081234567842',
+            'branch_id' => $this->branch1->id,
+            'status' => 'active',
+        ]);
+
+        $cs = CustomerService::create([
+            'customer_id' => $customer->id,
+            'service_profile_id' => $this->hotspotProfile->id,
+            'username' => 'ganti_paket_' . Str::random(4),
+            'password' => 'secret',
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        // Pasang mesin penagih awal (paket 100k).
+        app(ServiceBillingProvisioner::class)->ensure($cs, $this->adminUser->id);
+
+        $subscription = Subscription::where('customer_service_id', $cs->id)->first();
+        $this->assertNotNull($subscription);
+        $this->assertEqualsWithDelta(100000, (float) $subscription->recurring_price, 0.01);
+
+        $existingInvoice = Invoice::where('customer_service_id', $cs->id)->first();
+        $this->assertNotNull($existingInvoice);
+        $this->assertEqualsWithDelta(100000, (float) $existingInvoice->total_amount, 0.01);
+        $invoiceBefore = [
+            'id' => $existingInvoice->id,
+            'total_amount' => (float) $existingInvoice->total_amount,
+            'status' => $existingInvoice->status,
+        ];
+
+        // Simulasikan ganti paket: 100k -> 200k.
+        $cs->update(['service_profile_id' => $this->pppoeProfile->id]);
+
+        // Sinkronkan harga Subscription (dipanggil oleh form Edit Hotspot/PPPoE/Reseller).
+        $result = app(ServiceBillingProvisioner::class)->syncSubscriptionPrice($cs->fresh());
+
+        $this->assertNotNull($result);
+        $this->assertEqualsWithDelta(200000, (float) $result->fresh()->recurring_price, 0.01);
+
+        // Invoice yang sudah terbit TIDAK berubah.
+        $invoiceAfter = Invoice::find($existingInvoice->id);
+        $this->assertSame($invoiceBefore['id'], $invoiceAfter->id);
+        $this->assertEqualsWithDelta($invoiceBefore['total_amount'], (float) $invoiceAfter->total_amount, 0.01);
+        $this->assertSame($invoiceBefore['status'], $invoiceAfter->status);
+    }
 }
