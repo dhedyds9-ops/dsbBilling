@@ -58,6 +58,14 @@
             {{-- Toolbar --}}
             <div class="p-3 sm:p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/20 flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-t-xl">
                 <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full lg:w-auto flex-1">
+                    {{-- Pencarian --}}
+                    <div class="relative w-full sm:w-64">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <span class="material-symbols-outlined notranslate text-slate-400" translate="no" style="font-size: 18px">search</span>
+                        </div>
+                        <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari invoice / nama pelanggan..." class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full pl-9 pr-3 py-2">
+                    </div>
+
                     <div x-data="{ open: false }" @click.away="open = false" class="relative z-30 w-full sm:w-auto">
                         <button @click="open = !open" type="button" class="w-full sm:w-auto px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 whitespace-nowrap">
                             <span class="material-symbols-outlined notranslate" style="font-size:18px">calendar_month</span>

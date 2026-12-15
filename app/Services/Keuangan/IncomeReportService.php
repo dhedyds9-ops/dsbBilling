@@ -21,6 +21,7 @@ class IncomeReportService
         $totalPlusPpn = 0;
 
         $userType = $filters['user_type'] ?? 'all';
+        $search = trim((string) ($filters['search'] ?? ''));
 
         // 1. Ambil data Invoice Pelanggan (PPPoE / Hotspot Member) jika bukan filter 'voucher'
         if ($userType !== 'voucher') {
@@ -52,6 +53,19 @@ class IncomeReportService
                           $cq->withoutGlobalScopes()->where(function($sub) use ($resellerId) {
                               $sub->where('customers.reseller_id', $resellerId)
                                   ->orWhere('customers.created_by', $resellerId);
+                          });
+                      });
+                });
+            }
+
+            // Pencarian: nomor invoice, nama pelanggan, atau kode pelanggan.
+            if ($search !== '') {
+                $query->where(function($q) use ($search) {
+                    $q->where('invoices.invoice_number', 'like', "%{$search}%")
+                      ->orWhereHas('customer', function($cq) use ($search) {
+                          $cq->withoutGlobalScopes()->where(function($sub) use ($search) {
+                              $sub->where('customers.name', 'like', "%{$search}%")
+                                  ->orWhere('customers.code', 'like', "%{$search}%");
                           });
                       });
                 });
@@ -191,6 +205,16 @@ class IncomeReportService
 
             if (!empty($filters['profile_paket']) && $filters['profile_paket'] !== 'all') {
                 $voucherQuery->where('service_profile_id', $filters['profile_paket']);
+            }
+
+            // Pencarian: kode voucher atau nama paket voucher.
+            if ($search !== '') {
+                $voucherQuery->where(function($q) use ($search) {
+                    $q->where('code', 'like', "%{$search}%")
+                      ->orWhereHas('serviceProfile', function($sq) use ($search) {
+                          $sq->withoutGlobalScopes()->where('name', 'like', "%{$search}%");
+                      });
+                });
             }
 
             $vouchers = $voucherQuery->latest('activated_at')->latest('created_at')->get();

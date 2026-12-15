@@ -110,6 +110,7 @@ class Index extends BaseEnterpriseList
     public function getPeriodDataProperty(): array
     {
         $f = $this->filters;
+        $f['search'] = $this->search;
         if ($this->isReseller) {
             $f['reseller_id'] = $this->effectiveResellerId;
         }
