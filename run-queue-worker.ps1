@@ -15,7 +15,7 @@ Set-Location $projectPath
 Write-Host "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] Starting dsBilling Queue Worker..."
 
 & $phpPath artisan queue:work `
-    --queue=monitoring-router,default,provisioning,radius-coa,notifications-wa `
+    --queue=default,radius-coa,provisioning,remediation,notifications-wa,notifications-email,notifications-fcm,notifications-telegram,monitoring-router,monitoring-radius,monitoring-genieacs,monitoring-olt,monitoring-onu,monitoring-ping,monitoring-snmp,monitoring-service,monitoring-billing,monitoring-notification,monitoring-default `
     --sleep=3 `
     --tries=3 `
     --timeout=120 `

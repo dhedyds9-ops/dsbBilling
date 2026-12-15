@@ -162,7 +162,7 @@ echo "[6/7] Menyiapkan Supervisor Queue Worker & Cron Scheduler..."
 cat <<SUP > /etc/supervisor/conf.d/dsbilling-worker.conf
 [program:dsbilling-worker]
 process_name=%(program_name)s_%(process_num)02d
-command=php ${PROJECT_DIR}/artisan queue:work --sleep=3 --tries=3 --max-time=3600
+command=php ${PROJECT_DIR}/artisan queue:work --queue=default,radius-coa,provisioning,remediation,notifications-wa,notifications-email,notifications-fcm,notifications-telegram,monitoring-router,monitoring-radius,monitoring-genieacs,monitoring-olt,monitoring-onu,monitoring-ping,monitoring-snmp,monitoring-service,monitoring-billing,monitoring-notification,monitoring-default --sleep=3 --tries=3 --max-time=3600
 autostart=true
 autorestart=true
 stopasgroup=true

@@ -70,7 +70,7 @@ services:
     image: dsbilling/app:latest
     container_name: dsb_queue
     restart: always
-    command: php artisan queue:work --sleep=3 --tries=3 --max-time=3600
+    command: php artisan queue:work --queue=default,radius-coa,provisioning,remediation,notifications-wa,notifications-email,notifications-fcm,notifications-telegram,monitoring-router,monitoring-radius,monitoring-genieacs,monitoring-olt,monitoring-onu,monitoring-ping,monitoring-snmp,monitoring-service,monitoring-billing,monitoring-notification,monitoring-default --sleep=3 --tries=3 --max-time=3600
     env_file:
       - .env
     environment:
