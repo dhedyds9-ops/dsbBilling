@@ -1144,4 +1144,93 @@ class CustomerBillingDueDateTest extends TestCase
 
         $this->artisan('billing:auto-suspend')->assertExitCode(0);
     }
+
+    /**
+     * 22. Kolom "Jatuh Tempo Terakhir" pada halaman Isolir harus identik dengan
+     *     resolver form Edit (CustomerBillingDueDateService::getDueDate) dan
+     *     tidak menghasilkan baris ganda meski ada beberapa invoice terbuka.
+     */
+    public function test_22_isolir_page_due_date_matches_edit_form_resolver(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        $customer = Customer::create([
+            'name' => 'Pelanggan Isolir Konsisten',
+            'phone' => '081234567830',
+            'branch_id' => $this->branch1->id,
+            'status' => 'suspend',
+        ]);
+
+        $contract = Contract::create([
+            'customer_id' => $customer->id,
+            'contract_number' => 'CTR-ISOLIR-CONSISTENT',
+            'start_date' => now()->subMonths(2),
+            'status' => 'active',
+        ]);
+
+        $cs = CustomerService::create([
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'service_profile_id' => $this->pppoeProfile->id,
+            'username' => 'isolir_cons_' . Str::random(4),
+            'password' => 'secret',
+            'status' => 'suspended',
+            'suspended_at' => now()->subDays(5),
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        $pppoe = PPPoEUser::create([
+            'uuid' => (string) Str::uuid(),
+            'username' => $cs->username,
+            'password' => 'secret',
+            'customer_service_id' => $cs->id,
+            'service_profile_id' => $this->pppoeProfile->id,
+            'router_id' => $this->router->id,
+            'status' => 'suspended',
+            'suspended_at' => now()->subDays(5),
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        // Dua invoice terbuka: yang terbaru harus dipakai (sama seperti form Edit).
+        Invoice::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'customer_service_id' => $cs->id,
+            'invoice_number' => 'INV-ISOLIR-CONS-OLD',
+            'issue_date' => now()->subDays(40),
+            'due_date' => now()->subDays(30),
+            'total_amount' => 200000,
+            'paid_amount' => 0,
+            'status' => 'overdue',
+            'branch_id' => $this->branch1->id,
+        ]);
+        Invoice::create([
+            'uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'contract_id' => $contract->id,
+            'customer_service_id' => $cs->id,
+            'invoice_number' => 'INV-ISOLIR-CONS-NEW',
+            'issue_date' => now()->subDays(10),
+            'due_date' => now()->subDays(3),
+            'total_amount' => 200000,
+            'paid_amount' => 0,
+            'status' => 'overdue',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        $expected = app(CustomerBillingDueDateService::class)->getDueDate($cs);
+        $this->assertSame(now()->subDays(3)->format('Y-m-d'), $expected);
+
+        $rows = app(\App\Services\Pelanggan\IsolirService::class)
+            ->list(null, [], 'since_isolir', 'desc', 1, 50);
+
+        $matching = collect($rows->items())->where('username', $pppoe->username);
+        $this->assertCount(1, $matching, 'Halaman Isolir tidak boleh menghasilkan baris ganda.');
+        $this->assertSame(
+            $expected,
+            \Illuminate\Support\Carbon::parse($matching->first()->last_due_date)->format('Y-m-d'),
+            'Jatuh tempo di halaman Isolir harus sama dengan resolver form Edit.'
+        );
+    }
 }

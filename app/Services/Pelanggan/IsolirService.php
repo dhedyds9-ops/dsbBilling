@@ -33,19 +33,6 @@ class IsolirService
             ->leftJoin('customer_services as cs_p', 'pppoe_users.customer_service_id', '=', 'cs_p.id')
             ->leftJoin("{$customerTable} as m_p", 'cs_p.customer_id', '=', 'm_p.id')
             ->leftJoin('service_profiles as sp_p', 'pppoe_users.service_profile_id', '=', 'sp_p.id')
-            ->leftJoin('invoices as inv_p', function ($j) {
-                // Scope invoice ke layanan terkait (customer_service_id) agar tidak salah
-                // mengambil invoice layanan lain pada pelanggan multi-layanan; invoice legacy
-                // tanpa tautan layanan tetap dicocokkan via customer_id.
-                $j->whereIn('inv_p.status', ['unpaid', 'pending', 'overdue', 'partial'])
-                  ->where(function ($q) {
-                      $q->whereColumn('inv_p.customer_service_id', '=', 'cs_p.id')
-                        ->orWhere(function ($q2) {
-                            $q2->whereNull('inv_p.customer_service_id')
-                               ->whereColumn('inv_p.customer_id', '=', 'm_p.id');
-                        });
-                  });
-            })
             ->where(function($q) {
                 $q->whereIn('pppoe_users.status', ['suspended', 'suspend'])
                   ->orWhereNotNull('pppoe_users.suspended_at')
@@ -65,7 +52,7 @@ class IsolirService
                 'pppoe_users.status',
                 DB::raw("'Non pembayaran / Billing' as alasan"),
                 'pppoe_users.suspended_at as since_isolir',
-                'inv_p.due_date as last_due_date',
+                DB::raw($this->dueDateSubquery('cs_p', 'm_p') . ' as last_due_date'),
                 'pppoe_users.service_profile_id as package_id',
                 DB::raw("NULL as router_id"),
                 // Reseller yang memiliki customer (bukan created_by — created_by adalah siapa yang input)
@@ -79,19 +66,6 @@ class IsolirService
             ->leftJoin('customer_services as cs_h', 'hotspot_users.customer_service_id', '=', 'cs_h.id')
             ->leftJoin("{$customerTable} as m_h", 'cs_h.customer_id', '=', 'm_h.id')
             ->leftJoin('service_profiles as sp_h', 'hotspot_users.service_profile_id', '=', 'sp_h.id')
-            ->leftJoin('invoices as inv_h', function ($j) {
-                // Scope invoice ke layanan terkait (customer_service_id) agar tidak salah
-                // mengambil invoice layanan lain pada pelanggan multi-layanan; invoice legacy
-                // tanpa tautan layanan tetap dicocokkan via customer_id.
-                $j->whereIn('inv_h.status', ['unpaid', 'pending', 'overdue', 'partial'])
-                  ->where(function ($q) {
-                      $q->whereColumn('inv_h.customer_service_id', '=', 'cs_h.id')
-                        ->orWhere(function ($q2) {
-                            $q2->whereNull('inv_h.customer_service_id')
-                               ->whereColumn('inv_h.customer_id', '=', 'm_h.id');
-                        });
-                  });
-            })
             ->where(function($q) {
                 $q->whereIn('hotspot_users.status', ['suspended', 'suspend'])
                   ->orWhereNotNull('hotspot_users.suspended_at')
@@ -111,7 +85,7 @@ class IsolirService
                 'hotspot_users.status',
                 DB::raw("'Non pembayaran / Billing' as alasan"),
                 'hotspot_users.suspended_at as since_isolir',
-                'inv_h.due_date as last_due_date',
+                DB::raw($this->dueDateSubquery('cs_h', 'm_h') . ' as last_due_date'),
                 'hotspot_users.service_profile_id as package_id',
                 DB::raw("NULL as router_id"),
                 // Reseller yang memiliki customer (bukan created_by — created_by adalah siapa yang input)
@@ -128,6 +102,30 @@ class IsolirService
         }
 
         return $pppoe->unionAll($hotspot);
+    }
+
+    /**
+     * Subquery SQL untuk satu nilai jatuh tempo per layanan, konsisten dengan
+     * CustomerBillingDueDateService::getDueDate: invoice terbuka yang tertaut
+     * ke customer_service diutamakan, lalu fallback invoice legacy (customer_service
+     * null yang dicocokkan via customer_id). Memakai COALESCE dua subquery terpisah
+     * agar kompatibel dengan SQLite (SQLite tidak dapat me-resolve alias tabel luar
+     * di dalam ORDER BY sebuah correlated subquery).
+     */
+    protected function dueDateSubquery(string $csAlias, string $customerAlias): string
+    {
+        return "COALESCE("
+            . "(select i.due_date from invoices i"
+            . " where i.customer_service_id = {$csAlias}.id"
+            . " and i.deleted_at is null"
+            . " and i.status in ('unpaid','pending','overdue','partial')"
+            . " order by i.due_date desc limit 1),"
+            . "(select i.due_date from invoices i"
+            . " where i.customer_service_id is null"
+            . " and i.customer_id = {$customerAlias}.id"
+            . " and i.deleted_at is null"
+            . " and i.status in ('unpaid','pending','overdue','partial')"
+            . " order by i.due_date desc limit 1))";
     }
 
     public function list(

@@ -654,8 +654,6 @@ class Customer360 extends AdminComponent
         }
 
         $unpaidBill = 0;
-        $unpaidDueDate = null;
-        $latestPaidDueDate = null;
         $dueDateType = 'none';
         $dueDateExplanation = '';
 
@@ -663,80 +661,37 @@ class Customer360 extends AdminComponent
             foreach ($this->getCustomer()->invoices as $inv) {
                 if ($inv->status !== 'paid' && $inv->status !== 'cancelled') {
                     $unpaidBill += (float) $inv->total_amount;
-                    if ($inv->due_date) {
-                        if (!$unpaidDueDate || $inv->due_date->lt($unpaidDueDate)) {
-                            $unpaidDueDate = $inv->due_date;
-                        }
-                    }
-                }
-            }
-
-            $latestPaid = $this->getCustomer()->invoices->where('status', 'paid')
-                ->sortByDesc(fn($i) => $i->due_date ?? $i->issue_date ?? $i->created_at)
-                ->first();
-            if ($latestPaid) {
-                $latestPaidDueDate = $latestPaid->due_date ?? $latestPaid->issue_date;
-            }
-        }
-
-        // Cek juga masa aktif layanan (expires_at) pada customer service / pppoe / hotspot
-        $serviceExpiry = null;
-        if ($this->getCustomer()->customerServices) {
-            foreach ($this->getCustomer()->customerServices as $cs) {
-                $exp = $cs->expires_at ?? $cs->pppoeUser?->expires_at ?? $cs->hotspotUser?->expires_at;
-                if ($exp) {
-                    $expCarbon = is_string($exp) ? \Carbon\Carbon::parse($exp) : $exp;
-                    if (!$serviceExpiry || $expCarbon->gt($serviceExpiry)) {
-                        $serviceExpiry = $expCarbon;
-                    }
                 }
             }
         }
 
-        // SSOT siklus berikutnya: ambil next_billing_date terdekat yang belum lewat dari
-        // subscription layanan pelanggan, agar konsisten dengan form Edit & engine billing.
-        $subscriptionNextDue = null;
-        if ($this->getCustomer()->customerServices) {
-            foreach ($this->getCustomer()->customerServices as $cs) {
-                $nb = $cs->subscription?->next_billing_date;
-                if ($nb) {
-                    $nbCarbon = is_string($nb) ? \Carbon\Carbon::parse($nb) : $nb;
-                    if ($nbCarbon->gte(now()->startOfDay()) && (!$subscriptionNextDue || $nbCarbon->lt($subscriptionNextDue))) {
-                        $subscriptionNextDue = $nbCarbon;
-                    }
-                }
+        // SSOT jatuh tempo: resolusi memakai layanan yang SAMA dengan form Edit
+        // (CustomerBillingDueDateService::getDueDate) agar Customer 360, halaman Isolir,
+        // dan form Edit menampilkan tanggal yang identik. Bila pelanggan punya beberapa
+        // layanan, tampilkan jatuh tempo paling awal (paling mendesak).
+        $earliestDueDate = null;
+        $dueDateResolver = app(\App\Services\Billing\CustomerBillingDueDateService::class);
+        foreach ($this->getCustomer()->customerServices ?? [] as $cs) {
+            $resolved = $dueDateResolver->getDueDate($cs);
+            if (!$resolved) {
+                continue;
+            }
+            $resolvedDate = \Carbon\Carbon::parse($resolved)->startOfDay();
+            if (!$earliestDueDate || $resolvedDate->lt($earliestDueDate)) {
+                $earliestDueDate = $resolvedDate;
             }
         }
 
-        // Tentukan jatuh tempo efektif ($earliestDueDate) dan analisis penjelasannya
-        if ($unpaidBill > 0 && $unpaidDueDate) {
-            $earliestDueDate = $unpaidDueDate;
-            $dueDateType = 'unpaid';
-            $isOverdue = $unpaidDueDate->startOfDay()->lt(now()->startOfDay());
-            $dueDateExplanation = $isOverdue 
-                ? 'Tagihan tertunda melewati jatuh tempo' 
-                : 'Jatuh tempo tagihan belum lunas';
-        } elseif ($latestPaidDueDate || $subscriptionNextDue) {
-            // Sudah lunas! Tentukan jatuh tempo periode berikutnya dari SSOT billing.
-            if ($serviceExpiry && $serviceExpiry->gt(now())) {
-                $earliestDueDate = $serviceExpiry;
-                $dueDateExplanation = 'Jatuh tempo siklus langganan aktif (Lunas)';
-            } elseif ($subscriptionNextDue) {
-                $earliestDueDate = $subscriptionNextDue;
-                $dueDateExplanation = 'Jatuh tempo periode berikutnya (Lunas)';
+        if ($earliestDueDate) {
+            if ($unpaidBill > 0) {
+                $dueDateType = 'unpaid';
+                $dueDateExplanation = $earliestDueDate->lt(now()->startOfDay())
+                    ? 'Tagihan tertunda melewati jatuh tempo'
+                    : 'Jatuh tempo tagihan belum lunas';
             } else {
-                $nextDueDate = $latestPaidDueDate->copy()->addMonth();
-                while ($nextDueDate->lt(now()->startOfDay())) {
-                    $nextDueDate->addMonth();
-                }
-                $earliestDueDate = $nextDueDate;
+                $dueDateType = 'renewal';
                 $dueDateExplanation = 'Jatuh tempo periode berikutnya (Lunas)';
             }
-            $dueDateType = 'renewal';
-        } elseif ($serviceExpiry) {
-            $earliestDueDate = $serviceExpiry;
-            $dueDateType = 'service_expiry';
-            $dueDateExplanation = 'Masa aktif layanan pelanggan';
         } else {
             // Pelanggan baru terdaftar
             $earliestDueDate = $this->getCustomer()->created_at ? $this->getCustomer()->created_at->copy()->addMonth() : now()->addMonth();

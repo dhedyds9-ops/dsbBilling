@@ -66,7 +66,52 @@ class CustomerBillingDueDateService
             return $subscription->next_billing_date->format('Y-m-d');
         }
 
-        // 3. Fallback cache di CustomerService.attributes (layanan legacy tanpa subscription).
+        // 3. Komputasi siklus berikutnya dari invoice terakhir yang LUNAS untuk layanan
+        //    tanpa Subscription (mis. hotspot yang dibuat di luar alur provisioning).
+        //    Mencegah form menampilkan tanggal periode yang sudah lunas (cache stale).
+        $lastPaidInvoice = Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+            ->whereNull('deleted_at')
+            ->with('items')
+            ->where('customer_id', $customerService->customer_id)
+            ->where('status', 'paid')
+            ->where(function ($q) use ($customerService) {
+                $q->where('customer_service_id', $customerService->id)
+                  ->orWhereNull('customer_service_id');
+            })
+            ->latest('due_date')
+            ->get()
+            ->first(fn (Invoice $candidate) => $this->invoiceMatchesCustomerService($candidate, $customerService));
+
+        if ($lastPaidInvoice) {
+            $base = $lastPaidInvoice->due_date ?? $lastPaidInvoice->issue_date;
+            if ($base) {
+                $cycle = $subscription?->billing_cycle ?: 'monthly';
+                $next = Carbon::parse($base)->copy();
+                do {
+                    switch ($cycle) {
+                        case 'weekly':
+                            $next->addWeek();
+                            break;
+                        case 'biweekly':
+                            $next->addWeeks(2);
+                            break;
+                        case 'quarterly':
+                            $next->addMonthsNoOverflow(3);
+                            break;
+                        case 'yearly':
+                            $next->addYearNoOverflow();
+                            break;
+                        default:
+                            $next->addMonthNoOverflow();
+                            break;
+                    }
+                } while ($next->lessThan(Carbon::today()));
+
+                return $next->format('Y-m-d');
+            }
+        }
+
+        // 4. Fallback cache di CustomerService.attributes (layanan legacy tanpa subscription & invoice).
         $attrs = $customerService->attributes;
         if (is_array($attrs) && !empty($attrs['due_date'])) {
             return Carbon::parse($attrs['due_date'])->format('Y-m-d');
