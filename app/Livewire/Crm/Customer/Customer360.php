@@ -247,6 +247,12 @@ class Customer360 extends AdminComponent
                 'password' => $this->edit_service_password ?: $cs->password,
             ]);
 
+            // SSOT: saat paket diganti dari Customer360, sinkronkan harga berlangganan
+            // (recurring_price) & invoice periode berjalan yang belum lunas ke paket baru
+            // agar tidak menyisakan tagihan berharga paket lama.
+            app(\App\Services\Billing\ServiceBillingProvisioner::class)
+                ->syncSubscriptionPrice($cs->fresh());
+
             $this->showEditServiceModal = false;
             $this->getCustomer()->refresh();
             session()->flash('success', 'Layanan dan Paket berhasil diperbarui!');

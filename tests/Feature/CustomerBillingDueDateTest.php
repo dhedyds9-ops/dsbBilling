@@ -1513,4 +1513,148 @@ class CustomerBillingDueDateTest extends TestCase
         $this->assertSoftDeleted('customer_services', ['id' => $cs->id]);
         $this->assertSoftDeleted('pppoe_users', ['id' => $pppoe->id]);
     }
+
+    /**
+     * 29. Ganti paket dari Customer360 CRM (Edit Layanan) harus menyinkronkan
+     *     recurring_price Subscription & invoice periode berjalan yang belum lunas
+     *     ke paket baru (gap yang ditutup agar konsisten dengan form Edit PPPoE/Hotspot).
+     */
+    public function test_29_crm_customer360_update_service_syncs_outstanding_invoice(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        $newProfile = ServiceProfile::create([
+            'service_profile_type_id' => $this->pppoeProfile->service_profile_type_id,
+            'code' => 'PKG-PPPOE-50M',
+            'name' => 'Paket PPPoE 50M',
+            'service_type' => 'pppoe',
+            'price' => 300000,
+            'base_price' => 300000,
+            'download_speed' => 50,
+            'upload_speed' => 50,
+            'status' => 'active',
+            'is_active' => true,
+        ]);
+
+        $customer = Customer::create([
+            'name' => 'Pelanggan Customer360 CRM',
+            'phone' => '081234567860',
+            'branch_id' => $this->branch1->id,
+            'status' => 'active',
+        ]);
+
+        $cs = CustomerService::create([
+            'customer_id' => $customer->id,
+            'service_profile_id' => $this->pppoeProfile->id,
+            'username' => 'c360_crm_' . Str::random(4),
+            'password' => 'secret',
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        PPPoEUser::create([
+            'uuid' => (string) Str::uuid(),
+            'username' => $cs->username,
+            'password' => 'secret',
+            'customer_service_id' => $cs->id,
+            'service_profile_id' => $this->pppoeProfile->id,
+            'router_id' => $this->router->id,
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        // Mesin penagih awal (paket 200k) + invoice belum lunas.
+        app(ServiceBillingProvisioner::class)->ensure($cs, $this->adminUser->id);
+
+        $invoiceBefore = Invoice::where('customer_service_id', $cs->id)->first();
+        $this->assertNotNull($invoiceBefore);
+        $this->assertEqualsWithDelta(200000, (float) $invoiceBefore->total_amount, 0.01);
+        $this->assertContains($invoiceBefore->status, Invoice::OUTSTANDING_STATUSES);
+
+        // Ganti paket 200k -> 300k melalui modal Edit Layanan Customer360.
+        Livewire::test(\App\Livewire\Crm\Customer\Customer360::class, ['id' => $customer->id])
+            ->set('edit_service_id', $cs->id)
+            ->set('edit_service_type', 'pppoe')
+            ->set('edit_service_profile_id', $newProfile->id)
+            ->set('edit_service_username', $cs->username)
+            ->call('updateService')
+            ->assertHasNoErrors();
+
+        $subscription = Subscription::where('customer_service_id', $cs->id)->first();
+        $this->assertNotNull($subscription);
+        $this->assertEqualsWithDelta(300000, (float) $subscription->fresh()->recurring_price, 0.01);
+
+        $invoiceAfter = Invoice::find($invoiceBefore->id);
+        $this->assertEqualsWithDelta(300000, (float) $invoiceAfter->fresh()->total_amount, 0.01);
+    }
+
+    /**
+     * 30. Ganti paket dari Customer360 Reseller Portal (Edit Layanan) juga harus
+     *     menyinkronkan harga Subscription & invoice belum lunas ke paket baru.
+     */
+    public function test_30_reseller_customer360_update_service_syncs_outstanding_invoice(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        $newProfile = ServiceProfile::create([
+            'service_profile_type_id' => $this->pppoeProfile->service_profile_type_id,
+            'code' => 'PKG-PPPOE-50M-R',
+            'name' => 'Paket PPPoE 50M R',
+            'service_type' => 'pppoe',
+            'price' => 350000,
+            'base_price' => 350000,
+            'download_speed' => 50,
+            'upload_speed' => 50,
+            'status' => 'active',
+            'is_active' => true,
+        ]);
+
+        $customer = Customer::create([
+            'name' => 'Pelanggan Customer360 Reseller',
+            'phone' => '081234567861',
+            'branch_id' => $this->branch1->id,
+            'status' => 'active',
+        ]);
+
+        $cs = CustomerService::create([
+            'customer_id' => $customer->id,
+            'service_profile_id' => $this->pppoeProfile->id,
+            'username' => 'c360_res_' . Str::random(4),
+            'password' => 'secret',
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        PPPoEUser::create([
+            'uuid' => (string) Str::uuid(),
+            'username' => $cs->username,
+            'password' => 'secret',
+            'customer_service_id' => $cs->id,
+            'service_profile_id' => $this->pppoeProfile->id,
+            'router_id' => $this->router->id,
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        app(ServiceBillingProvisioner::class)->ensure($cs, $this->adminUser->id);
+
+        $invoiceBefore = Invoice::where('customer_service_id', $cs->id)->first();
+        $this->assertNotNull($invoiceBefore);
+        $this->assertEqualsWithDelta(200000, (float) $invoiceBefore->total_amount, 0.01);
+
+        Livewire::test(\App\Livewire\ResellerPortal\Customer\Customer360::class, ['id' => $customer->id])
+            ->set('edit_service_id', $cs->id)
+            ->set('edit_service_type', 'pppoe')
+            ->set('edit_service_profile_id', $newProfile->id)
+            ->set('edit_service_username', $cs->username)
+            ->call('updateService')
+            ->assertHasNoErrors();
+
+        $subscription = Subscription::where('customer_service_id', $cs->id)->first();
+        $this->assertNotNull($subscription);
+        $this->assertEqualsWithDelta(350000, (float) $subscription->fresh()->recurring_price, 0.01);
+
+        $invoiceAfter = Invoice::find($invoiceBefore->id);
+        $this->assertEqualsWithDelta(350000, (float) $invoiceAfter->fresh()->total_amount, 0.01);
+    }
 }
