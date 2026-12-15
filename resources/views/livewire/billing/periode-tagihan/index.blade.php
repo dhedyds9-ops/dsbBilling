@@ -72,7 +72,7 @@
             {{-- BARIS 1: Action Buttons --}}
             <div class="flex flex-col lg:flex-row lg:items-center justify-end gap-3">
                 <div class="flex flex-wrap items-center gap-2">
-                    <button wire:click="exportCsv" wire:loading.attr="disabled" class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-sm disabled:opacity-50">
+                    <button wire:click="exportCsv" wire:loading.attr="disabled" class="inline-flex items-center gap-1.5 px-3.5 h-9 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-sm disabled:opacity-50">
                         <span wire:loading.remove wire:target="exportCsv" class="material-symbols-outlined notranslate text-[18px]">download</span>
                         <svg wire:loading wire:target="exportCsv" class="animate-spin h-4 w-4 text-slate-700 dark:text-slate-300" fill="none" viewBox="0 0 24 24">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -81,7 +81,7 @@
                         <span wire:loading.remove wire:target="exportCsv">Export</span>
                         <span wire:loading wire:target="exportCsv">Mengunduh...</span>
                     </button>
-                    <button wire:click="kirimWaSemua" wire:loading.attr="disabled" class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 rounded-lg text-sm font-medium hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors shadow-sm disabled:opacity-50">
+                    <button wire:click="kirimWaSemua" wire:loading.attr="disabled" class="inline-flex items-center gap-1.5 px-3.5 h-9 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 rounded-lg text-sm font-medium hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors shadow-sm disabled:opacity-50">
                         <span wire:loading.remove wire:target="kirimWaSemua" class="material-symbols-outlined notranslate text-[18px]">send</span>
                         <svg wire:loading wire:target="kirimWaSemua" class="animate-spin h-4 w-4 text-emerald-700 dark:text-emerald-400" fill="none" viewBox="0 0 24 24">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -90,11 +90,11 @@
                         <span wire:loading.remove wire:target="kirimWaSemua">WhatsApp</span>
                         <span wire:loading wire:target="kirimWaSemua">Mengirim...</span>
                     </button>
-                    <button wire:click="openRegenerate" class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 rounded-lg text-sm font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors shadow-sm">
+                    <button wire:click="openRegenerate" class="inline-flex items-center gap-1.5 px-3.5 h-9 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 rounded-lg text-sm font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors shadow-sm">
                         <span class="material-symbols-outlined notranslate text-[18px]">repeat</span>
                         <span>Regenerate</span>
                     </button>
-                    <button wire:click="openGenerate" class="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors shadow-sm">
+                    <button wire:click="openGenerate" class="inline-flex items-center gap-1.5 px-4 h-9 bg-blue-600 hover:bg-blue-700 text-white border border-blue-600 rounded-lg text-sm font-medium transition-colors shadow-sm">
                         <span class="material-symbols-outlined notranslate text-[18px]">add</span>
                         <span>Generate Manual</span>
                     </button>
