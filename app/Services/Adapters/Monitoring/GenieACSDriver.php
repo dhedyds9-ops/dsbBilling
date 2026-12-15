@@ -20,6 +20,48 @@ class GenieACSDriver
     protected ?int $lastSetTaskStatus = null;
     protected ?string $lastSetTaskId = null;
 
+    private const PARAMS_MEMO_KEY = 'genieacs.params_memo';
+
+    /**
+     * Memo parameter per-request (keyed by ID yang diminta) untuk menghindari
+     * round-trip NBI berulang ke GenieACS dalam satu request — mis. resolveDeviceId()
+     * yang diikuti getDeviceParameters() untuk perangkat yang sama. Disimpan di
+     * container sehingga otomatis kosong per request/test dan tidak bocor antar
+     * permintaan.
+     */
+    private function paramsMemo(): \ArrayObject
+    {
+        if (!app()->bound(self::PARAMS_MEMO_KEY)) {
+            app()->instance(self::PARAMS_MEMO_KEY, new \ArrayObject());
+        }
+
+        return app()->make(self::PARAMS_MEMO_KEY);
+    }
+
+    /**
+     * Kosongkan memo parameter agar pembacaan berikutnya benar-benar mengambil
+     * data terbaru dari NBI (dipakai setelah operasi tulis/refresh).
+     */
+    public static function forgetDeviceParameters(?string $deviceId = null): void
+    {
+        $app = app();
+        if (!$app->bound(self::PARAMS_MEMO_KEY)) {
+            return;
+        }
+
+        /** @var \ArrayObject $memo */
+        $memo = $app->make(self::PARAMS_MEMO_KEY);
+        if ($deviceId === null) {
+            $memo->exchangeArray([]);
+            return;
+        }
+
+        $key = trim($deviceId);
+        if ($memo->offsetExists($key)) {
+            $memo->offsetUnset($key);
+        }
+    }
+
     public function getLastError(): ?string
     {
         return $this->lastError;
@@ -106,6 +148,11 @@ class GenieACSDriver
             return [];
         }
 
+        $memo = $this->paramsMemo();
+        if ($memo->offsetExists($cleanId)) {
+            return (array) $memo[$cleanId];
+        }
+
         $parts = explode('-', $cleanId);
         $candidateSn = end($parts);
 
@@ -173,9 +220,15 @@ class GenieACSDriver
                 
             if ($response->successful()) {
                 $data = $response->json();
-                return $data[0] ?? [];
+                $result = is_array($data) ? ($data[0] ?? []) : [];
+                $memo[$cleanId] = $result;
+                if (!empty($result['_id'])) {
+                    $memo[(string) $result['_id']] = $result;
+                }
+                return $result;
             }
             if ($response->status() === 404) {
+                $memo[$cleanId] = [];
                 return [];
             }
             throw new Exception("Failed to get device parameters: HTTP " . $response->status());
@@ -793,6 +846,11 @@ class GenieACSDriver
     {
         $realDeviceId = $this->resolveDeviceId($deviceId);
         $encodedId = urlencode($realDeviceId);
+
+        // Operasi tulis mengubah state perangkat → buang memo agar pembacaan
+        // berikutnya pada request yang sama memakai data segar dari NBI.
+        self::forgetDeviceParameters();
+
         $standardTimeout = max(10, $this->timeout);
         $crTimeout = max(15, $this->timeout);
 
@@ -1252,6 +1310,8 @@ JS;
             }
             $encodedId = rawurlencode($realDeviceId);
 
+            self::forgetDeviceParameters();
+
             // 1. Periksa telemetry terkini di GenieACS (_lastInform + vendor + model data TR-098/TR-181)
             $isOnlineViaInform = false;
             $lastInformStr = null;
@@ -1446,6 +1506,8 @@ JS;
         $encodedId = rawurlencode($realDeviceId);
         $taskUrl = "{$this->baseUrl}/devices/{$encodedId}/tasks";
 
+        self::forgetDeviceParameters();
+
         $queuedObjs = [
             'InternetGatewayDevice.X_ZTE-COM_PortBinding',
             'Device.PPP',
@@ -1499,6 +1561,8 @@ JS;
         if (empty($realDeviceId)) {
             return false;
         }
+
+        self::forgetDeviceParameters();
 
         $deadline = microtime(true) + ($maxWaitMs / 1000.0);
 
@@ -1668,6 +1732,7 @@ JS;
     {
         try {
             $realDeviceId = $this->resolveDeviceId($deviceId);
+            self::forgetDeviceParameters();
             $url = rtrim($this->baseUrl, '/') . '/devices/' . urlencode($realDeviceId);
             $response = \Illuminate\Support\Facades\Http::withBasicAuth($this->username, $this->password)
                 ->timeout($this->timeout)
@@ -1885,6 +1950,7 @@ JS;
     {
         try {
             $payload = array_merge(['_id' => $deviceId], $metadata);
+            self::forgetDeviceParameters();
             $response = Http::withBasicAuth($this->username, $this->password)
                 ->timeout($this->timeout)
                 ->asJson()
@@ -1901,6 +1967,10 @@ JS;
         try {
             $realDeviceId = $this->resolveDeviceId($deviceId);
             $encodedId = urlencode($realDeviceId);
+
+            // Pemicu refresh mengubah telemetri → buang memo agar pembacaan klien
+            // berikutnya tidak mengembalikan cache lama dalam request yang sama.
+            self::forgetDeviceParameters();
 
             // Antrikan task refresh spesifik untuk Hosts & WLAN Configuration
             $objects = [

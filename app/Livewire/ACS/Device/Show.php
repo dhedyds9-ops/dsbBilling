@@ -187,9 +187,20 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
         $this->device = $device;
         $this->deviceId = $device->id;
-        
-        $this->loadConnectedDevices();
+
+        // Muat telemetri lebih dulu (satu round-trip NBI), kemudian baca daftar
+        // klien terhubung dari parameter yang sama. JANGAN memicu refresh/connection
+        // request TR-069 saat halaman dibuka — itu penyebab utama halaman terasa
+        // lambat (beberapa request NBI berurutan ke modem). Refresh tetap tersedia
+        // melalui tombol "Refresh" yang memanggil loadConnectedDevices().
         $this->loadDeviceStatus();
+
+        try {
+            $driver = new \App\Services\Adapters\Monitoring\GenieACSDriver();
+            $this->connectedDevices = $driver->getConnectedDevices($this->device->uuid);
+        } catch (\Throwable $e) {
+            $this->connectedDevices = [];
+        }
         
         $this->breadcrumbs = [
             ['label' => 'Dashboard', 'url' => route('dashboard')],
@@ -1545,7 +1556,6 @@ class Show extends \App\Livewire\ACS\BaseACSComponent
 
             if ($res['connection_request_success']) {
                 session()->flash('success', '📡 Permintaan refresh parameter optik berhasil dikirim ke modem via TR-069!');
-                usleep(1500000);
                 $this->cachedDeviceParams = null;
                 $this->loadDeviceStatus();
             } elseif ($res['task_queued']) {

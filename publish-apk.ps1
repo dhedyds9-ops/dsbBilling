@@ -30,7 +30,7 @@ if ($Target -eq "all" -or $Target -eq "customer") {
 
     $customerSource = "D:\dsbilling-customer\app\build\outputs\apk\release\app-release.apk"
     if (Test-Path $customerSource) {
-        $destFile = "$destDir\dsbilling-customer-release.apk"
+        $destFile = "$destDir\dsbilling-customer.apk"
         Copy-Item -Path $customerSource -Destination $destFile -Force
         $sizeMB = [math]::Round((Get-Item $destFile).Length / 1MB, 2)
         Write-Host " [OK] Customer APK berhasil di-publish ($sizeMB MB):" -ForegroundColor Green
@@ -45,15 +45,15 @@ if ($Target -eq "all" -or $Target -eq "staff") {
     Write-Host "`n[2/2] Checking dsBilling Staff / Mobile APK (Release)..." -ForegroundColor Yellow
     $staffSource = "D:\dsbilling-mobile\app\build\outputs\apk\release\app-release.apk"
     if (Test-Path $staffSource) {
-        Copy-Item -Path $staffSource -Destination "$destDir\dsbilling-mobile-release.apk" -Force
-        $sizeMB = [math]::Round((Get-Item "$destDir\dsbilling-mobile-release.apk").Length / 1MB, 2)
+        Copy-Item -Path $staffSource -Destination "$destDir\dsbilling-staff.apk" -Force
+        $sizeMB = [math]::Round((Get-Item "$destDir\dsbilling-staff.apk").Length / 1MB, 2)
         Write-Host " [OK] Staff/Mobile APK berhasil di-publish ($sizeMB MB):" -ForegroundColor Green
-        Write-Host "      -> $destDir\dsbilling-mobile-release.apk" -ForegroundColor Green
+        Write-Host "      -> $destDir\dsbilling-staff.apk" -ForegroundColor Green
     } else {
         Write-Host "Staff APK source not found, trying build..." -ForegroundColor Yellow
         Set-Location "D:\dsbilling-mobile"
         .\gradlew.bat assembleRelease --no-daemon
-        Copy-Item -Path $staffSource -Destination "$destDir\dsbilling-mobile-release.apk" -Force
+        Copy-Item -Path $staffSource -Destination "$destDir\dsbilling-staff.apk" -Force
     }
 }
 
