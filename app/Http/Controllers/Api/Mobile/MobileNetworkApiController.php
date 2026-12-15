@@ -1718,6 +1718,21 @@ class MobileNetworkApiController extends Controller
                     }
                 }
 
+                // Pasang mesin penagih (Subscription + invoice periode pertama). Layanan yang
+                // dibuat dari wizard mobile ini sebelumnya tidak punya Subscription sehingga
+                // tidak pernah masuk pipeline tagihan harian (Customer 360 selalu "Lunas").
+                if ($targetCs) {
+                    try {
+                        if ($serviceProfile) {
+                            $targetCs->setRelation('serviceProfile', $serviceProfile);
+                        }
+                        app(\App\Services\Billing\ServiceBillingProvisioner::class)
+                            ->ensure($targetCs, (int) $user->id);
+                    } catch (\Throwable $be) {
+                        \Log::warning("[provisionOnt] Gagal pasang Subscription: " . $be->getMessage());
+                    }
+                }
+
                 // Buat atau sinkronkan ServiceInstance dan ProvisionPipeline untuk CustomerService (SSOT)
                 if ($targetCs) {
                     try {
