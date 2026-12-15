@@ -23,8 +23,12 @@ class CustomerBillingDueDateService
      * (ProcessAutoSuspend) menggunakan invoice.due_date untuk memicu isolir.
      * Urutan prioritas:
      *  1. Invoice open yang tertaut ke layanan ini, lalu invoice legacy yang dapat dicocokkan
-     *  2. Cache di CustomerService.attributes['due_date']
-     *  3. Fallback ke Subscription.next_billing_date
+     *  2. Subscription.next_billing_date (siklus berikutnya — di-advance saat invoice dibuat
+     *     & saat jatuh tempo digeser manual)
+     *  3. Fallback cache di CustomerService.attributes['due_date'] (layanan legacy tanpa subscription)
+     *
+     * Catatan: cache attributes sengaja DITARUH SETELAH subscription agar form tidak
+     * menampilkan tanggal periode yang sudah lunas (cache tidak di-refresh saat pembayaran).
      */
     public function getDueDate(CustomerService $customerService): ?string
     {
@@ -53,19 +57,19 @@ class CustomerBillingDueDateService
             return $invoice->due_date->format('Y-m-d');
         }
 
-        // 2. Cache di CustomerService.attributes
-        $attrs = $customerService->attributes;
-        if (is_array($attrs) && !empty($attrs['due_date'])) {
-            return Carbon::parse($attrs['due_date'])->format('Y-m-d');
-        }
-
-        // 3. Fallback ke Subscription.next_billing_date
+        // 2. Subscription.next_billing_date — SSOT siklus berikutnya.
         $subscription = Subscription::withoutGlobalScopes()
             ->where('customer_service_id', $customerService->id)
             ->first();
 
         if ($subscription && $subscription->next_billing_date) {
             return $subscription->next_billing_date->format('Y-m-d');
+        }
+
+        // 3. Fallback cache di CustomerService.attributes (layanan legacy tanpa subscription).
+        $attrs = $customerService->attributes;
+        if (is_array($attrs) && !empty($attrs['due_date'])) {
+            return Carbon::parse($attrs['due_date'])->format('Y-m-d');
         }
 
         return null;

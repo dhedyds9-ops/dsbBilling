@@ -53,6 +53,7 @@ class Customer360 extends AdminComponent
                 'customerServices.onu.olt',
                 'customerServices.pppoeUser',
                 'customerServices.hotspotUser',
+                'customerServices.subscription',
                 'invoices',
                 'payments',
                 'contracts',
@@ -521,6 +522,7 @@ class Customer360 extends AdminComponent
                 'customerServices.onu.olt',
                 'customerServices.pppoeUser',
                 'customerServices.hotspotUser',
+                'customerServices.subscription',
                 'invoices',
                 'payments',
                 'contracts',
@@ -691,6 +693,21 @@ class Customer360 extends AdminComponent
             }
         }
 
+        // SSOT siklus berikutnya: ambil next_billing_date terdekat yang belum lewat dari
+        // subscription layanan pelanggan, agar konsisten dengan form Edit & engine billing.
+        $subscriptionNextDue = null;
+        if ($this->getCustomer()->customerServices) {
+            foreach ($this->getCustomer()->customerServices as $cs) {
+                $nb = $cs->subscription?->next_billing_date;
+                if ($nb) {
+                    $nbCarbon = is_string($nb) ? \Carbon\Carbon::parse($nb) : $nb;
+                    if ($nbCarbon->gte(now()->startOfDay()) && (!$subscriptionNextDue || $nbCarbon->lt($subscriptionNextDue))) {
+                        $subscriptionNextDue = $nbCarbon;
+                    }
+                }
+            }
+        }
+
         // Tentukan jatuh tempo efektif ($earliestDueDate) dan analisis penjelasannya
         if ($unpaidBill > 0 && $unpaidDueDate) {
             $earliestDueDate = $unpaidDueDate;
@@ -699,17 +716,19 @@ class Customer360 extends AdminComponent
             $dueDateExplanation = $isOverdue 
                 ? 'Tagihan tertunda melewati jatuh tempo' 
                 : 'Jatuh tempo tagihan belum lunas';
-        } elseif ($latestPaidDueDate) {
-            // Sudah lunas! Hitung jatuh tempo periode berikutnya (Next Billing Cycle)
-            $nextDueDate = $latestPaidDueDate->copy()->addMonth();
-            while ($nextDueDate->lt(now()->startOfDay())) {
-                $nextDueDate->addMonth();
-            }
-
+        } elseif ($latestPaidDueDate || $subscriptionNextDue) {
+            // Sudah lunas! Tentukan jatuh tempo periode berikutnya dari SSOT billing.
             if ($serviceExpiry && $serviceExpiry->gt(now())) {
                 $earliestDueDate = $serviceExpiry;
                 $dueDateExplanation = 'Jatuh tempo siklus langganan aktif (Lunas)';
+            } elseif ($subscriptionNextDue) {
+                $earliestDueDate = $subscriptionNextDue;
+                $dueDateExplanation = 'Jatuh tempo periode berikutnya (Lunas)';
             } else {
+                $nextDueDate = $latestPaidDueDate->copy()->addMonth();
+                while ($nextDueDate->lt(now()->startOfDay())) {
+                    $nextDueDate->addMonth();
+                }
                 $earliestDueDate = $nextDueDate;
                 $dueDateExplanation = 'Jatuh tempo periode berikutnya (Lunas)';
             }

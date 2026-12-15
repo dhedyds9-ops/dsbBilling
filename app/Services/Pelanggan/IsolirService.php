@@ -33,10 +33,18 @@ class IsolirService
             ->leftJoin('customer_services as cs_p', 'pppoe_users.customer_service_id', '=', 'cs_p.id')
             ->leftJoin("{$customerTable} as m_p", 'cs_p.customer_id', '=', 'm_p.id')
             ->leftJoin('service_profiles as sp_p', 'pppoe_users.service_profile_id', '=', 'sp_p.id')
-            ->leftJoin('subscriptions as sub_p', 'cs_p.id', '=', 'sub_p.customer_service_id')
             ->leftJoin('invoices as inv_p', function ($j) {
-                $j->on('sub_p.customer_id', '=', 'inv_p.customer_id')
-                  ->whereIn('inv_p.status', ['unpaid', 'pending', 'overdue', 'partial']);
+                // Scope invoice ke layanan terkait (customer_service_id) agar tidak salah
+                // mengambil invoice layanan lain pada pelanggan multi-layanan; invoice legacy
+                // tanpa tautan layanan tetap dicocokkan via customer_id.
+                $j->whereIn('inv_p.status', ['unpaid', 'pending', 'overdue', 'partial'])
+                  ->where(function ($q) {
+                      $q->whereColumn('inv_p.customer_service_id', '=', 'cs_p.id')
+                        ->orWhere(function ($q2) {
+                            $q2->whereNull('inv_p.customer_service_id')
+                               ->whereColumn('inv_p.customer_id', '=', 'm_p.id');
+                        });
+                  });
             })
             ->where(function($q) {
                 $q->whereIn('pppoe_users.status', ['suspended', 'suspend'])
@@ -71,10 +79,18 @@ class IsolirService
             ->leftJoin('customer_services as cs_h', 'hotspot_users.customer_service_id', '=', 'cs_h.id')
             ->leftJoin("{$customerTable} as m_h", 'cs_h.customer_id', '=', 'm_h.id')
             ->leftJoin('service_profiles as sp_h', 'hotspot_users.service_profile_id', '=', 'sp_h.id')
-            ->leftJoin('subscriptions as sub_h', 'cs_h.id', '=', 'sub_h.customer_service_id')
             ->leftJoin('invoices as inv_h', function ($j) {
-                $j->on('sub_h.customer_id', '=', 'inv_h.customer_id')
-                  ->whereIn('inv_h.status', ['unpaid', 'pending', 'overdue', 'partial']);
+                // Scope invoice ke layanan terkait (customer_service_id) agar tidak salah
+                // mengambil invoice layanan lain pada pelanggan multi-layanan; invoice legacy
+                // tanpa tautan layanan tetap dicocokkan via customer_id.
+                $j->whereIn('inv_h.status', ['unpaid', 'pending', 'overdue', 'partial'])
+                  ->where(function ($q) {
+                      $q->whereColumn('inv_h.customer_service_id', '=', 'cs_h.id')
+                        ->orWhere(function ($q2) {
+                            $q2->whereNull('inv_h.customer_service_id')
+                               ->whereColumn('inv_h.customer_id', '=', 'm_h.id');
+                        });
+                  });
             })
             ->where(function($q) {
                 $q->whereIn('hotspot_users.status', ['suspended', 'suspend'])

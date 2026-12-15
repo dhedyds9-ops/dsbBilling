@@ -56,23 +56,55 @@ final class InvoicePaidListener
         $customer = Customer::withoutGlobalScopes()->find((int)$invoice->customer_id);
         if (!$customer) {
             Log::warning('[InvoicePaidListener] Customer tidak ditemukan', ['customer_id' => $invoice->customer_id]);
-        } else {
-            // Pastikan Customer dan CustomerServices terupdate aktif
+        }
+
+        // SSOT Reactivation Guard:
+        // Buka isolir HANYA bila invoice benar-benar LUNAS (bukan partial) dan tidak ada
+        // tagihan lain milik pelanggan yang masih lewat jatuh tempo. Untuk pelanggan
+        // multi-layanan, hanya CustomerService yang tertaut ke invoice ini yang diaktifkan
+        // agar layanan yang masih menunggak tidak ikut terbuka.
+        $isFullyPaid = $invoice->status === 'paid';
+
+        $hasRemainingOverdue = false;
+        if ($isFullyPaid) {
+            $hasRemainingOverdue = Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+                ->whereNull('deleted_at')
+                ->where('customer_id', $invoice->customer_id)
+                ->where('id', '!=', $invoice->id)
+                ->whereIn('status', ['unpaid', 'overdue'])
+                ->where('due_date', '<', now()->toDateString())
+                ->exists();
+        }
+
+        $shouldReactivate = $customer && $isFullyPaid && !$hasRemainingOverdue;
+
+        if ($shouldReactivate) {
             $customer->update(['status' => 'active']);
-            \App\Models\Customer\CustomerService::withoutGlobalScopes()->where('customer_id', $customer->id)->update([
-                'status' => 'active',
-                'suspended_at' => null,
-                'reactivation_status' => 'success',
-            ]);
+
+            \App\Models\Customer\CustomerService::withoutGlobalScopes()
+                ->where('customer_id', $customer->id)
+                ->when($invoice->customer_service_id, fn ($q) => $q->whereKey($invoice->customer_service_id))
+                ->update([
+                    'status' => 'active',
+                    'suspended_at' => null,
+                    'reactivation_status' => 'success',
+                ]);
         }
 
         // 1. Temukan PPPoEUsers yang memang sedang terisolir/suspended untuk di-reactivate via CoA
-        $pppoeUsers = PPPoEUser::withoutGlobalScopes()
-            ->whereHas('customerService', function ($q) use ($customer, $invoice) {
-                $q->withoutGlobalScopes()->where('customer_id', (int)($customer?->id ?? $invoice->customer_id));
-            })
-            ->whereIn('status', ['suspended', 'isolated'])
-            ->get();
+        $pppoeUsers = collect();
+        if ($shouldReactivate) {
+            $pppoeUsers = PPPoEUser::withoutGlobalScopes()
+                ->whereHas('customerService', function ($q) use ($customer, $invoice) {
+                    $q->withoutGlobalScopes()->where('customer_id', (int) $customer->id);
+
+                    if ($invoice->customer_service_id) {
+                        $q->whereKey($invoice->customer_service_id);
+                    }
+                })
+                ->whereIn('status', ['suspended', 'isolated'])
+                ->get();
+        }
 
         if ($pppoeUsers->count() > 0) {
             try {

@@ -3,12 +3,10 @@
 namespace App\Services\Billing;
 
 use App\Jobs\Billing\GenerateInvoiceJob;
-use App\Jobs\Billing\ReactivateCustomerJob;
 use App\Models\Billing\Invoice;
 use App\Models\Billing\Subscription;
 use App\Models\Customer\CustomerService;
 use App\Services\ISP\ISPProvisioningService;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class BillingAutomationService
@@ -172,43 +170,5 @@ class BillingAutomationService
                 ]);
             }
         }
-    }
-
-    public function verifyPayment(Invoice $invoice, float $amount): void
-    {
-        DB::transaction(function () use ($invoice, $amount) {
-            $newPaidAmount = $invoice->paid_amount + $amount;
-            $invoice->update(['paid_amount' => $newPaidAmount]);
-
-            if ($newPaidAmount >= $invoice->total_amount && $invoice->status !== 'paid') {
-                $invoice->update(['status' => 'paid']);
-
-                $subscription = Subscription::where('customer_id', $invoice->customer_id)->first();
-                if ($subscription && $subscription->customer_service_id) {
-                    $customerService = \App\Models\Customer\CustomerService::find($subscription->customer_service_id);
-                    if ($customerService) {
-                        try {
-                            $reactivateResult = $this->provisioningService->reactivateCustomerService($customerService);
-                            Log::info('BillingAutomation reactivate provisioning', [
-                                'invoice_id' => $invoice->id,
-                                'cs_id' => $customerService->id,
-                                'enabled' => $reactivateResult['enabled'] ?? 0,
-                                'kicked' => $reactivateResult['kicked'] ?? 0,
-                                'errors' => $reactivateResult['errors'] ?? [],
-                            ]);
-                        } catch (\Throwable $e) {
-                            Log::error('BillingAutomation reactivate provisioning FATAL', [
-                                'cs_id' => $customerService->id,
-                                'invoice_id' => $invoice->id,
-                                'err' => $e->getMessage(),
-                                'trace' => $e->getTraceAsString(),
-                            ]);
-                        }
-                    }
-                }
-
-                ReactivateCustomerJob::dispatch($invoice);
-            }
-        });
     }
 }
