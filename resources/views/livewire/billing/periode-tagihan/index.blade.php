@@ -112,23 +112,17 @@
             <div class="border-t border-slate-100 dark:border-slate-700/60 pt-3">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div class="flex flex-wrap items-center gap-2.5">
-                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mr-1 flex items-center gap-1">
-                            <span class="material-symbols-outlined notranslate text-[16px]">tune</span>
-                            <span>Filter:</span>
-                        </span>
-
                         {{-- Rentang Tanggal --}}
-                        <div class="inline-flex items-center gap-1.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
-                            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Dari:</span>
+                        <div class="inline-flex items-center h-9 gap-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-3">
+                            <span class="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">Dari</span>
                             <input type="date" wire:model.live="filters.start_date" class="bg-transparent border-0 p-0 text-xs sm:text-sm text-slate-700 dark:text-slate-300 focus:ring-0 focus:outline-none">
-                            <span class="text-slate-300 dark:text-slate-600 px-0.5">s/d</span>
-                            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Sampai:</span>
+                            <span class="text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap">s/d</span>
                             <input type="date" wire:model.live="filters.end_date" class="bg-transparent border-0 p-0 text-xs sm:text-sm text-slate-700 dark:text-slate-300 focus:ring-0 focus:outline-none">
                         </div>
 
                         {{-- Reseller Filter (Admin only) --}}
                         @if(!$this->isReseller)
-                        <select wire:model.live="filters.reseller_id" class="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs sm:text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 px-3 py-1.5">
+                        <select wire:model.live="filters.reseller_id" class="h-9 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs sm:text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 px-3">
                             <option value="">Semua Reseller</option>
                             @foreach(($filterOptions['resellers'] ?? []) as $res)
                                 <option value="{{ $res->id }}">{{ $res->name }}</option>
@@ -137,7 +131,7 @@
                         @endif
 
                         {{-- Bulan --}}
-                        <select wire:model.live="filters.bulan" class="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs sm:text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 px-3 py-1.5">
+                        <select wire:model.live="filters.bulan" class="h-9 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs sm:text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 px-3">
                             <option value="">Semua Bulan</option>
                             @foreach(($filterOptions['bulan'] ?? []) as $mNum => $mName)
                                 <option value="{{ $mNum }}">{{ $mName }}</option>
@@ -145,7 +139,7 @@
                         </select>
 
                         {{-- Tahun --}}
-                        <select wire:model.live="filters.tahun" class="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs sm:text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 px-3 py-1.5">
+                        <select wire:model.live="filters.tahun" class="h-9 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs sm:text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 px-3">
                             <option value="">Semua Tahun</option>
                             @foreach(range(date('Y')-3, date('Y')+1) as $y)
                                 <option value="{{ $y }}">{{ $y }}</option>
@@ -154,7 +148,7 @@
                     </div>
 
                     {{-- Reset Button --}}
-                    <button wire:click="resetFilters" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700/60 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap cursor-pointer shadow-sm" title="Reset semua filter">
+                    <button wire:click="resetFilters" type="button" class="inline-flex items-center h-9 gap-1.5 px-3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700/60 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap cursor-pointer shadow-sm" title="Reset semua filter">
                         <span class="material-symbols-outlined notranslate text-[16px]">restart_alt</span>
                         <span>Reset Filter</span>
                     </button>
