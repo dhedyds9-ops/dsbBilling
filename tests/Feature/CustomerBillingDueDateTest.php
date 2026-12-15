@@ -21,6 +21,7 @@ use App\Models\ServiceCatalog\ServiceCatalog;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\Billing\CustomerBillingDueDateService;
+use App\Services\Billing\ServiceBillingProvisioner;
 use App\Services\Provisioning\ProvisioningService;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -1231,6 +1232,111 @@ class CustomerBillingDueDateTest extends TestCase
             $expected,
             \Illuminate\Support\Carbon::parse($matching->first()->last_due_date)->format('Y-m-d'),
             'Jatuh tempo di halaman Isolir harus sama dengan resolver form Edit.'
+        );
+    }
+
+    /**
+     * 23. Layanan hotspot hasil import (tanpa Subscription) harus dilengkapi
+     *     mesin penagih sehingga memiliki tagihan belum lunas.
+     */
+    public function test_23_import_style_hotspot_service_gets_subscription_and_unpaid_invoice(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        $customer = Customer::create([
+            'name' => 'Pelanggan Import Hotspot',
+            'phone' => '081234567840',
+            'branch_id' => $this->branch1->id,
+            'status' => 'active',
+        ]);
+
+        $cs = CustomerService::create([
+            'customer_id' => $customer->id,
+            'service_profile_id' => $this->hotspotProfile->id,
+            'username' => 'import_hs_' . Str::random(4),
+            'password' => 'secret',
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        HotspotUser::create([
+            'uuid' => (string) Str::uuid(),
+            'username' => $cs->username,
+            'password' => 'secret',
+            'customer_service_id' => $cs->id,
+            'service_profile_id' => $this->hotspotProfile->id,
+            'router_id' => $this->router->id,
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        // Kondisi awal: layanan ada, tetapi belum punya mesin penagih.
+        $this->assertNull(Subscription::where('customer_service_id', $cs->id)->first());
+        $this->assertSame(0, Invoice::where('customer_service_id', $cs->id)->count());
+
+        $result = app(ServiceBillingProvisioner::class)->ensure($cs, $this->adminUser->id);
+
+        $this->assertTrue($result['created_subscription']);
+        $this->assertTrue($result['created_invoice']);
+
+        $subscription = Subscription::where('customer_service_id', $cs->id)->first();
+        $this->assertNotNull($subscription);
+        $this->assertEqualsWithDelta(100000, (float) $subscription->recurring_price, 0.01);
+
+        $invoice = Invoice::where('customer_service_id', $cs->id)->first();
+        $this->assertNotNull($invoice);
+        $this->assertSame('unpaid', $invoice->status);
+        $this->assertEqualsWithDelta(100000, (float) $invoice->total_amount, 0.01);
+        $this->assertSame($invoice->due_date->format('Y-m-d'), $cs->fresh()->due_date);
+    }
+
+    /**
+     * 24. Perintah backfill memasang Subscription + invoice pada hotspot yang belum tertagih.
+     */
+    public function test_24_backfill_command_provisions_hotspot_subscriptions(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        $customer = Customer::create([
+            'name' => 'Pelanggan Backfill Hotspot',
+            'phone' => '081234567841',
+            'branch_id' => $this->branch1->id,
+            'status' => 'active',
+        ]);
+
+        $cs = CustomerService::create([
+            'customer_id' => $customer->id,
+            'service_profile_id' => $this->hotspotProfile->id,
+            'username' => 'backfill_hs_' . Str::random(4),
+            'password' => 'secret',
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        HotspotUser::create([
+            'uuid' => (string) Str::uuid(),
+            'username' => $cs->username,
+            'password' => 'secret',
+            'customer_service_id' => $cs->id,
+            'service_profile_id' => $this->hotspotProfile->id,
+            'router_id' => $this->router->id,
+            'status' => 'active',
+            'branch_id' => $this->branch1->id,
+        ]);
+
+        // Dry-run tidak boleh mengubah apa pun.
+        $this->artisan('billing:backfill-hotspot-subscriptions', ['--dry-run' => true])
+            ->assertSuccessful();
+        $this->assertSame(0, Subscription::where('customer_service_id', $cs->id)->count());
+
+        // Eksekusi nyata.
+        $this->artisan('billing:backfill-hotspot-subscriptions')
+            ->assertSuccessful();
+
+        $this->assertNotNull(Subscription::where('customer_service_id', $cs->id)->first());
+        $this->assertSame(
+            1,
+            Invoice::where('customer_service_id', $cs->id)->where('status', 'unpaid')->count()
         );
     }
 }

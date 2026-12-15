@@ -303,6 +303,16 @@ class HotspotUserImport implements ToCollection, WithHeadingRow
                             'updated_by' => $operatorUserId,
                         ]);
                     }
+
+                    // 8. Pasang mesin penagih (Subscription + invoice periode pertama).
+                    //    Tanpa langkah ini, pelanggan hasil import tidak akan pernah
+                    //    ditagih karena pipeline billing harian hanya membaca tabel
+                    //    `subscriptions`.
+                    if ($cs->status === 'active') {
+                        $cs->setRelation('serviceProfile', $serviceProfile);
+                        app(\App\Services\Billing\ServiceBillingProvisioner::class)
+                            ->ensure($cs, $operatorUserId);
+                    }
                 });
 
                 $successCount++;
