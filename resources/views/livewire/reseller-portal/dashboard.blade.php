@@ -117,7 +117,7 @@
                         Pelanggan
                     </span>
                     <p class="text-base sm:text-lg font-extrabold text-sky-600 dark:text-sky-400 mt-0.5 leading-tight">
-                        {{ number_format(($mixData['hotspot_user'] ?? 0) + ($mixData['pppoe_user'] ?? 0), 0, ',', '.') }}
+                        {{ number_format($mixData['customer_total'] ?? 0, 0, ',', '.') }}
                     </p>
                     <p class="text-[10px] text-slate-500 mt-0.5 truncate">
                         P:<b>{{ number_format($mixData['pppoe_user'] ?? 0) }}</b> · H:<b>{{ number_format($mixData['hotspot_user'] ?? 0) }}</b>
@@ -156,13 +156,13 @@
             <div class="flex items-start justify-between gap-1.5">
                 <div class="min-w-0">
                     <span class="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider truncate">
-                        Isolir / Exp
+                        Exp / Isolir
                     </span>
                     <p class="text-base sm:text-lg font-extrabold text-rose-600 dark:text-rose-400 mt-0.5 leading-tight">
                         {{ number_format(($mixData['exp_voucher'] ?? 0) + ($mixData['exp_customer'] ?? 0), 0, ',', '.') }}
                     </p>
                     <p class="text-[10px] text-slate-500 mt-0.5 truncate">
-                        Vc:<b>{{ number_format($mixData['exp_voucher'] ?? 0) }}</b> · C:<b>{{ number_format($mixData['exp_customer'] ?? 0) }}</b>
+                        Voucher exp: <b>{{ number_format($mixData['exp_voucher'] ?? 0) }}</b> · Pelanggan: <b>{{ number_format($mixData['exp_customer'] ?? 0) }}</b>
                     </p>
                 </div>
                 <div class="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 shrink-0">
@@ -201,10 +201,11 @@
                 <span class="material-symbols-outlined notranslate text-xl" translate="no">login</span>
             </div>
             <div class="flex-1 min-w-0">
-                <p class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide truncate">Voucher Online</p>
+                <p class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide truncate">Voucher Aktif</p>
                 <p class="text-sm sm:text-lg font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5 leading-tight">
-                    {{ number_format($mixData['vc_login_today'] ?? 0, 0, ',', '.') }}
+                    {{ number_format($mixData['vc_online'] ?? 0, 0, ',', '.') }}
                 </p>
+                <p class="text-[9px] text-slate-400 dark:text-slate-500 truncate">Sedang online</p>
             </div>
         </div>
     </div>

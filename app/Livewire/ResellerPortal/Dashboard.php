@@ -14,6 +14,8 @@ use App\Models\ISP\RadiusAccounting;
 use App\Models\CRM\Customer;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class Dashboard extends AdminComponent
 {
@@ -142,7 +144,67 @@ class Dashboard extends AdminComponent
             }
         };
 
-        // Top Row - Pendapatan (Pelanggan vs Voucher)
+        // Metrik agregat kartu di-cache singkat (60s) untuk mengurangi beban query dashboard reseller.
+        $this->mixData = Cache::remember(
+            'reseller_dashboard_metrics_' . ($ownerId ?? 'all'),
+            60,
+            fn () => $this->computeDashboardMetrics($ownerId)
+        );
+
+        // Tabel Pendapatan Terbaru (tidak di-cache agar transaksi tetap mutakhir)
+        $recentIncomesQuery = Payment::withoutGlobalScopes()
+            ->with([
+                'customer' => fn($q) => $q->withoutGlobalScopes()->with([
+                    'customerServices' => fn($cs) => $cs->withoutGlobalScopes()->with([
+                        'serviceProfile' => fn($sp) => $sp->withoutGlobalScopes(),
+                        'pppoeUser' => fn($pu) => $pu->withoutGlobalScopes(),
+                        'hotspotUser' => fn($hu) => $hu->withoutGlobalScopes(),
+                    ]),
+                ]),
+                'invoices',
+            ])
+            ->whereIn('status', ['paid', 'success', 'approved'])
+            ->where('gateway', '!=', 'reseller_topup');
+        if ($ownerId) {
+            $recentIncomesQuery->where(function ($q) use ($ownerId, $customerFilter) {
+                $q->where('reseller_id', $ownerId)->orWhereHas('customer', $customerFilter);
+            });
+        }
+        $this->recentIncomes = $recentIncomesQuery->latest('paid_at')->latest('created_at')->take(10)->get();
+
+        // Penanda baris voucher HANYA untuk payment yang sedang tampil (array kecil,
+        // tidak lagi memuat seluruh ID payment voucher ke payload Livewire).
+        $recentIncomeIds = $this->recentIncomes->pluck('id')->all();
+        $this->voucherPaymentIds = empty($recentIncomeIds) ? [] : DB::table('invoice_payment')
+            ->join('voucher_orders', 'voucher_orders.invoice_id', '=', 'invoice_payment.invoice_id')
+            ->whereIn('invoice_payment.payment_id', $recentIncomeIds)
+            ->pluck('invoice_payment.payment_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $recentInvoicesQuery = Invoice::with('customer')->where('status', 'unpaid');
+        if ($ownerId) {
+            $recentInvoicesQuery->where(function ($q) use ($ownerId, $customerFilter) {
+                $q->where('reseller_id', $ownerId)->orWhereHas('customer', $customerFilter);
+            });
+        }
+        $this->recentInvoices = $recentInvoicesQuery->latest()->take(10)->get();
+    }
+
+    /**
+     * Hitung seluruh metrik kartu dashboard reseller (SSOT tunggal).
+     */
+    private function computeDashboardMetrics(?int $ownerId): array
+    {
+        $customerFilter = function ($q) use ($ownerId) {
+            if ($ownerId) {
+                $q->where(function ($sub) use ($ownerId) {
+                    $sub->where('reseller_id', $ownerId)->orWhere('created_by', $ownerId);
+                });
+            }
+        };
+
+        // Basis pembayaran (dipakai untuk pendapatan pelanggan maupun voucher online)
         $paymentQuery = Payment::withoutGlobalScopes()
             ->whereIn('status', ['paid', 'success', 'approved'])
             ->where('gateway', '!=', 'reseller_topup');
@@ -152,57 +214,50 @@ class Dashboard extends AdminComponent
             });
         }
 
-        // Voucher order payments (online)
-        $voucherPaymentIds = [];
-        try {
-            $voucherPaymentIds = \Illuminate\Support\Facades\DB::table('invoice_payment')
-                ->join('voucher_orders', 'invoice_payment.invoice_id', '=', 'voucher_orders.invoice_id')
-                ->pluck('invoice_payment.payment_id')
-                ->toArray();
-        } catch (\Exception $e) {
-            $voucherPaymentIds = [];
-        }
+        // Sub-query penanda "payment berasal dari order voucher online".
+        // Dipakai via EXISTS/NOT EXISTS agar tidak memuat array ID besar ke whereIn/whereNotIn.
+        $voucherPaymentExists = function ($q) {
+            $q->selectRaw('1')
+              ->from('invoice_payment')
+              ->join('voucher_orders', 'voucher_orders.invoice_id', '=', 'invoice_payment.invoice_id')
+              ->whereColumn('invoice_payment.payment_id', 'payments.id');
+        };
 
-        // 1. Pendapatan Pelanggan (Tagihan Bulanan PPPoE / Hotspot Member)
-        $customerPaymentQuery = (clone $paymentQuery);
-        if (!empty($voucherPaymentIds)) {
-            $customerPaymentQuery->whereNotIn('payments.id', $voucherPaymentIds);
-        }
-
-        $incomePelangganHariIni = (clone $customerPaymentQuery)->where(function($q) {
-            $q->whereDate('paid_at', today())->orWhere(function($sq) {
-                $sq->whereNull('paid_at')->whereDate('created_at', today());
-            });
-        })->sum('amount');
-
-        $incomePelangganBulanIni = (clone $customerPaymentQuery)->where(function($q) {
-            $q->where(function($sq) {
-                $sq->whereMonth('paid_at', now()->month)->whereYear('paid_at', now()->year);
-            })->orWhere(function($sq) {
-                $sq->whereNull('paid_at')->whereMonth('created_at', now()->month)->whereYear('created_at', now()->year);
-            });
-        })->sum('amount');
-
-        // 2. Pendapatan Voucher (Online Checkout + Voucher Fisik Aktif/Terjual)
-        $incomeOnlineVoucherHariIni = 0;
-        $incomeOnlineVoucherBulanIni = 0;
-        if (!empty($voucherPaymentIds)) {
-            $onlineVoucherPaymentQuery = (clone $paymentQuery)->whereIn('payments.id', $voucherPaymentIds);
-            $incomeOnlineVoucherHariIni = (clone $onlineVoucherPaymentQuery)->where(function($q) {
-                $q->whereDate('paid_at', today())->orWhere(function($sq) {
+        // 1. Pendapatan Pelanggan (tagihan bulanan PPPoE / Hotspot member)
+        $incomePelangganHariIni = (clone $paymentQuery)->whereNotExists($voucherPaymentExists)
+            ->where(function ($q) {
+                $q->whereDate('paid_at', today())->orWhere(function ($sq) {
                     $sq->whereNull('paid_at')->whereDate('created_at', today());
                 });
             })->sum('amount');
 
-            $incomeOnlineVoucherBulanIni = (clone $onlineVoucherPaymentQuery)->where(function($q) {
-                $q->where(function($sq) {
+        $incomePelangganBulanIni = (clone $paymentQuery)->whereNotExists($voucherPaymentExists)
+            ->where(function ($q) {
+                $q->where(function ($sq) {
                     $sq->whereMonth('paid_at', now()->month)->whereYear('paid_at', now()->year);
-                })->orWhere(function($sq) {
+                })->orWhere(function ($sq) {
                     $sq->whereNull('paid_at')->whereMonth('created_at', now()->month)->whereYear('created_at', now()->year);
                 });
             })->sum('amount');
-        }
 
+        // 2. Pendapatan Voucher Online (checkout)
+        $incomeOnlineVoucherHariIni = (clone $paymentQuery)->whereExists($voucherPaymentExists)
+            ->where(function ($q) {
+                $q->whereDate('paid_at', today())->orWhere(function ($sq) {
+                    $sq->whereNull('paid_at')->whereDate('created_at', today());
+                });
+            })->sum('amount');
+
+        $incomeOnlineVoucherBulanIni = (clone $paymentQuery)->whereExists($voucherPaymentExists)
+            ->where(function ($q) {
+                $q->where(function ($sq) {
+                    $sq->whereMonth('paid_at', now()->month)->whereYear('paid_at', now()->year);
+                })->orWhere(function ($sq) {
+                    $sq->whereNull('paid_at')->whereMonth('created_at', now()->month)->whereYear('created_at', now()->year);
+                });
+            })->sum('amount');
+
+        // 3. Pendapatan Voucher Fisik (aktif/terjual)
         $incomeOfflineVoucherHariIni = 0;
         $incomeOfflineVoucherBulanIni = 0;
         try {
@@ -354,7 +409,7 @@ class Dashboard extends AdminComponent
         $vcCreatedToday = (clone $voucherQuery)->whereDate('created_at', today())->count();
         $expVoucher = (clone $voucherQuery)->where('status', 'expired')->count();
 
-        // Active voucher sessions
+        // Sesi voucher yang sedang ONLINE (aktif saat ini)
         $activeSessionQuery = HotspotActiveSession::whereHas('voucher', function ($q) use ($ownerId) {
             if ($ownerId) {
                 $q->where(function ($sub) use ($ownerId) {
@@ -362,9 +417,16 @@ class Dashboard extends AdminComponent
                 });
             }
         });
-        $vcLoginToday = $activeSessionQuery->count();
-        
-        // Suspended Customers
+        $vcOnline = $activeSessionQuery->count();
+
+        // Pelanggan (SSOT sama dengan dashboard admin: jumlah entitas Customer, bukan akun layanan)
+        $customerTotalQuery = Customer::withoutGlobalScopes()->withoutGuests();
+        if ($ownerId) {
+            $customerTotalQuery->where($customerFilter);
+        }
+        $customerTotal = $customerTotalQuery->count();
+
+        // Pelanggan isolir / suspend
         $customerSuspendedQuery = Customer::where('status', 'suspended');
         if ($ownerId) {
             $customerSuspendedQuery->where($customerFilter);
@@ -381,7 +443,7 @@ class Dashboard extends AdminComponent
         }
         $newCustomersThisMonth = $newCustomersMonthQuery->count();
 
-        $this->mixData = [
+        return [
             'income_hari_ini' => $incomeHariIni,
             'income_bulan_ini' => $incomeBulanIni,
             'income_pelanggan_hari_ini' => $incomePelangganHariIni,
@@ -393,44 +455,15 @@ class Dashboard extends AdminComponent
             'hotspot_online' => $hotspotOnline,
             'hotspot_user' => $hotspotUserCount,
             'pppoe_user' => $pppoeUserCount,
+            'customer_total' => $customerTotal,
             'total_voucher' => $totalVoucher,
             'vc_created_today' => $vcCreatedToday,
-            'vc_login_today' => $vcLoginToday,
+            'vc_online' => $vcOnline,
             'exp_voucher' => $expVoucher,
             'exp_customer' => $expCustomer,
             'jatuh_tempo' => $jatuhTempo,
             'new_customers_this_month' => $newCustomersThisMonth,
         ];
-        $this->voucherPaymentIds = $voucherPaymentIds;
-        
-        // Tables
-        $recentIncomesQuery = Payment::withoutGlobalScopes()
-            ->with([
-                'customer' => fn($q) => $q->withoutGlobalScopes()->with([
-                    'customerServices' => fn($cs) => $cs->withoutGlobalScopes()->with([
-                        'serviceProfile' => fn($sp) => $sp->withoutGlobalScopes(),
-                        'pppoeUser' => fn($pu) => $pu->withoutGlobalScopes(),
-                        'hotspotUser' => fn($hu) => $hu->withoutGlobalScopes(),
-                    ]),
-                ]),
-                'invoices',
-            ])
-            ->whereIn('status', ['paid', 'success', 'approved'])
-            ->where('gateway', '!=', 'reseller_topup');
-        if ($ownerId) {
-            $recentIncomesQuery->where(function ($q) use ($ownerId, $customerFilter) {
-                $q->where('reseller_id', $ownerId)->orWhereHas('customer', $customerFilter);
-            });
-        }
-        $this->recentIncomes = $recentIncomesQuery->latest('paid_at')->latest('created_at')->take(10)->get();
-            
-        $recentInvoicesQuery = Invoice::with('customer')->where('status', 'unpaid');
-        if ($ownerId) {
-            $recentInvoicesQuery->where(function ($q) use ($ownerId, $customerFilter) {
-                $q->where('reseller_id', $ownerId)->orWhereHas('customer', $customerFilter);
-            });
-        }
-        $this->recentInvoices = $recentInvoicesQuery->latest()->take(10)->get();
     }
 
     public function render()

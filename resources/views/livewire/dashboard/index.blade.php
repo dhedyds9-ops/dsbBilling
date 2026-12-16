@@ -451,8 +451,8 @@
         <!-- Distribution & System Alerts -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-5">
-                <h2 class="text-base font-bold text-slate-900 dark:text-slate-100 mb-1">Distribusi Pelanggan</h2>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Berdasarkan kategori layanan</p>
+                <h2 class="text-base font-bold text-slate-900 dark:text-slate-100 mb-1">Distribusi Layanan</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Akun PPPoE · Hotspot &amp; voucher terjual</p>
                 <div id="customerChart" class="w-full h-48"></div>
             </div>
 
@@ -957,7 +957,7 @@
                     fontFamily: 'inherit',
                     background: 'transparent'
                 },
-                labels: ['PPPoE', 'Hotspot', 'Voucher'],
+                labels: ['PPPoE', 'Hotspot', 'Voucher Terjual'],
                 colors: ['#3b82f6', '#f97316', '#10b981'],
                 stroke: { show: false },
                 dataLabels: { enabled: false },

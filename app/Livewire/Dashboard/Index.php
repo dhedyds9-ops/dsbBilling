@@ -199,7 +199,10 @@ class Index extends Component
 
                 $tagihan = Invoice::whereBetween('created_at', [$startDate, $endDate])->sum('total_amount');
 
-                $paid = $this->sumCollectedRevenueBetween($startDate, $endDate);
+                // Lunas = porsi terbayar dari tagihan yang DITERBITKAN pada periode ini.
+                // Basis kolom invoice (sama dengan Tagihan/Belum/Overdue) agar
+                // Lunas + Belum + Overdue = Tagihan (SSOT tunggal untuk kartu ini).
+                $paid = (float) Invoice::whereBetween('created_at', [$startDate, $endDate])->sum('paid_amount');
 
                 $unpaid = Invoice::whereBetween('created_at', [$startDate, $endDate])
                     ->whereIn('status', ['unpaid', 'partially_paid'])
@@ -803,7 +806,7 @@ class Index extends Component
         if (strtoupper(substr(PHP_OS, 0, 3)) !== 'WIN') {
             @shell_exec('sudo systemctl restart freeradius 2>/dev/null');
         }
-        Cache::forget('dashboard_system_info');
+        Cache::forget('dashboard_system_info_' . $this->getDashboardCacheScope());
         $this->loadData();
         $this->dispatch('notify', [
             'type' => 'success',

@@ -80,6 +80,21 @@ class DashboardRevenueQueryTest extends TestCase
                 'gateway' => 'manual',
             ]);
 
+            // Kartu "Tagihan Periode Ini" memakai SSOT kolom invoice: Lunas = SUM(paid_amount)
+            // pada invoice yang diterbitkan di periode ini, agar Lunas + Belum + Overdue = Tagihan.
+            // Chart arus kas tetap memakai Payment (diuji lewat chartData.revenue.paid di bawah).
+            Invoice::create([
+                'uuid' => (string) Str::uuid(),
+                'invoice_number' => 'INV-DASH-REV-01',
+                'customer_id' => $customer->id,
+                'issue_date' => Carbon::parse('2026-12-10 09:00:00', config('app.timezone')),
+                'due_date' => Carbon::parse('2026-12-20 23:59:59', config('app.timezone')),
+                'total_amount' => 200000,
+                'paid_amount' => 200000,
+                'currency' => 'IDR',
+                'status' => 'paid',
+            ]);
+
             $component = Livewire::actingAs($admin)
                 ->test(Index::class)
                 ->assertStatus(200)
