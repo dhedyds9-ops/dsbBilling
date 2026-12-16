@@ -40,6 +40,10 @@ class CreateHotspot extends AdminComponent
     public $activation_date;
     public $status = 'active';
 
+    // Akun Portal Pelanggan
+    public $portal_password = '';
+    public bool $send_whatsapp = true;
+
     public function mount()
     {
         parent::mount();
@@ -47,12 +51,18 @@ class CreateHotspot extends AdminComponent
         $this->activePage = 'customers.index';
         $this->reseller_id = auth()->user()->getEffectiveResellerId();
         $this->activation_date = date('Y-m-d');
-        
+        $this->portal_password = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
+
         $this->breadcrumbs = [
             ['label' => 'Reseller Portal', 'url' => route('reseller-portal.dashboard')],
             ['label' => 'Pelanggan Saya', 'url' => route('reseller-portal.customers.index')],
             ['label' => 'Tambah Pelanggan Hotspot'],
         ];
+    }
+
+    public function generatePortalPassword()
+    {
+        $this->portal_password = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
     }
 
     public function updatedOdpId($value)
@@ -161,6 +171,8 @@ class CreateHotspot extends AdminComponent
                 'activation_date'    => $this->activation_date,
                 'due_date'           => $this->resolveDueDate(),
                 'notes'              => json_encode(['notes' => $this->notes, 'lat' => $this->latitude, 'lng' => $this->longitude]),
+                'portal_password'    => !empty(trim((string) $this->portal_password)) ? trim((string) $this->portal_password) : null,
+                'send_whatsapp'      => (bool) $this->send_whatsapp,
             ], $ownershipData), $ownerId);
 
             if ($result['customer'] ?? null) {
@@ -169,7 +181,7 @@ class CreateHotspot extends AdminComponent
 
             $this->dispatch('toast', [
                 'type' => 'success',
-                'message' => 'Pelanggan & Hotspot User berhasil dibuat!',
+                'message' => 'Pelanggan & Hotspot User berhasil dibuat!' . (!empty($result['portal_password']) ? " | Login Portal: " . ($result['customer']->code ?? $this->username) . " / Pass: {$result['portal_password']}" : ''),
                 'invoice_id' => $result['invoice']->id ?? null
             ]);
         } catch (\Exception $e) {

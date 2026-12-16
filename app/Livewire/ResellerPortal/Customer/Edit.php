@@ -44,6 +44,11 @@ class Edit extends AdminComponent
     public $billing_cycle = 'monthly';
     public $setup_fee = 0;
 
+    // Akun Portal Pelanggan
+    public $portal_username = '';
+    public $portal_password = '';
+    public bool $send_whatsapp_on_save = false;
+
     public function mount($id = null)
     {
         parent::mount();
@@ -97,6 +102,11 @@ class Edit extends AdminComponent
         $this->setup_fee = $userModel?->setup_fee ?? 0;
         $this->onu_id = $cs?->onu?->serial_number ?? $customer->onu_device['sn'] ?? '';
 
+        // Akun Portal Pelanggan: tampilkan ID login & password (jika tersimpan terenkripsi)
+        $portalUser = $customer->user_id ? \App\Models\User::find($customer->user_id) : null;
+        $this->portal_username = $portalUser?->username ?: ($customer->code ?: $this->username);
+        $this->portal_password = \App\Services\CustomerPortal\CustomerCredentialService::getPlainPortalPassword($portalUser, $customer, $cs) ?? '';
+
         $this->breadcrumbs = [
             ['label' => 'Reseller Portal', 'url' => route('reseller-portal.dashboard')],
             ['label' => 'Pelanggan Saya', 'url' => route('reseller-portal.customers.index')],
@@ -116,6 +126,40 @@ class Edit extends AdminComponent
         if ($this->login_method === 'username_only') {
             $this->password = $val;
         }
+    }
+
+    public function generatePortalPassword()
+    {
+        $this->portal_password = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
+    }
+
+    /**
+     * Sinkronkan akun portal pelanggan (buat bila belum ada) dan simpan password bila diberikan.
+     *
+     * @return array{0: ?\App\Models\CRM\Customer, 1: ?\App\Models\User, 2: ?string}
+     */
+    protected function syncPortalAccount(?string $plainPassword = null): array
+    {
+        $customer = Customer::findOrFail($this->customerId);
+        $cs = $customer->customerServices()->first();
+
+        $synced = app(\App\Services\CustomerPortal\CustomerCredentialService::class)->syncPortalAccountForCustomer(
+            $customer,
+            [
+                'name' => $this->name ?: $customer->name,
+                'whatsapp' => $this->phone ?: $customer->phone,
+                'pppoe_username' => $this->username ?: null,
+            ],
+            $plainPassword,
+            $cs
+        );
+
+        $this->portal_username = $synced['portal_username'];
+        if (!empty($synced['plain_password'])) {
+            $this->portal_password = $synced['plain_password'];
+        }
+
+        return [$synced['customer'], $synced['user'], $synced['plain_password']];
     }
 
     public function save()
@@ -375,6 +419,28 @@ class Edit extends AdminComponent
                 } elseif ($this->service_type === 'hotspot' && isset($hotspot)) {
                     try { app(\App\Services\ISP\HotspotService::class)->activateHotspotUser($hotspot->id, $userId); } catch (\Throwable) {}
                 }
+            }
+        }
+
+        // 6. Sinkronkan Akun Portal Pelanggan (bila password diisi / minta kirim WA)
+        $trimmedPortalPass = trim((string) $this->portal_password);
+        if ($trimmedPortalPass !== '' || $this->send_whatsapp_on_save) {
+            if ($trimmedPortalPass === '' && $this->send_whatsapp_on_save) {
+                $trimmedPortalPass = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
+            }
+            [$custPortal, $userPortal, $plainPass] = $this->syncPortalAccount($trimmedPortalPass);
+            if ($this->send_whatsapp_on_save && $custPortal && $userPortal && !empty($plainPass)) {
+                $profile = ServiceProfile::find($this->service_profile_id);
+                app(\App\Services\CustomerPortal\CustomerCredentialService::class)->sendCredentialsViaWhatsApp(
+                    $custPortal,
+                    $userPortal,
+                    (string) $plainPass,
+                    [
+                        'service_type' => $this->service_type,
+                        'package_name' => $profile?->name ?? 'Portal Pelanggan',
+                    ],
+                    sync: true
+                );
             }
         }
 

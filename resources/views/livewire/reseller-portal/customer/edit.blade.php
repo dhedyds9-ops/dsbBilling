@@ -129,6 +129,54 @@
                     </div>
                 </div>
 
+                {{-- SECTION 1B: Akun Portal Pelanggan --}}
+                <div>
+                    <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100 dark:border-slate-700 text-blue-600 dark:text-blue-400">
+                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:22px">smartphone</span>
+                        <h3 class="text-sm font-bold uppercase tracking-wider">Akun Portal Pelanggan</h3>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">ID / Username Login Portal</label>
+                            <div class="relative">
+                                <input type="text" wire:model="portal_username" id="edit-portal-username" readonly
+                                       class="w-full pl-4 pr-10 py-2.5 bg-slate-100 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-700 dark:text-slate-300 font-mono cursor-default">
+                                <button type="button" onclick="window.copyToClipboard(document.getElementById('edit-portal-username').value, 'ID Portal disalin!')" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-blue-500 cursor-pointer">
+                                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">content_copy</span>
+                                </button>
+                            </div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Pelanggan juga dapat login memakai Nomor HP atau Username PPPoE/Hotspot.</p>
+                        </div>
+
+                        <div>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300">Password Baru Portal (Opsional)</label>
+                                <button type="button" wire:click="generatePortalPassword" class="inline-flex items-center gap-1 px-2 py-1 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-xs font-medium rounded-md hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer">
+                                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:14px">autorenew</span>
+                                    Generate Baru
+                                </button>
+                            </div>
+                            <div class="relative">
+                                <input type="text" wire:model="portal_password" id="edit-portal-password" placeholder="Kosongkan jika tidak diubah"
+                                       class="w-full pl-4 pr-10 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-700 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all font-mono">
+                                <button type="button" onclick="window.copyToClipboard(document.getElementById('edit-portal-password').value, 'Password portal disalin!')" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-blue-500 cursor-pointer">
+                                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">content_copy</span>
+                                </button>
+                            </div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Kosongkan bila tidak ingin mengubah password portal pelanggan.</p>
+                            @error('portal_password') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                        </div>
+
+                        <div class="md:col-span-2">
+                            <label class="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/60 cursor-pointer select-none">
+                                <input type="checkbox" wire:model="send_whatsapp_on_save" class="h-4 w-4 rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500">
+                                <span class="text-xs sm:text-sm font-medium text-emerald-900 dark:text-emerald-300">Ikut kirim kredensial ke WhatsApp pelanggan saat klik Simpan Perubahan</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
                 {{-- SECTION 2: Kredensial Layanan & Jaringan --}}
                 <div>
                     <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100 dark:border-slate-700 text-emerald-600 dark:text-emerald-400">
