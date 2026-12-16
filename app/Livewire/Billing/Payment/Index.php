@@ -120,47 +120,72 @@ class Index extends BaseBillingComponent
 
     public function delete($id)
     {
-        $payment = Payment::withoutGlobalScopes()->with('invoices')->findOrFail($id);
+        // whereNull('deleted_at') wajib: withoutGlobalScopes() membuang SoftDeletingScope,
+        // sehingga tanpa ini pembayaran yang sudah di-soft-delete masih ikut terambil.
+        $payment = Payment::withoutGlobalScopes()
+            ->whereNull('payments.deleted_at')
+            ->with('invoices')
+            ->findOrFail($id);
+
         $this->authorize('delete', $payment);
-        
-        // Reverse invoice paid_amount
-        foreach ($payment->invoices as $invoice) {
-            $invoice->paid_amount = max(0, $invoice->paid_amount - $payment->amount);
-            $invoice->status = $invoice->paid_amount <= 0 ? 'unpaid' : ($invoice->paid_amount < $invoice->total_amount ? 'partial' : 'paid');
-            $invoice->save();
-        }
-        
-        $payment->delete();
-        session()->flash('success', 'Payment berhasil dihapus dan tagihan dikembalikan ke belum dibayar!');
+
+        $this->reverseInvoicesAndDelete($payment);
+
+        $this->dispatch('swal:alert', [
+            'icon' => 'success',
+            'title' => 'Berhasil Dihapus',
+            'text' => 'Pembayaran berhasil dihapus dan tagihan dikembalikan ke belum dibayar.',
+        ]);
     }
 
     public function bulkDelete()
     {
         if (empty($this->selected)) return;
 
-        $payments = Payment::withoutGlobalScopes()->with('invoices')->whereIn('id', array_map('intval', $this->selected))->get();
+        $payments = Payment::withoutGlobalScopes()
+            ->whereNull('payments.deleted_at')
+            ->with('invoices')
+            ->whereIn('id', array_map('intval', $this->selected))
+            ->get();
+
         $count = 0;
-        
+
         foreach ($payments as $payment) {
             try {
                 $this->authorize('delete', $payment);
             } catch (\Throwable) {
                 continue;
             }
-            // Reverse invoice paid_amount
-            foreach ($payment->invoices as $invoice) {
-                $invoice->paid_amount = max(0, $invoice->paid_amount - $payment->amount);
-                $invoice->status = $invoice->paid_amount <= 0 ? 'unpaid' : ($invoice->paid_amount < $invoice->total_amount ? 'partial' : 'paid');
-                $invoice->save();
-            }
-            $payment->delete();
+            $this->reverseInvoicesAndDelete($payment);
             $count++;
         }
 
         $this->selected = [];
         $this->selectAll = false;
 
-        session()->flash('success', "$count Pembayaran berhasil dihapus dan tagihan terkait telah diperbarui!");
+        $this->dispatch('swal:alert', [
+            'icon' => $count > 0 ? 'success' : 'warning',
+            'title' => $count > 0 ? 'Berhasil Dihapus' : 'Tidak Ada yang Dihapus',
+            'text' => $count > 0
+                ? "{$count} pembayaran berhasil dihapus dan tagihan terkait telah diperbarui."
+                : 'Tidak ada pembayaran yang dapat dihapus (kemungkinan Anda tidak memiliki izin).',
+        ]);
+    }
+
+    /**
+     * Kembalikan paid_amount invoice terkait lalu hapus (soft delete) pembayaran.
+     */
+    protected function reverseInvoicesAndDelete(Payment $payment): void
+    {
+        foreach ($payment->invoices as $invoice) {
+            $invoice->paid_amount = max(0, $invoice->paid_amount - $payment->amount);
+            $invoice->status = $invoice->paid_amount <= 0
+                ? 'unpaid'
+                : ($invoice->paid_amount < $invoice->total_amount ? 'partially_paid' : 'paid');
+            $invoice->save();
+        }
+
+        $payment->delete();
     }
 
     public function getIsResellerProperty(): bool
@@ -210,6 +235,9 @@ class Index extends BaseBillingComponent
     protected function buildQuery($forStats = false)
     {
         $query = Payment::withoutGlobalScopes()
+            // SoftDeletingScope ikut terbuang oleh withoutGlobalScopes(), jadi filter
+            // deleted_at harus ditambahkan eksplisit agar pembayaran yang dihapus tidak muncul.
+            ->whereNull('payments.deleted_at')
             ->with(['customer.reseller', 'reseller', 'invoices'])
             ->where('gateway', '!=', 'reseller_topup');
 
