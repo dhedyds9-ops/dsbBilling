@@ -60,6 +60,27 @@
                         <option value="USD">USD</option>
                     </select>
                 </div>
+                @if(!empty($customer_services) && count($customer_services) > 0)
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Layanan Pelanggan (Opsional)</label>
+                        <select wire:model="selected_customer_service_id" class="w-full px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-slate-900 dark:text-slate-100">
+                            <option value="">-- Pilih Layanan --</option>
+                            @foreach($customer_services as $svc)
+                                <option value="{{ $svc->id }}">
+                                    {{ $svc->serviceProfile?->name ?? 'Layanan #' . $svc->id }}
+                                    @if(!empty($svc->username)) ({{ $svc->username }}) @endif
+                                </option>
+                            @endforeach
+                        </select>
+                        @error('selected_customer_service_id') <span class="text-red-500 text-sm">{{ $message }}</span> @enderror
+                    </div>
+                @endif
+                <div class="flex items-center pt-5">
+                    <label class="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
+                        <input type="checkbox" wire:model="allow_duplicate_in_month" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                        <span>Izinkan buat invoice tambahan jika sudah ada tagihan di bulan yang sama</span>
+                    </label>
+                </div>
             </div>
 
             <div>

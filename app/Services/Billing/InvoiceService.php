@@ -25,13 +25,34 @@ class InvoiceService
     }
 
     /**
+     * Kunci baris CustomerService (atau Customer) di dalam transaksi agar dua job/request
+     * tidak dapat lolos pengecekan duplikat secara bersamaan (race condition).
+     */
+    public function lockBillingScope(int $customerId, ?int $customerServiceId = null): void
+    {
+        if ($customerServiceId) {
+            \App\Models\Customer\CustomerService::withoutGlobalScopes()
+                ->whereKey($customerServiceId)
+                ->lockForUpdate()
+                ->first();
+            return;
+        }
+
+        \App\Models\CRM\Customer::withoutGlobalScopes()
+            ->whereKey($customerId)
+            ->lockForUpdate()
+            ->first();
+    }
+
+    /**
      * Cari invoice aktif (tidak dihapus / dibatalkan) untuk layanan & periode bulan yang sama
      * guna mencegah pembuatan tagihan ganda pada siklus berjalan.
      */
     public function findExistingInvoiceForServicePeriod(
         int $customerId,
         ?int $customerServiceId,
-        \DateTimeInterface $periodDate
+        \DateTimeInterface $periodDate,
+        bool $excludeVoucherOrders = true
     ): ?Invoice {
         $year = (int) $periodDate->format('Y');
         $month = (int) $periodDate->format('m');
@@ -42,6 +63,14 @@ class InvoiceService
             ->whereYear('issue_date', $year)
             ->whereMonth('issue_date', $month);
 
+        if ($excludeVoucherOrders) {
+            $base->whereNotExists(function ($sub) {
+                $sub->select(DB::raw(1))
+                    ->from('voucher_orders')
+                    ->whereColumn('voucher_orders.invoice_id', 'invoices.id');
+            });
+        }
+
         if ($customerServiceId) {
             $direct = (clone $base)
                 ->where('customer_service_id', $customerServiceId)
@@ -51,7 +80,7 @@ class InvoiceService
                 return $direct;
             }
 
-            // Fallback untuk invoice legacy (customer_service_id NULL) hanya jika customer memiliki <= 1 layanan aktif (tidak terhapus)
+            // Fallback untuk invoice legacy/manual (customer_service_id NULL) hanya jika customer memiliki <= 1 layanan aktif (tidak terhapus)
             $serviceCount = \App\Models\Customer\CustomerService::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
                 ->whereNull('deleted_at')
                 ->where('customer_id', $customerId)
@@ -81,11 +110,26 @@ class InvoiceService
         string $currency = 'IDR',
         string $status = 'unpaid',
         ?int $customerServiceId = null,
+        bool $preventDuplicateInPeriod = false,
     ): Invoice {
         return DB::transaction(function () use (
             $customerId, $userId, $items, $issueDate, $dueDate,
-            $invoiceNumber, $contractId, $currency, $status, $customerServiceId
+            $invoiceNumber, $contractId, $currency, $status, $customerServiceId,
+            $preventDuplicateInPeriod
         ) {
+            $effectiveIssueDate = $issueDate ?? now();
+
+            if ($preventDuplicateInPeriod) {
+                $this->lockBillingScope($customerId, $customerServiceId);
+                $existing = $this->findExistingInvoiceForServicePeriod(
+                    $customerId,
+                    $customerServiceId,
+                    $effectiveIssueDate
+                );
+                if ($existing) {
+                    return $existing->load('items');
+                }
+            }
             $resolvedInvoiceNumber = $invoiceNumber ?? 'INV-' . date('Ymd') . '-' . strtoupper(\Illuminate\Support\Str::random(6));
 
             $totalAmount = 0.0;
@@ -106,7 +150,7 @@ class InvoiceService
                 'contract_id' => $contractId,
                 'customer_service_id' => $customerServiceId,
                 'invoice_number' => $resolvedInvoiceNumber,
-                'issue_date' => $issueDate ?? now(),
+                'issue_date' => $effectiveIssueDate,
                 'due_date' => $dueDate ?? now()->addDays((int) \App\Models\Setting::getValue('billing.due_days', 7)),
                 'total_amount' => $totalAmount,
                 'paid_amount' => 0,

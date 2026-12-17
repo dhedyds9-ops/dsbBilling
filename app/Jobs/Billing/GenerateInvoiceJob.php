@@ -7,6 +7,7 @@ use App\Models\Billing\InvoiceItem;
 use App\Models\Billing\Subscription;
 use App\Models\Customer\CustomerService;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -14,13 +15,22 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-class GenerateInvoiceJob implements ShouldQueue
+class GenerateInvoiceJob implements ShouldQueue, ShouldBeUnique
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $uniqueFor = 300;
 
     public function __construct(
         public readonly Subscription $subscription,
     ) {}
+
+    public function uniqueId(): string
+    {
+        return $this->subscription->customer_service_id
+            ? 'cs-' . $this->subscription->customer_service_id
+            : 'cust-' . $this->subscription->customer_id;
+    }
 
     public function handle(\App\Services\Billing\InvoiceService $invoiceService): void
     {
@@ -33,6 +43,11 @@ class GenerateInvoiceJob implements ShouldQueue
             if (!$subscription || $subscription->status !== 'active') {
                 return;
             }
+
+            $invoiceService->lockBillingScope(
+                (int) $subscription->customer_id,
+                $subscription->customer_service_id ? (int) $subscription->customer_service_id : null
+            );
 
             $now = now();
             $alreadyBilledThisMonth = $subscription->last_billing_date

@@ -5,18 +5,28 @@ namespace App\Jobs\Billing;
 use App\Models\Billing\Subscription;
 use App\Services\Billing\InvoiceService;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 
-class GenerateRecurringInvoiceJob implements ShouldQueue
+class GenerateRecurringInvoiceJob implements ShouldQueue, ShouldBeUnique
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $uniqueFor = 300;
 
     public function __construct(
         protected Subscription $subscription,
     ) {}
+
+    public function uniqueId(): string
+    {
+        return $this->subscription->customer_service_id
+            ? 'recurring-cs-' . $this->subscription->customer_service_id
+            : 'recurring-cust-' . $this->subscription->customer_id;
+    }
 
     public function handle(InvoiceService $invoiceService): void
     {
@@ -29,6 +39,11 @@ class GenerateRecurringInvoiceJob implements ShouldQueue
             if (!$subscription || $subscription->status !== 'active') {
                 return;
             }
+
+            $invoiceService->lockBillingScope(
+                (int) $subscription->customer_id,
+                $subscription->customer_service_id ? (int) $subscription->customer_service_id : null
+            );
 
             $now = now();
             $alreadyBilledThisMonth = $subscription->last_billing_date

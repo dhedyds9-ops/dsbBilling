@@ -180,6 +180,13 @@ class CustomerRenewalService
         }
 
         return DB::transaction(function () use ($cs, $actorId): Invoice {
+            $this->invoiceService->lockBillingScope((int) $cs->customer_id, (int) $cs->id);
+
+            $openInvoices = $this->findOpenInvoicesForService($cs, lockForUpdate: true);
+            if ($openInvoices->isNotEmpty()) {
+                return $openInvoices->first();
+            }
+
             $preview = $this->previewRenewal($cs);
             $contract = $this->ensureContract($cs, $actorId);
             $subscription = $this->ensureSubscription($cs, $contract, $preview['billing_cycle'], $actorId);

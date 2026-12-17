@@ -255,10 +255,32 @@ class PeriodeTagihanService
 
     protected function ensureInvoiceForPeriod($sub, int $tahun, int $bulan, int $userId)
     {
+        $sub = Subscription::withoutGlobalScopes()
+            ->with(['customer', 'customerService', 'customerService.serviceProfile'])
+            ->whereKey($sub->id)
+            ->lockForUpdate()
+            ->first();
+
+        if (!$sub || $sub->status !== 'active') {
+            return null;
+        }
+
         $start = \Illuminate\Support\Carbon::create($tahun, $bulan, 1, 0, 0, 0);
         $end = $start->copy()->endOfMonth();
 
-        $existing = app(InvoiceService::class)->findExistingInvoiceForServicePeriod(
+        $invoiceService = app(InvoiceService::class);
+        $invoiceService->lockBillingScope(
+            (int) $sub->customer_id,
+            $sub->customer_service_id ? (int) $sub->customer_service_id : null
+        );
+
+        $alreadyBilledThisPeriod = $sub->last_billing_date
+            && $sub->last_billing_date->format('Y-m') === $start->format('Y-m');
+        if ($alreadyBilledThisPeriod) {
+            return null;
+        }
+
+        $existing = $invoiceService->findExistingInvoiceForServicePeriod(
             (int) $sub->customer_id,
             $sub->customer_service_id ? (int) $sub->customer_service_id : null,
             $start
@@ -295,8 +317,11 @@ class PeriodeTagihanService
             }
         }
 
-        $invoiceNumber = 'INV-' . $tahun . str_pad($bulan, 2, '0', STR_PAD_LEFT)
-            . '-' . str_pad(Invoice::count() + 1, 6, '0', STR_PAD_LEFT);
+        $prefix = 'INV-' . $tahun . str_pad($bulan, 2, '0', STR_PAD_LEFT) . '-';
+        $invoiceNumber = $prefix . str_pad(Invoice::withTrashed()->count() + 1, 6, '0', STR_PAD_LEFT);
+        if (Invoice::withTrashed()->where('invoice_number', $invoiceNumber)->exists()) {
+            $invoiceNumber = $prefix . strtoupper(Str::random(6));
+        }
 
         // Due date mengikuti SSOT global: billing.due_days (default 7 hari), sama seperti
         // InvoiceService::createInvoice() dan GenerateInvoiceJob agar tidak ada drift.
@@ -333,6 +358,24 @@ class PeriodeTagihanService
             'created_by' => $userId,
             'updated_by' => $userId,
         ]);
+
+        // Sinkronkan anchor penagihan Subscription agar GenerateInvoiceJob tidak menerbitkan tagihan ulang
+        $nextBilling = $sub->next_billing_date ? $sub->next_billing_date->copy() : $issueDate->copy();
+        if (!$sub->next_billing_date || $nextBilling->lessThanOrEqualTo($issueDate)) {
+            $nextBilling = match ($sub->billing_cycle) {
+                'weekly' => $issueDate->copy()->addWeek(),
+                'biweekly' => $issueDate->copy()->addWeeks(2),
+                'quarterly' => $issueDate->copy()->addMonthsNoOverflow(3),
+                'yearly' => $issueDate->copy()->addYearNoOverflow(),
+                default => $issueDate->copy()->addMonthNoOverflow(),
+            };
+        }
+
+        $subUpdates = ['next_billing_date' => $nextBilling];
+        if (!$sub->last_billing_date || $sub->last_billing_date->lessThan($issueDate)) {
+            $subUpdates['last_billing_date'] = $issueDate;
+        }
+        $sub->update($subUpdates);
 
         return $invoice;
     }

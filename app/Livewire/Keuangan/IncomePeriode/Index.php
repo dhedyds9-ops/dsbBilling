@@ -96,6 +96,69 @@ class Index extends BaseEnterpriseList
         $this->resetPage();
     }
 
+    #[Computed]
+    public function getCanDeleteIncomeProperty(): bool
+    {
+        return $this->canDeleteRow('invoice') || $this->canDeleteRow('voucher');
+    }
+
+    public function canDeleteRow(string $rowType): bool
+    {
+        $user = Auth::user();
+        if (!$user || $this->isReseller) {
+            return false;
+        }
+
+        if ($user->isSuperAdmin() || $user->hasRole(['administrator', 'admin', 'super_admin'])) {
+            return true;
+        }
+
+        if ($rowType === 'voucher') {
+            return $user->hasPermission('voucher.delete');
+        }
+
+        return $user->hasPermission('invoice.delete') && $user->hasPermission('payment.delete');
+    }
+
+    public function deleteTransaction(string $rowType, int $recordId): void
+    {
+        $user = Auth::user();
+        if (!$user || !$this->canDeleteIncome) {
+            abort(403, 'Anda tidak memiliki izin untuk menghapus data pemasukan.');
+        }
+
+        try {
+            $result = $this->service->deleteIncomeTransaction($rowType, $recordId, $user);
+            unset($this->periodData);
+
+            $label = $result['label'] ?? "#{$recordId}";
+            $message = ($result['type'] ?? $rowType) === 'voucher'
+                ? "Data pemasukan voucher {$label} berhasil dihapus."
+                : "Invoice {$label} dan pembayaran terkait berhasil dihapus.";
+
+            session()->flash('success', $message);
+            $this->dispatch('swal:alert', [
+                'icon' => 'success',
+                'title' => 'Berhasil Dihapus',
+                'text' => $message,
+            ]);
+        } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
+            abort(403, $e->getMessage());
+        } catch (\Throwable $e) {
+            Log::error('Gagal menghapus baris income-periode: ' . $e->getMessage(), [
+                'row_type' => $rowType,
+                'record_id' => $recordId,
+                'user_id' => $user->id,
+            ]);
+            session()->flash('error', 'Gagal menghapus data: ' . $e->getMessage());
+            $this->dispatch('swal:alert', [
+                'icon' => 'error',
+                'title' => 'Gagal Menghapus',
+                'text' => $e->getMessage(),
+            ]);
+        }
+    }
+
     public function getRowsQuery()
     {
         return collect();

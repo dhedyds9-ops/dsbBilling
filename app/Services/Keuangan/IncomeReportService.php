@@ -4,10 +4,12 @@ namespace App\Services\Keuangan;
 
 use App\Models\Billing\Invoice;
 use App\Models\CRM\Customer;
+use App\Models\ISP\Voucher;
 use App\Models\Payment\Payment;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Src\Domain\Billing\Events\IncomeReportExportedEvent;
 
 class IncomeReportService
@@ -158,6 +160,8 @@ class IncomeReportService
 
                 $rows->push([
                     'id' => $invoice->id,
+                    'row_type' => 'invoice',
+                    'record_id' => $invoice->id,
                     'invoice_number' => $invoice->invoice_number,
                     'customer_id' => $invoice->customer?->code ?? 'n/a',
                     'customer_name' => $invoice->customer?->name ?? 'N/A',
@@ -175,9 +179,10 @@ class IncomeReportService
 
         // 2. Ambil data Voucher yang terjual / aktif jika bukan filter 'customer' (termasuk yang di-soft delete dari UI)
         if ($userType !== 'customer') {
-            $voucherQuery = \App\Models\ISP\Voucher::withTrashed()
+            $voucherQuery = Voucher::withTrashed()
                 ->withoutGlobalScopes()
                 ->with(['serviceProfile', 'reseller', 'createdBy'])
+                ->whereNotIn('status', ['void', 'cancelled'])
                 ->where(function($q) {
                     $q->whereIn('status', ['used', 'active', 'expired'])
                       ->orWhereNotNull('activated_at');
@@ -269,6 +274,8 @@ class IncomeReportService
 
                 $rows->push([
                     'id' => 'VCR-' . $voucher->id,
+                    'row_type' => 'voucher',
+                    'record_id' => $voucher->id,
                     'invoice_number' => $voucher->code,
                     'customer_id' => $voucher->code,
                     'customer_name' => 'Voucher: ' . $voucher->code,
@@ -840,6 +847,104 @@ class IncomeReportService
         };
 
         return response()->stream($callback, 200, $headers);
+    }
+
+    /**
+     * Hapus transaksi pemasukan (invoice lunas atau voucher) dari laporan periode secara non-destruktif (soft-delete).
+     * Untuk invoice: membalikkan pembayaran terkait terlebih dahulu lalu membatalkan & soft-delete invoice.
+     * Untuk voucher: menandai status 'void' agar keluar dari laporan pemasukan lalu soft-delete.
+     *
+     * @return array{type: string, label: string}
+     */
+    public function deleteIncomeTransaction(string $rowType, int $recordId, User $actor): array
+    {
+        if (!in_array($rowType, ['invoice', 'voucher'], true)) {
+            throw new \InvalidArgumentException('Tipe transaksi tidak valid.');
+        }
+
+        if ($actor->hasRole('reseller') || !empty($actor->getEffectiveResellerId())) {
+            throw new \Illuminate\Auth\Access\AuthorizationException('Reseller tidak diizinkan menghapus data pemasukan.');
+        }
+
+        return DB::transaction(function () use ($rowType, $recordId, $actor): array {
+            if ($rowType === 'voucher') {
+                $voucher = Voucher::withTrashed()->findOrFail($recordId);
+                Gate::forUser($actor)->authorize('delete', $voucher);
+
+                $lockedVoucher = Voucher::withTrashed()
+                    ->withoutGlobalScopes()
+                    ->whereKey($voucher->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $lockedVoucher->forceFill([
+                    'status' => 'void',
+                    'activated_at' => null,
+                    'updated_by' => $actor->id,
+                ])->save();
+
+                if (!$lockedVoucher->trashed()) {
+                    $lockedVoucher->delete();
+                }
+
+                return [
+                    'type' => 'voucher',
+                    'label' => (string) $lockedVoucher->code,
+                ];
+            }
+
+            $invoice = Invoice::query()
+                ->whereNull('deleted_at')
+                ->findOrFail($recordId);
+
+            Gate::forUser($actor)->authorize('delete', $invoice);
+
+            $lockedInvoice = Invoice::withoutGlobalScopes()
+                ->whereNull('deleted_at')
+                ->whereKey($invoice->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $linkedPayments = Payment::withoutGlobalScopes()
+                ->whereNull('payments.deleted_at')
+                ->whereHas('invoices', fn ($q) => $q->where('invoices.id', $lockedInvoice->id))
+                ->with('invoices')
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($linkedPayments as $payment) {
+                Gate::forUser($actor)->authorize('delete', $payment);
+
+                foreach ($payment->invoices as $linkedInv) {
+                    if ((int) $linkedInv->id === (int) $lockedInvoice->id) {
+                        continue;
+                    }
+                    $newPaid = max(0.0, round((float) $linkedInv->paid_amount - (float) $payment->amount, 2));
+                    $linkedInv->forceFill([
+                        'paid_amount' => $newPaid,
+                        'status' => $newPaid <= 0
+                            ? 'unpaid'
+                            : ($newPaid < (float) $linkedInv->total_amount ? 'partial' : 'paid'),
+                        'updated_by' => $actor->id,
+                    ])->save();
+                }
+
+                $payment->delete();
+            }
+
+            $lockedInvoice->forceFill([
+                'paid_amount' => 0,
+                'status' => 'cancelled',
+                'updated_by' => $actor->id,
+            ])->save();
+
+            $lockedInvoice->delete();
+
+            return [
+                'type' => 'invoice',
+                'label' => (string) $lockedInvoice->invoice_number,
+            ];
+        });
     }
 
     public function getSalesOptions(): array

@@ -23,11 +23,13 @@ class Create extends AdminComponent
     public $contract_id;
     public $customer_services = [];
     public $selected_customer_service_id;
+    public bool $allow_duplicate_in_month = false;
 
     protected function rules()
     {
         return [
             'customer_id' => 'required|exists:customers,id',
+            'selected_customer_service_id' => 'nullable|integer|exists:customer_services,id',
             'invoice_number' => 'required|unique:invoices,invoice_number',
             'issue_date' => 'required|date',
             'due_date' => 'required|date|after_or_equal:issue_date',
@@ -80,6 +82,9 @@ class Create extends AdminComponent
                 ->find($value);
             if ($customer) {
                 $this->customer_services = $customer->customerServices;
+                if ($customer->customerServices->count() === 1) {
+                    $this->selected_customer_service_id = $customer->customerServices->first()->id;
+                }
                 if ($customer->contracts && $customer->contracts->isNotEmpty()) {
                     $this->contract_id = $customer->contracts->first()->id;
                 }
@@ -190,17 +195,35 @@ class Create extends AdminComponent
         })->toArray();
 
         $effectiveStatus = $this->status === 'pending' ? 'unpaid' : $this->status;
+        $customerServiceId = $this->selected_customer_service_id ? (int) $this->selected_customer_service_id : null;
+        $issueDateObj = new \DateTime($this->issue_date);
+
+        if (!$this->allow_duplicate_in_month) {
+            $existing = $invoiceService->findExistingInvoiceForServicePeriod(
+                (int) $this->customer_id,
+                $customerServiceId,
+                $issueDateObj
+            );
+            if ($existing) {
+                $this->addError(
+                    'issue_date',
+                    "Sudah ada invoice ({$existing->invoice_number}) untuk pelanggan/layanan ini pada bulan yang sama. Centang opsi izinkan invoice tambahan jika memang diperlukan."
+                );
+                return;
+            }
+        }
 
         $invoice = $invoiceService->createInvoice(
             customerId: (int) $this->customer_id,
             userId: auth()->id(),
             items: $normalizedItems,
-            issueDate: new \DateTime($this->issue_date),
+            issueDate: $issueDateObj,
             dueDate: new \DateTime($this->due_date),
             invoiceNumber: $this->invoice_number,
             contractId: $this->contract_id ? (int) $this->contract_id : null,
             currency: $this->currency,
             status: $effectiveStatus,
+            customerServiceId: $customerServiceId,
         );
 
         session()->flash('success', 'Invoice berhasil dibuat!');

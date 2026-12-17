@@ -15,11 +15,14 @@ Artisan::command('inspire', function () {
 Schedule::command('billing:mass-generate')
     ->dailyAt('01:00')
     ->timezone('Asia/Jakarta')
+    ->withoutOverlapping(30)
     ->name('Mass Billing Generator');
 
 Schedule::command('billing:run-automation')
     ->dailyAt('18:00')
-    ->timezone('Asia/Jakarta');
+    ->timezone('Asia/Jakarta')
+    ->withoutOverlapping(30)
+    ->name('Billing Automation');
 
 Schedule::command('billing:auto-suspend')
     ->dailyAt('00:01')

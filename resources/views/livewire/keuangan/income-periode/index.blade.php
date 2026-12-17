@@ -6,6 +6,17 @@
         <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Periode : <span class="text-emerald-600 font-bold dark:text-emerald-500">{{ \Carbon\Carbon::parse($filters['start_date'] ?? now())->translatedFormat('d F Y') }} s/d {{ \Carbon\Carbon::parse($filters['end_date'] ?? now())->translatedFormat('d F Y') }}</span></p>
     </div>
     <div class="space-y-4">
+        @if (session()->has('success'))
+            <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+                {{ session('success') }}
+            </div>
+        @endif
+        @if (session()->has('error'))
+            <div class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300">
+                {{ session('error') }}
+            </div>
+        @endif
+
         {{-- KPI CARDS --}}
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div class="relative overflow-x-auto rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-sm bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/50 dark:to-slate-800">
@@ -146,6 +157,9 @@
                             @if(!$this->isReseller)
                                 <th scope="col" class="px-2.5 py-2.5 whitespace-nowrap">Owner Data</th>
                             @endif
+                            @if($this->canDeleteIncome)
+                                <th scope="col" class="px-2.5 py-2.5 whitespace-nowrap text-right">Aksi</th>
+                            @endif
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 dark:divide-slate-700/60">
@@ -173,10 +187,31 @@
                                 @if(!$this->isReseller)
                                     <td class="px-2.5 py-2 whitespace-nowrap text-slate-700 dark:text-slate-300">{{ $r['reseller_name'] ?? '-' }}</td>
                                 @endif
+                                @if($this->canDeleteIncome)
+                                    @php
+                                        $rowType = $r['row_type'] ?? (str_starts_with((string) ($r['id'] ?? ''), 'VCR-') ? 'voucher' : 'invoice');
+                                        $recordId = (int) ($r['record_id'] ?? $r['id'] ?? 0);
+                                    @endphp
+                                    <td class="px-2.5 py-2 whitespace-nowrap text-right">
+                                        @if($this->canDeleteRow($rowType) && $recordId > 0)
+                                            <button
+                                                type="button"
+                                                wire:click="deleteTransaction('{{ $rowType }}', {{ $recordId }})"
+                                                wire:confirm="Yakin ingin menghapus data pemasukan {{ $r['invoice_number'] ?? '' }}? Untuk invoice lunas, pembayaran terkait juga akan dibatalkan & invoice dihapus."
+                                                wire:loading.attr="disabled"
+                                                class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-800/60 dark:bg-rose-900/30 dark:text-rose-300 dark:hover:bg-rose-900/50 transition-colors disabled:opacity-50"
+                                                title="Hapus transaksi pemasukan ini"
+                                            >
+                                                <span class="material-symbols-outlined notranslate" style="font-size:14px">delete</span>
+                                                <span>Hapus</span>
+                                            </button>
+                                        @endif
+                                    </td>
+                                @endif
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="{{ $this->isReseller ? 10 : 11 }}" class="px-3 py-12 text-center text-slate-500 dark:text-slate-400">
+                                <td colspan="{{ 10 + ($this->isReseller ? 0 : 1) + ($this->canDeleteIncome ? 1 : 0) }}" class="px-3 py-12 text-center text-slate-500 dark:text-slate-400">
                                     <svg class="mx-auto mb-2 w-10 h-10 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                     Tidak ada data untuk periode ini.
                                 </td>
