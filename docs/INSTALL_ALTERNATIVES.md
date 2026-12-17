@@ -140,21 +140,21 @@ Lalu buat database MariaDB, isi `.env`, pasang Nginx ([`NGINX_PROXY_GUIDE.md`](N
            uri = "${..connect_uri}/preauth"
            method = 'post'
            body = 'json'
-           data = '{"username": "%{User-Name}", "password": "%{User-Password}", "nas_ip_address": "%{NAS-IP-Address}", "nas_name": "%{NAS-Identifier}"}'
+           data = '{"username": "%{User-Name}", "password": "%{User-Password}", "nas_ip_address": "%{NAS-IP-Address}", "nas_name": "%{NAS-Identifier}", "service_type": "%{Service-Type}", "framed_protocol": "%{Framed-Protocol}", "nas_port_type": "%{NAS-Port-Type}"}'
        }
 
        authorize {
            uri = "${..connect_uri}/authorize"
            method = 'post'
            body = 'json'
-           data = '{"username": "%{User-Name}", "nas_ip_address": "%{NAS-IP-Address}", "nas_name": "%{NAS-Identifier}"}'
+           data = '{"username": "%{User-Name}", "nas_ip_address": "%{NAS-IP-Address}", "nas_name": "%{NAS-Identifier}", "service_type": "%{Service-Type}", "framed_protocol": "%{Framed-Protocol}", "nas_port_type": "%{NAS-Port-Type}"}'
        }
 
        accounting {
            uri = "${..connect_uri}/accounting"
            method = 'post'
            body = 'json'
-           data = '{"username": "%{User-Name}", "status_type": "%{Acct-Status-Type}", "session_id": "%{Acct-Session-Id}", "input_octets": "%{Acct-Input-Octets}", "output_octets": "%{Acct-Output-Octets}", "nas_ip_address": "%{NAS-IP-Address}", "nas_name": "%{NAS-Identifier}"}'
+           data = '{"username": "%{User-Name}", "status_type": "%{Acct-Status-Type}", "session_id": "%{Acct-Session-Id}", "framed_protocol": "%{Framed-Protocol}", "input_octets": "%{Acct-Input-Octets}", "output_octets": "%{Acct-Output-Octets}", "nas_ip_address": "%{NAS-IP-Address}", "nas_name": "%{NAS-Identifier}"}'
        }
    }
    ```

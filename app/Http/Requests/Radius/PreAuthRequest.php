@@ -23,6 +23,8 @@ class PreAuthRequest extends FormRequest
             'called_station_id' => ['nullable', 'string', 'max:128'],
             'framed_ip_address' => ['nullable'],
             'service_type' => ['nullable', 'string', 'max:64'],
+            'framed_protocol' => ['nullable', 'string', 'max:64'],
+            'nas_port_type' => ['nullable', 'string', 'max:64'],
         ];
     }
 
@@ -31,6 +33,9 @@ class PreAuthRequest extends FormRequest
         $data = $this->validated();
         $data['password'] = (string)($data['password'] ?? '');
         $data['protocol'] ??= 'pppoe';
+        $data['service_type'] ??= $this->input('Service-Type');
+        $data['framed_protocol'] ??= $this->input('Framed-Protocol');
+        $data['nas_port_type'] ??= $this->input('NAS-Port-Type');
         $data['nas_ip_address'] = !empty($data['nas_ip_address']) ? (string)$data['nas_ip_address'] : ($this->attributes->get('radius_nas')?->nas_ip_address ?? $this->ip());
         return $data;
     }

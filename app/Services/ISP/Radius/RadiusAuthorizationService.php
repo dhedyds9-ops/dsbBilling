@@ -149,7 +149,7 @@ final class RadiusAuthorizationService
                     if (!empty($userModel->static_ip) && empty($reply['Framed-IP-Address'])) {
                         $reply['Framed-IP-Address'] = (string)$userModel->static_ip;
                     }
-                    if (!empty($userModel->framed_pool) && empty($reply['Framed-Pool'])) {
+                    if (!$isHotspot && !empty($userModel->framed_pool) && empty($reply['Framed-Pool'])) {
                         $reply['Framed-Pool'] = (string)$userModel->framed_pool;
                     }
                     if (!empty($userModel->address_list) && empty($reply['MikroTik-Address-List'])) {
@@ -211,7 +211,7 @@ final class RadiusAuthorizationService
                     }
                 }
 
-                if ($ctx->protocol === 'pppoe' || $ctx->pppoeUser !== null) {
+                if (!$isHotspot && ($ctx->protocol === 'pppoe' || $ctx->pppoeUser !== null)) {
                     if (empty($reply['Framed-Protocol'])) {
                         $reply['Framed-Protocol'] = 'PPP';
                     }
@@ -272,6 +272,9 @@ final class RadiusAuthorizationService
         ?string $calledStationId = null,
         ?string $framedIp = null,
         string $protocol = 'pppoe',
+        ?string $serviceType = null,
+        ?string $framedProtocol = null,
+        ?string $nasPortType = null,
     ): array {
         $t0 = microtime(true);
         try {
@@ -284,6 +287,9 @@ final class RadiusAuthorizationService
                 calledStationId: $calledStationId,
                 framedIp: $framedIp,
                 protocol: $protocol,
+                serviceType: $serviceType,
+                framedProtocol: $framedProtocol,
+                nasPortType: $nasPortType,
             );
 
             if (!$authResult['ok']) {

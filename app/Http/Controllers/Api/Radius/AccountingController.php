@@ -101,6 +101,9 @@ class AccountingController extends Controller
                 calledStationId: (string)($data['called_station_id'] ?? null),
                 framedIp: (string)($data['framed_ip_address'] ?? null),
                 protocol: (string)($data['protocol'] ?? 'pppoe'),
+                serviceType: $data['service_type'] ?? null,
+                framedProtocol: $data['framed_protocol'] ?? null,
+                nasPortType: $data['nas_port_type'] ?? null,
             );
 
             $response = $result['reply_attributes'] ?? [];
@@ -169,6 +172,9 @@ class AccountingController extends Controller
                 calledStationId: (string)($request->input('called_station_id') ?? null),
                 framedIp: (string)($request->input('framed_ip_address') ?? null),
                 authorizeOnly: true,
+                serviceType: $request->input('service_type') ?? $request->input('Service-Type'),
+                framedProtocol: $request->input('framed_protocol') ?? $request->input('Framed-Protocol'),
+                nasPortType: $request->input('nas_port_type') ?? $request->input('NAS-Port-Type'),
             );
 
             $ctx = $authResult['context'] ?? null;

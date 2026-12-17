@@ -141,7 +141,11 @@ class Show extends AdminComponent
     #[Computed]
     public function pppSessions(): \Illuminate\Pagination\LengthAwarePaginator
     {
-        $query = PppActiveSession::where('router_id', $this->routerId);
+        $query = PppActiveSession::where('router_id', $this->routerId)
+            // Hanya sesi PPPoE — sembunyikan tunnel non-PPPoE (PPTP/L2TP/SSTP/OVPN)
+            ->where(function ($q) {
+                $q->whereNull('service')->orWhere('service', '')->orWhere('service', 'pppoe');
+            });
         
         if (!empty($this->searchSession)) {
             $query->where(function($q) {
@@ -180,7 +184,10 @@ class Show extends AdminComponent
     public function sessionCounts(): array
     {
         return [
-            'pppoe'   => PppActiveSession::where('router_id', $this->routerId)->count(),
+            'pppoe'   => PppActiveSession::where('router_id', $this->routerId)
+                ->where(function ($q) {
+                    $q->whereNull('service')->orWhere('service', '')->orWhere('service', 'pppoe');
+                })->count(),
             'hotspot' => HotspotActiveSession::where('router_id', $this->routerId)->count(),
             'all'     => OnlineSession::where('router_id', $this->routerId)->count(),
         ];

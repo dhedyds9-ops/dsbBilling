@@ -204,6 +204,11 @@ class UserOnline extends \App\Livewire\ISP\BaseNetworkComponent
             ]),
         ]);
         
+        // Hanya sesi PPPoE — sembunyikan tunnel non-PPPoE (PPTP/L2TP/SSTP/OVPN)
+        $pppoeQuery->where(function ($q) {
+            $q->whereNull('service')->orWhere('service', '')->orWhere('service', 'pppoe');
+        });
+
         $voucherQuery = \App\Models\ISP\HotspotActiveSession::with(['router', 'voucher.reseller'])
             ->whereExists(function ($q) {
                 $q->select(\Illuminate\Support\Facades\DB::raw(1))->from('vouchers')->whereRaw('vouchers.code = hotspot_active_sessions.user');
