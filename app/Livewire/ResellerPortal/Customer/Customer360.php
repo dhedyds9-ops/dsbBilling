@@ -5,11 +5,13 @@ namespace App\Livewire\ResellerPortal\Customer;
 use App\Livewire\AdminComponent;
 use App\Models\CRM\Customer;
 use App\Models\ISP\RadiusAccounting;
+use App\Traits\ManagesCashRenewalInList;
 use Livewire\WithPagination;
 
 class Customer360 extends AdminComponent
 {
     use WithPagination;
+    use ManagesCashRenewalInList;
 
     protected $paginationTheme = 'tailwind';
     public $customerId;

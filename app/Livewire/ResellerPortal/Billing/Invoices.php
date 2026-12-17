@@ -7,9 +7,11 @@ use App\Models\Billing\Invoice;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Livewire\WithPagination;
 
 class Invoices extends AdminComponent
 {
+    use WithPagination;
     public $showDetailModal = false;
     public $showPaymentModal = false;
     public $paymentInvoiceId = null;
@@ -184,14 +186,17 @@ class Invoices extends AdminComponent
 
         // Filter by Status aligned with standard billing logic
         if ($this->status === 'unpaid') {
-            $query->whereIn('status', ['pending', 'unpaid', 'partial', 'draft']);
+            $query->whereIn('status', ['pending', 'unpaid', 'partial', 'draft', 'overdue']);
         } elseif ($this->status === 'paid') {
             $query->where('status', 'paid');
         } elseif ($this->status === 'overdue') {
             $today = Carbon::today()->toDateString();
             $query->where(function ($q) use ($today) {
-                $q->whereDate('due_date', '<', $today)
-                  ->whereIn('status', ['pending', 'unpaid', 'partial', 'draft']);
+                $q->where('status', 'overdue')
+                  ->orWhere(function ($sq) use ($today) {
+                      $sq->whereDate('due_date', '<', $today)
+                         ->whereIn('status', ['pending', 'unpaid', 'partial', 'draft']);
+                  });
             });
         } elseif ($this->status === 'canceled') {
             $query->where('status', 'canceled');

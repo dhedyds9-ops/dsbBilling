@@ -514,6 +514,8 @@
             @include('livewire.isp.partials.quick-modal-portal-actions')
 
             <div class="space-y-2">
+                @include('livewire.isp.partials.quick-modal-cash-renew-button')
+
                 <button type="button" 
                         @click="$wire.toggleStatus(activeItem.id); closeQuickModal()" 
                         class="w-full py-2.5 px-3 text-xs font-semibold rounded-lg transition flex items-center justify-center gap-2 cursor-pointer shadow-xs text-white"
@@ -549,5 +551,7 @@
             </button>
         </x-slot:destructive>
     </x-quick-action-modal>
+
+    @include('livewire.isp.partials.cash-renewal-modal')
 </div>
 

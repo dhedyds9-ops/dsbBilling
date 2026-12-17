@@ -36,7 +36,11 @@
                 <span class="font-mono text-xs">{{ $customer->phone ?? '-' }}</span>
             </div>
         </div>
-        <div class="flex items-center gap-2 w-full sm:w-auto">
+        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <button wire:click="openCashRenewModal" type="button" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold shadow-sm transition-all cursor-pointer">
+                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">payments</span>
+                Perpanjang / Bayar Cash
+            </button>
             <button wire:click="openEditModal" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-sm font-semibold shadow-sm hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-700 transition-all cursor-pointer">
                 <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">edit</span>
                 Edit Profil
@@ -1700,5 +1704,6 @@ document.addEventListener('livewire:initialized', () => {
     });
 });
 </script>
+@include('livewire.isp.partials.cash-renewal-modal')
 </div>
 

@@ -392,6 +392,8 @@
     {{-- Quick Action Modal --}}
     <x-quick-action-modal model="quickModalOpen" on-close="closeQuickModal()">
         <div class="space-y-3">
+            @include('livewire.isp.partials.quick-modal-cash-renew-button')
+
             <button type="button"
                     @click="$wire.toggleStatus(activeItem.id); closeQuickModal();"
                     :class="activeItem.is_active ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700'"
@@ -463,5 +465,7 @@
             </button>
         </x-slot:destructive>
     </x-quick-action-modal>
+
+    @include('livewire.isp.partials.cash-renewal-modal')
 </div>
 

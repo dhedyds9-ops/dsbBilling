@@ -4,6 +4,7 @@ namespace App\Livewire\ResellerPortal\Customer;
 use App\Livewire\AdminComponent;
 use App\Models\ISP\HotspotUser;
 use App\Services\ISP\HotspotService;
+use App\Traits\ManagesCashRenewalInList;
 use App\Traits\ManagesCustomerPortalInList;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -14,6 +15,7 @@ class Hotspot extends AdminComponent
 {
     use WithPagination;
     use ManagesCustomerPortalInList;
+    use ManagesCashRenewalInList;
 
     protected string $portalServiceType = 'hotspot';
     protected bool $portalResellerScoped = true;

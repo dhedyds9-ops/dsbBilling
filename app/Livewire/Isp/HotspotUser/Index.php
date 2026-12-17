@@ -11,6 +11,7 @@ use App\Services\ISP\HotspotService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use App\Traits\HandlesExcelImport;
+use App\Traits\ManagesCashRenewalInList;
 use App\Traits\ManagesCustomerPortalInList;
 use Maatwebsite\Excel\Facades\Excel;
 use Livewire\WithFileUploads;
@@ -20,6 +21,7 @@ class Index extends BaseNetworkComponent
 {
     use WithFileUploads;
     use ManagesCustomerPortalInList;
+    use ManagesCashRenewalInList;
     use HandlesExcelImport;
 
     protected string $portalServiceType = 'hotspot';
@@ -186,38 +188,22 @@ class Index extends BaseNetworkComponent
         }
     }
 
-    public function renew($id, \App\Services\Billing\InvoiceService $invoiceService)
+    public function renew($id, \App\Services\Billing\CustomerRenewalService $renewalService)
     {
-        $hotspotUser = HotspotUser::with('customerService.contract')->findOrFail($id);
-        
-        if (!$hotspotUser->customerService || !$hotspotUser->customerService->contract) {
-            session()->flash('error', 'Hotspot User tidak memiliki kontrak!');
+        $hotspotUser = HotspotUser::with('customerService')->findOrFail($id);
+        $cs = $hotspotUser->customerService;
+
+        if (!$cs) {
+            session()->flash('error', 'Hotspot User belum terhubung ke layanan pelanggan!');
             return;
         }
 
-        $contract = $hotspotUser->customerService->contract;
-        $serviceProfile = $hotspotUser->serviceProfile;
-
-        $invoiceService->createInvoice(
-            $contract->customer_id,
-            Auth::id(),
-            [
-                [
-                    'description' => 'Renew Langganan ' . ($serviceProfile->name ?? 'Paket'),
-                    'quantity' => 1,
-                    'unit_price' => $hotspotUser->subscription?->recurring_price ?? 0,
-                ],
-            ],
-            null,
-            null,
-            null,
-            $contract->id,
-            'IDR',
-            'unpaid',
-            $hotspotUser->customer_service_id,
-        );
-
-        session()->flash('success', 'Invoice untuk renew berhasil dibuat!');
+        try {
+            $invoice = $renewalService->createRenewalInvoice($cs, (int) Auth::id());
+            session()->flash('success', "Invoice renew {$invoice->invoice_number} berhasil dibuat!");
+        } catch (Throwable $e) {
+            session()->flash('error', 'Gagal menerbitkan invoice renew: ' . $e->getMessage());
+        }
     }
 
     public function printUser($id)

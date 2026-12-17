@@ -5,6 +5,7 @@ namespace App\Livewire\ResellerPortal\Customer;
 use App\Livewire\AdminComponent;
 use App\Models\CRM\Customer;
 use App\Services\ISP\ISPProvisioningService;
+use App\Traits\ManagesCashRenewalInList;
 use App\Traits\ManagesCustomerPortalInList;
 use Livewire\WithPagination;
 
@@ -12,6 +13,7 @@ class Index extends AdminComponent
 {
     use WithPagination;
     use ManagesCustomerPortalInList;
+    use ManagesCashRenewalInList;
 
     protected string $portalServiceType = 'customer';
     protected bool $portalResellerScoped = true;

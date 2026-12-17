@@ -5,11 +5,13 @@ namespace App\Livewire\Crm\Customer;
 use App\Livewire\Crm\BaseCrmComponent;
 use App\Models\CRM\Customer;
 use App\Services\ISP\ISPProvisioningService;
+use App\Traits\ManagesCashRenewalInList;
 use App\Traits\ManagesCustomerPortalInList;
 
 class Index extends BaseCrmComponent
 {
     use ManagesCustomerPortalInList;
+    use ManagesCashRenewalInList;
 
     protected string $portalServiceType = 'customer';
     public $statusFilter = '';

@@ -11,6 +11,7 @@ use App\Imports\PPPoEUserImport;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use App\Traits\HandlesExcelImport;
+use App\Traits\ManagesCashRenewalInList;
 use App\Traits\ManagesCustomerPortalInList;
 use Maatwebsite\Excel\Facades\Excel;
 use Livewire\WithFileUploads;
@@ -20,6 +21,7 @@ class Index extends BaseNetworkComponent
 {
     use WithFileUploads;
     use ManagesCustomerPortalInList;
+    use ManagesCashRenewalInList;
     use HandlesExcelImport;
 
     protected string $portalServiceType = 'pppoe';
@@ -162,38 +164,22 @@ class Index extends BaseNetworkComponent
         }
     }
 
-    public function renew($id, \App\Services\Billing\InvoiceService $invoiceService)
+    public function renew($id, \App\Services\Billing\CustomerRenewalService $renewalService)
     {
-        $pppoeUser = PPPoEUser::with('customerService.contract')->findOrFail($id);
-        
-        if (!$pppoeUser->customerService || !$pppoeUser->customerService->contract) {
-            session()->flash('error', 'PPPoE User tidak memiliki kontrak!');
+        $pppoeUser = PPPoEUser::with('customerService')->findOrFail($id);
+        $cs = $pppoeUser->customerService;
+
+        if (!$cs) {
+            session()->flash('error', 'PPPoE User belum terhubung ke layanan pelanggan!');
             return;
         }
 
-        $contract = $pppoeUser->customerService->contract;
-        $serviceProfile = $pppoeUser->serviceProfile;
-
-        $invoiceService->createInvoice(
-            $contract->customer_id,
-            Auth::id(),
-            [
-                [
-                    'description' => 'Renew Langganan ' . ($serviceProfile->name ?? 'Paket'),
-                    'quantity' => 1,
-                    'unit_price' => $pppoeUser->subscription?->recurring_price ?? 0,
-                ],
-            ],
-            null,
-            null,
-            null,
-            $contract->id,
-            'IDR',
-            'unpaid',
-            $pppoeUser->customer_service_id,
-        );
-
-        session()->flash('success', 'Invoice untuk renew berhasil dibuat!');
+        try {
+            $invoice = $renewalService->createRenewalInvoice($cs, (int) Auth::id());
+            session()->flash('success', "Invoice renew {$invoice->invoice_number} berhasil dibuat!");
+        } catch (Throwable $e) {
+            session()->flash('error', 'Gagal menerbitkan invoice renew: ' . $e->getMessage());
+        }
     }
 
     public function printUser($id)

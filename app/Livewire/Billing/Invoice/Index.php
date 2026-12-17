@@ -138,14 +138,17 @@ class Index extends BaseBillingComponent
 
         if (!$forStats) {
             if ($this->activeTab === 'unpaid') {
-                $query->whereIn('status', ['pending', 'unpaid', 'partial', 'draft']);
+                $query->whereIn('status', ['pending', 'unpaid', 'partial', 'draft', 'overdue']);
             } elseif ($this->activeTab === 'paid') {
                 $query->where('status', 'paid');
             } elseif ($this->activeTab === 'overdue') {
                 $today = Carbon::today()->toDateString();
                 $query->where(function ($q) use ($today) {
-                    $q->whereDate('due_date', '<', $today)
-                      ->whereIn('status', ['pending', 'unpaid', 'partial', 'draft']);
+                    $q->where('status', 'overdue')
+                      ->orWhere(function ($sq) use ($today) {
+                          $sq->whereDate('due_date', '<', $today)
+                             ->whereIn('status', ['pending', 'unpaid', 'partial', 'draft']);
+                      });
                 });
             }
         }
@@ -466,8 +469,8 @@ class Index extends BaseBillingComponent
             ->selectRaw("COALESCE(SUM(total_amount), 0) as total_amount")
             ->selectRaw("COALESCE(SUM(paid_amount), 0) as paid_amount")
             ->selectRaw("SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) as paid")
-            ->selectRaw("SUM(CASE WHEN status IN ('pending','unpaid','partial','draft') THEN 1 ELSE 0 END) as pending")
-            ->selectRaw("SUM(CASE WHEN date(due_date) < ? AND status IN ('pending','unpaid','partial','draft') THEN 1 ELSE 0 END) as overdue_count", [$today])
+            ->selectRaw("SUM(CASE WHEN status IN ('pending','unpaid','partial','draft','overdue') THEN 1 ELSE 0 END) as pending")
+            ->selectRaw("SUM(CASE WHEN status = 'overdue' OR (date(due_date) < ? AND status IN ('pending','unpaid','partial','draft')) THEN 1 ELSE 0 END) as overdue_count", [$today])
             ->selectRaw("COALESCE(SUM(CASE WHEN status IN ('pending','unpaid','partial','draft','overdue') THEN (total_amount - paid_amount) ELSE 0 END), 0) as outstanding")
             ->first();
 
