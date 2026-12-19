@@ -76,13 +76,13 @@ class TemplateContextBuilder
 
         $sample = $this->buildSampleContext();
 
-        $sample['voucher'] = $this->extractVoucher($voucher, $serviceProfile, $sample['voucher'], $companySettings);
+        $sample['voucher'] = $this->extractVoucher($voucher, $serviceProfile, $sample['voucher'], $companySettings, $router);
         $sample['package'] = $this->extractPackage($serviceProfile, $sample['package']);
         $sample['router'] = $this->extractRouter($router, $sample['router']);
         $sample['owner'] = $this->extractOwner($owner, $sample['owner'] ?? []);
         $sample['company'] = $this->extractCompany($companySettings, $sample['company']);
         $sample['currency'] = $this->buildCurrency($currencyCode ?? 'IDR', $sample['currency']);
-        $sample['hotspot'] = $this->extractHotspot($router, $sample['hotspot']);
+        $sample['hotspot'] = $this->extractHotspot($router, $sample['hotspot'], $companySettings);
         $sample['system'] = $this->buildSystem($sample['system']);
 
         // Root-level aliases for legacy template compatibility
@@ -183,7 +183,7 @@ class TemplateContextBuilder
      * @param array<string, mixed> $fallback
      * @return array<string, mixed>
      */
-    private function extractVoucher(?Voucher $voucher, ?ServiceProfile $profile, array $fallback, array $companySettings = []): array
+    private function extractVoucher(?Voucher $voucher, ?ServiceProfile $profile, array $fallback, array $companySettings = [], ?Router $router = null): array
     {
         if ($voucher === null) {
             return $fallback;
@@ -298,22 +298,7 @@ class TemplateContextBuilder
             }
         }
 
-        $loginUrl = null;
-        if ($voucher->nasDevice !== null && !empty($voucher->nasDevice->hostname)) {
-            $host = (string) $voucher->nasDevice->hostname;
-            if ($host !== '') {
-                $scheme = parse_url($host, PHP_URL_SCHEME) === null ? 'http://' : '';
-                $loginUrl = rtrim($scheme . $host, '/') . '/login';
-            }
-        } elseif (!empty($companySettings['website'])) {
-            $web = (string) $companySettings['website'];
-            $scheme = parse_url($web, PHP_URL_SCHEME) === null ? 'http://' : '';
-            $loginUrl = rtrim($scheme . $web, '/');
-        } elseif (!empty($fallback['login_url']) && !str_contains($fallback['login_url'], 'demo.id')) {
-            $loginUrl = $fallback['login_url'];
-        } else {
-            $loginUrl = 'http://winets.id';
-        }
+        $loginUrl = $this->resolveHotspotLoginUrl($voucher, $router, $companySettings, $fallback['login_url'] ?? null);
 
         return [
             'code'       => (string) ($voucher->code ?? $fallback['code']),
@@ -626,24 +611,75 @@ class TemplateContextBuilder
      * @param array<string, mixed> $fallback
      * @return array<string, mixed>
      */
-    private function extractHotspot(?Router $router, array $fallback): array
+    private function extractHotspot(?Router $router, array $fallback, array $companySettings = []): array
     {
-        $loginUrl = $fallback['login_url'];
-        $domain = $fallback['domain'];
+        $raw = null;
+        if ($router !== null && !empty(trim((string) ($router->hotspot_dns_name ?? '')))) {
+            $raw = trim((string) $router->hotspot_dns_name);
+        } elseif (!empty(trim((string) ($companySettings['hotspot_dns_name'] ?? '')))) {
+            $raw = trim((string) $companySettings['hotspot_dns_name']);
+        } elseif ($router !== null && !empty(trim((string) ($router->hostname ?? $router->ip_address ?? '')))) {
+            $raw = trim((string) ($router->hostname ?? $router->ip_address));
+        }
 
-        if ($router !== null) {
-            $host = (string) ($router->hostname ?? $router->ip_address ?? '');
-            if ($host !== '') {
-                $domain = $host;
-                $scheme = parse_url($host, PHP_URL_SCHEME) === null ? 'http://' : '';
-                $loginUrl = rtrim($scheme . $host, '/') . '/login';
-            }
+        if ($raw !== null && $raw !== '') {
+            $loginUrl = $this->normalizeHotspotUrl($raw);
+            $domain = parse_url($loginUrl, PHP_URL_HOST) ?: $raw;
+
+            return [
+                'login_url' => $loginUrl,
+                'domain'    => (string) $domain,
+            ];
         }
 
         return [
-            'login_url' => $loginUrl,
-            'domain'    => $domain,
+            'login_url' => $fallback['login_url'],
+            'domain'    => $fallback['domain'],
         ];
+    }
+
+    /**
+     * Prioritas URL login hotspot voucher:
+     * 1. nas_devices.hotspot_dns_name
+     * 2. routers.hotspot_dns_name
+     * 3. Pengaturan Perusahaan -> hotspot_dns_name (terpisah dari website aplikasi)
+     * 4. routers.hostname (legacy fallback)
+     * 5. Pengaturan Perusahaan -> website (legacy fallback)
+     * 6. Fallback registry (non-demo.id) / default
+     */
+    private function resolveHotspotLoginUrl(?Voucher $voucher, ?Router $router, array $companySettings, ?string $fallbackUrl): string
+    {
+        $candidates = [
+            $voucher?->nasDevice?->hotspot_dns_name ?? null,
+            $router?->hotspot_dns_name ?? null,
+            $companySettings['hotspot_dns_name'] ?? null,
+            $router?->hostname ?? null,
+            $companySettings['website'] ?? null,
+        ];
+
+        foreach ($candidates as $candidate) {
+            $val = trim((string) ($candidate ?? ''));
+            if ($val !== '') {
+                return $this->normalizeHotspotUrl($val);
+            }
+        }
+
+        if (!empty($fallbackUrl) && !str_contains($fallbackUrl, 'demo.id')) {
+            return $this->normalizeHotspotUrl($fallbackUrl);
+        }
+
+        return 'http://winets.id';
+    }
+
+    private function normalizeHotspotUrl(string $raw): string
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return 'http://winets.id';
+        }
+        $scheme = parse_url($trimmed, PHP_URL_SCHEME) === null ? 'http://' : '';
+
+        return rtrim($scheme . $trimmed, '/');
     }
 
     /**

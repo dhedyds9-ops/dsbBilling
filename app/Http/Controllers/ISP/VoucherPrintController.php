@@ -118,15 +118,45 @@ class VoucherPrintController extends Controller
             ? Setting::getGroup('company') 
             : [];
             
-        $firstProfile = $vouchers->first()->serviceProfile ?? $vouchers->first()->voucherPool?->serviceProfile;
+        $activeRouters = \App\Models\ISP\Router::active()->get();
+        $routersWithDns = $activeRouters->filter(fn ($r) => !empty(trim((string) ($r->hotspot_dns_name ?? ''))));
+        $singleDnsRouter = $routersWithDns->count() === 1 ? $routersWithDns->first() : null;
+
+        $resolveRouter = static function (Voucher $voucher) use ($activeRouters, $singleDnsRouter): ?\App\Models\ISP\Router {
+            $nas = $voucher->nasDevice;
+            if ($nas !== null) {
+                $matched = $activeRouters->first(function ($r) use ($nas) {
+                    if (!empty($nas->ip_address) && $r->ip_address === $nas->ip_address) {
+                        return true;
+                    }
+                    if (!empty($nas->code) && $r->code === $nas->code) {
+                        return true;
+                    }
+                    if (!empty($nas->name) && strcasecmp((string) $r->name, (string) $nas->name) === 0) {
+                        return true;
+                    }
+                    return false;
+                });
+                if ($matched !== null) {
+                    return $matched;
+                }
+            }
+
+            return $singleDnsRouter;
+        };
+
+        $firstVoucher = $vouchers->first();
+        $firstProfile = $firstVoucher->serviceProfile ?? $firstVoucher->voucherPool?->serviceProfile;
+        $firstRouter = $resolveRouter($firstVoucher);
         $builder = new TemplateContextBuilder();
-        $globalContext = $builder->buildFromVoucherModels(null, $firstProfile, null, null, $companySettings, 'IDR');
+        $globalContext = $builder->buildFromVoucherModels(null, $firstProfile, $firstRouter, null, $companySettings, 'IDR');
 
         $voucherContexts = [];
         foreach ($vouchers as $voucher) {
             $profile = $voucher->serviceProfile ?? $voucher->voucherPool?->serviceProfile;
+            $router = $resolveRouter($voucher);
             $owner = $voucher->reseller ?? $voucher->owner ?? $voucher->createdBy ?? (auth()->check() ? auth()->user() : null);
-            $context = $builder->buildFromVoucherModels($voucher, $profile, null, $owner, $companySettings, 'IDR');
+            $context = $builder->buildFromVoucherModels($voucher, $profile, $router, $owner, $companySettings, 'IDR');
             $voucherContexts[] = $context;
         }
 

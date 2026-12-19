@@ -680,7 +680,51 @@
                     </div>
                 </div>
 
-                </div><div x-show="subTab === 'profiles'"><!-- Hotspot Profiles -->
+                </div><div x-show="subTab === 'profiles'"><!-- Hotspot Server Profiles (DNS Name) -->
+                <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden mb-6">
+                    <div class="p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 flex flex-wrap justify-between items-center gap-3">
+                        <div>
+                            <h3 class="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                                <span class="material-symbols-outlined notranslate text-indigo-500 text-[20px]" translate="no">language</span>
+                                Hotspot Server Profiles (DNS Name)
+                            </h3>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                DNS Name tersimpan untuk voucher:
+                                <span class="font-mono font-bold text-indigo-600 dark:text-indigo-400">{{ $router->hotspot_dns_name ?: 'Belum diset' }}</span>
+                            </p>
+                        </div>
+                        <button type="button" wire:click="syncHotspotDnsName" wire:loading.attr="disabled" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors cursor-pointer">
+                            <span wire:loading.remove wire:target="syncHotspotDnsName" class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">sync</span>
+                            <span wire:loading wire:target="syncHotspotDnsName" class="material-symbols-outlined notranslate animate-spin" translate="no" style="font-size:16px">sync</span>
+                            <span>Sync DNS Name dari MikroTik</span>
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto relative">
+                        <table class="min-w-full divide-y divide-slate-200 dark:divide-slate-700">
+                            <thead class="bg-slate-50 dark:bg-slate-800/80">
+                                <tr>
+                                    <th class="px-6 py-3 text-left text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Name</th>
+                                    <th class="px-6 py-3 text-left text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">DNS Name</th>
+                                    <th class="px-6 py-3 text-left text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">HTML Directory</th>
+                                    <th class="px-6 py-3 text-left text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Login By</th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white dark:bg-slate-900 divide-y divide-slate-200 dark:divide-slate-800 font-mono text-[13px]">
+                                @forelse($hotspotServerProfiles ?? [] as $sp)
+                                    <tr class="hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-800/50">
+                                        <td class="px-6 py-3 text-slate-900 dark:text-slate-100 font-bold">{{ $sp['name'] ?? '-' }}</td>
+                                        <td class="px-6 py-3 text-indigo-600 dark:text-indigo-400 font-bold">{{ $sp['dns-name'] ?? '-' }}</td>
+                                        <td class="px-6 py-3 text-slate-500 dark:text-slate-400">{{ $sp['html-directory'] ?? '-' }}</td>
+                                        <td class="px-6 py-3 text-slate-500 dark:text-slate-400">{{ $sp['login-by'] ?? '-' }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="4" class="px-6 py-6 text-center text-slate-500 dark:text-slate-400">Tidak ada Hotspot Server Profile.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <!-- Hotspot Profiles -->
                 <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
                     <div class="p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 flex justify-between items-center">
                         <h3 class="font-bold text-slate-900 dark:text-white flex items-center gap-2">

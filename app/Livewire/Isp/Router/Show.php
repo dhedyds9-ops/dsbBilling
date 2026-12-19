@@ -49,7 +49,8 @@ class Show extends BaseNetworkComponent
     public $liveRx = 0;
     public $liveTrafficData = [];
     public $hotspotServers = [];
-    public $hotspotProfiles = [];
+    public $hotspotProfiles = [];
+    public $hotspotServerProfiles = [];
     public $walledGarden = [];
 
     // Terminal
@@ -166,7 +167,8 @@ class Show extends BaseNetworkComponent
         } elseif ($this->activeTab === 'hotspot') {
             $this->hotspotActive = $driver->getHotspotActive($this->router);
             $this->hotspotServers = $driver->getHotspotServers($this->router);
-            $this->hotspotProfiles = $driver->getHotspotProfiles($this->router);
+            $this->hotspotProfiles = $driver->getHotspotProfiles($this->router);
+            $this->hotspotServerProfiles = $driver->getHotspotServerProfiles($this->router);
             $this->walledGarden = $driver->getWalledGarden($this->router);
                 } elseif ($this->activeTab === 'dhcp') {
             $this->dhcpServers = $driver->getDhcpServers($this->router);
@@ -194,6 +196,43 @@ class Show extends BaseNetworkComponent
         $this->loadData();
     }
 
+    public function syncHotspotDnsName()
+    {
+        try {
+            $driver = app(\App\Services\Adapters\Monitoring\MikroTikDriver::class);
+            $dnsName = $driver->getHotspotDnsName($this->router);
+
+            if (empty($dnsName)) {
+                session()->flash('error', 'Tidak ditemukan DNS Name pada /ip/hotspot/profile router ini.');
+                $this->dispatch('toast', type: 'warning', message: 'DNS Name Hotspot kosong di MikroTik.');
+                return;
+            }
+
+            $this->router->hotspot_dns_name = $dnsName;
+            $this->router->save();
+
+            \App\Models\ISP\NasDevice::where(function ($q) {
+                if (!empty($this->router->ip_address)) {
+                    $q->orWhere('ip_address', $this->router->ip_address);
+                }
+                if (!empty($this->router->code)) {
+                    $q->orWhere('code', $this->router->code);
+                }
+                if (!empty($this->router->name)) {
+                    $q->orWhere('name', $this->router->name);
+                }
+            })->update(['hotspot_dns_name' => $dnsName]);
+
+            $this->hotspotServerProfiles = $driver->getHotspotServerProfiles($this->router);
+            session()->flash('success', "DNS Name Hotspot berhasil disinkronkan: {$dnsName}");
+            $this->dispatch('toast', type: 'success', message: "DNS Name tersimpan: {$dnsName}");
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Sync Hotspot DNS Name failed', ['router_id' => $this->router->id, 'err' => $e->getMessage()]);
+            session()->flash('error', 'Gagal mengambil DNS Name dari MikroTik: ' . $e->getMessage());
+            $this->dispatch('toast', type: 'error', message: 'Gagal sync DNS Name: ' . $e->getMessage());
+        }
+    }
+
     public function setActiveTab($tab)
     {
         $this->activeTab = $tab;

@@ -40,6 +40,7 @@ class Router extends Model
         'timeout',
         'routeros_version',
         'hostname',
+        'hotspot_dns_name',
         'api_user',
         'api_password',
         'api_ssl_port',

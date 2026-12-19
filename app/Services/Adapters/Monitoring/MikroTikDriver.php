@@ -479,6 +479,63 @@ class MikroTikDriver implements DeviceMonitorInterface
         } catch (Exception $e) { return []; }
     }
 
+    /**
+     * Ambil Hotspot Server Profile (/ip/hotspot/profile/print) yang menyimpan dns-name.
+     */
+    public function getHotspotServerProfiles($device): array
+    {
+        try {
+            if (!($client = $this->getClient($device))) return [];
+            return $client->query(new Query('/ip/hotspot/profile/print'))->read() ?: [];
+        } catch (Exception $e) { return []; }
+    }
+
+    /**
+     * Ambil dns-name aktif pertama dari /ip/hotspot/profile MikroTik.
+     */
+    public function getHotspotDnsName($device): ?string
+    {
+        try {
+            $serverProfiles = $this->getHotspotServerProfiles($device);
+            if (empty($serverProfiles)) {
+                return null;
+            }
+
+            // Prioritaskan profile yang sedang dipakai oleh /ip/hotspot server aktif
+            $byName = [];
+            foreach ($serverProfiles as $sp) {
+                $name = (string) ($sp['name'] ?? '');
+                $dns = trim((string) ($sp['dns-name'] ?? ''));
+                if ($name !== '' && $dns !== '') {
+                    $byName[$name] = $dns;
+                }
+            }
+
+            $servers = $this->getHotspotServers($device);
+            foreach ($servers as $srv) {
+                $disabled = ($srv['disabled'] ?? 'false') === 'true';
+                if ($disabled) {
+                    continue;
+                }
+                $profName = (string) ($srv['profile'] ?? '');
+                if ($profName !== '' && !empty($byName[$profName])) {
+                    return $byName[$profName];
+                }
+            }
+
+            foreach ($serverProfiles as $sp) {
+                $dns = trim((string) ($sp['dns-name'] ?? ''));
+                if ($dns !== '') {
+                    return $dns;
+                }
+            }
+
+            return null;
+        } catch (Exception $e) {
+            return null;
+        }
+    }
+
     public function getWalledGarden($device): array
     {
         try {

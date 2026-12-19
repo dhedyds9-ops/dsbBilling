@@ -21,6 +21,7 @@ class NasDevice extends Model
         'model',
         'serial_number',
         'ip_address',
+        'hotspot_dns_name',
         'username',
         'password',
         'nas_type',

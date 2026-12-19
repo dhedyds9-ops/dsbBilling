@@ -31,6 +31,7 @@ class Edit extends AdminComponent
     public $radius_secret;
     public $routeros_version;
     public $status;
+    public $hotspot_dns_name;
 
     // Accordion Toggle
     public $showAdvanced = false;
@@ -179,6 +180,7 @@ class Edit extends AdminComponent
         $this->radius_secret = $this->router->radius_secret;
         $this->routeros_version = $this->router->routeros_version;
         $this->status = $this->router->status;
+        $this->hotspot_dns_name = $this->router->hotspot_dns_name;
 
         $this->breadcrumbs = [
             ['label' => 'Dashboard', 'url' => route('dashboard')],
@@ -195,6 +197,7 @@ class Edit extends AdminComponent
             'code' => 'required|unique:routers,code,' . $this->router->id,
             'name' => 'required|string|max:255',
             'status' => 'required|in:active,inactive',
+            'hotspot_dns_name' => 'nullable|string|max:150',
         ]);
 
         $service = app(RouterService::class);
@@ -216,7 +219,23 @@ class Edit extends AdminComponent
             'radius_secret' => $this->radius_secret,
             'routeros_version' => $this->routeros_version,
             'status' => $this->status,
+            'hotspot_dns_name' => trim((string) $this->hotspot_dns_name) ?: null,
         ], Auth::user());
+
+        $dnsName = trim((string) $this->hotspot_dns_name) ?: null;
+        if ($dnsName !== null) {
+            \App\Models\ISP\NasDevice::where(function ($q) {
+                if (!empty($this->ip_address)) {
+                    $q->orWhere('ip_address', $this->ip_address);
+                }
+                if (!empty($this->code)) {
+                    $q->orWhere('code', $this->code);
+                }
+                if (!empty($this->name)) {
+                    $q->orWhere('name', $this->name);
+                }
+            })->update(['hotspot_dns_name' => $dnsName]);
+        }
 
         session()->flash('success', 'Router berhasil diperbarui!');
         return redirect()->route('isp.routers.show', $this->routerId);

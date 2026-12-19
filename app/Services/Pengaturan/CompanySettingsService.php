@@ -32,6 +32,7 @@ class CompanySettingsService
         'mobile' => 'string',
         'email' => 'string',
         'website' => 'string',
+        'hotspot_dns_name' => 'string',
         'billing_email' => 'string',
         'support_email' => 'string',
         'ceo_name' => 'string',

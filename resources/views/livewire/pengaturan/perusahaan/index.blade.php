@@ -79,6 +79,11 @@
           <div><label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Mobile / WhatsApp</label><input type="text" wire:model="company.mobile" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100" placeholder="08xx-xxxx-xxxx"></div>
           <div><label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Email Umum</label><input type="email" wire:model="company.email" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100" placeholder="info@perusahaan.co.id"></div>
           <div><label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Website</label><input type="url" wire:model="company.website" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100" placeholder="https://www.perusahaan.co.id"></div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">DNS Name / URL Login Hotspot (Voucher)</label>
+            <input type="text" wire:model="company.hotspot_dns_name" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono" placeholder="winets.id atau http://hotspot.local/login">
+            <span class="text-[11px] text-slate-400 mt-1 block">Digunakan oleh <code>$voucher.login_url</code> jika router/NAS belum memiliki DNS Name tersendiri (terpisah dari Website aplikasi).</span>
+          </div>
           <div><label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Email Billing</label><input type="email" wire:model="company.billing_email" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100" placeholder="billing@perusahaan.co.id"></div>
         </div>
       </div>
