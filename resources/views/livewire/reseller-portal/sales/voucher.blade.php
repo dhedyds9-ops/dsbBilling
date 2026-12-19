@@ -158,7 +158,8 @@
                             <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Nama Server</th>
                             <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Service</th>
                             <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tanggal Dibuat</th>
-                            <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Jatuh Tempo</th>
+                            <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tanggal Aktif</th>
+                            <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tanggal Kadaluarsa</th>
                             <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Owner Data</th>
                             <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Status</th>
                         </tr>
@@ -260,15 +261,11 @@
                                         -
                                     @endif
                                 </td>
-                                <td class="px-4 py-3 {{ $textSecondary }} text-xs whitespace-nowrap">
-                                    @if($voucher->expires_at)
-                                        <span class="font-mono font-medium">{{ $voucher->expires_at->format('d-m-Y H:i') }}</span>
-                                    @else
-                                        -
-                                    @endif
-                                    @if($voucher->activated_at)
-                                        <div class="text-[10px] text-slate-400 mt-0.5 font-mono">Login: {{ $voucher->activated_at->format('d-m-Y H:i') }}</div>
-                                    @endif
+                                <td class="px-4 py-3 {{ $textSecondary }} text-xs font-mono whitespace-nowrap">
+                                    {{ $voucher->activated_at ? $voucher->activated_at->format('d-m-Y H:i') : '-' }}
+                                </td>
+                                <td class="px-4 py-3 {{ $textSecondary }} text-xs font-mono font-medium whitespace-nowrap">
+                                    {{ $voucher->expires_at ? $voucher->expires_at->format('d-m-Y H:i') : '-' }}
                                 </td>
                                 <td class="px-4 py-3 {{ $textSecondary }}">
                                     {{ $voucher->reseller?->name ?? 'Pusat (HQ)' }}
@@ -294,7 +291,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="13" class="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
+                                <td colspan="14" class="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
                                     <div class="flex flex-col items-center justify-center">
                                         <span class="material-symbols-outlined notranslate mb-2 text-slate-300" translate="no" style="font-size:48px">confirmation_number</span>
                                         <p>Belum ada data Voucher</p>

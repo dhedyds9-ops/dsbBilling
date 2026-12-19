@@ -220,7 +220,8 @@
                             <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Nama Server</th>
                             <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Service</th>
                             <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tanggal Dibuat</th>
-                            <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Jatuh Tempo</th>
+                            <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tanggal Aktif</th>
+                            <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tanggal Kadaluarsa</th>
                             <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Owner Data</th>
                         </tr>
                     </thead>
@@ -321,13 +322,11 @@
                                         -
                                     @endif
                                 </td>
-                                <td class="px-4 py-3 {{ $textSecondary }} text-xs">
-                                    <div class="flex flex-col">
-                                        <span class="font-medium text-slate-800 dark:text-slate-200">{{ $voucher->expires_at ? $voucher->expires_at->format('d-m-Y H:i') : '-' }}</span>
-                                        @if($voucher->activated_at)
-                                            <span class="text-[10px] text-slate-400">Sejak: {{ $voucher->activated_at->format('d-m-Y H:i') }}</span>
-                                        @endif
-                                    </div>
+                                <td class="px-4 py-3 {{ $textSecondary }} text-xs font-mono whitespace-nowrap">
+                                    {{ $voucher->activated_at ? $voucher->activated_at->format('d-m-Y H:i') : '-' }}
+                                </td>
+                                <td class="px-4 py-3 {{ $isExpired ? 'text-rose-700 dark:text-rose-300 font-semibold' : 'text-slate-800 dark:text-slate-200 font-medium' }} text-xs font-mono whitespace-nowrap">
+                                    {{ $voucher->expires_at ? $voucher->expires_at->format('d-m-Y H:i') : '-' }}
                                 </td>
                                 <td class="px-4 py-3 {{ $textSecondary }}">
                                     {{ $voucher->reseller?->name ?? 'Pusat (HQ)' }}
