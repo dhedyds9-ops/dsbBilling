@@ -49,7 +49,6 @@ class Create extends AdminComponent
         if ($this->isSaving) {
             return;
         }
-        $this->isSaving = true;
 
         $this->validate([
             'name'               => 'required|string|max:255',
@@ -91,10 +90,20 @@ class Create extends AdminComponent
             } else {
                 session()->flash('error', $msg);
             }
-            $this->isSaving = false;
             return;
         }
 
+        if ($this->service_profile_id) {
+            $this->validate([
+                'pppoe_username' => 'required|string|unique:pppoe_users,username',
+                'pppoe_password' => 'required|string',
+            ], [
+                'pppoe_username.required' => 'Username PPPoE wajib diisi jika Anda memilih Paket Layanan.',
+                'pppoe_password.required' => 'Password PPPoE wajib diisi jika Anda memilih Paket Layanan.',
+            ]);
+        }
+
+        $this->isSaving = true;
         try {
             $code = \App\Services\CRM\CustomerCodeGenerator::ensureUnique($this->customer_code);
 
@@ -105,14 +114,6 @@ class Create extends AdminComponent
 
             // Jika user memilih Paket Layanan → buat Customer + Layanan aktif
             if ($this->service_profile_id) {
-                $this->validate([
-                    'pppoe_username' => 'required|string|unique:pppoe_users,username',
-                    'pppoe_password' => 'required|string',
-                ], [
-                    'pppoe_username.required' => 'Username PPPoE wajib diisi jika Anda memilih Paket Layanan.',
-                    'pppoe_password.required' => 'Password PPPoE wajib diisi jika Anda memilih Paket Layanan.',
-                ]);
-
                 $result = $provisioningService->activatePPPoEService(array_merge([
                     'name'               => $this->name,
                     'customer_code'      => $code,

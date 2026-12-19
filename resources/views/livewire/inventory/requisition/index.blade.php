@@ -191,6 +191,7 @@
                                                 dispatchUrl: '{{ route('inventory.dispatches.index', ['requisition_id' => $req->id]) }}',
                                                 inboundUrl: '{{ route('inventory.inbounds.index') }}',
                                                 isProcurement: {{ $req->isProcurementRequest() ? 'true' : 'false' }},
+                                                canEdit: {{ ($req->status === 'pending' && ((int) $req->requester_id === (int) auth()->id() || $canManageWarehouse)) ? 'true' : 'false' }},
                                                 canApprove: {{ ($canManageWarehouse && !$isReseller && $req->status === 'pending' && $req->requester_id !== auth()->id()) ? 'true' : 'false' }},
                                                 canDispatch: {{ ($canManageWarehouse && !$isReseller && $req->status === 'approved') ? 'true' : 'false' }},
                                                 canConfirmReceipt: {{ (($isReseller || $isTechnician) && $req->status === 'dispatched' && ($req->requester_id === auth()->id() || $req->designated_technician_id === auth()->id())) ? 'true' : 'false' }}
@@ -449,14 +450,22 @@
                         </div>
                         <div>
                             <h3 class="text-base font-bold text-slate-900 dark:text-slate-100">
-                                {{ $requisition_type === 'procurement_request' ? 'Permohonan Pengadaan Barang Baru (Restock)' : 'Form Pengambilan Barang Ready Gudang' }}
+                                @if($editingRequisitionId)
+                                    Edit Pengajuan {{ $editingRequisitionNumber }}
+                                @else
+                                    {{ $requisition_type === 'procurement_request' ? 'Permohonan Pengadaan Barang Baru (Restock)' : 'Form Pengambilan Barang Ready Gudang' }}
+                                @endif
                             </h3>
                             <p class="text-xs text-slate-500 dark:text-slate-400">
-                                {{ $requisition_type === 'procurement_request' ? 'Ajukan permintaan agar admin gudang membelanjakan stok ke vendor.' : 'Ajukan pengambilan material fisik yang sudah tersedia di gudang.' }}
+                                @if($editingRequisitionId)
+                                    Perbarui rincian pengajuan yang masih berstatus Menunggu Approval.
+                                @else
+                                    {{ $requisition_type === 'procurement_request' ? 'Ajukan permintaan agar admin gudang membelanjakan stok ke vendor.' : 'Ajukan pengambilan material fisik yang sudah tersedia di gudang.' }}
+                                @endif
                             </p>
                         </div>
                     </div>
-                    <button wire:click="$set('showCreateModal', false)" type="button" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+                    <button wire:click="closeCreateModal" type="button" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition">
                         <span class="material-symbols-outlined text-lg notranslate" translate="no">close</span>
                     </button>
                 </div>
@@ -606,7 +615,7 @@
 
                         <div class="space-y-3">
                             @foreach($requisitionItems as $idx => $row)
-                                <div class="p-3 sm:p-3.5 rounded-2xl bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 space-y-2.5">
+                                <div wire:key="req-item-row-{{ $editingRequisitionId ?? 'new' }}-{{ $idx }}-{{ $row['item_id'] ?? 'empty' }}" class="p-3 sm:p-3.5 rounded-2xl bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 space-y-2.5">
                                     <div class="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-slate-700/60">
                                         <div class="flex items-center gap-2">
                                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold">
@@ -683,14 +692,20 @@
 
                     {{-- Modal Footer --}}
                     <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-700/80">
-                        <button wire:click="$set('showCreateModal', false)" type="button"
+                        <button wire:click="closeCreateModal" type="button"
                                 class="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition">
                             Batal
                         </button>
                         <button type="submit"
                                 class="px-5 py-2.5 rounded-xl {{ $requisition_type === 'procurement_request' ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700' }} text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5 cursor-pointer">
-                            <span class="material-symbols-outlined text-sm notranslate" translate="no">send</span>
-                            <span>{{ $requisition_type === 'procurement_request' ? 'Kirim Pengadaan' : 'Kirim Permintaan' }}</span>
+                            <span class="material-symbols-outlined text-sm notranslate" translate="no">{{ $editingRequisitionId ? 'save' : 'send' }}</span>
+                            <span>
+                                @if($editingRequisitionId)
+                                    Simpan Perubahan
+                                @else
+                                    {{ $requisition_type === 'procurement_request' ? 'Kirim Pengadaan' : 'Kirim Permintaan' }}
+                                @endif
+                            </span>
                         </button>
                     </div>
                 </form>
@@ -905,7 +920,14 @@
                     </table>
                 </div>
 
-                <div class="flex justify-end pt-2">
+                <div class="flex justify-end gap-2 pt-2">
+                    @if($selectedRequisition->status === 'pending' && ((int) $selectedRequisition->requester_id === (int) auth()->id() || $canManageWarehouse))
+                        <button wire:click="openEditModal({{ $selectedRequisition->id }})" type="button"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-xs font-bold text-white transition-colors cursor-pointer">
+                            <span class="material-symbols-outlined text-sm notranslate" translate="no">edit</span>
+                            <span>Edit Pengajuan</span>
+                        </button>
+                    @endif
                     <button wire:click="closeDetailModal" type="button"
                             class="px-5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors">
                         Tutup
@@ -941,6 +963,15 @@
             </div>
 
             <div class="space-y-2">
+                <template x-if="activeItem.canEdit">
+                    <button type="button"
+                            @click="$wire.openEditModal(activeItem.id); quickModalOpen = false"
+                            class="w-full flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold text-white bg-amber-500 hover:bg-amber-600 rounded-lg transition shadow-xs cursor-pointer">
+                        <span class="material-symbols-outlined text-sm notranslate" translate="no">edit</span>
+                        <span>Edit Pengajuan</span>
+                    </button>
+                </template>
+
                 <template x-if="activeItem.canApprove">
                     <button type="button" 
                             @click="$wire.openApprovalModal(activeItem.id); quickModalOpen = false" 

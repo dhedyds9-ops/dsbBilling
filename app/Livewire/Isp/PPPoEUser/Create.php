@@ -88,7 +88,6 @@ class Create extends AdminComponent
         if ($this->isSaving) {
             return;
         }
-        $this->isSaving = true;
 
         $provisioningService = $provisioningService ?? app(ProvisioningService::class);
 
@@ -157,10 +156,10 @@ class Create extends AdminComponent
             } else {
                 session()->flash('error', $msg);
             }
-            $this->isSaving = false;
             return;
         }
 
+        $this->isSaving = true;
         try {
             $actualOnuId = null;
             if ($this->onu_id) {

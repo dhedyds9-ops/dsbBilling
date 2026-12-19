@@ -31,6 +31,8 @@ class Index extends Component
 
     // Modal Form Permintaan
     public bool $showCreateModal = false;
+    public ?int $editingRequisitionId = null;
+    public string $editingRequisitionNumber = '';
     public string $requisition_type = 'dispatch_request'; // dispatch_request (Ready Stock) or procurement_request (Restock/Pengadaan)
     public string $urgency = 'normal'; // normal, urgent
     public ?int $warehouse_id = null;
@@ -125,6 +127,68 @@ class Index extends Component
         return $user->isWarehouseAdmin() || $user->hasRole('manager') || $user->isSuperAdmin();
     }
 
+    public function canUserEditRequisition(InventoryRequisition $req): bool
+    {
+        $user = auth()->user();
+        if (!$user) return false;
+
+        if ($req->status !== 'pending') {
+            return false;
+        }
+
+        // Pemohon sendiri atau Admin Gudang / Manager / Super Admin
+        return (int) $req->requester_id === (int) $user->id || $this->canUserManageWarehouse();
+    }
+
+    public function openEditModal(int $id)
+    {
+        $req = InventoryRequisition::with('items.item')->findOrFail($id);
+        $user = auth()->user();
+
+        if ($req->status !== 'pending') {
+            session()->flash('error', "Pengajuan {$req->requisition_number} berstatus '{$req->status}' sehingga tidak dapat diedit.");
+            return;
+        }
+
+        if (!$user || ((int) $req->requester_id !== (int) $user->id && !$this->canUserManageWarehouse())) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengedit pengajuan permintaan ini.');
+        }
+
+        $this->resetCreateForm();
+        $this->editingRequisitionId = $req->id;
+        $this->editingRequisitionNumber = (string) $req->requisition_number;
+        $this->warehouse_id = $req->warehouse_id ? (int) $req->warehouse_id : null;
+        $this->requisition_type = (string) ($req->requisition_type ?: 'dispatch_request');
+        $this->urgency = (string) ($req->urgency ?: 'normal');
+        $this->distribution_method = (string) ($req->distribution_method ?: 'pickup_reseller');
+        $this->work_order_type = (string) ($req->work_order_type ?: 'psb');
+        $this->customer_id = $req->customer_id ? (int) $req->customer_id : null;
+        $this->designated_technician_id = $req->designated_technician_id ? (int) $req->designated_technician_id : null;
+        $this->notes = (string) ($req->notes ?? '');
+
+        $this->requisitionItems = [];
+        foreach ($req->items as $ri) {
+            $this->requisitionItems[] = [
+                'item_id' => $ri->item_id,
+                'quantity' => (float) $ri->quantity_requested,
+                'unit' => $ri->item?->unit ?? 'unit',
+                'notes' => (string) ($ri->notes ?? ''),
+            ];
+        }
+        if (empty($this->requisitionItems)) {
+            $this->addItemRow();
+        }
+
+        $this->showDetailModal = false;
+        $this->showCreateModal = true;
+    }
+
+    public function closeCreateModal()
+    {
+        $this->showCreateModal = false;
+        $this->resetCreateForm();
+    }
+
     public function openCreateModal()
     {
         if (!$this->canUserCreateRequisition()) {
@@ -195,6 +259,8 @@ class Index extends Component
 
     public function resetCreateForm()
     {
+        $this->editingRequisitionId = null;
+        $this->editingRequisitionNumber = '';
         $this->warehouse_id = null;
         $this->requisition_type = 'dispatch_request';
         $this->urgency = 'normal';
@@ -270,7 +336,20 @@ class Index extends Component
 
     public function saveRequisition()
     {
-        if (!$this->canUserCreateRequisition()) {
+        $isEditing = $this->editingRequisitionId !== null;
+        $existingReq = null;
+
+        if ($isEditing) {
+            $existingReq = InventoryRequisition::with('dispatches')->findOrFail($this->editingRequisitionId);
+            if ($existingReq->status !== 'pending' || $existingReq->dispatches->isNotEmpty()) {
+                session()->flash('error', "Pengajuan {$existingReq->requisition_number} sudah diproses sehingga tidak dapat diubah lagi.");
+                $this->closeCreateModal();
+                return;
+            }
+            if (!$this->canUserEditRequisition($existingReq)) {
+                abort(403, 'Anda tidak memiliki hak akses untuk mengedit pengajuan permintaan ini.');
+            }
+        } elseif (!$this->canUserCreateRequisition()) {
             abort(403, 'Administrator dan Admin Gudang tidak diperkenankan membuat pengajuan permintaan baru.');
         }
 
@@ -337,42 +416,73 @@ class Index extends Component
 
         try {
             $isProcurement = ($this->requisition_type === 'procurement_request');
-            DB::transaction(function () use ($warehouse, $requesterType, $user, $designatedTechId, $customerId) {
-                $req = InventoryRequisition::create([
-                    'requester_id' => $user->id,
-                    'requester_type' => $requesterType,
-                    'requisition_type' => $this->requisition_type,
-                    'urgency' => $this->urgency,
-                    'warehouse_id' => $warehouse->id,
-                    'branch_id' => $warehouse->branch_id,
-                    'distribution_method' => $this->distribution_method,
-                    'customer_id' => $customerId,
-                    'work_order_type' => $this->work_order_type,
-                    'designated_technician_id' => $designatedTechId,
-                    'status' => 'pending',
-                    'notes' => $this->notes ?: null,
-                ]);
-
-                foreach ($this->requisitionItems as $row) {
-                    InventoryRequisitionItem::create([
-                        'requisition_id' => $req->id,
-                        'item_id' => $row['item_id'],
-                        'quantity_requested' => (float) $row['quantity'],
-                        'quantity_approved' => (float) $row['quantity'],
-                        'notes' => $row['notes'] ?? null,
+            if ($isEditing && $existingReq) {
+                DB::transaction(function () use ($existingReq, $warehouse, $designatedTechId, $customerId) {
+                    $existingReq->update([
+                        'requisition_type' => $this->requisition_type,
+                        'urgency' => $this->urgency,
+                        'warehouse_id' => $warehouse->id,
+                        'branch_id' => $warehouse->branch_id,
+                        'distribution_method' => $this->distribution_method,
+                        'customer_id' => $customerId,
+                        'work_order_type' => $this->work_order_type,
+                        'designated_technician_id' => $designatedTechId,
+                        'notes' => $this->notes ?: null,
                     ]);
-                }
-            });
 
-            $successMsg = $isProcurement
-                ? 'Permohonan pengadaan barang (Restock) berhasil diajukan dan diteruskan ke Admin Gudang/Manajemen untuk pemesanan vendor.'
-                : 'Permintaan pengambilan barang berhasil diajukan dan menunggu persetujuan/pengeluaran barang oleh Admin Gudang.';
+                    $existingReq->items()->delete();
 
-            session()->flash('success', $successMsg);
+                    foreach ($this->requisitionItems as $row) {
+                        InventoryRequisitionItem::create([
+                            'requisition_id' => $existingReq->id,
+                            'item_id' => $row['item_id'],
+                            'quantity_requested' => (float) $row['quantity'],
+                            'quantity_approved' => (float) $row['quantity'],
+                            'notes' => $row['notes'] ?? null,
+                        ]);
+                    }
+                });
+
+                session()->flash('success', "Pengajuan No. {$existingReq->requisition_number} berhasil diperbarui.");
+            } else {
+                DB::transaction(function () use ($warehouse, $requesterType, $user, $designatedTechId, $customerId) {
+                    $req = InventoryRequisition::create([
+                        'requester_id' => $user->id,
+                        'requester_type' => $requesterType,
+                        'requisition_type' => $this->requisition_type,
+                        'urgency' => $this->urgency,
+                        'warehouse_id' => $warehouse->id,
+                        'branch_id' => $warehouse->branch_id,
+                        'distribution_method' => $this->distribution_method,
+                        'customer_id' => $customerId,
+                        'work_order_type' => $this->work_order_type,
+                        'designated_technician_id' => $designatedTechId,
+                        'status' => 'pending',
+                        'notes' => $this->notes ?: null,
+                    ]);
+
+                    foreach ($this->requisitionItems as $row) {
+                        InventoryRequisitionItem::create([
+                            'requisition_id' => $req->id,
+                            'item_id' => $row['item_id'],
+                            'quantity_requested' => (float) $row['quantity'],
+                            'quantity_approved' => (float) $row['quantity'],
+                            'notes' => $row['notes'] ?? null,
+                        ]);
+                    }
+                });
+
+                $successMsg = $isProcurement
+                    ? 'Permohonan pengadaan barang (Restock) berhasil diajukan dan diteruskan ke Admin Gudang/Manajemen untuk pemesanan vendor.'
+                    : 'Permintaan pengambilan barang berhasil diajukan dan menunggu persetujuan/pengeluaran barang oleh Admin Gudang.';
+
+                session()->flash('success', $successMsg);
+            }
+
             $this->showCreateModal = false;
             $this->resetCreateForm();
         } catch (\Throwable $e) {
-            session()->flash('error', 'Gagal mengajukan permintaan: ' . $e->getMessage());
+            session()->flash('error', ($isEditing ? 'Gagal memperbarui permintaan: ' : 'Gagal mengajukan permintaan: ') . $e->getMessage());
         }
     }
 
