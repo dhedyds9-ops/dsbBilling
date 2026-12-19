@@ -256,7 +256,7 @@
                                 </td>
                                 <td class="px-4 py-3 text-center whitespace-nowrap">
                                     <div class="flex items-center justify-center gap-1">
-                                        <button wire:click="printSingle({{ $voucher->id }})" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 transition-colors" title="Cetak Voucher & Batch">
+                                        <button wire:click="printSingle({{ $voucher->id }})" class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 transition-colors" title="Cetak Voucher ini">
                                             <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">print</span>
                                         </button>
                                         @if(!$isExpired)
@@ -315,7 +315,7 @@
                                 </td>
                                 <td class="px-4 py-3 text-xs font-mono">
                                     @if($voucher->created_at)
-                                        <button type="button" wire:click="printSingle({{ $voucher->id }})" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 hover:underline transition-colors text-left font-medium" title="Cetak Batch ini">
+                                        <button type="button" wire:click="printBatch({{ $voucher->id }})" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 hover:underline transition-colors text-left font-medium" title="Cetak Batch ini">
                                             vc-{{ $voucher->created_at->format('d-m-Y-H:i:s') }}
                                         </button>
                                     @else

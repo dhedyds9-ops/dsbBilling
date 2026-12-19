@@ -254,7 +254,7 @@
                                 </td>
                                 <td class="px-4 py-3 text-xs font-mono">
                                     @if($voucher->created_at)
-                                        <button type="button" wire:click="printSingle({{ $voucher->id }})" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 hover:underline transition-colors text-left font-medium" title="Cetak Batch ini">
+                                        <button type="button" wire:click="printBatch({{ $voucher->id }})" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 hover:underline transition-colors text-left font-medium" title="Cetak Batch ini">
                                             vc-{{ $voucher->created_at->format('d-m-Y-H:i:s') }}
                                         </button>
                                     @else
@@ -552,7 +552,7 @@
                     @click="$wire.printSingle(activeItem.id); closeQuickModal();"
                     class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition cursor-pointer">
                 <span>🖨️</span>
-                <span>Cetak Voucher & Batch</span>
+                <span>Cetak Voucher Ini</span>
             </button>
 
             <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-xl p-3">

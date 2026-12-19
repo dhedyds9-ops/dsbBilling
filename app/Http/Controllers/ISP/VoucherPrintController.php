@@ -67,20 +67,28 @@ class VoucherPrintController extends Controller
 
     public function print(Request $request)
     {
-        $voucherIds = $request->input('ids');
-        if (empty($voucherIds)) {
-            $voucherIds = [];
-            if ($request->has('ids_string')) {
-                $voucherIds = explode(',', $request->input('ids_string'));
-            }
+        $rawIds = $request->input('ids');
+        if (empty($rawIds)) {
+            $rawIds = $request->has('ids_string')
+                ? explode(',', (string) $request->input('ids_string'))
+                : [];
         }
-        
-        if (empty($voucherIds) || !is_array($voucherIds)) {
+        if (!is_array($rawIds)) {
+            $rawIds = [];
+        }
+
+        $voucherIds = array_values(array_unique(array_filter(
+            array_map(static fn ($id) => (int) trim((string) $id), $rawIds),
+            static fn (int $id) => $id > 0,
+        )));
+
+        if (empty($voucherIds)) {
             return redirect()->back()->with('error', 'Tidak ada voucher yang dipilih untuk dicetak.');
         }
 
         $vouchers = Voucher::whereIn('id', $voucherIds)
             ->with(['serviceProfile', 'voucherPool.serviceProfile', 'nasDevice', 'hotspotUser', 'owner'])
+            ->orderBy('id', 'desc')
             ->get();
             
         if ($vouchers->isEmpty()) {

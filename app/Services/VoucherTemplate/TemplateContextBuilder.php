@@ -193,9 +193,9 @@ class TemplateContextBuilder
         $validity = $fallback['validity'];
         $price = $fallback['price'];
         
-        // Fix: Use the voucher's code as the default username if available. E-Vouchers rely on code.
-        $username = $voucher ? ($voucher->code ?? $fallback['username']) : $fallback['username'];
-        $password = $fallback['password'];
+        // Use the voucher's code as default username & password; never leak sample fallback password onto real vouchers.
+        $username = (string) ($voucher->code ?? $fallback['username']);
+        $password = $voucher->login_method === 'username_password' ? '' : (string) ($voucher->code ?? '');
 
         if ($profile === null && $voucher !== null) {
             $profile = $voucher->serviceProfile ?? $voucher->voucherPool?->serviceProfile;
@@ -289,7 +289,11 @@ class TemplateContextBuilder
             if (isset($voucher->hotspotUser->username) && $voucher->hotspotUser->username !== null && $voucher->hotspotUser->username !== '') {
                 $username = (string) $voucher->hotspotUser->username;
             }
-            if (isset($voucher->hotspotUser->password) && $voucher->hotspotUser->password !== null && $voucher->hotspotUser->password !== '') {
+            if ($voucher->login_method !== 'voucher_code'
+                && isset($voucher->hotspotUser->password)
+                && $voucher->hotspotUser->password !== null
+                && $voucher->hotspotUser->password !== ''
+            ) {
                 $password = (string) $voucher->hotspotUser->password;
             }
         }

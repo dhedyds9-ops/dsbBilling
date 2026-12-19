@@ -136,16 +136,28 @@ class Index extends BaseNetworkComponent
     public function printSingle($id)
     {
         $voucher = \App\Models\ISP\Voucher::find($id);
+        if (!$voucher) {
+            session()->flash('error', 'Voucher tidak ditemukan.');
+            return;
+        }
+
+        $this->dispatch('open-print-window', ids: (string) $voucher->id);
+    }
+
+    public function printBatch($id)
+    {
+        $voucher = \App\Models\ISP\Voucher::find($id);
         if ($voucher && $voucher->voucher_pool_id) {
             // Print all vouchers in the same batch generated at the exact same time
             $ids = \App\Models\ISP\Voucher::where('voucher_pool_id', $voucher->voucher_pool_id)
                 ->where('created_at', $voucher->created_at)
+                ->orderBy('id', 'desc')
                 ->pluck('id')
                 ->toArray();
             $this->dispatch('open-print-window', ids: implode(',', $ids));
         } else {
             // Fallback to single print
-            $this->dispatch('open-print-window', ids: $id);
+            $this->dispatch('open-print-window', ids: (string) $id);
         }
     }
 

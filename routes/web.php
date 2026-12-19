@@ -281,6 +281,7 @@ Route::middleware(['auth'])->group(function () use ($cs) {
             // Voucher (existing CRUD, List Pelanggan > User Voucher tabs biasa/E-Voucher
             Route::get('/vouchers', \App\Livewire\Isp\Voucher\Index::class)->name('vouchers.index');
             Route::post('/vouchers/print', [\App\Http\Controllers\ISP\VoucherPrintController::class, 'print'])->name('vouchers.print');
+            Route::get('/vouchers/preview-template/{id}', [\App\Http\Controllers\ISP\VoucherPrintController::class, 'previewTemplate'])->name('vouchers.preview-template');
             Route::get('/evouchers', \App\Livewire\Isp\EVoucher\Index::class)->name('evouchers.index');
             Route::get('/voucher-requests', \App\Livewire\Isp\VoucherRequest\Index::class)->name('voucher-requests.index');
 
