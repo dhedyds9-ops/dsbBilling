@@ -22,6 +22,29 @@ use Illuminate\Support\Str;
 class MobileNetworkApiController extends Controller
 {
     /**
+     * Versi cache jaringan mobile. Dinaikkan setiap ada perubahan data sehingga seluruh
+     * key lama otomatis tidak terpakai kembali tanpa perlu enumerasi key satu per satu.
+     */
+    protected function networkCacheVersion(string $bucket): int
+    {
+        return (int) \Illuminate\Support\Facades\Cache::get("mobile.network.cache_version.{$bucket}", 1);
+    }
+
+    /**
+     * Invalidasi cache jaringan mobile untuk bucket tertentu (devices, topology).
+     */
+    protected function bumpNetworkCache(string ...$buckets): void
+    {
+        foreach ($buckets as $bucket) {
+            \Illuminate\Support\Facades\Cache::put(
+                "mobile.network.cache_version.{$bucket}",
+                $this->networkCacheVersion($bucket) + 1,
+                now()->addDays(30)
+            );
+        }
+    }
+
+    /**
      * List OLTs accessible to the authenticated staff/reseller.
      * GET /api/mobile/network/olts
      */
@@ -462,6 +485,9 @@ class MobileNetworkApiController extends Controller
                 ->get()
                 ->map(fn($o) => $this->formatOnuDevice($o));
 
+            // Sinkronisasi mengubah status/redaman ONU → invalidasi cache daftar & topologi.
+            $this->bumpNetworkCache('devices', 'topology');
+
             return response()->json([
                 'success' => true,
                 'message' => "✅ Sinkronisasi OLT {$olt->name} berhasil.",
@@ -568,9 +594,24 @@ class MobileNetworkApiController extends Controller
             $query->where('pon_port_id', $ponPortId);
         }
 
-        $limit = min(5000, max(1, (int) $request->input('limit', 5000)));
+        // Paginasi: default 100 baris/halaman (maks 200) — menggantikan tarik 5000 sekaligus.
+        $perPage = (int) $request->input('per_page', $request->input('limit', 100));
+        $perPage = min(200, max(1, $perPage));
+        $page = max(1, (int) $request->input('page', 1));
 
-        $devices = $query->with([
+        // Cache TTL pendek: mempercepat buka ulang layar/tab tanpa query ulang.
+        $scopeKey = $user
+            ? ('u' . $user->id . '-' . md5((string) $user->getEffectiveResellerId() . '|' . (string) $user->branch_id))
+            : 'guest';
+        $cacheKey = 'mobile.network.devices.v' . $this->networkCacheVersion('devices')
+            . '.' . $scopeKey . '.' . md5((string) $request->getQueryString());
+
+        $cachedPayload = \Illuminate\Support\Facades\Cache::get($cacheKey);
+        if (is_array($cachedPayload)) {
+            return response()->json($cachedPayload);
+        }
+
+        $paginator = $query->with([
                 'odp' => fn($q) => $q->withoutGlobalScopes(),
                 'olt' => fn($q) => $q->withoutGlobalScopes(),
                 'ponPort' => fn($q) => $q->withoutGlobalScopes(),
@@ -584,14 +625,22 @@ class MobileNetworkApiController extends Controller
                 ]),
             ])
             ->orderByDesc('updated_at')
-            ->limit($limit)
-            ->get()
-            ->map(function (Onu $onu) {
-                return $this->formatOnuDevice($onu);
-            });
+            ->paginate($perPage, ['*'], 'page', $page);
+
+        $devices = $paginator->getCollection()->map(function (Onu $onu) {
+            return $this->formatOnuDevice($onu);
+        });
+
+        $meta = [
+            'current_page' => $paginator->currentPage(),
+            'last_page' => $paginator->lastPage(),
+            'per_page' => $paginator->perPage(),
+            'total' => $paginator->total(),
+            'has_more' => $paginator->hasMorePages(),
+        ];
 
         // Fallback: search ACSDevice table ONLY when not strictly requesting OLT-only source
-        if ($devices->isEmpty() && $sourceFilter !== 'olt') {
+        if ($page === 1 && $devices->isEmpty() && $sourceFilter !== 'olt') {
             $acsQuery = \App\Models\ACS\ACSDevice::withoutGlobalScopes()
                 ->whereNull('acs_devices.deleted_at')
                 ->with([
@@ -615,7 +664,7 @@ class MobileNetworkApiController extends Controller
                 $acsQuery->forReseller($user);
             }
 
-            $acsMatches = $acsQuery->limit($limit)
+            $acsMatches = $acsQuery->limit($perPage)
                 ->get()
                 ->map(function ($ad) {
                     $rx = $ad->signal !== null ? (float) $ad->signal : null;
@@ -661,15 +710,27 @@ class MobileNetworkApiController extends Controller
 
             if ($acsMatches->isNotEmpty()) {
                 $devices = $acsMatches;
+                $meta = [
+                    'current_page' => 1,
+                    'last_page' => 1,
+                    'per_page' => $perPage,
+                    'total' => $acsMatches->count(),
+                    'has_more' => false,
+                ];
             }
         }
 
-        return response()->json([
+        $payload = [
             'success' => true,
             'message' => 'Daftar perangkat berhasil dimuat.',
             'count' => $devices->count(),
+            'meta' => $meta,
             'data' => $devices,
-        ]);
+        ];
+
+        \Illuminate\Support\Facades\Cache::put($cacheKey, $payload, 45);
+
+        return response()->json($payload);
     }
 
     /**
@@ -796,6 +857,8 @@ class MobileNetworkApiController extends Controller
                 ->orWhere('serial_number', $onu->serial_number)
                 ->update(['model' => $newName]);
 
+            $this->bumpNetworkCache('devices', 'topology');
+
             return response()->json([
                 'success' => true,
                 'message' => "Nama ONU berhasil diperbarui{$customerMsg}.",
@@ -817,6 +880,7 @@ class MobileNetworkApiController extends Controller
 
         if ($acsDevice) {
             $acsDevice->update(['model' => $newName]);
+            $this->bumpNetworkCache('devices', 'topology');
             return response()->json([
                 'success' => true,
                 'message' => 'Nama perangkat ACS berhasil diperbarui.',
@@ -893,6 +957,8 @@ class MobileNetworkApiController extends Controller
         } catch (\Throwable) {}
 
         $onu->delete();
+
+        $this->bumpNetworkCache('devices', 'topology');
 
         $msg = "ONU {$sn} berhasil dihapus.";
         if ($oltDeleted) {
@@ -1228,8 +1294,13 @@ class MobileNetworkApiController extends Controller
             }
         }
 
+        // Konteks I/O eksternal (OLT/TR-069) diisi di dalam transaksi lalu dieksekusi
+        // setelah transaksi commit, agar row lock ONU tidak tertahan selama panggilan jaringan.
+        $provisioningContext = null;
+        $responseData = null;
+
         try {
-            return DB::transaction(function () use ($validated, $user, $sn, $wifiSecMode, $txId) {
+            $responseData = DB::transaction(function () use ($validated, $user, $sn, $wifiSecMode, $txId, &$provisioningContext) {
                 // Pre-check: cegah duplikasi ONT serial number yang sedang aktif terpasang pada pelanggan lain
                 $targetCustomerId = $validated['customer_id'] ?? null;
                 if (!$targetCustomerId && !empty($validated['work_order_id'])) {
@@ -1961,111 +2032,45 @@ class MobileNetworkApiController extends Controller
                 }
             }
 
-            // 5. Injeksi OMCI WAN & TR-069 IP Host ke OLT C-Data / GPON jika OLT ditentukan
-            $serviceType = strtolower($serviceProfile?->service_type ?? 'pppoe');
-            $npVlan = (int) ($validated['tr069_vlan'] ?? ($serviceProfile?->vlan_id ?? ($onu->olt?->vlan_id ?? 200)));
-            $enableTr069 = $validated['enable_tr069_iphost'] ?? true;
-            $oltWarning = null;
-            if ($enableTr069 && !empty($validated['olt_id'])) {
-                try {
-                    $oltModel = Olt::withoutGlobalScopes()->find($validated['olt_id']);
-                    if ($oltModel) {
-                        $driver = app(\App\Services\Adapters\Provisioning\OltRegistry::class)->forOlt($oltModel);
-                        $acsSettings = \App\Models\Setting::getValue('connection.acs', []);
-                        $driver->pushOnuWanConfig($onu, [
-                            'mode' => $serviceType === 'hotspot' ? 'dhcp' : 'pppoe',
-                            'vlan_id' => $npVlan,
-                            'username' => $credUser ?? ('onu_' . strtolower(substr($sn, -6))),
-                            'password' => $credPass ?? 'pppoe',
-                            'tr069_mode' => $validated['tr069_mode'] ?? 'dhcp',
-                            'tr069_vlan' => (int) ($validated['tr069_vlan'] ?? ($acsSettings['management_vlan'] ?? 901)),
-                            'tr069_static_ip' => $validated['tr069_static_ip'] ?? '',
-                            'tr069_netmask' => $validated['tr069_netmask'] ?? '255.255.255.0',
-                            'tr069_gateway' => $validated['tr069_gateway'] ?? '',
-                            'acs_url' => $validated['tr069_acs_url'] ?? ($acsSettings['acs_url'] ?? config('genieacs.cpe_defaults.acs_url', '')),
-                        ]);
-                    }
-                } catch (\Throwable $oe) {
-                    \Log::warning("[provisionOnt] Gagal push IP Host TR-069 ke OLT via OMCI: " . $oe->getMessage());
-                    $oltWarning = "Provisioning database dan stok selesai, namun konfigurasi OLT hardware memerlukan verifikasi/rekonsiliasi: " . $oe->getMessage();
-                    if ($wo) {
-                        $wo->status = 'in_progress';
-                        $wo->completed_at = null;
-                        $wo->notes = ($wo->notes ? $wo->notes . "\n" : '') . "[Peringatan Hardware OLT: Memerlukan Rekonsiliasi] " . $oe->getMessage();
-                        $wo->save();
-                        if (is_array($workOrderInfo)) {
-                            $workOrderInfo['status'] = 'in_progress';
-                        }
-                    }
-                }
-            }
-
-            // 6. Push Konfigurasi WAN PPPoE / Hotspot Bridge & Wi-Fi via TR-069 GenieACS (ZTP / Wizard Push)
-            $acsProv = app(\App\Services\ISP\GenieAcsProvisioningService::class);
-            $wifiSsid = $onu->wifi_ssid ?: trim((string)($validated['wifi_ssid'] ?? ''));
-            $wifiPass = $onu->wifi_password ?: trim((string)($validated['wifi_password'] ?? ''));
-            $wifiSecMode = $validated['wifi_security_mode'] ?? (!empty($wifiPass) ? 'wpa2' : 'open');
-
-            if ($serviceType === 'hotspot') {
-                try {
-                    $acsProv->provisionHotspotBridge($onu, [
-                        'vlan_id' => $npVlan,
-                        'wifi_ssid' => $wifiSsid,
-                    ]);
-                } catch (\Throwable $hbe) {
-                    \Log::warning("[provisionOnt] Gagal push Hotspot Bridge TR-069 ke GenieACS: " . $hbe->getMessage());
-                }
-            } else {
-                try {
-                    $acsProv->provisionOnt($onu, [
-                        'pppoe_username' => $credUser,
-                        'pppoe_password' => $credPass,
-                        'vlan_id' => $npVlan,
-                        'wifi_ssid' => $wifiSsid,
-                        'wifi_password' => $wifiSecMode === 'open' ? null : ($wifiPass ?: null),
-                        'force_retry' => true,
-                    ]);
-                } catch (\Throwable $ppe) {
-                    \Log::warning("[provisionOnt] Gagal push WAN PPPoE TR-069 ke GenieACS: " . $ppe->getMessage());
-                }
-            }
-
-            if (!empty($wifiSsid)) {
-                try {
-                    $wifiService = app(\App\Services\Provisioning\WifiConfigurationService::class);
-                    $wifiService->configureWifi($onu, [
-                        1 => [
-                            'ssid' => $wifiSsid,
-                            'security' => $wifiSecMode === 'open' ? 'None' : 'WPA2-PSK',
-                            'password' => $wifiSecMode === 'open' ? '' : ($wifiPass ?: ''),
-                            'enable' => true,
-                        ],
-                    ], $cs?->id ?? null, $user->id);
-                } catch (\Throwable $we) {
-                    \Log::warning("[provisionOnt] Gagal dispatch OnuConfigurationJobEngine untuk WiFi: " . $we->getMessage());
-                }
-
-                try {
-                    $acsProv->updateSsidAndPassword(
-                        $onu,
-                        $wifiSsid,
-                        $wifiSecMode === 'open' ? null : ($wifiPass ?: null),
-                        1,
-                        $wifiSecMode === 'open' ? 'None' : 'WPA_WPA2',
-                        false,
-                        true
-                    );
-                } catch (\Throwable $ae) {
-                    \Log::warning("[provisionOnt] Gagal push WiFi TR-069 ke GenieACS: " . $ae->getMessage());
-                }
-            }
-
             // Pastikan status registrasi perangkat ONU tetap 'provisioned' di modul jaringan
             $onu->refresh();
             if ($onu->provision_status !== 'provisioned') {
                 $onu->provision_status = 'provisioned';
                 $onu->save();
             }
+
+            // ===== Kumpulkan konteks I/O eksternal =====
+            // OLT OMCI push (langkah 5) & TR-069 GenieACS (langkah 6) DIJALANKAN SETELAH
+            // transaksi commit (lihat blok "I/O EKSTERNAL" pasca DB::transaction), sehingga row
+            // lock ONU + koneksi database tidak tertahan selama panggilan jaringan yang lambat.
+            $serviceType = strtolower($serviceProfile?->service_type ?? 'pppoe');
+            $acsSettings = \App\Models\Setting::getValue('connection.acs', []);
+            $npVlan = (int) ($validated['tr069_vlan'] ?? ($serviceProfile?->vlan_id ?? ($onu->olt?->vlan_id ?? 200)));
+            $wifiSsid = $onu->wifi_ssid ?: trim((string)($validated['wifi_ssid'] ?? ''));
+            $wifiPass = $onu->wifi_password ?: trim((string)($validated['wifi_password'] ?? ''));
+            $wifiSecModeCtx = $validated['wifi_security_mode'] ?? (!empty($wifiPass) ? 'wpa2' : 'open');
+
+            $provisioningContext = [
+                'onu' => $onu,
+                'user_id' => $user->id,
+                'cs_id' => (isset($cs) && $cs) ? $cs->id : null,
+                'wo_id' => $wo?->id,
+                'enable_tr069' => $validated['enable_tr069_iphost'] ?? true,
+                'olt_id' => $validated['olt_id'] ?? null,
+                'service_type' => $serviceType,
+                'np_vlan' => $npVlan,
+                'cred_user' => $credUser ?? ('onu_' . strtolower(substr($sn, -6))),
+                'cred_pass' => $credPass ?? 'pppoe',
+                'tr069_mode' => $validated['tr069_mode'] ?? 'dhcp',
+                'tr069_vlan' => (int) ($validated['tr069_vlan'] ?? ($acsSettings['management_vlan'] ?? 901)),
+                'tr069_static_ip' => $validated['tr069_static_ip'] ?? '',
+                'tr069_netmask' => $validated['tr069_netmask'] ?? '255.255.255.0',
+                'tr069_gateway' => $validated['tr069_gateway'] ?? '',
+                'acs_url' => $validated['tr069_acs_url'] ?? ($acsSettings['acs_url'] ?? config('genieacs.cpe_defaults.acs_url', '')),
+                'wifi_ssid' => $wifiSsid,
+                'wifi_pass' => $wifiPass,
+                'wifi_sec_mode' => $wifiSecModeCtx,
+            ];
 
             $responseData = [
                 'success' => true,
@@ -2078,9 +2083,6 @@ class MobileNetworkApiController extends Controller
                     'transaction_id' => $txId,
                 ],
             ];
-            if ($oltWarning) {
-                $responseData['hardware_warning'] = $oltWarning;
-            }
 
             if (\Illuminate\Support\Facades\Schema::hasTable('onu_histories')) {
                 try {
@@ -2109,8 +2111,139 @@ class MobileNetworkApiController extends Controller
                 }
             }
 
-            return response()->json($responseData);
+            return $responseData;
         });
+
+        // ===== I/O EKSTERNAL (OLT & GenieACS) — DI LUAR DB::transaction =====
+        // Dijalankan SETELAH transaksi commit agar koneksi/row lock database tidak
+        // tertahan selama panggilan jaringan (OMCI push ke OLT & TR-069 ke GenieACS).
+        if (is_array($provisioningContext) && !empty($responseData)) {
+            $ctx = $provisioningContext;
+            $hardwareWarning = null;
+
+            // Langkah 5: Injeksi OMCI WAN & TR-069 IP Host ke OLT (bila OLT ditentukan)
+            if (($ctx['enable_tr069'] ?? true) && !empty($ctx['olt_id'])) {
+                try {
+                    $oltModel = Olt::withoutGlobalScopes()->find($ctx['olt_id']);
+                    if ($oltModel) {
+                        $driver = app(\App\Services\Adapters\Provisioning\OltRegistry::class)->forOlt($oltModel);
+                        $driver->pushOnuWanConfig($ctx['onu'], [
+                            'mode' => $ctx['service_type'] === 'hotspot' ? 'dhcp' : 'pppoe',
+                            'vlan_id' => $ctx['np_vlan'],
+                            'username' => $ctx['cred_user'],
+                            'password' => $ctx['cred_pass'],
+                            'tr069_mode' => $ctx['tr069_mode'],
+                            'tr069_vlan' => $ctx['tr069_vlan'],
+                            'tr069_static_ip' => $ctx['tr069_static_ip'],
+                            'tr069_netmask' => $ctx['tr069_netmask'],
+                            'tr069_gateway' => $ctx['tr069_gateway'],
+                            'acs_url' => $ctx['acs_url'],
+                        ]);
+                    }
+                } catch (\Throwable $oe) {
+                    \Log::warning("[provisionOnt] Gagal push IP Host TR-069 ke OLT via OMCI: " . $oe->getMessage());
+                    $hardwareWarning = "Provisioning database dan stok selesai, namun konfigurasi OLT hardware memerlukan verifikasi/rekonsiliasi: " . $oe->getMessage();
+
+                    // Tandai SPK perlu rekonsiliasi (transaksi singkat terpisah, di luar blok utama)
+                    if (!empty($ctx['wo_id'])) {
+                        try {
+                            DB::transaction(function () use ($ctx, $oe) {
+                                $failedWo = WorkOrder::withoutGlobalScopes()->find($ctx['wo_id']);
+                                if ($failedWo) {
+                                    $failedWo->status = 'in_progress';
+                                    $failedWo->completed_at = null;
+                                    $failedWo->notes = ($failedWo->notes ? $failedWo->notes . "\n" : '') . "[Peringatan Hardware OLT: Memerlukan Rekonsiliasi] " . $oe->getMessage();
+                                    $failedWo->save();
+                                }
+                            });
+                            if (isset($responseData['data']['work_order'])) {
+                                $responseData['data']['work_order']['status'] = 'in_progress';
+                            }
+                        } catch (\Throwable $we) {
+                            \Log::warning("[provisionOnt] Gagal menandai SPK in_progress pasca kegagalan OLT: " . $we->getMessage());
+                        }
+                    }
+                }
+            }
+
+            // Langkah 6: Push Konfigurasi WAN PPPoE / Hotspot Bridge & Wi-Fi via TR-069 GenieACS
+            $acsProv = app(\App\Services\ISP\GenieAcsProvisioningService::class);
+
+            if ($ctx['service_type'] === 'hotspot') {
+                try {
+                    $acsProv->provisionHotspotBridge($ctx['onu'], [
+                        'vlan_id' => $ctx['np_vlan'],
+                        'wifi_ssid' => $ctx['wifi_ssid'],
+                    ]);
+                } catch (\Throwable $hbe) {
+                    \Log::warning("[provisionOnt] Gagal push Hotspot Bridge TR-069 ke GenieACS: " . $hbe->getMessage());
+                }
+            } else {
+                try {
+                    $acsProv->provisionOnt($ctx['onu'], [
+                        'pppoe_username' => $ctx['cred_user'],
+                        'pppoe_password' => $ctx['cred_pass'],
+                        'vlan_id' => $ctx['np_vlan'],
+                        'wifi_ssid' => $ctx['wifi_ssid'],
+                        'wifi_password' => $ctx['wifi_sec_mode'] === 'open' ? null : ($ctx['wifi_pass'] ?: null),
+                        'force_retry' => true,
+                    ]);
+                } catch (\Throwable $ppe) {
+                    \Log::warning("[provisionOnt] Gagal push WAN PPPoE TR-069 ke GenieACS: " . $ppe->getMessage());
+                }
+            }
+
+            if (!empty($ctx['wifi_ssid'])) {
+                try {
+                    $wifiService = app(\App\Services\Provisioning\WifiConfigurationService::class);
+                    $wifiService->configureWifi($ctx['onu'], [
+                        1 => [
+                            'ssid' => $ctx['wifi_ssid'],
+                            'security' => $ctx['wifi_sec_mode'] === 'open' ? 'None' : 'WPA2-PSK',
+                            'password' => $ctx['wifi_sec_mode'] === 'open' ? '' : ($ctx['wifi_pass'] ?: ''),
+                            'enable' => true,
+                        ],
+                    ], $ctx['cs_id'] ?? null, $ctx['user_id']);
+                } catch (\Throwable $we) {
+                    \Log::warning("[provisionOnt] Gagal dispatch OnuConfigurationJobEngine untuk WiFi: " . $we->getMessage());
+                }
+
+                try {
+                    $acsProv->updateSsidAndPassword(
+                        $ctx['onu'],
+                        $ctx['wifi_ssid'],
+                        $ctx['wifi_sec_mode'] === 'open' ? null : ($ctx['wifi_pass'] ?: null),
+                        1,
+                        $ctx['wifi_sec_mode'] === 'open' ? 'None' : 'WPA_WPA2',
+                        false,
+                        true
+                    );
+                } catch (\Throwable $ae) {
+                    \Log::warning("[provisionOnt] Gagal push WiFi TR-069 ke GenieACS: " . $ae->getMessage());
+                }
+            }
+
+            if ($hardwareWarning) {
+                $responseData['hardware_warning'] = $hardwareWarning;
+            }
+
+            // Paritas perilaku lama: status registrasi jaringan ONU tetap 'provisioned'
+            // (status/error TR-069 GenieACS tetap tercatat di kolom attributes). Karena
+            // panggilan GenieACS kini di luar transaksi, reset dijalankan pasca-commit.
+            try {
+                if (!empty($ctx['onu']) && $ctx['onu']->provision_status !== 'provisioned') {
+                    $ctx['onu']->provision_status = 'provisioned';
+                    $ctx['onu']->save();
+                }
+            } catch (\Throwable $pe) {
+                \Log::warning("[provisionOnt] Gagal menjaga status provisioned pasca GenieACS: " . $pe->getMessage());
+            }
+
+            // Invalidasi cache daftar perangkat & topologi setelah perubahan data
+            $this->bumpNetworkCache('devices', 'topology');
+        }
+
+        return response()->json($responseData);
     } catch (\InvalidArgumentException $ie) {
         return response()->json([
             'success' => false,
@@ -2674,6 +2807,8 @@ class MobileNetworkApiController extends Controller
 
             $newOnu = Onu::withoutGlobalScopes()->find($result['new_onu_id']);
 
+            $this->bumpNetworkCache('devices', 'topology');
+
             return response()->json([
                 'success' => true,
                 'message' => "Penggantian ONT berhasil: [{$oldSn}] -> [{$newSn}]",
@@ -2746,6 +2881,8 @@ class MobileNetworkApiController extends Controller
                 'serial_number' => $sn,
             ]), $user);
 
+            $this->bumpNetworkCache('devices', 'topology');
+
             return response()->json([
                 'success' => true,
                 'message' => "Perangkat ONT {$sn} berhasil ditarik (Dismantle).",
@@ -2777,6 +2914,18 @@ class MobileNetworkApiController extends Controller
         $user = $request->user();
         $effectiveResellerId = $user ? $user->getEffectiveResellerId() : null;
         $isReseller = ($effectiveResellerId !== null || ($user && $user->hasRole('reseller')));
+
+        // Cache TTL menengah (120s): topologi berat (OLT/ODC/Closure/ODP/ONU) jarang berubah.
+        $scopeKey = $user
+            ? ('u' . $user->id . '-' . md5((string) $effectiveResellerId . '|' . (string) $user->branch_id))
+            : 'guest';
+        $cacheKey = 'mobile.network.topology.v' . $this->networkCacheVersion('topology')
+            . '.' . $scopeKey . '.' . md5((string) $request->getQueryString());
+
+        $cachedPayload = \Illuminate\Support\Facades\Cache::get($cacheKey);
+        if (is_array($cachedPayload)) {
+            return response()->json($cachedPayload);
+        }
 
         // 1. OLTs (Hanya OLT aktif dan belum dihapus)
         $oltsQuery = Olt::withoutGlobalScope(\App\Traits\HasBranchScope::class)->whereNull('deleted_at')->where(function ($q) {
@@ -2905,8 +3054,13 @@ class MobileNetworkApiController extends Controller
             ];
         });
 
-        // 5. ONUs (ONT Pelanggan)
-        $onusQuery = Onu::withoutGlobalScopes()->whereNull('deleted_at')->with(['customerService.customer']);
+        // 5. ONUs (ONT Pelanggan) — dipaginasi: default 100 baris/halaman (maks 200),
+        // menggantikan tarik 500 sekaligus sehingga payload peta lebih ringan.
+        $onusPerPage = (int) $request->input('onu_per_page', $request->input('per_page', 100));
+        $onusPerPage = min(200, max(1, $onusPerPage));
+        $onusPage = max(1, (int) $request->input('onu_page', $request->input('page', 1)));
+
+        $onusQuery = Onu::withoutGlobalScopes()->whereNull('onus.deleted_at')->with(['customerService.customer']);
         if ($isReseller) {
             $onusQuery->where('reseller_id', $effectiveResellerId);
         } elseif ($user && !$user->isSuperAdmin() && !empty($user->branch_id)) {
@@ -2914,7 +3068,10 @@ class MobileNetworkApiController extends Controller
                 $q->where('branch_id', $user->branch_id)->orWhereNull('branch_id')->orWhere('branch_id', 1);
             });
         }
-        $onus = $onusQuery->limit(500)->get()->map(function (Onu $onu) {
+
+        $onusPaginator = $onusQuery->orderByDesc('updated_at')->paginate($onusPerPage, ['*'], 'onu_page', $onusPage);
+
+        $onus = $onusPaginator->getCollection()->map(function (Onu $onu) {
             $cust = $onu->customerService?->customer;
             $lat = $onu->latitude ?: ($cust?->latitude ?? null);
             $lng = $onu->longitude ?: ($cust?->longitude ?? null);
@@ -2936,7 +3093,15 @@ class MobileNetworkApiController extends Controller
             ];
         });
 
-        return response()->json([
+        $meta = [
+            'onu_current_page' => $onusPaginator->currentPage(),
+            'onu_last_page' => $onusPaginator->lastPage(),
+            'onu_per_page' => $onusPaginator->perPage(),
+            'onu_total' => $onusPaginator->total(),
+            'onus_has_more' => $onusPaginator->hasMorePages(),
+        ];
+
+        $payload = [
             'success' => true,
             'message' => 'Topologi peta jaringan berhasil dimuat.',
             'summary' => [
@@ -2946,6 +3111,7 @@ class MobileNetworkApiController extends Controller
                 'odps_count' => $odps->count(),
                 'onus_count' => $onus->count(),
             ],
+            'meta' => $meta,
             'data' => [
                 'olts' => $olts,
                 'odcs' => $odcs,
@@ -2953,7 +3119,11 @@ class MobileNetworkApiController extends Controller
                 'odps' => $odps,
                 'onus' => $onus,
             ],
-        ]);
+        ];
+
+        \Illuminate\Support\Facades\Cache::put($cacheKey, $payload, 120);
+
+        return response()->json($payload);
     }
 
     /**
@@ -3058,6 +3228,8 @@ class MobileNetworkApiController extends Controller
             // Ignore cache flush failures
         }
 
+        $this->bumpNetworkCache('topology');
+
         $formattedNode = [
             'id' => $createdNode->id,
             'type' => ($type === 'joint_closure' ? 'closure' : $type),
@@ -3107,6 +3279,8 @@ class MobileNetworkApiController extends Controller
         $photoTarget = ($type === 'closure' || $type === 'joint_closure') ? 'closure' : $type;
         $res = \App\Services\ISP\NodePhotoService::attachPhoto($node, $file, $photoTarget, true);
 
+        $this->bumpNetworkCache('topology');
+
         return response()->json([
             'success' => true,
             'message' => 'Foto dokumentasi lokasi berhasil disimpan.',
@@ -3134,6 +3308,8 @@ class MobileNetworkApiController extends Controller
         }
 
         \App\Services\ISP\NodePhotoService::deletePhotos($node);
+
+        $this->bumpNetworkCache('topology');
 
         return response()->json([
             'success' => true,
@@ -3235,6 +3411,8 @@ class MobileNetworkApiController extends Controller
 
         \Illuminate\Support\Facades\Cache::forget('gis_map_data');
         \Illuminate\Support\Facades\Cache::forget('gis_map_nodes');
+
+        $this->bumpNetworkCache('topology');
 
         return response()->json([
             'success' => true,
@@ -3363,6 +3541,8 @@ class MobileNetworkApiController extends Controller
 
         \Illuminate\Support\Facades\Cache::forget('gis_map_data');
         \Illuminate\Support\Facades\Cache::forget('gis_map_nodes');
+
+        $this->bumpNetworkCache('devices', 'topology');
 
         return response()->json([
             'success' => true,

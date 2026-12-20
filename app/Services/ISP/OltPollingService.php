@@ -792,6 +792,9 @@ class OltPollingService
                 'onu_active_count' => $actualOnline,
             ]);
 
+            // Invalidasi cache daftar/topologi jaringan mobile karena status & redaman ONU berubah.
+            $this->bumpMobileNetworkCache('devices', 'topology');
+
             if ($becameOnline) {
                 $this->notifyOltStatus($olt, 'ONLINE', 'Koneksi SNMP ke OLT telah kembali normal dan port PON aktif.');
             }
@@ -939,6 +942,26 @@ class OltPollingService
             ]);
         } catch (Throwable $e) {
             Log::debug('metric insert failed', ['msg' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Naikkan versi cache jaringan mobile agar key lama (MobileNetworkApiController)
+     * otomatis tidak terpakai tanpa perlu enumerasi key satu per satu.
+     */
+    protected function bumpMobileNetworkCache(string ...$buckets): void
+    {
+        foreach ($buckets as $bucket) {
+            try {
+                $key = "mobile.network.cache_version.{$bucket}";
+                \Illuminate\Support\Facades\Cache::put(
+                    $key,
+                    (int) \Illuminate\Support\Facades\Cache::get($key, 1) + 1,
+                    now()->addDays(30)
+                );
+            } catch (Throwable $e) {
+                Log::debug('mobile network cache bump failed', ['bucket' => $bucket, 'msg' => $e->getMessage()]);
+            }
         }
     }
 }
