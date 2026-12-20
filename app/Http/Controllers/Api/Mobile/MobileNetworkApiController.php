@@ -53,7 +53,7 @@ class MobileNetworkApiController extends Controller
             });
         }
 
-        $olts = $query->withCount([
+        $olts = $query->with('vendor')->withCount([
             'ponPorts' => fn($q) => $q->whereNull('deleted_at'),
             'onus' => function ($q) use ($effectiveResellerId) {
                 $q->whereNull('deleted_at');
@@ -61,15 +61,14 @@ class MobileNetworkApiController extends Controller
                     \App\Services\Auth\ResellerScopeHelper::applyOnuOwnership($q, $effectiveResellerId, 'onus');
                 }
             },
+            // Hitung ONU online sekali saja via subquery (menghindari N+1 count per OLT).
+            'onus as online_onus_count' => function ($q) use ($effectiveResellerId) {
+                $q->whereNull('deleted_at')->where('status', 'online');
+                if ($effectiveResellerId) {
+                    \App\Services\Auth\ResellerScopeHelper::applyOnuOwnership($q, $effectiveResellerId, 'onus');
+                }
+            },
         ])->get()->map(function (Olt $olt) use ($effectiveResellerId) {
-            $onusQuery = Onu::withoutGlobalScope(\App\Traits\HasBranchScope::class)
-                ->whereNull('deleted_at')
-                ->where('olt_id', $olt->id);
-            if ($effectiveResellerId) {
-                \App\Services\Auth\ResellerScopeHelper::applyOnuOwnership($onusQuery, $effectiveResellerId, 'onus');
-            }
-            $onlineCount = (clone $onusQuery)->where('status', 'online')->count();
-
             return [
                 'id' => $olt->id,
                 'name' => $olt->name,
@@ -86,7 +85,7 @@ class MobileNetworkApiController extends Controller
                 'last_error' => $olt->last_error,
                 'pon_ports_count' => $olt->pon_ports_count,
                 'total_onus_count' => $olt->onus_count,
-                'online_onus_count' => $onlineCount,
+                'online_onus_count' => (int) $olt->online_onus_count,
                 'branch_id' => $olt->branch_id,
             ];
         });
@@ -126,13 +125,22 @@ class MobileNetworkApiController extends Controller
             ], 404);
         }
 
-        $ports = $olt->ponPorts->map(function ($port) use ($effectiveResellerId) {
-            $onuQuery = Onu::withoutGlobalScopes()->where('pon_port_id', $port->id);
+        // Agregasi ONU per PON port dalam SATU query (menghindari 2N query count).
+        $portIds = $olt->ponPorts->pluck('id')->all();
+        $counts = collect();
+        if (!empty($portIds)) {
+            $countQuery = Onu::withoutGlobalScopes()
+                ->whereIn('pon_port_id', $portIds)
+                ->selectRaw('pon_port_id, COUNT(*) as total_onus, SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as online_onus', ['online'])
+                ->groupBy('pon_port_id');
             if ($effectiveResellerId) {
-                \App\Services\Auth\ResellerScopeHelper::applyOnuOwnership($onuQuery, $effectiveResellerId, 'onus');
+                \App\Services\Auth\ResellerScopeHelper::applyOnuOwnership($countQuery, $effectiveResellerId, 'onus');
             }
-            $totalOnus = (clone $onuQuery)->count();
-            $onlineOnus = (clone $onuQuery)->where('status', 'online')->count();
+            $counts = $countQuery->get()->keyBy('pon_port_id');
+        }
+
+        $ports = $olt->ponPorts->map(function ($port) use ($counts) {
+            $row = $counts->get($port->id);
 
             return [
                 'id' => $port->id,
@@ -140,8 +148,8 @@ class MobileNetworkApiController extends Controller
                 'port_index' => $port->port_index,
                 'name' => $port->name ?? "PON {$port->port_number}",
                 'status' => $port->status ?? 'active',
-                'total_onus' => $totalOnus,
-                'online_onus' => $onlineOnus,
+                'total_onus' => (int) ($row->total_onus ?? 0),
+                'online_onus' => (int) ($row->online_onus ?? 0),
                 'max_onus' => $port->max_onus ?? 128,
             ];
         });
@@ -195,13 +203,24 @@ class MobileNetworkApiController extends Controller
             ], 404);
         }
 
-        $ports = $olt->ponPorts()->orderBy('port_number')->get()->map(function ($port) use ($effectiveResellerId) {
-            $onuQuery = Onu::withoutGlobalScopes()->where('pon_port_id', $port->id);
+        $portList = $olt->ponPorts()->orderBy('port_number')->get();
+
+        // Agregasi ONU per PON port dalam SATU query (menghindari 2N query count).
+        $portIds = $portList->pluck('id')->all();
+        $counts = collect();
+        if (!empty($portIds)) {
+            $countQuery = Onu::withoutGlobalScopes()
+                ->whereIn('pon_port_id', $portIds)
+                ->selectRaw('pon_port_id, COUNT(*) as total_onus, SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as online_onus', ['online'])
+                ->groupBy('pon_port_id');
             if ($effectiveResellerId) {
-                \App\Services\Auth\ResellerScopeHelper::applyOnuOwnership($onuQuery, $effectiveResellerId, 'onus');
+                \App\Services\Auth\ResellerScopeHelper::applyOnuOwnership($countQuery, $effectiveResellerId, 'onus');
             }
-            $totalOnus = (clone $onuQuery)->count();
-            $onlineOnus = (clone $onuQuery)->where('status', 'online')->count();
+            $counts = $countQuery->get()->keyBy('pon_port_id');
+        }
+
+        $ports = $portList->map(function ($port) use ($counts) {
+            $row = $counts->get($port->id);
 
             return [
                 'id' => $port->id,
@@ -210,8 +229,8 @@ class MobileNetworkApiController extends Controller
                 'port_index' => $port->port_index,
                 'name' => $port->name ?? "PON {$port->port_number}",
                 'status' => $port->status ?? 'active',
-                'total_onus' => $totalOnus,
-                'online_onus' => $onlineOnus,
+                'total_onus' => (int) ($row->total_onus ?? 0),
+                'online_onus' => (int) ($row->online_onus ?? 0),
                 'max_onus' => $port->max_onus ?? 128,
             ];
         });
