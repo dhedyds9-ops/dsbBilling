@@ -608,7 +608,9 @@ class MobileNetworkApiController extends Controller
 
         $cachedPayload = \Illuminate\Support\Facades\Cache::get($cacheKey);
         if (is_array($cachedPayload)) {
-            return response()->json($cachedPayload);
+            return response()->json($cachedPayload)
+                ->header('Cache-Control', 'private, max-age=45')
+                ->header('Vary', 'Authorization');
         }
 
         $paginator = $query->with([
@@ -730,7 +732,9 @@ class MobileNetworkApiController extends Controller
 
         \Illuminate\Support\Facades\Cache::put($cacheKey, $payload, 45);
 
-        return response()->json($payload);
+        return response()->json($payload)
+            ->header('Cache-Control', 'private, max-age=45')
+            ->header('Vary', 'Authorization');
     }
 
     /**
@@ -2924,7 +2928,9 @@ class MobileNetworkApiController extends Controller
 
         $cachedPayload = \Illuminate\Support\Facades\Cache::get($cacheKey);
         if (is_array($cachedPayload)) {
-            return response()->json($cachedPayload);
+            return response()->json($cachedPayload)
+                ->header('Cache-Control', 'private, max-age=120')
+                ->header('Vary', 'Authorization');
         }
 
         // 1. OLTs (Hanya OLT aktif dan belum dihapus)
@@ -3123,7 +3129,9 @@ class MobileNetworkApiController extends Controller
 
         \Illuminate\Support\Facades\Cache::put($cacheKey, $payload, 120);
 
-        return response()->json($payload);
+        return response()->json($payload)
+            ->header('Cache-Control', 'private, max-age=120')
+            ->header('Vary', 'Authorization');
     }
 
     /**
