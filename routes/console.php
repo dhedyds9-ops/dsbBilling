@@ -61,10 +61,10 @@ Schedule::command('dsbilling:monitor-sla')
     ->name('Field Service SLA Monitoring & Auto-Escalation');
 
 // =================== ISP FIBER POLLING ===================
+// pollAll() kini menjadi orkestrator multi-tenant: mengumpulkan OLT dari DB pusat +
+// seluruh DB tenant lalu me-dispatch satu Bus::batch (paralel per-OLT) di konteks pusat.
 Schedule::call(function () {
-    \App\Services\ACS\MonitoringService::runAcrossTenants(function () {
-        app(OltPollingService::class)->pollAll();
-    });
+    app(OltPollingService::class)->pollAll();
 })
     ->everyTenMinutes()
     ->timezone('Asia/Jakarta')

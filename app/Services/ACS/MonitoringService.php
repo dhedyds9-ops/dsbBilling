@@ -385,5 +385,60 @@ class MonitoringService
 
         return $results;
     }
+
+    /**
+     * Jalankan callback di konteks DB satu tenant secara eksplisit (tanpa iterasi).
+     *
+     * Berbeda dengan runAcrossTenants() yang melewati tenant bila DB-nya sama dengan
+     * koneksi aktif, helper ini SELALU berpindah ke tenant yang diminta — sehingga aman
+     * dipanggil dari queue job yang berjalan di worker (konteks DB pusat) maupun inline
+     * di dalam konteks tenant yang sudah aktif (QUEUE_CONNECTION=sync).
+     */
+    public static function useTenant(?string $tenantName, callable $callback): mixed
+    {
+        if ($tenantName === null || $tenantName === '') {
+            return $callback(null);
+        }
+
+        $defaultConn = (string) config('database.default', 'sqlite');
+        $origDb = config("database.connections.{$defaultConn}.database");
+        $origTenantMode = $_SERVER['TENANT_MODE'] ?? null;
+        $origTenantName = $_SERVER['TENANT_NAME'] ?? null;
+
+        if ($defaultConn === 'sqlite') {
+            $target = database_path("tenants/{$tenantName}.sqlite");
+            if (! File::exists($target)) {
+                Log::warning('useTenant: database tenant tidak ditemukan', ['tenant' => $tenantName]);
+
+                return null;
+            }
+        } else {
+            $target = (string) env('DB_TENANT_PREFIX', 'dsbilling_') . $tenantName;
+        }
+
+        try {
+            $_SERVER['TENANT_MODE'] = true;
+            $_SERVER['TENANT_NAME'] = $tenantName;
+            config(["database.connections.{$defaultConn}.database" => $target]);
+            DB::purge($defaultConn);
+            DB::reconnect($defaultConn);
+
+            return $callback($tenantName);
+        } finally {
+            if ($origTenantMode === null) {
+                unset($_SERVER['TENANT_MODE']);
+            } else {
+                $_SERVER['TENANT_MODE'] = $origTenantMode;
+            }
+            if ($origTenantName === null) {
+                unset($_SERVER['TENANT_NAME']);
+            } else {
+                $_SERVER['TENANT_NAME'] = $origTenantName;
+            }
+            config(["database.connections.{$defaultConn}.database" => $origDb]);
+            DB::purge($defaultConn);
+            DB::reconnect($defaultConn);
+        }
+    }
 }
 

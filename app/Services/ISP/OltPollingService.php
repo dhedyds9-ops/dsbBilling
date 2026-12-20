@@ -2,13 +2,16 @@
 
 namespace App\Services\ISP;
 
+use App\Jobs\ISP\PollOltJob;
 use App\Models\ISP\Olt;
 use App\Models\ISP\OltMetric;
 use App\Models\ISP\Onu;
 use App\Models\ISP\OnuSignal;
 use App\Models\ISP\PonPort;
+use App\Services\ACS\MonitoringService;
 use App\Services\Adapters\Provisioning\OltRegistry;
 use App\Services\ISP\RootCauseAnalysisEngine;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -20,43 +23,107 @@ class OltPollingService
     {
     }
 
-    public function pollAll(): array
+    /**
+     * Poll semua OLT yang reachable secara paralel (satu PollOltJob per OLT).
+     *
+     * Orkestrasi multi-tenant dilakukan di konteks DB pusat: daftar OLT dikumpulkan
+     * dari DB pusat + seluruh DB tenant, lalu satu Bus::batch di-dispatch sehingga
+     * metadata batch tersimpan di DB pusat (bukan DB tenant). TENANT_NAME tiap OLT
+     * dipropagasikan ke PollOltJob agar worker mem-poll DB tenant yang benar.
+     *
+     * Root Cause Analysis dijalankan sekali setelah seluruh job selesai.
+     * Bila QUEUE_CONNECTION=sync, batch dieksekusi inline (perilaku sinkron).
+     */
+    public function pollAll(?string $tenantScope = null): array
     {
-        $olts = Olt::reachable()->with(['vendor', 'ponPorts'])->cursor();
+        $tenantScope ??= (($_SERVER['TENANT_NAME'] ?? '') !== '' ? $_SERVER['TENANT_NAME'] : null);
+
+        $refs = $this->collectPollTargets($tenantScope);
+
         $results = [
-            'total' => 0,
+            'total' => count($refs),
             'success' => 0,
             'failed' => 0,
             'onus_online' => 0,
             'onus_offline' => 0,
             'alerts' => [],
+            'dispatched' => 0,
         ];
-        foreach ($olts as $olt) {
-            $results['total']++;
-            try {
-                $pollResult = $this->pollOlt($olt);
-                if ($pollResult['success']) {
-                    $results['success']++;
-                    $results['onus_online'] += $pollResult['onu_online'] ?? 0;
-                    $results['onus_offline'] += $pollResult['onu_offline'] ?? 0;
-                    $results['alerts'] = array_merge($results['alerts'], $pollResult['alerts'] ?? []);
-                } else {
-                    $results['failed']++;
-                }
-            } catch (Throwable $e) {
-                Log::error('OLT Poll exception for ' . $olt->name, ['exception' => $e]);
-                $results['failed']++;
-            }
+
+        if ($refs === []) {
+            return $results;
         }
 
-        // After all OLTs are polled, run Root Cause Analysis to detect mass outages
-        try {
-            app(RootCauseAnalysisEngine::class)->runAnalysis();
-        } catch (Throwable $e) {
-            Log::error('RootCauseAnalysisEngine failed', ['msg' => $e->getMessage()]);
-        }
+        $jobs = array_map(
+            fn (array $ref) => new PollOltJob($ref['id'], $ref['tenant']),
+            $refs
+        );
+
+        Bus::batch($jobs)
+            ->allowFailures()
+            ->name('olt-poll')
+            ->onConnection(config('queue.default', 'sync'))
+            ->onQueue('monitoring-olt')
+            ->then(static function () use ($tenantScope) {
+                app(OltPollingService::class)->runRootCauseAnalysis($tenantScope);
+            })
+            ->dispatch();
+
+        $results['dispatched'] = count($jobs);
 
         return $results;
+    }
+
+    /**
+     * Kumpulkan daftar OLT (beserta tenant-nya) yang akan di-poll.
+     *
+     * @return list<array{tenant:?string,id:int}>
+     */
+    protected function collectPollTargets(?string $tenantScope): array
+    {
+        $refs = [];
+
+        $collect = function (?string $tenantName) use (&$refs): void {
+            foreach (Olt::reachable()->pluck('id') as $id) {
+                $refs[] = ['tenant' => $tenantName, 'id' => (int) $id];
+            }
+        };
+
+        if ($tenantScope !== null) {
+            MonitoringService::useTenant($tenantScope, fn () => $collect($tenantScope));
+
+            return $refs;
+        }
+
+        MonitoringService::runAcrossTenants(function (?string $tenantName) use ($collect) {
+            $collect($tenantName);
+
+            return null;
+        });
+
+        return $refs;
+    }
+
+    /**
+     * Jalankan Root Cause Analysis pada konteks tenant yang sama dengan polling.
+     */
+    public function runRootCauseAnalysis(?string $tenantScope = null): void
+    {
+        $run = function (): void {
+            try {
+                app(RootCauseAnalysisEngine::class)->runAnalysis();
+            } catch (Throwable $e) {
+                Log::error('RootCauseAnalysisEngine failed', ['msg' => $e->getMessage()]);
+            }
+        };
+
+        if ($tenantScope !== null) {
+            MonitoringService::useTenant($tenantScope, $run);
+
+            return;
+        }
+
+        MonitoringService::runAcrossTenants(fn () => $run());
     }
 
     public function pollOlt(Olt $olt): array

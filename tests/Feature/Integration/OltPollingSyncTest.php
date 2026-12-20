@@ -372,4 +372,32 @@ class OltPollingSyncTest extends TestCase
         $this->assertEquals('inactive', $this->olt->status);
         $this->assertStringContainsString('SNMP Timeout', (string) $this->olt->last_error);
     }
+
+    public function test_poll_all_dispatches_parallel_batch_and_polls_reachable_olts(): void
+    {
+        $mockDriver = Mockery::mock(OltDriverInterface::class);
+        $mockDriver->shouldReceive('getSystemInfo')->andReturn([
+            'status' => 'online',
+            'temperature' => 40,
+            'uptime' => '5 days',
+        ]);
+        $mockDriver->shouldReceive('getPonPortsStatus')->andReturn([
+            ['port_name' => 'EPON0/1', 'port_number' => 1, 'port_index' => 1, 'status' => 'up'],
+        ]);
+        $mockDriver->shouldReceive('getOnuRxPower')->with(1)->andReturn([]);
+
+        $mockRegistry = Mockery::mock(OltRegistry::class);
+        $mockRegistry->shouldReceive('forOlt')->andReturn($mockDriver);
+        $this->app->instance(OltRegistry::class, $mockRegistry);
+
+        // QUEUE_CONNECTION=sync → batch dieksekusi inline (perilaku sinkron).
+        $result = app(OltPollingService::class)->pollAll();
+
+        $this->assertEquals(1, $result['total']);
+        $this->assertEquals(1, $result['dispatched']);
+
+        $this->olt->refresh();
+        $this->assertNotNull($this->olt->last_polled_at);
+        $this->assertEquals('active', $this->olt->status);
+    }
 }
