@@ -327,6 +327,7 @@ Route::prefix('mobile')->name('api.mobile.')->group(function () {
             Route::post('/devices/dismantle', [\App\Http\Controllers\Api\Mobile\MobileNetworkApiController::class, 'dismantle'])->name('devices.dismantle');
             Route::get('/devices/{serialNumber}/diagnostics', [\App\Http\Controllers\Api\Mobile\MobileNetworkApiController::class, 'diagnostics'])->name('devices.diagnostics');
             Route::get('/odps', [\App\Http\Controllers\Api\Mobile\MobileNetworkApiController::class, 'odps'])->name('odps.index');
+            Route::get('/vendors', [\App\Http\Controllers\Api\Mobile\MobileNetworkApiController::class, 'vendors'])->name('vendors.index');
             Route::get('/topology', [\App\Http\Controllers\Api\Mobile\MobileNetworkApiController::class, 'topology'])->name('topology');
             Route::post('/devices/location', [\App\Http\Controllers\Api\Mobile\MobileNetworkApiController::class, 'updateDeviceLocation'])->name('devices.location');
             Route::get('/nodes/{type}/{id}', [\App\Http\Controllers\Api\Mobile\MobileNetworkApiController::class, 'showNode'])->name('nodes.show');

@@ -9,6 +9,7 @@ use App\Models\ISP\Odc;
 use App\Models\ISP\Odp;
 use App\Models\ISP\Olt;
 use App\Models\ISP\Onu;
+use App\Models\ISP\Vendor;
 use App\Models\ISP\JointClosure;
 use App\Models\ISP\PonPort;
 use App\Models\Workforce\WorkOrder;
@@ -966,6 +967,43 @@ class MobileNetworkApiController extends Controller
     }
 
     /**
+     * List network vendors (used for ONT/ONU vendor selection, parity with web wizard).
+     */
+    public function vendors(Request $request): JsonResponse
+    {
+        $query = Vendor::withoutGlobalScopes()->whereNull('deleted_at');
+
+        if ($search = trim((string) $request->input('q', ''))) {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'LIKE', "%{$search}%")
+                  ->orWhere('code', 'LIKE', "%{$search}%");
+            });
+        }
+
+        if ($status = $request->input('status')) {
+            $query->where('status', $status);
+        }
+
+        $vendors = $query->orderBy('name')
+            ->get()
+            ->map(function (Vendor $vendor) {
+                return [
+                    'id' => $vendor->id,
+                    'code' => $vendor->code,
+                    'name' => $vendor->name ?: $vendor->code,
+                    'status' => $vendor->status ?: 'active',
+                ];
+            });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Daftar vendor berhasil dimuat.',
+            'count' => $vendors->count(),
+            'data' => $vendors,
+        ]);
+    }
+
+    /**
      * Pair and provision an ONT/ONU to a Work Order / Customer.
      */
     public function provisionOnt(Request $request): JsonResponse
@@ -974,6 +1012,7 @@ class MobileNetworkApiController extends Controller
             'serial_number' => 'required|string|min:4|max:50',
             'mac_address' => 'nullable|string|max:30',
             'model' => 'nullable|string|max:50',
+            'onu_vendor_id' => 'nullable|integer|exists:vendors,id',
             'work_order_id' => 'nullable|integer',
             'customer_id' => 'nullable|integer',
             'customer_name' => 'nullable|string|max:150',
@@ -1214,6 +1253,9 @@ class MobileNetworkApiController extends Controller
             }
             if (!empty($validated['model'])) {
                 $onu->model = trim($validated['model']);
+            }
+            if (!empty($validated['onu_vendor_id'])) {
+                $onu->vendor_id = (int) $validated['onu_vendor_id'];
             }
             if (!empty($validated['odp_id'])) {
                 $onu->odp_id = (int) $validated['odp_id'];
