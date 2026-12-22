@@ -361,6 +361,95 @@ class AcsWanManagerServiceTest extends TestCase
         $this->assertArrayNotHasKey("{$parentPath}.X_ZTE-COM_VLANID", $capturedParams);
     }
 
+    /** ZTE port binding must be persisted to the authoritative global table when the inline leaf is read-only. */
+    public function test_update_wan_zte_persists_global_port_binding_table(): void
+    {
+        $deviceId = '202BC1-F6201B-ZTEGDE9234FE';
+        $parentPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1';
+        $fullPath = "{$parentPath}.WANPPPConnection.1";
+        $bindString = 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1,InternetGatewayDevice.LANDevice.1.WLANConfiguration.1';
+
+        ACSDevice::create([
+            'device_id' => $deviceId,
+            'uuid' => $deviceId,
+            'serial_number' => 'ZTEGDE9234FE',
+            'manufacturer' => 'ZTE',
+        ]);
+
+        $paramsTree = [
+            '_deviceId' => [
+                '_Manufacturer' => 'ZTE',
+                '_ProductClass' => 'F6201B',
+                '_SerialNumber' => 'ZTEGDE9234FE',
+            ],
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '1' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'ConnectionType' => ['_value' => 'IP_Routed', '_type' => 'xsd:string', '_writable' => true],
+                                        'NATEnabled' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'Name' => ['_value' => '1_INTERNET_R_VID_200', '_type' => 'xsd:string', '_writable' => true],
+                                        'Username' => ['_value' => 'user1', '_type' => 'xsd:string', '_writable' => true],
+                                        'Password' => ['_value' => '', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_ZTE-COM_ServiceList' => ['_value' => 'INTERNET', '_type' => 'xsd:string', '_writable' => true],
+                                        // Read-only inline leaf => must not be written, table is authoritative
+                                        'X_ZTE-COM_LanInterface' => ['_value' => '', '_type' => 'xsd:string', '_writable' => false],
+                                        'X_ZTE-COM_VLANEnable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'X_ZTE-COM_VLANID' => ['_value' => 200, '_type' => 'xsd:unsignedInt', '_writable' => true],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+                'X_ZTE-COM_PortBinding' => [
+                    '1' => [
+                        'WANInterface' => ['_value' => $fullPath, '_type' => 'xsd:string', '_writable' => true],
+                        'LANInterface' => ['_value' => 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.4', '_type' => 'xsd:string', '_writable' => true],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('resolveDeviceId')->with($deviceId)->andReturn($deviceId);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+
+        $capturedParams = null;
+        $this->driverMock->shouldReceive('setParameterValues')
+            ->once()
+            ->with(
+                $deviceId,
+                Mockery::on(function ($p) use (&$capturedParams) {
+                    $capturedParams = $p;
+                    return true;
+                }),
+                Mockery::any()
+            )
+            ->andReturn(true);
+
+        $this->driverMock->shouldReceive('refreshObject')->zeroOrMoreTimes()->andReturn(true);
+
+        $res = $this->service->updateWanConnection($deviceId, $fullPath, [
+            'mode' => 'pppoe_route',
+            'vlan_enabled' => true,
+            'vlan_id' => 200,
+            'service_list' => 'INTERNET',
+            'nat_enabled' => true,
+            'username' => 'user1',
+            'custom_binding' => $bindString,
+        ], $this->user->id);
+
+        $this->assertTrue($res['success']);
+        // Binding must land in the authoritative global table
+        $this->assertSame($bindString, $capturedParams['InternetGatewayDevice.X_ZTE-COM_PortBinding.1.LANInterface']);
+        // Read-only inline leaf must be skipped
+        $this->assertArrayNotHasKey("{$fullPath}.X_ZTE-COM_LanInterface", $capturedParams);
+    }
+
     public function test_update_wan_recreates_non_tr069_when_vlan_path_is_readonly_and_protects_tr069(): void
     {
         $deviceId = 'FHTT-HG6145D2-FHTT99887766';

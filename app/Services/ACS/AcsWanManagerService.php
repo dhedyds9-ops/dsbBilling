@@ -151,6 +151,37 @@ class AcsWanManagerService
             || !empty($tree['Device']['IP']);
     }
 
+    /**
+     * Resolve indexes of the ZTE global port-binding table entries bound to a WAN interface.
+     * Table: InternetGatewayDevice.X_ZTE-COM_PortBinding.{n} (WANInterface -> LANInterface).
+     *
+     * @return array<int|string>
+     */
+    private function resolveZteBindingTableIndexes(array $tree, string $fullPath): array
+    {
+        $table = $tree['InternetGatewayDevice']['X_ZTE-COM_PortBinding'] ?? null;
+        if (!is_array($table)) {
+            return [];
+        }
+
+        $fullPath = trim($fullPath, '.');
+        $indexes = [];
+        foreach ($table as $idx => $node) {
+            if ($idx === '_object' || !is_array($node)) {
+                continue;
+            }
+            $wanIf = trim((string) ($node['WANInterface']['_value'] ?? ''), '.');
+            if ($wanIf === '') {
+                continue;
+            }
+            if ($wanIf === $fullPath || str_contains($wanIf, $fullPath) || str_contains($fullPath, $wanIf)) {
+                $indexes[] = $idx;
+            }
+        }
+
+        return $indexes;
+    }
+
     private function resolveTr181VlanPath(array $tree, string $fullPath): ?string
     {
         $node = $this->getParamNode($tree, $fullPath);
@@ -1273,6 +1304,11 @@ JS;
                 ];
             }
 
+            // ZTE firmware stores the authoritative physical port binding in the global table
+            // InternetGatewayDevice.X_ZTE-COM_PortBinding.{n} (WANInterface -> LANInterface).
+            // The per-WAN inline leaf may be read-only or absent, so the table must be updated too.
+            $zteBindIndexes = $isZte ? $this->resolveZteBindingTableIndexes($params, $fullPath) : [];
+
             $bindAnyInTree = collect($bindCandidates)->contains(fn ($p) => $this->pathExistsInTree($params, $p));
             if ($bindAnyInTree) {
                 foreach ($bindCandidates as $bp) {
@@ -1283,8 +1319,14 @@ JS;
                 foreach ($bindCandidates as $bp) {
                     $addIfAllowed($bp, $bindString, true);
                 }
-            } elseif (!empty($bindCandidates)) {
+            } elseif (empty($zteBindIndexes) && !empty($bindCandidates)) {
+                // Only fall back to the primary leaf when there is no ZTE binding table entry to use;
+                // otherwise setting a missing leaf would fault the whole task (nothing gets saved).
                 $addIfAllowed($bindCandidates[0], $bindString, true);
+            }
+
+            foreach ($zteBindIndexes as $bIdx) {
+                $addIfAllowed("InternetGatewayDevice.X_ZTE-COM_PortBinding.{$bIdx}.LANInterface", $bindString);
             }
         }
 
