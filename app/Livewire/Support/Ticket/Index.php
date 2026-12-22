@@ -68,13 +68,24 @@ class Index extends BaseEnterpriseList
             $resellerId = (string) (Auth::user()->getEffectiveResellerId() ?? Auth::id());
         }
 
-        $query = \App\Models\CRM\Customer::withoutGuests()->where('status', 'active');
+        // SSOT: tampilkan seluruh pelanggan non-guest yang belum berstatus terminated
+        // (termasuk yang terisolir/suspend/inactive) agar tiket tetap dapat dibuat
+        // untuk pelanggan non-aktif. Status NULL tetap disertakan.
+        $query = \App\Models\CRM\Customer::withoutGuests()
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhereNotIn('status', ['terminated']);
+            });
 
         if ($resellerId !== null && $resellerId !== '') {
             if ($resellerId === 'hq' || $resellerId === '0') {
                 $query->whereNull('reseller_id');
             } else {
-                $query->where('reseller_id', (int) $resellerId);
+                $rid = (int) $resellerId;
+                // Paritas dengan HasResellerScope: pelanggan milik reseller mencakup
+                // yang didaftarkan (created_by) maupun yang ditugaskan (reseller_id).
+                $query->where(function ($q) use ($rid) {
+                    $q->where('reseller_id', $rid)->orWhere('created_by', $rid);
+                });
             }
         }
 
