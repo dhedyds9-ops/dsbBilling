@@ -4,20 +4,28 @@ namespace App\Services\Jaringan;
 
 use App\Models\ISP\Router;
 use App\Models\ISP\PppActiveSession;
+use App\Models\ISP\HotspotActiveSession;
 use App\Models\ISP\OnlineSession;
 use App\Models\ISP\HotspotUser;
 use App\Models\ISP\PPPoEUser;
 use App\Models\Alarm;
 use App\Models\MonitoringConfig;
+use App\Models\User;
+use App\Services\ISP\Session\SessionKickService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Src\Domain\Jaringan\Events\SessionKickedEvent;
 use Src\Domain\Jaringan\Events\RouterAlertEvent;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class MonitoringService
 {
+    public function __construct(
+        private readonly SessionKickService $sessionKick,
+    ) {}
+
     public function realtimeCounters(): array
     {
         return [
@@ -213,20 +221,62 @@ class MonitoringService
 
     public function kickSession(string $sessionId, string $type, int $userId): bool
     {
-        $class = $type === 'hotspot' ? OnlineSession::class : PppActiveSession::class;
-        $session = $class::find($sessionId);
-        if (!$session) {
-            return false;
+        $operator = $userId > 0 ? User::find($userId) : null;
+        $id = (int) $sessionId;
+        $username = null;
+        $routerId = null;
+        $success = false;
+
+        if ($type === 'hotspot') {
+            // Baris yang tampil di tab Hotspot adalah OnlineSession, sehingga id merujuk ke tabel ini.
+            $online = OnlineSession::query()->where('protocol', 'hotspot')->find($id);
+            $active = $online
+                ? HotspotActiveSession::with('router')
+                    ->where('user', $online->username)
+                    ->when($online->router_id, fn($q) => $q->where('router_id', $online->router_id))
+                    ->first()
+                : HotspotActiveSession::with('router')->find($id);
+
+            if (!$online && !$active) {
+                return false;
+            }
+
+            $username = $active->user ?? $online?->username;
+            $routerId = $active->router_id ?? $online?->router_id;
+
+            if ($active) {
+                $result = $this->sessionKick->kickHotspot($active, $operator);
+                $success = (bool) ($result['success'] ?? false);
+            } elseif ($username !== null && $username !== '') {
+                $result = $this->sessionKick->kickUsernameGlobally((string) $username, $operator);
+                $success = (bool) ($result['success'] ?? false);
+            }
+
+            if ($online && $online->exists) {
+                try { $online->delete(); } catch (Throwable $e) {}
+            }
+        } else {
+            $active = PppActiveSession::with('router')->find($id);
+            if (!$active) {
+                return false;
+            }
+
+            $username = $active->name;
+            $routerId = $active->router_id;
+
+            $result = $this->sessionKick->kickPppoe($active, $operator);
+            $success = (bool) ($result['success'] ?? false);
         }
+
         Event::dispatch(SessionKickedEvent::create(
             (string) $sessionId,
             $type,
-            $session->username ?? '',
-            (string) ($session->router_id ?? ''),
+            (string) ($username ?? ''),
+            (string) ($routerId ?? ''),
             (string) $userId,
         ));
-        $session->delete();
-        return true;
+
+        return $success;
     }
 
     public function bulkKick(array $ids, string $type, int $userId): int
@@ -242,10 +292,46 @@ class MonitoringService
 
     public function killAllSessions(int $userId): array
     {
-        $pppoe = PppActiveSession::count();
-        $hotspot = OnlineSession::hotspot()->count();
-        PppActiveSession::truncate();
-        OnlineSession::hotspot()->delete();
+        $operator = $userId > 0 ? User::find($userId) : null;
+        $pppoe = 0;
+        $hotspot = 0;
+
+        // Putuskan setiap sesi langsung di router (bukan hanya menghapus cache DB)
+        try {
+            PppActiveSession::with('router')->chunkById(100, function ($sessions) use ($operator, &$pppoe) {
+                foreach ($sessions as $session) {
+                    try {
+                        $this->sessionKick->kickPppoe($session, $operator);
+                        $pppoe++;
+                    } catch (Throwable $e) {
+                        Log::warning('Kill all PPPoE gagal', ['id' => $session->id, 'err' => $e->getMessage()]);
+                    }
+                }
+            });
+        } catch (Throwable $e) {
+            Log::warning('Kill all PPPoE iterasi gagal', ['err' => $e->getMessage()]);
+        }
+
+        try {
+            HotspotActiveSession::with('router')->chunkById(100, function ($sessions) use ($operator, &$hotspot) {
+                foreach ($sessions as $session) {
+                    try {
+                        $this->sessionKick->kickHotspot($session, $operator);
+                        $hotspot++;
+                    } catch (Throwable $e) {
+                        Log::warning('Kill all Hotspot gagal', ['id' => $session->id, 'err' => $e->getMessage()]);
+                    }
+                }
+            });
+        } catch (Throwable $e) {
+            Log::warning('Kill all Hotspot iterasi gagal', ['err' => $e->getMessage()]);
+        }
+
+        // Bersihkan sisa cache/ghost agar tampilan monitoring konsisten
+        try { PppActiveSession::truncate(); } catch (Throwable $e) {}
+        try { HotspotActiveSession::truncate(); } catch (Throwable $e) {}
+        try { OnlineSession::hotspot()->delete(); } catch (Throwable $e) {}
+
         Event::dispatch(RouterAlertEvent::create(
             '0',
             'ALL',

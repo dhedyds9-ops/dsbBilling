@@ -541,16 +541,19 @@ class RouterOSDriver implements RouterOSDriverInterface
                 }
                 $sessions = $this->connection->query($query)->read();
 
-                // Disconnect each active session
+                // Disconnect each active session and count how many were actually removed
+                $removed = 0;
                 foreach ($sessions as $session) {
                     if (!empty($session['.id'])) {
                         $removeQuery = (new Query('/ip/hotspot/active/remove'))
                             ->equal('.id', $session['.id']);
                         $this->connection->query($removeQuery)->read();
+                        $removed++;
                     }
                 }
 
-                return true;
+                // Akurasi: hanya sukses bila ada sesi aktif yang benar-benar diputus
+                return $removed > 0;
             });
         } catch (Exception $e) {
             return false;
@@ -567,15 +570,18 @@ class RouterOSDriver implements RouterOSDriverInterface
                 $query->where('name', $username);
                 $sessions = $this->connection->query($query)->read();
 
+                $removed = 0;
                 foreach ($sessions as $session) {
                     if (!empty($session['.id'])) {
                         $removeQuery = (new Query('/ppp/active/remove'))
                             ->equal('.id', $session['.id']);
                         $this->connection->query($removeQuery)->read();
+                        $removed++;
                     }
                 }
 
-                return true;
+                // Akurasi: hanya sukses bila ada sesi aktif yang benar-benar diputus
+                return $removed > 0;
             });
         } catch (Exception $e) {
             return false;

@@ -54,10 +54,10 @@ class SessionKickService
             Log::warning('SessionKick PPPoE ROS API cleanup gagal', ['id' => $session->id, 'err' => $e->getMessage()]);
         }
 
-        $success = $podResult['success'] ?? false || (is_array($apiResult) && ($apiResult['success'] ?? false));
-        if (!is_bool($success) && !$success) {
-            $success = $podResult['success'] ?? false;
-        }
+        // Akurasi: PoD (RADIUS) ATAU RouterOS API dianggap sukses bila salah satunya benar-benar memutus sesi.
+        // disconnectPppoeUser() mengembalikan bool, jadi normalisasi sebelum di-OR.
+        $success = ($podResult['success'] ?? false)
+            || (is_array($apiResult) ? ($apiResult['success'] ?? false) : (bool) $apiResult);
 
         $this->writeAccountingTerminate(
             username: $session->name,
