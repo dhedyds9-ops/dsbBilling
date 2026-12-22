@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#0F4C81">
+    <title>Tidak Ada Koneksi — dsBilling</title>
+    <link rel="icon" href="/icons/dsbilling-icon-192.png" type="image/png">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        html, body { height: 100%; margin: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: radial-gradient(1200px 600px at 50% -10%, #0875BA 0%, #0F4C81 45%, #0a2a45 100%);
+            color: #eef4fb;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            min-height: 100dvh;
+            text-align: center;
+            -webkit-font-smoothing: antialiased;
+        }
+        .card {
+            width: 100%;
+            max-width: 420px;
+            background: rgba(9, 24, 40, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 20px;
+            padding: 32px 24px;
+            backdrop-filter: blur(12px);
+            box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.55);
+        }
+        .logo {
+            width: 84px;
+            height: 84px;
+            border-radius: 22px;
+            background: #141A2E;
+            display: grid;
+            place-items: center;
+            margin: 0 auto 20px;
+            box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.7);
+        }
+        .logo img { width: 62px; height: 62px; object-fit: contain; }
+        h1 { font-size: 20px; margin: 0 0 8px; font-weight: 700; letter-spacing: -0.01em; }
+        p { margin: 0 0 22px; font-size: 14px; line-height: 1.6; color: #b9cde0; }
+        .status {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 7px 14px;
+            border-radius: 999px;
+            margin-bottom: 22px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            background: rgba(255, 255, 255, 0.06);
+        }
+        .dot { width: 9px; height: 9px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.18); }
+        .dot.online { background: #10b981; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18); }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            padding: 13px 18px;
+            font-size: 15px;
+            font-weight: 600;
+            color: #ffffff;
+            background: #0875BA;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: background-color .15s ease, transform .15s ease;
+            font-family: inherit;
+        }
+        .btn:hover { background: #0284C7; }
+        .btn:active { transform: translateY(1px); }
+        .btn[disabled] { opacity: .6; cursor: not-allowed; }
+        .note { margin-top: 18px; font-size: 12px; color: #8aa6c0; line-height: 1.6; }
+        .brand { margin-top: 20px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #7f9cba; }
+    </style>
+</head>
+<body>
+    <main class="card" role="main">
+        <div class="logo">
+            <img src="/icons/dsbilling-icon-192.png" alt="dsBilling" width="62" height="62">
+        </div>
+
+        <h1>Tidak Ada Koneksi</h1>
+        <p>
+            Perangkat Anda sedang offline. Halaman ini tidak menampilkan data apa pun dari cache
+            demi keamanan data pelanggan dan transaksi.
+        </p>
+
+        <div class="status" id="connStatus">
+            <span class="dot" id="connDot"></span>
+            <span id="connText">Offline</span>
+        </div>
+
+        <button class="btn" id="retryBtn" type="button">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M23 4v6h-6"></path>
+                <path d="M1 20v-6h6"></path>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"></path>
+                <path d="M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+            </svg>
+            Coba Lagi
+        </button>
+
+        <p class="note">
+            Halaman akan otomatis dimuat ulang saat koneksi tersedia kembali.
+            Untuk keamanan, sesi Anda akan diverifikasi ulang ketika terhubung.
+        </p>
+
+        <div class="brand">dsBilling Enterprise — ISP Billing Management</div>
+    </main>
+
+    <script>
+        (function () {
+            var dot = document.getElementById('connDot');
+            var text = document.getElementById('connText');
+            var btn = document.getElementById('retryBtn');
+
+            function render() {
+                var online = navigator.onLine;
+                dot.classList.toggle('online', online);
+                text.textContent = online ? 'Online' : 'Offline';
+                btn.disabled = false;
+            }
+
+            function reload() {
+                window.location.replace('/dashboard');
+            }
+
+            btn.addEventListener('click', function () {
+                if (navigator.onLine) {
+                    reload();
+                } else {
+                    btn.disabled = true;
+                    text.textContent = 'Menunggu koneksi…';
+                    setTimeout(function () {
+                        btn.disabled = false;
+                        render();
+                    }, 1500);
+                }
+            });
+
+            window.addEventListener('online', function () {
+                render();
+                reload();
+            });
+            window.addEventListener('offline', render);
+
+            render();
+        })();
+    </script>
+</body>
+</html>

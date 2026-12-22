@@ -22,6 +22,9 @@
 
     <title>@yield('title', $title ?? config('app.name', 'dsBilling Admin'))</title>
 
+    {{-- PWA: manifest + ikon + theme color + web app capability --}}
+    <x-pwa-meta theme-color="#0F4C81" />
+
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -193,6 +196,10 @@
     <!-- Scripts -->
     @livewireScripts
     @include('components.forms.coordinate-picker-script')
+
+    {{-- PWA: tombol Install App + notifikasi pembaruan versi --}}
+    <x-pwa-install />
+
     @stack('scripts')
 
     <!-- Session Keep-Alive & Auto-Refresh Token to Prevent 419 Page Expired -->

@@ -34,6 +34,9 @@
     {{-- Favicon --}}
     <link rel="icon" href="/favicon.png?v=1" type="image/png">
 
+    {{-- PWA: manifest + ikon + web app capability --}}
+    <x-pwa-meta />
+
     {{-- Preconnect --}}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -60,6 +63,10 @@
     {{ $scripts ?? '' }}
     
     @stack('scripts')
+
+    {{-- PWA: tombol Install App + notifikasi pembaruan versi --}}
+    <x-pwa-install />
+
     @include('components.global-sweetalert')
 </body>
 </html>
