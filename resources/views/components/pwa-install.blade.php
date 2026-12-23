@@ -12,6 +12,25 @@
     x-cloak
     class="fixed bottom-4 right-4 z-[60] flex flex-col items-end gap-2 print:hidden sm:bottom-6 sm:right-6"
 >
+    {{-- Panduan instalasi manual Android (tampil bila instalasi otomatis gagal) --}}
+    <div
+        x-show="showManualPanel"
+        x-transition.opacity
+        class="w-72 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-xl dark:border-slate-700 dark:bg-slate-800"
+    >
+        <p class="mb-2 text-sm font-semibold text-slate-900 dark:text-slate-100">Instalasi belum berhasil</p>
+        <ol class="space-y-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+            <li>1. Pastikan halaman ini dibuka langsung di <span class="font-semibold">Chrome</span>, bukan dari browser dalam aplikasi (WhatsApp/Instagram).</li>
+            <li>2. Ketuk menu <span class="font-semibold">&#8942;</span> kanan atas &rarr; pilih <span class="font-semibold">Instal aplikasi</span> atau <span class="font-semibold">Tambahkan ke Layar utama</span>.</li>
+            <li>3. Bila opsi itu tidak ada, perangkat mungkin tidak mengaktifkan layanan Google yang dibutuhkan Chrome untuk instalasi penuh.</li>
+        </ol>
+        <button
+            type="button"
+            x-on:click="closeManual()"
+            class="mt-3 text-xs font-semibold text-[#0F4C81] hover:underline dark:text-[#67b6e0]"
+        >Tutup</button>
+    </div>
+
     {{-- Panduan instalasi manual iOS --}}
     <div
         x-show="showIosPanel"

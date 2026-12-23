@@ -14,6 +14,12 @@
     "theme_color": "#0F4C81",
     "categories": ["business", "productivity", "utilities"],
     "prefer_related_applications": false,
+    "related_applications": [
+        {
+            "platform": "webapp",
+            "url": "/manifest.json"
+        }
+    ],
     "icons": [
         {
             "src": "/icons/dsbilling-icon-192.png",

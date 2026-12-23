@@ -80,6 +80,36 @@
         }
     }
 
+    /**
+     * Deteksi WebAPK yang benar-benar terinstall (bukan shortcut bookmark).
+     * Memerlukan "related_applications" pada manifest.json.
+     */
+    function detectInstalledApp() {
+        if (typeof navigator.getInstalledRelatedApps !== 'function') {
+            return Promise.resolve(false);
+        }
+
+        return navigator
+            .getInstalledRelatedApps()
+            .then(function (apps) {
+                var installed = (apps || []).some(function (app) {
+                    return app.platform === 'webapp';
+                });
+
+                if (installed) {
+                    state.installed = true;
+                    state.installable = false;
+                    writeInstallFlag();
+                    emit('dsb:pwa-installed', {});
+                }
+
+                return installed;
+            })
+            .catch(function () {
+                return false;
+            });
+    }
+
     /** Event bus sederhana -> didengar komponen Alpine di Blade. */
     function emit(name, detail) {
         try {
@@ -202,7 +232,10 @@
     // -----------------------------------------------------------------------
 
     function promptInstall() {
-        if (!deferredPrompt) return Promise.resolve(false);
+        if (!deferredPrompt) {
+            emit('dsb:pwa-install-dismissed', { outcome: 'unavailable' });
+            return Promise.resolve(false);
+        }
 
         var prompt = deferredPrompt;
         deferredPrompt = null;
@@ -223,12 +256,21 @@
             })
             .then(function (choice) {
                 if (choice && choice.outcome === 'accepted') {
+                    state.installed = true;
+                    writeInstallFlag();
+                    emit('dsb:pwa-installed', {});
                     return true;
                 }
-                emit('dsb:pwa-install-dismissed', {});
+
+                // Chrome juga mengembalikan "dismissed" ketika pembuatan WebAPK
+                // gagal (ikon tidak dapat diunduh, start_url bermasalah, atau
+                // perangkat tidak mendukung WebAPK). Beri tahu UI agar dapat
+                // menampilkan panduan instalasi manual.
+                emit('dsb:pwa-install-dismissed', { outcome: choice ? choice.outcome : 'unknown' });
                 return false;
             })
             .catch(function () {
+                emit('dsb:pwa-install-dismissed', { outcome: 'error' });
                 return false;
             });
     }
@@ -270,6 +312,7 @@
 
         bindInstallEvents();
         registerServiceWorker();
+        detectInstalledApp();
     }
 
     // -----------------------------------------------------------------------
@@ -292,6 +335,7 @@
             installed: state.installed,
             iosManual: state.iosManual,
             showIosPanel: false,
+            showManualPanel: false,
             working: false,
 
             init: function () {
@@ -307,9 +351,17 @@
                 document.addEventListener('dsb:pwa-installed', function () {
                     self.installed = true;
                     self.visible = false;
+                    self.showIosPanel = false;
+                    self.showManualPanel = false;
                 });
                 document.addEventListener('dsb:pwa-install-dismissed', function () {
-                    self.visible = false;
+                    // Instalasi otomatis gagal/dibatalkan (Chrome kerap memakai
+                    // "dismissed" saat WebAPK gagal dibuat) -> tampilkan panduan
+                    // manual agar pengguna tidak bingung.
+                    self.working = false;
+                    self.visible = true;
+                    self.showIosPanel = false;
+                    self.showManualPanel = !self.iosManual;
                 });
 
                 // Sinkronkan bila event sudah terjadi sebelum Alpine siap.
@@ -323,10 +375,13 @@
 
             onClick: function () {
                 var self = this;
+                this.showManualPanel = false;
+
                 if (this.iosManual && !deferredPrompt) {
                     this.showIosPanel = !this.showIosPanel;
                     return;
                 }
+
                 this.working = true;
                 window.dsPwa
                     .promptInstall()
@@ -336,6 +391,10 @@
                     .catch(function () {
                         self.working = false;
                     });
+            },
+
+            closeManual: function () {
+                this.showManualPanel = false;
             },
         };
     };
