@@ -214,7 +214,7 @@ class AcsVerificationEngine
                 'status' => self::STATUS_PENDING_VERIFY,
                 'task_id' => $task->uuid,
                 'mismatches' => $verifyRes['mismatches'] ?? [],
-                'message' => 'Konfigurasi telah dikirim ke perangkat. Menunggu verifikasi aktual dari ONT.',
+                'message' => $writeResult['message'] ?? 'Konfigurasi telah dikirim ke perangkat. Menunggu verifikasi aktual dari ONT.',
             ];
         }
 
@@ -222,7 +222,7 @@ class AcsVerificationEngine
             'success' => true,
             'status' => self::STATUS_PENDING_VERIFY,
             'task_id' => $task?->uuid,
-            'message' => 'Konfigurasi telah diantrikan ke perangkat. Menunggu verifikasi aktual.',
+            'message' => $writeResult['message'] ?? 'Konfigurasi telah diantrikan ke perangkat. Menunggu verifikasi aktual.',
         ];
     }
 

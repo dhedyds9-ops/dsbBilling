@@ -948,20 +948,20 @@ class VendorCapabilityCatalog
      */
     public static function resolveProfile(?string $manufacturer, ?string $productClass, ?string $serialNumber): ?array
     {
-        $mfg = strtolower(trim((string)$manufacturer));
         $pc = strtoupper(trim((string)$productClass));
-        $sn = strtoupper(trim((string)$serialNumber));
 
-        $vendorKey = null;
-        if (str_contains($mfg, 'zte') || str_starts_with($sn, 'ZTEG') || str_starts_with($sn, '5A544547') || str_starts_with($pc, 'F6') || str_starts_with($pc, 'F4') || str_starts_with($pc, 'ZXHN')) {
-            $vendorKey = 'zte';
-        } elseif (str_contains($mfg, 'huawei') || str_starts_with($sn, 'HWTC') || str_starts_with($sn, '48575443') || str_starts_with($pc, 'HG8') || str_starts_with($pc, 'EG8') || str_starts_with($pc, 'HS8')) {
-            $vendorKey = 'huawei';
-        } elseif (str_contains($mfg, 'fiberhome') || str_starts_with($sn, 'FHTT') || str_starts_with($sn, '46485454') || str_starts_with($pc, 'HG6') || str_starts_with($pc, 'AN5506')) {
-            $vendorKey = 'fiberhome';
-        }
+        // SSOT: identifikasi vendor didelegasikan ke VendorDetector agar seluruh jalur
+        // (WAN, WiFi, telemetri) memakai daftar prefix SN/OUI/model yang sama.
+        $vendorKey = VendorDetector::vendor([
+            'manufacturer' => $manufacturer,
+            'product_class' => $productClass,
+            'model' => $productClass,
+            'serial_number' => $serialNumber,
+            // Pada DeviceID TR-069, prefix SN sering identik dengan OUI vendor.
+            'oui' => $serialNumber,
+        ]);
 
-        if (!$vendorKey || !isset(self::$catalog[$vendorKey])) {
+        if ($vendorKey === 'generic' || !isset(self::$catalog[$vendorKey])) {
             return null;
         }
 
@@ -1020,10 +1020,20 @@ class VendorCapabilityCatalog
      * Single Source of Truth for vendor WAN parameter leaf names used by provisioning writers.
      * Resolved at vendor level (no model dependency) so both add & update flows read the same names.
      */
-    public static function wanParams(?string $vendor): array
+    public static function wanParams(?string $vendor, ?string $model = null): array
     {
-        $profile = self::resolveProfile($vendor, null, null);
-        return $profile['wan'] ?? [];
+        $defaults = self::resolveProfile($vendor, null, null)['wan'] ?? [];
+
+        // Per-model override: profil model menang atas vendor_default, key yang tidak
+        // didefinisikan di model diisi dari vendor_default (fallback lengkap).
+        if ($model !== null && trim($model) !== '') {
+            $override = self::resolveProfile($vendor, $model, $model)['wan'] ?? [];
+            $override = array_filter($override, static fn ($v) => $v !== null && $v !== '');
+
+            return array_merge($defaults, $override);
+        }
+
+        return $defaults;
     }
 
     /**

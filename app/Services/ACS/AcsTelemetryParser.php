@@ -1163,57 +1163,40 @@ class AcsTelemetryParser
         if (empty($serialNumber)) {
             $serialNumber = self::parseSerialNumber($flat, $deviceData['_deviceId']['_SerialNumber'] ?? '');
         }
-        $vendor = 'Generic';
         $snUpper = strtoupper($serialNumber);
         $manUpper = strtoupper((string)$rawManufacturer);
-        $modelUpper = strtoupper((string)$rawModel);
 
-        if (
-            str_starts_with($snUpper, 'ZTEG') || 
-            str_starts_with($snUpper, 'ZICG') || 
-            str_starts_with($snUpper, '5A544547') || 
-            str_contains($manUpper, 'ZTE') || 
-            str_contains($manUpper, 'ZICG') || 
-            str_contains($modelUpper, 'F609') || 
-            str_contains($modelUpper, 'F660') || 
-            str_contains($modelUpper, 'F663') || 
-            str_contains($modelUpper, 'F670') || 
-            str_contains($modelUpper, 'F680') || 
-            str_contains($modelUpper, 'ZXHN') || 
-            str_starts_with(strtoupper((string)$oui), '28C01B')
-        ) {
-            $vendor = 'ZTE';
-        } elseif (str_starts_with($snUpper, 'HWTC') || str_contains($manUpper, 'HUAWEI') || str_contains($modelUpper, 'HG8') || str_contains($modelUpper, 'EG8')) {
-            $vendor = 'Huawei';
-        } elseif (str_starts_with($snUpper, 'FHTT') || str_contains($manUpper, 'FIBERHOME') || str_contains($modelUpper, 'AN5506') || str_contains($modelUpper, 'HG680')) {
-            $vendor = 'FiberHome';
-        } elseif (str_starts_with($snUpper, 'VSOL') || str_contains($manUpper, 'VSOL') || str_contains($modelUpper, 'V280')) {
-            $vendor = 'VSOL';
-        } elseif (str_starts_with($snUpper, 'CDAT') || str_contains($manUpper, 'C-DATA') || str_contains($manUpper, 'CDATA')) {
-            $vendor = 'C-Data';
+        // SSOT: pengenalan vendor didelegasikan ke VendorDetector (satu daftar prefix
+        // SN/OUI/model/leaf untuk seluruh jalur: WAN, WiFi, telemetri, katalog).
+        // Di sini kita menambahkan sinyal leaf dari parameter tree (mis. X_ZTE-COM_*).
+        $vendorKey = VendorDetector::vendor([
+            'manufacturer' => $rawManufacturer,
+            'product_class' => $rawModel,
+            'model' => $rawModel,
+            'serial_number' => $serialNumber,
+            'oui' => $oui,
+            'params' => $flat,
+        ]);
+
+        if ($vendorKey !== 'generic') {
+            $vendor = VendorDetector::displayName($vendorKey);
         } else {
-            // Check parameter keys for TR-069 vendor extension markers (e.g. X_ZTE-COM, X_HW, X_FH)
-            foreach (array_keys($flat) as $key) {
-                $keyUpper = strtoupper($key);
-                if (str_contains($keyUpper, 'X_ZTE-COM') || str_contains($keyUpper, '_ZTE_') || str_contains($keyUpper, '.ZTE.')) {
-                    $vendor = 'ZTE';
-                    break;
-                }
-                if (str_contains($keyUpper, 'X_HW') || str_contains($keyUpper, 'X_HUAWEI')) {
-                    $vendor = 'Huawei';
-                    break;
-                }
-                if (str_contains($keyUpper, 'X_FH') || str_contains($keyUpper, 'X_FIBERHOME')) {
-                    $vendor = 'FiberHome';
-                    break;
-                }
-                if (str_contains($keyUpper, 'X_VSOL')) {
-                    $vendor = 'VSOL';
-                    break;
-                }
-                if (str_contains($keyUpper, 'X_CT-COM')) {
-                    $vendor = 'ZTE';
-                    break;
+            // Vendor di luar signature VendorDetector (mis. C-Data) atau perangkat
+            // bergaya China Telecom tanpa penanda vendor eksplisit (X_CT-COM).
+            if (str_starts_with($snUpper, 'CDAT') || str_contains($manUpper, 'C-DATA') || str_contains($manUpper, 'CDATA')) {
+                $vendor = 'C-Data';
+            } else {
+                $vendor = 'Generic';
+                foreach (array_keys($flat) as $key) {
+                    $keyUpper = strtoupper($key);
+                    if (str_contains($keyUpper, 'X_VSOL')) {
+                        $vendor = 'VSOL';
+                        break;
+                    }
+                    if (str_contains($keyUpper, 'X_CT-COM')) {
+                        $vendor = 'ZTE';
+                        break;
+                    }
                 }
             }
         }

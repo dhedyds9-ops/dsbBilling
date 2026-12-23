@@ -61,7 +61,6 @@ return [
         'open_beacon_value' => 'Basic',
 
         'wan_device' => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice',
-        'port_bind' => 'X_FH_PortBind', // Asumsi path FiberHome
         'service_list' => 'X_FH_ServiceList',
     ],
 ];

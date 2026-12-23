@@ -438,7 +438,7 @@
                                 </div>
                                 <ul class="list-disc pl-4 space-y-0.5 text-[10px]">
                                     <li><strong>FiberHome PPPoE:</strong> Mode wajib <code class="text-purple-600">PPPoE_Routed</code> dan Service List <code class="text-purple-600">TR069,INTERNET</code> agar port remote ACS tetap responsif.</li>
-                                    <li><strong>WAN Bridge:</strong> Slot PPP = <code class="text-amber-600">PPPoE_Bridged</code>, Slot IP = <code class="text-amber-600">IP_Bridged</code>, Service List = <code class="text-amber-600">INTERNET</code> atau <code class="text-amber-600">OTHER</code>.</li>
+                                    <li><strong>WAN Bridge:</strong> Slot PPP = <code class="text-amber-600">PPPoE_Bridged</code>, Slot IP = <code class="text-amber-600">IP_Bridged</code>. Gunakan Service List <code class="text-amber-600">OTHER</code> (default) agar ONT ZTE meneruskan trafik sebagai bridge, bukan sebagai layanan routing.</li>
                                     <li><strong>Wi-Fi Security Mode:</strong> Menggunakan sandi = <code class="text-emerald-600">11i</code> atau <code class="text-emerald-600">WPAand11i</code>. Tanpa sandi (Hotspot) = <code class="text-slate-500">None</code>.</li>
                                 </ul>
                             </div>

@@ -5,6 +5,7 @@ namespace App\Livewire\ACS\Device;
 use Livewire\Component;
 use App\Models\ACS\ACSDevice;
 use App\Services\ACS\VendorCapabilityCatalog;
+use App\Services\ACS\VendorDetector;
 use App\Services\Adapters\Monitoring\GenieACSDriver;
 
 class WanManager extends Component
@@ -100,51 +101,35 @@ class WanManager extends Component
 
     public function detectVendor(array $params = []): string
     {
-        $candidates = [
-            $this->device->vendor?->name ?? '',
-            $this->device->manufacturer ?? '',
-            $this->device->product_class ?? '',
-            $this->device->model ?? '',
-            $this->device->serial_number ?? '',
-            $this->device->onu?->vendor?->name ?? '',
-            $this->device->onu?->serial_number ?? '',
-            $params['DeviceID']['Manufacturer']['_value'] ?? '',
-            $params['_deviceId']['_Manufacturer'] ?? '',
-            $params['InternetGatewayDevice']['DeviceInfo']['Manufacturer']['_value'] ?? '',
-            $params['Device']['DeviceInfo']['Manufacturer']['_value'] ?? '',
+        // SSOT: klasifikasi vendor dipusatkan di VendorDetector agar konsisten
+        // dengan VendorCapabilityCatalog, AcsTelemetryParser, dan AcsWanManagerService.
+        $hints = [
+            'manufacturer' => (string) (
+                $params['DeviceID']['Manufacturer']['_value']
+                ?? $params['_deviceId']['_Manufacturer']
+                ?? $params['InternetGatewayDevice']['DeviceInfo']['Manufacturer']['_value']
+                ?? $params['Device']['DeviceInfo']['Manufacturer']['_value']
+                ?? $this->device->manufacturer
+                ?? ''
+            ),
+            'product_class' => (string) ($this->device->product_class ?? $this->device->model ?? ''),
+            'serial_number' => (string) ($this->device->serial_number ?? $this->device->onu?->serial_number ?? ''),
+            'extra' => array_values(array_filter([
+                $this->device->vendor?->name ?? '',
+                $this->device->manufacturer ?? '',
+                $this->device->product_class ?? '',
+                $this->device->model ?? '',
+                $this->device->serial_number ?? '',
+                $this->device->onu?->vendor?->name ?? '',
+                $this->device->onu?->serial_number ?? '',
+                $params['DeviceID']['Manufacturer']['_value'] ?? '',
+                $params['_deviceId']['_Manufacturer'] ?? '',
+                $params['InternetGatewayDevice']['DeviceInfo']['Manufacturer']['_value'] ?? '',
+                $params['Device']['DeviceInfo']['Manufacturer']['_value'] ?? '',
+            ])),
         ];
 
-        $combined = strtolower(implode(' ', array_filter($candidates)));
-
-        if (str_contains($combined, 'huawei') || str_contains($combined, 'hwtc') || str_contains($combined, 'eg8') || str_contains($combined, 'hg8') || str_contains($combined, 'ws70')) {
-            return 'huawei';
-        }
-        if (
-            str_contains($combined, 'zte') || 
-            str_contains($combined, 'zteg') || 
-            str_contains($combined, 'zicg') || 
-            str_contains($combined, 'zic') || 
-            str_contains($combined, 'zxhn') || 
-            str_contains($combined, 'f609') || 
-            str_contains($combined, 'f670') || 
-            str_contains($combined, 'f660') || 
-            str_contains($combined, 'f663') || 
-            str_contains($combined, 'f680') || 
-            str_contains($combined, '28c01b')
-        ) {
-            return 'zte';
-        }
-        if (str_contains($combined, 'fiberhome') || str_contains($combined, 'fhtt') || str_contains($combined, 'an5506') || str_contains($combined, 'hg6')) {
-            return 'fiberhome';
-        }
-        if (str_contains($combined, 'ecomtech')) {
-            return 'ecomtech';
-        }
-        if (str_contains($combined, 'alcatel') || str_contains($combined, 'nokia') || str_contains($combined, 'alcl')) {
-            return 'nokia';
-        }
-
-        return 'generic';
+        return VendorDetector::vendor($hints);
     }
 
     public function pathExistsInTree(array $tree, string $path): bool
@@ -391,12 +376,24 @@ class WanManager extends Component
         } elseif ($value === 'bridge_ppp') {
             $this->formType = 'PPPoE_Bridged';
             $this->formNat = false;
-            $this->formServiceList = 'INTERNET';
+            $this->formServiceList = $this->bridgeServiceList();
         } elseif ($value === 'bridge_ip') {
             $this->formType = 'IP_Bridged';
             $this->formNat = false;
-            $this->formServiceList = 'INTERNET';
+            $this->formServiceList = $this->bridgeServiceList();
         }
+    }
+
+    /**
+     * SSOT default Service List untuk WAN bridge, mengikuti resep provisioning
+     * produksi yang sudah terverifikasi:
+     *  - ZTE       -> "OTHER" (meneruskan trafik sebagai bridge)
+     *  - Huawei    -> "INTERNET"
+     *  - FiberHome -> "INTERNET"
+     */
+    private function bridgeServiceList(): string
+    {
+        return $this->detectedVendor === 'zte' ? 'OTHER' : 'INTERNET';
     }
 
     public function updatedFormVlanEnabled($value)
@@ -649,6 +646,9 @@ declare(pppPath + ".NATEnabled", {value: now}, {value: {$natEnabled}});
 declare(pppPath + ".Enable", {value: now}, {value: true});
 declare(pppPath + ".Name", {value: now}, {value: "dsBilling_{$connType}_{$vlanId}"});
 
+// Semua WAN (route & bridge) memakai trigger AlwaysOn agar koneksi selalu aktif.
+declare(pppPath + ".ConnectionTrigger", {value: now}, {value: "AlwaysOn"});
+
 if ("{$connObj}" === "WANIPConnection" && "{$connType}" === "IP_Routed") {
     declare(pppPath + ".AddressingType", {value: now}, {value: "DHCP"});
 }
@@ -658,6 +658,10 @@ if ({$vlanEnabled} && {$vlanId} > 0) {
     if ("{$vendor}".includes("fiberhome")) {
         declare(pppPath + ".{$fhWan['vlan_enable_write_param']}", {value: now}, {value: true});
         declare(pppPath + ".{$fhWan['vlan_write_param']}", {value: now}, {value: {$vlanId}});
+        // FiberHome: VLAN utama diset di level WANConnectionDevice (X_FH_WANGponLinkConfig).
+        declare(basePath + ".X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}", {value: now}, {value: {$vlanId}});
+        declare(basePath + ".X_FH_WANGponLinkConfig.{$fhWan['vlan_write_param']}", {value: now}, {value: {$vlanId}});
+        declare(basePath + ".X_FH_WANGponLinkConfig.Mode", {value: now}, {value: 1});
     } else if ("{$vendor}".includes("huawei") || "{$vendor}".includes("ecomtech")) {
         declare(basePath + ".WANEthernetLinkConfig.{$hwWan['vlan_param']}", {value: now}, {value: {$vlanId}});
         declare(basePath + ".WANEthernetLinkConfig.Mode", {value: now}, {value: 2});
@@ -665,6 +669,8 @@ if ({$vlanEnabled} && {$vlanId} > 0) {
     } else if ("{$vendor}".includes("zte")) {
         declare(pppPath + ".{$zteWan['vlan_param']}", {value: now}, {value: {$vlanId}});
         declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, {value: 1});
+        // ZTE: VLAN juga harus diset di level WANConnectionDevice, bukan hanya di connection.
+        declare(basePath + ".{$zteWan['vlan_param']}", {value: now}, {value: {$vlanId}});
     } else {
         declare(pppPath + ".{$fhWan['vlan_enable_write_param']}", {value: now}, {value: true});
         declare(pppPath + ".{$fhWan['vlan_write_param']}", {value: now}, {value: {$vlanId}});
@@ -675,12 +681,16 @@ if ({$vlanEnabled} && {$vlanId} > 0) {
     if ("{$vendor}".includes("fiberhome")) {
         declare(pppPath + ".{$fhWan['vlan_enable_write_param']}", {value: now}, {value: false});
         declare(pppPath + ".{$fhWan['vlan_write_param']}", {value: now}, {value: 0});
+        declare(basePath + ".X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}", {value: now}, {value: 0});
+        declare(basePath + ".X_FH_WANGponLinkConfig.{$fhWan['vlan_write_param']}", {value: now}, {value: 0});
+        declare(basePath + ".X_FH_WANGponLinkConfig.Mode", {value: now}, {value: 0});
     } else if ("{$vendor}".includes("huawei") || "{$vendor}".includes("ecomtech")) {
         declare(basePath + ".WANEthernetLinkConfig.{$hwWan['vlan_param']}", {value: now}, {value: 0});
         declare(basePath + ".WANEthernetLinkConfig.Mode", {value: now}, {value: 1});
     } else if ("{$vendor}".includes("zte")) {
         declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, {value: 0});
         declare(pppPath + ".{$zteWan['vlan_param']}", {value: now}, {value: 0});
+        declare(basePath + ".{$zteWan['vlan_param']}", {value: now}, {value: 0});
     }
 }
 
@@ -697,6 +707,7 @@ if ("{$vendor}".includes("fiberhome")) {
     if ({$vlanEnabled} && {$vlanId} > 0) {
         declare(pppPath + ".{$zteWan['vlan_param']}", {value: now}, {value: {$vlanId}});
         declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, {value: 1});
+        declare(basePath + ".{$zteWan['vlan_param']}", {value: now}, {value: {$vlanId}});
     }
 }
 
@@ -848,6 +859,7 @@ declare(pppPath + ".Enable", {value: now}, {value: true});
 declare(pppPath + ".ConnectionType", {value: now}, {value: "{$connType}"});
 declare(pppPath + ".NATEnabled", {value: now}, {value: true});
 declare(pppPath + ".Name", {value: now}, {value: "1_INTERNET_R_VID_{$vlanId}"});
+declare(pppPath + ".ConnectionTrigger", {value: now}, {value: "AlwaysOn"});
 declare(pppPath + ".Username", {value: now}, {value: "{$username}"});
 if ("{$password}" !== "") {
     declare(pppPath + ".Password", {value: now}, {value: "{$password}"});
@@ -858,6 +870,10 @@ if ({$vlanEnabled} && {$vlanId} > 0) {
     if ("{$vendor}".includes("fiberhome")) {
         declare(pppPath + ".{$fhWan['vlan_enable_write_param']}", {value: now}, {value: true});
         declare(pppPath + ".{$fhWan['vlan_write_param']}", {value: now}, {value: {$vlanId}});
+        // FiberHome: VLAN utama diset di level WANConnectionDevice (X_FH_WANGponLinkConfig).
+        declare(targetParent + ".X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}", {value: now}, {value: {$vlanId}});
+        declare(targetParent + ".X_FH_WANGponLinkConfig.{$fhWan['vlan_write_param']}", {value: now}, {value: {$vlanId}});
+        declare(targetParent + ".X_FH_WANGponLinkConfig.Mode", {value: now}, {value: 1});
     } else if ("{$vendor}".includes("huawei") || "{$vendor}".includes("ecomtech")) {
         declare(targetParent + ".WANEthernetLinkConfig.{$hwWan['vlan_param']}", {value: now}, {value: {$vlanId}});
         declare(targetParent + ".WANEthernetLinkConfig.Mode", {value: now}, {value: 2});
@@ -875,6 +891,9 @@ if ({$vlanEnabled} && {$vlanId} > 0) {
     if ("{$vendor}".includes("fiberhome")) {
         declare(pppPath + ".{$fhWan['vlan_enable_write_param']}", {value: now}, {value: false});
         declare(pppPath + ".{$fhWan['vlan_write_param']}", {value: now}, {value: 0});
+        declare(targetParent + ".X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}", {value: now}, {value: 0});
+        declare(targetParent + ".X_FH_WANGponLinkConfig.{$fhWan['vlan_write_param']}", {value: now}, {value: 0});
+        declare(targetParent + ".X_FH_WANGponLinkConfig.Mode", {value: now}, {value: 0});
     } else if ("{$vendor}".includes("huawei") || "{$vendor}".includes("ecomtech")) {
         declare(targetParent + ".WANEthernetLinkConfig.{$hwWan['vlan_param']}", {value: now}, {value: 0});
         declare(targetParent + ".WANEthernetLinkConfig.Mode", {value: now}, {value: 1});

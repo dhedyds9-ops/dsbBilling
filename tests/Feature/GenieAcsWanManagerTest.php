@@ -263,7 +263,11 @@ class GenieAcsWanManagerTest extends TestCase
         $this->assertStringContainsString('.VLANEnable', $interceptedScript);
         $this->assertStringContainsString('.VLANID', $interceptedScript);
         $this->assertStringContainsString('300', $interceptedScript);
-        $this->assertStringNotContainsString('X_FH_WANGponLinkConfig', $interceptedScript);
+        // FiberHome memakai node VLAN utama X_FH_WANGponLinkConfig (Mode=1),
+        // selaras dengan kanonikal recipe GenieAcsProvisioningService & AcsWanManagerService.
+        $this->assertStringContainsString('X_FH_WANGponLinkConfig.VLANIDMark', $interceptedScript);
+        $this->assertStringContainsString('X_FH_WANGponLinkConfig.VLANID', $interceptedScript);
+        $this->assertStringContainsString('X_FH_WANGponLinkConfig.Mode', $interceptedScript);
     }
 
     public function test_summon_device_when_nated_but_online_via_inform_does_not_mark_offline(): void

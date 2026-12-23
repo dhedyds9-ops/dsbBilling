@@ -60,8 +60,6 @@ class AcsWanManagerService
             $params['Device']['DeviceInfo']['Manufacturer']['_value'] ?? '',
         ];
 
-        $combined = strtolower(implode(' ', array_filter($candidates)));
-
         if (!empty($params)) {
             $parsedVendor = strtolower(AcsTelemetryParser::detectVendor($params));
             if ($parsedVendor !== 'generic') {
@@ -69,35 +67,21 @@ class AcsWanManagerService
             }
         }
 
-        if (str_contains($combined, 'huawei') || str_contains($combined, 'hwtc') || str_contains($combined, 'eg8') || str_contains($combined, 'hg8') || str_contains($combined, 'ws70')) {
-            return 'huawei';
+        // SSOT: klasifikasi vendor dipusatkan di VendorDetector (bukan heuristik lokal)
+        // agar konsisten dengan VendorCapabilityCatalog & AcsTelemetryParser.
+        $hints = VendorDetector::hintsFromIdentifier($cleanId);
+        $hints['extra'] = array_values(array_filter(array_merge(
+            $hints['extra'] ?? [],
+            array_map(fn ($c) => strtoupper((string) $c), $candidates)
+        )));
+        if (!empty($device?->manufacturer)) {
+            $hints['manufacturer'] = (string) $device->manufacturer;
         }
-        if (
-            str_contains($combined, 'zte') || 
-            str_contains($combined, 'zteg') || 
-            str_contains($combined, 'zicg') || 
-            str_contains($combined, 'zic') || 
-            str_contains($combined, 'zxhn') || 
-            str_contains($combined, 'f609') || 
-            str_contains($combined, 'f670') || 
-            str_contains($combined, 'f660') || 
-            str_contains($combined, 'f663') || 
-            str_contains($combined, 'f680') || 
-            str_contains($combined, '28c01b')
-        ) {
-            return 'zte';
-        }
-        if (str_contains($combined, 'fiberhome') || str_contains($combined, 'fhtt') || str_contains($combined, 'an5506') || str_contains($combined, 'hg6')) {
-            return 'fiberhome';
-        }
-        if (str_contains($combined, 'vsol') || str_contains($combined, 'v280')) {
-            return 'vsol';
-        }
-        if (str_contains($combined, 'nokia') || str_contains($combined, 'alcatel') || str_contains($combined, 'alcl')) {
-            return 'nokia';
+        if (empty($hints['product_class']) && !empty($device?->product_class)) {
+            $hints['product_class'] = strtoupper((string) $device->product_class);
         }
 
-        return 'generic';
+        return VendorDetector::vendor($hints);
     }
 
     public function getParamNode(array $tree, string $path): ?array
@@ -642,9 +626,14 @@ JS;
         $vlanEnabled = (bool)($data['vlan_enabled'] ?? true);
         $vlanId = $vlanEnabled ? (int)($data['vlan_id'] ?? 200) : 0;
         $natEnabled = (bool)($data['nat_enabled'] ?? true);
-        $serviceList = $data['service_list'] ?? ($isFiberHome ? 'TR069,INTERNET' : 'INTERNET');
+        $isBridgeMode = in_array($mode, ['bridge_ppp', 'bridge_ip']);
+        // Service List bridge berbeda per vendor (mengikuti resep provisioning produksi):
+        // ZTE -> "OTHER", Huawei & FiberHome -> "INTERNET".
+        $bridgeService = $isZte ? 'OTHER' : 'INTERNET';
+        $defaultService = $isBridgeMode ? $bridgeService : ($isFiberHome ? 'TR069,INTERNET' : 'INTERNET');
+        $serviceList = $data['service_list'] ?? $defaultService;
         if (empty($serviceList)) {
-            $serviceList = $isFiberHome ? 'TR069,INTERNET' : 'INTERNET';
+            $serviceList = $defaultService;
         }
 
         $username = addslashes((string)($data['username'] ?? ''));
@@ -746,6 +735,9 @@ STATIC;
             ["{$fullPath}.Name", $wanName, "xsd:string"],
         ];
 
+        // Semua WAN (route & bridge) memakai trigger AlwaysOn agar koneksi selalu aktif.
+        $parameterValues[] = ["{$fullPath}.ConnectionTrigger", "AlwaysOn", "xsd:string"];
+
         if ($connObj === 'WANIPConnection' && $connType === 'IP_Routed' && $mode !== 'static_route') {
             $parameterValues[] = ["{$fullPath}.AddressingType", "DHCP", "xsd:string"];
         }
@@ -773,6 +765,10 @@ STATIC;
             if ($isFiberHome) {
                 $parameterValues[] = ["{$fullPath}.{$fhWan['vlan_enable_write_param']}", true, "xsd:boolean"];
                 $parameterValues[] = ["{$fullPath}.{$fhWan['vlan_write_param']}", (int)$vlanId, "xsd:unsignedInt"];
+                // FiberHome: VLAN utama diset di level WANConnectionDevice (X_FH_WANGponLinkConfig).
+                $parameterValues[] = ["{$basePath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}", (int)$vlanId, "xsd:unsignedInt"];
+                $parameterValues[] = ["{$basePath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_write_param']}", (int)$vlanId, "xsd:unsignedInt"];
+                $parameterValues[] = ["{$basePath}.X_FH_WANGponLinkConfig.Mode", 1, "xsd:unsignedInt"];
             } elseif ($isHuawei) {
                 $parameterValues[] = ["{$basePath}.WANEthernetLinkConfig.{$hwWan['vlan_param']}", (int)$vlanId, "xsd:unsignedInt"];
                 $parameterValues[] = ["{$basePath}.WANEthernetLinkConfig.Mode", 2, "xsd:unsignedInt"];
@@ -789,6 +785,9 @@ STATIC;
             if ($isFiberHome) {
                 $parameterValues[] = ["{$fullPath}.{$fhWan['vlan_enable_write_param']}", false, "xsd:boolean"];
                 $parameterValues[] = ["{$fullPath}.{$fhWan['vlan_write_param']}", 0, "xsd:unsignedInt"];
+                $parameterValues[] = ["{$basePath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}", 0, "xsd:unsignedInt"];
+                $parameterValues[] = ["{$basePath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_write_param']}", 0, "xsd:unsignedInt"];
+                $parameterValues[] = ["{$basePath}.X_FH_WANGponLinkConfig.Mode", 0, "xsd:unsignedInt"];
             } elseif ($isHuawei) {
                 $parameterValues[] = ["{$basePath}.WANEthernetLinkConfig.{$hwWan['vlan_param']}", 0, "xsd:unsignedInt"];
                 $parameterValues[] = ["{$basePath}.WANEthernetLinkConfig.Mode", 1, "xsd:unsignedInt"];
@@ -857,6 +856,9 @@ declare(pppPath + ".NATEnabled", {value: now}, {value: {$natStr}});
 declare(pppPath + ".Enable", {value: now}, {value: true});
 declare(pppPath + ".Name", {value: now}, {value: "{$wanName}"});
 
+// Semua WAN (route & bridge) memakai trigger AlwaysOn agar koneksi selalu aktif.
+declare(pppPath + ".ConnectionTrigger", {value: now}, {value: "AlwaysOn"});
+
 if ("{$connObj}" === "WANIPConnection" && "{$connType}" === "IP_Routed" && "{$mode}" !== "static_route") {
     declare(pppPath + ".AddressingType", {value: now}, {value: "DHCP"});
 }
@@ -877,6 +879,10 @@ if ({$vlanEnabledStr} && {$vlanId} > 0) {
     if (isFiberHome) {
         declare(pppPath + ".{$fhWan['vlan_enable_write_param']}", {value: now}, {value: true});
         declare(pppPath + ".{$fhWan['vlan_write_param']}", {value: now}, {value: {$vlanId}});
+        // FiberHome: VLAN utama diset di level WANConnectionDevice (X_FH_WANGponLinkConfig).
+        declare(basePath + ".X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}", {value: now}, {value: {$vlanId}});
+        declare(basePath + ".X_FH_WANGponLinkConfig.{$fhWan['vlan_write_param']}", {value: now}, {value: {$vlanId}});
+        declare(basePath + ".X_FH_WANGponLinkConfig.Mode", {value: now}, {value: 1});
     } else if (isHuawei) {
         declare(basePath + ".WANEthernetLinkConfig.{$hwWan['vlan_param']}", {value: now}, {value: {$vlanId}});
         declare(basePath + ".WANEthernetLinkConfig.Mode", {value: now}, {value: 2});
@@ -895,6 +901,9 @@ if ({$vlanEnabledStr} && {$vlanId} > 0) {
     if (isFiberHome) {
         declare(pppPath + ".{$fhWan['vlan_enable_write_param']}", {value: now}, {value: false});
         declare(pppPath + ".{$fhWan['vlan_write_param']}", {value: now}, {value: 0});
+        declare(basePath + ".X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}", {value: now}, {value: 0});
+        declare(basePath + ".X_FH_WANGponLinkConfig.{$fhWan['vlan_write_param']}", {value: now}, {value: 0});
+        declare(basePath + ".X_FH_WANGponLinkConfig.Mode", {value: now}, {value: 0});
     } else if (isHuawei) {
         declare(basePath + ".WANEthernetLinkConfig.{$hwWan['vlan_param']}", {value: now}, {value: 0});
         declare(basePath + ".WANEthernetLinkConfig.Mode", {value: now}, {value: 1});
@@ -1039,7 +1048,16 @@ JS;
         $mode = $data['mode'] ?? 'pppoe_route';
         $vlanEnabled = (bool)($data['vlan_enabled'] ?? true);
         $vlanId = $vlanEnabled ? (int)($data['vlan_id'] ?? 200) : 0;
-        $serviceVal = $data['service_list'] ?? ($isFiberHome ? 'TR069,INTERNET' : 'INTERNET');
+        // Service List default mengikuti resep provisioning produksi yang terverifikasi:
+        // WAN bridge: ZTE -> "OTHER" (meneruskan trafik sebagai bridge), Huawei & FiberHome -> "INTERNET".
+        // WAN route : FiberHome -> "TR069,INTERNET", lainnya -> "INTERNET".
+        $isBridgeMode = in_array($mode, ['bridge_ppp', 'bridge_ip']);
+        $bridgeService = $isZte ? 'OTHER' : 'INTERNET';
+        $defaultSvc = $isBridgeMode ? $bridgeService : ($isFiberHome ? 'TR069,INTERNET' : 'INTERNET');
+        $serviceVal = $data['service_list'] ?? $defaultSvc;
+        if (empty($serviceVal)) {
+            $serviceVal = $defaultSvc;
+        }
         $bindString = $this->buildBindString($data);
 
         $isPppoeMode = ($mode === 'pppoe_route');
@@ -1064,6 +1082,7 @@ declare(pppPath, {path: 1}, {path: 1});
 declare(pppPath + ".Enable", {value: now}, {value: true});
 declare(pppPath + ".ConnectionType", {value: now}, {value: "{$connType}"});
 declare(pppPath + ".NATEnabled", {value: now}, {value: true});
+declare(pppPath + ".ConnectionTrigger", {value: now}, {value: "AlwaysOn"});
 declare(pppPath + ".Name", {value: now}, {value: "1_INTERNET_R_VID_{$vlanId}"});
 declare(pppPath + ".Username", {value: now}, {value: "{$username}"});
 if ("{$password}" !== "") {
@@ -1085,6 +1104,9 @@ if ({$vlanEnabledStr} && {$vlanId} > 0) {
     if (isFiberHome) {
         declare(pppPath + ".{$fhWan['vlan_enable_write_param']}", {value: now}, {value: true});
         declare(pppPath + ".{$fhWan['vlan_write_param']}", {value: now}, {value: {$vlanId}});
+        declare("{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}", {value: now}, {value: {$vlanId}});
+        declare("{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_write_param']}", {value: now}, {value: {$vlanId}});
+        declare("{$parentPath}.X_FH_WANGponLinkConfig.Mode", {value: now}, {value: 1});
     } else if (isHuawei) {
         declare("{$parentPath}.WANEthernetLinkConfig.{$hwWan['vlan_param']}", {value: now}, {value: {$vlanId}});
         declare("{$parentPath}.WANEthernetLinkConfig.Mode", {value: now}, {value: 2});
@@ -1101,6 +1123,9 @@ if ({$vlanEnabledStr} && {$vlanId} > 0) {
     if (isFiberHome) {
         declare(pppPath + ".{$fhWan['vlan_enable_write_param']}", {value: now}, {value: false});
         declare(pppPath + ".{$fhWan['vlan_write_param']}", {value: now}, {value: 0});
+        declare("{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_param']}", {value: now}, {value: 0});
+        declare("{$parentPath}.X_FH_WANGponLinkConfig.{$fhWan['vlan_write_param']}", {value: now}, {value: 0});
+        declare("{$parentPath}.X_FH_WANGponLinkConfig.Mode", {value: now}, {value: 0});
     }
 }
 JS;
@@ -1218,6 +1243,10 @@ JS;
 
         $isBridge = in_array($mode, ['bridge_ppp', 'bridge_ip']);
         $addIfAllowed("{$fullPath}.NATEnabled", $isBridge ? false : (bool)($data['nat_enabled'] ?? true), true);
+
+        // Semua WAN (route & bridge) memakai trigger AlwaysOn agar koneksi selalu aktif,
+        // konsisten dengan resep provisioning produksi (bridge PPPoE_Bridged tanpa dial dari ONT).
+        $addIfAllowed("{$fullPath}.ConnectionTrigger", "AlwaysOn", true);
 
         // Update Connection Name if writable and encodes _VID_<digits> so _VID_ fallback never stays stale
         if ($vlanEnabled && $vlanId > 0 && $currentName !== '' && preg_match('/_VID_\d+/i', $currentName)) {
