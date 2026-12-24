@@ -63,12 +63,15 @@
     </a>
     @endif
 
-    <a href="{{ route($isNocLayout ? 'noc.acs.guide.index' : 'acs.guide.index') }}" class="px-3 py-2 text-sm font-medium border-b-2 shrink-0 {{ request()->routeIs('*.acs.guide.*', 'acs.guide.*') ? ($isNocLayout ? 'noc-border noc-bg noc-text' : 'border-indigo-500 text-indigo-600 dark:text-indigo-400') : ($isNocLayout ? 'border-transparent text-gray-500 hover:text-gray-300 hover:border-gray-600' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 dark:border-transparent dark:text-slate-400 dark:hover:text-slate-300 dark:hover:border-slate-600') }}">
+    @php $guideRoute = $isNocLayout ? 'noc.acs.guide.index' : 'acs.guide.index'; @endphp
+    @if(Route::has($guideRoute))
+    <a href="{{ route($guideRoute) }}" class="px-3 py-2 text-sm font-medium border-b-2 shrink-0 {{ request()->routeIs('*.acs.guide.*', 'acs.guide.*') ? ($isNocLayout ? 'noc-border noc-bg noc-text' : 'border-indigo-500 text-indigo-600 dark:text-indigo-400') : ($isNocLayout ? 'border-transparent text-gray-500 hover:text-gray-300 hover:border-gray-600' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 dark:border-transparent dark:text-slate-400 dark:hover:text-slate-300 dark:hover:border-slate-600') }}">
         <div class="flex items-center gap-1.5">
             <span class="material-symbols-outlined notranslate" style="font-size:18px">help</span>
             Panduan
         </div>
     </a>
+    @endif
   </div>
   
   @if(isset($actions) && trim($actions) !== '')
