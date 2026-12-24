@@ -57,18 +57,18 @@ class AcsParameterMapResolver
             ?? 'InternetGatewayDevice.LANDevice.1.WLANConfiguration';
 
         // SSOT: PPPoE VLAN path & optical RX/TX paths come from VendorCapabilityCatalog.
-        $wanVlanPath = VendorCapabilityCatalog::wanParams($v)['vlan_id_path']
-            ?? 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.X_ZTE-COM_VLANID';
+        // Netral: bila vendor tak punya entri katalog, biarkan kosong agar operator mengisi
+        // path yang benar alih-alih mewarisi leaf vendor lain (mis. ZTE untuk Nokia/VSOL).
+        $wanVlanPath = VendorCapabilityCatalog::wanParams($v)['vlan_id_path'] ?? '';
         $optical = VendorCapabilityCatalog::opticalParams($v);
         $rxPath = $optical['rx_path'] ?? 'VirtualParameters.RXPower';
         $txPath = $optical['tx_path'] ?? 'VirtualParameters.TXPower';
 
         // SSOT: superadmin / web UI account paths come from VendorCapabilityCatalog.
+        // Netral: tanpa entri katalog, biarkan kosong (tidak bias ZTE).
         $account = VendorCapabilityCatalog::accountParams($v);
-        $superadminUserPath = $account['superadmin_user_path']
-            ?? 'InternetGatewayDevice.UserInterface.X_ZTE-COM_WebUserInfo.AdminName';
-        $superadminPassPath = $account['superadmin_pass_path']
-            ?? 'InternetGatewayDevice.UserInterface.Password';
+        $superadminUserPath = $account['superadmin_user_path'] ?? '';
+        $superadminPassPath = $account['superadmin_pass_path'] ?? '';
 
         $paths = match (strtolower($type)) {
             'wifi' => [

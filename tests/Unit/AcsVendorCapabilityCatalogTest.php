@@ -61,7 +61,42 @@ class AcsVendorCapabilityCatalogTest extends TestCase
         $this->assertArrayHasKey('zte', $catalog);
         $this->assertArrayHasKey('huawei', $catalog);
         $this->assertArrayHasKey('fiberhome', $catalog);
+        $this->assertArrayHasKey('vsol', $catalog);
+        $this->assertArrayHasKey('nokia', $catalog);
         $this->assertArrayHasKey('generic_tr181', $catalog);
+    }
+
+    public function test_resolve_vsol_vendor_baseline(): void
+    {
+        // Sebelumnya resolveProfile() mengembalikan null untuk VSOL (tidak ada entri katalog).
+        $profile = VendorCapabilityCatalog::resolveProfile('VSOL', 'V2801D', 'VSOL12345678');
+
+        $this->assertNotNull($profile);
+        $this->assertEquals('vsol', $profile['vendor_key']);
+        $this->assertEquals('VSOL_GENERIC', $profile['matched_model']);
+        $this->assertFalse($profile['matched']);
+        // Baseline konservatif: tidak boleh mewarisi leaf WAN vendor lain (ZTE).
+        $this->assertArrayNotHasKey('vlan_id_path', $profile['wan'] ?? []);
+    }
+
+    public function test_resolve_nokia_vendor_baseline(): void
+    {
+        $profile = VendorCapabilityCatalog::resolveProfile('Nokia', null, 'ALCLB1234567');
+
+        $this->assertNotNull($profile);
+        $this->assertEquals('nokia', $profile['vendor_key']);
+        $this->assertEquals('NOKIA_GENERIC', $profile['matched_model']);
+    }
+
+    public function test_resolve_generic_tr181_uses_tr181_wifi_base_path(): void
+    {
+        // Vendor string eksplisit 'generic_tr181' harus resolvable (kunci katalog langsung).
+        $profile = VendorCapabilityCatalog::resolveProfile('generic_tr181', null, null);
+
+        $this->assertNotNull($profile);
+        $this->assertEquals('generic_tr181', $profile['vendor_key']);
+        $this->assertEquals('TR-181', $profile['data_model']);
+        $this->assertSame('Device.WiFi.SSID', $profile['wifi']['base_path_24']);
     }
 
     public function test_resolve_zte_f660_profile(): void

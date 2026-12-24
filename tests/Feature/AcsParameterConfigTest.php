@@ -318,4 +318,37 @@ class AcsParameterConfigTest extends TestCase
         $this->assertSame(9, ConfigurationProfile::whereIn('type', ['wifi', 'pppoe', 'ont'])->count());
         $this->assertSame(9, AuditLog::where('auditable_type', ConfigurationProfile::class)->where('event', 'created')->count());
     }
+
+    public function test_generic_tr181_wifi_preset_uses_tr181_ssid_base_path(): void
+    {
+        $presets = AcsParameterMapResolver::defaultPresets('wifi', 'generic_tr181');
+
+        $this->assertSame('Device.WiFi.SSID.{i}.SSID', $presets['ssid']['path']);
+    }
+
+    public function test_vendor_without_catalog_entry_does_not_leak_zte_vlan_leaf(): void
+    {
+        // Nokia/VSOL/vendor tak dikenal belum punya leaf VLAN terverifikasi -> path harus
+        // netral (kosong), bukan mewarisi X_ZTE-COM_VLANID milik ZTE.
+        foreach (['nokia', 'vsol', 'unknownvendor'] as $vendor) {
+            $presets = AcsParameterMapResolver::defaultPresets('pppoe', $vendor);
+            $this->assertSame('', $presets['vlan_id']['path'], "Vendor {$vendor} tidak boleh mewarisi leaf VLAN ZTE");
+        }
+    }
+
+    public function test_known_vendors_keep_their_specific_vlan_leaf(): void
+    {
+        $this->assertStringContainsString(
+            'X_ZTE-COM_VLANID',
+            AcsParameterMapResolver::defaultPresets('pppoe', 'zte')['vlan_id']['path']
+        );
+        $this->assertStringContainsString(
+            'X_HW_VLAN',
+            AcsParameterMapResolver::defaultPresets('pppoe', 'huawei')['vlan_id']['path']
+        );
+        $this->assertStringContainsString(
+            'X_FH_WANGponLinkConfig',
+            AcsParameterMapResolver::defaultPresets('pppoe', 'fiberhome')['vlan_id']['path']
+        );
+    }
 }

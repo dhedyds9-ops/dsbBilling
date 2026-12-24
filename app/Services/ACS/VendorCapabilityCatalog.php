@@ -946,6 +946,53 @@ class VendorCapabilityCatalog
             ],
         ],
 
+        'vsol' => [
+            'vendor_name' => 'VSOL',
+            'oui' => ['VSOL'],
+            'models' => [],
+            // Belum ada model terverifikasi; baseline konservatif berbasis TR-098 IGD.
+            // Leaf WAN/optik vendor-spesifik sengaja tidak didefinisikan agar tidak
+            // mewarisi leaf ZTE (lihat AcsParameterMapResolver::defaultPresets).
+            'vendor_default' => [
+                'product_class' => 'VSOL Generic ONT',
+                'data_model' => 'TR-098',
+                'bands' => ['2.4GHz'],
+                'max_ssids_24' => 4,
+                'max_ssids_5' => 0,
+                'lan_ports' => 4,
+                'wifi' => [
+                    'base_path_24' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                    'instances_24' => [1, 2, 3, 4],
+                    'base_path_5' => null,
+                    'instances_5' => [],
+                ],
+                'status' => self::STATUS_DISCOVERED,
+                'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
+            ],
+        ],
+
+        'nokia' => [
+            'vendor_name' => 'Nokia',
+            'oui' => ['ALCL'],
+            'models' => [],
+            'vendor_default' => [
+                'product_class' => 'Nokia Generic ONT',
+                'data_model' => 'TR-098',
+                'bands' => ['2.4GHz'],
+                'max_ssids_24' => 4,
+                'max_ssids_5' => 0,
+                'lan_ports' => 4,
+                'wifi' => [
+                    'base_path_24' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                    'instances_24' => [1, 2, 3, 4],
+                    'base_path_5' => null,
+                    'instances_5' => [],
+                ],
+                'status' => self::STATUS_DISCOVERED,
+                'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
+            ],
+        ],
+
         'generic_tr181' => [
             'vendor_name' => 'Generic TR-181',
             'oui' => [],
@@ -966,6 +1013,11 @@ class VendorCapabilityCatalog
                         'formula' => 'val',
                     ],
                     'wifi' => [
+                        // TR-181: SSID berada pada Device.WiFi.SSID.{i}.SSID.
+                        // base_path_* dipakai AcsParameterMapResolver::defaultPresets
+                        // agar preset WiFi tidak memakai path IGD TR-098 yang salah.
+                        'base_path_24' => 'Device.WiFi.SSID',
+                        'base_path_5' => 'Device.WiFi.SSID',
                         'radio_path' => 'Device.WiFi.Radio',
                         'ssid_path' => 'Device.WiFi.SSID',
                         'ap_path' => 'Device.WiFi.AccessPoint',
@@ -999,6 +1051,15 @@ class VendorCapabilityCatalog
             'oui' => $serialNumber,
         ]);
 
+        // Kunci katalog eksplisit (mis. 'generic_tr181') dihormati bila VendorDetector
+        // tidak mengenali sinyal vendor apa pun, agar preset TR-181 tetap resolvable.
+        if (!isset(self::$catalog[$vendorKey])) {
+            $direct = strtolower(trim((string) $manufacturer));
+            if ($direct !== '' && isset(self::$catalog[$direct])) {
+                $vendorKey = $direct;
+            }
+        }
+
         if ($vendorKey === 'generic' || !isset(self::$catalog[$vendorKey])) {
             return null;
         }
@@ -1017,6 +1078,13 @@ class VendorCapabilityCatalog
         // No exact model match: return a conservative vendor baseline.
         // Never assume a specific model's capabilities (which previously leaked a dual-band / 4-port profile).
         $baseline = self::$catalog[$vendorKey]['vendor_default'] ?? null;
+
+        // Vendor dengan satu model kanonik (mis. generic_tr181) memakai model tersebut
+        // sebagai baseline ketika tidak ada vendor_default eksplisit.
+        if ($baseline === null && count($models) === 1) {
+            $baseline = reset($models);
+        }
+
         if ($baseline) {
             return array_merge($baseline, [
                 'vendor_key' => $vendorKey,
