@@ -393,8 +393,27 @@ class OltPollingService
             $portErrors = [];
             $activePortCount = 0;
 
-            // Hapus ONU dummy akibat respon error SNMP
-            Onu::where("olt_id", $olt->id)->where(function($q) { $q->where("serial_number", "like", "%NOSUCH%")->orWhere("serial_number", "like", "%ERROR%")->orWhereRaw("LENGTH(serial_number) > 25"); })->delete();
+            // Hapus ONU dummy akibat respon error SNMP.
+            // Dilindungi retry deadlock (MySQL 1213 / SQLSTATE 40001): DELETE dengan predikat
+            // serial_number non-sargable (LIKE '%..%' + LENGTH()) memicu next-key lock yang
+            // luas, sehingga rentan bentrok dengan transaksi upsert ONU yang berjalan paralel
+            // (Bus::batch satu job per OLT). Kegagalan pembersihan ini bersifat non-fatal —
+            // tidak boleh menggagalkan keseluruhan sinkronisasi OLT.
+            try {
+                DB::transaction(function () use ($olt) {
+                    Onu::where('olt_id', $olt->id)
+                        ->where(function ($q) {
+                            $q->where('serial_number', 'like', '%NOSUCH%')
+                              ->orWhere('serial_number', 'like', '%ERROR%')
+                              ->orWhereRaw('LENGTH(serial_number) > 25');
+                        })
+                        ->delete();
+                }, 5);
+            } catch (Throwable $e) {
+                Log::warning("OLT Polling {$olt->name}: gagal membersihkan ONU dummy (non-fatal)", [
+                    'error' => $e->getMessage(),
+                ]);
+            }
 
             foreach ($ponPorts as $port) {
                 if (($port['status'] ?? '') === 'up') {
