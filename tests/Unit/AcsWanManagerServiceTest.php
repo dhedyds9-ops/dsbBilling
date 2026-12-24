@@ -537,6 +537,121 @@ class AcsWanManagerServiceTest extends TestCase
         $this->assertStringContainsString('declare("' . $fullPath . '.X_ZTE-COM_VLANID", {value: now}, {value: 200});', $capturedScript);
     }
 
+    /** ZTE F6201B bridge WAN: binding must also be written to the TR-098 Layer2Bridging model. */
+    public function test_update_wan_zte_bridge_writes_layer2bridging_port_enable(): void
+    {
+        $deviceId = '202BC1-F6201B-ZTEGDE9234BRDG';
+        $parentPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1';
+        $fullPath = "{$parentPath}.WANPPPConnection.1";
+
+        ACSDevice::create([
+            'device_id' => $deviceId,
+            'uuid' => $deviceId,
+            'serial_number' => 'ZTEGDE9234BRDG',
+            'manufacturer' => 'ZTE',
+            'product_class' => 'F6201B',
+        ]);
+
+        // Web UI mapping: DEV.BRIDGING.BR1.BRPORT2..13 = LAN1-4 + SSID1-8, BRPORT1 reserved, BRPORT14 WAN uplink.
+        $ports = [];
+        for ($i = 1; $i <= 14; $i++) {
+            $ports[(string) $i] = [
+                'PortName' => ['_value' => "BRPORT{$i}", '_type' => 'xsd:string', '_writable' => true],
+                'PortEnable' => ['_value' => ($i === 1), '_type' => 'xsd:boolean', '_writable' => true],
+            ];
+        }
+
+        $paramsTree = [
+            '_deviceId' => [
+                '_Manufacturer' => 'ZTE',
+                '_ProductClass' => 'F6201B',
+                '_SerialNumber' => 'ZTEGDE9234BRDG',
+            ],
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '1' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'ConnectionType' => ['_value' => 'PPPoE_Bridged', '_type' => 'xsd:string', '_writable' => true],
+                                        'NATEnabled' => ['_value' => false, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'Name' => ['_value' => '1_INTERNET_B_VID_100', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_ZTE-COM_ServiceList' => ['_value' => 'OTHER', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_ZTE-COM_LanInterface' => ['_value' => '', '_type' => 'xsd:string', '_writable' => false],
+                                        'X_ZTE-COM_VLANEnable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'X_ZTE-COM_VLANID' => ['_value' => 100, '_type' => 'xsd:unsignedInt', '_writable' => true],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+                'Layer2Bridging' => [
+                    'Bridge' => [
+                        '1' => [
+                            'BridgeName' => ['_value' => 'BR1', '_type' => 'xsd:string'],
+                            'Port' => $ports,
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('resolveDeviceId')->with($deviceId)->andReturn($deviceId);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+
+        $capturedScript = null;
+        $this->driverMock->shouldReceive('upsertProvision')
+            ->once()
+            ->with("temp_update_wan_{$deviceId}", Mockery::on(function ($s) use (&$capturedScript) {
+                $capturedScript = $s;
+                return is_string($s);
+            }))
+            ->andReturn(true);
+        $this->driverMock->shouldReceive('addProvisionTask')
+            ->once()
+            ->with($deviceId, "temp_update_wan_{$deviceId}")
+            ->andReturn(true);
+        $this->driverMock->shouldReceive('summonDeviceResult')->with($deviceId)->andReturn(['is_online' => true]);
+        $this->driverMock->shouldReceive('refreshObject')->once()->with($deviceId, $parentPath)->andReturn(true);
+
+        $bindString = 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1,'
+            . 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.2,'
+            . 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.3,'
+            . 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.4,'
+            . 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1';
+
+        $res = $this->service->updateWanConnection($deviceId, $fullPath, [
+            'mode' => 'bridge_ppp',
+            'vlan_enabled' => true,
+            'vlan_id' => 100,
+            'service_list' => 'OTHER',
+            'nat_enabled' => false,
+            'custom_binding' => $bindString,
+        ], $this->user->id);
+
+        $this->assertTrue($res['success']);
+        // LAN1-4 -> BRPORT2-5 and SSID1 -> BRPORT6 enabled.
+        foreach ([2, 3, 4, 5, 6] as $p) {
+            $this->assertStringContainsString(
+                'declare("InternetGatewayDevice.Layer2Bridging.Bridge.1.Port.' . $p . '.PortEnable", {value: now}, {value: true});',
+                $capturedScript
+            );
+        }
+        // Unselected Wi-Fi SSID2-8 -> BRPORT7-13 stay disabled.
+        foreach ([7, 13] as $p) {
+            $this->assertStringContainsString(
+                'declare("InternetGatewayDevice.Layer2Bridging.Bridge.1.Port.' . $p . '.PortEnable", {value: now}, {value: false});',
+                $capturedScript
+            );
+        }
+        // Reserved BRPORT1 and the WAN uplink BRPORT14 are never touched.
+        $this->assertStringNotContainsString('Bridge.1.Port.1.PortEnable', $capturedScript);
+        $this->assertStringNotContainsString('Bridge.1.Port.14.PortEnable', $capturedScript);
+    }
+
     public function test_update_wan_recreates_non_tr069_when_vlan_path_is_readonly_and_protects_tr069(): void
     {
         $deviceId = 'FHTT-HG6145D2-FHTT99887766';

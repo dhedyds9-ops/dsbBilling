@@ -1,5 +1,5 @@
-<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-5 border-b {{ $isNocLayout ? 'noc-border noc-bg' : 'border-slate-200 dark:border-slate-700' }}">
-  <div class="flex items-center gap-1 sm:gap-4 py-2 overflow-x-auto whitespace-nowrap">
+<div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 lg:gap-4 mb-5 border-b {{ $isNocLayout ? 'noc-border noc-bg' : 'border-slate-200 dark:border-slate-700' }}">
+  <div class="flex items-center gap-1 sm:gap-4 py-2 overflow-x-auto whitespace-nowrap flex-1 min-w-0">
     @section('page_title', 'GenieACS (TR-069)')
     
     <a href="{{ route($isNocLayout ? 'noc.acs.dashboard' : 'acs.dashboard') }}" class="px-3 py-2 text-sm font-medium border-b-2 shrink-0 {{ request()->routeIs('*.acs.dashboard', 'acs.dashboard') ? ($isNocLayout ? 'noc-border noc-bg noc-text' : 'border-indigo-500 text-indigo-600 dark:text-indigo-400') : ($isNocLayout ? 'border-transparent text-gray-500 hover:text-gray-300 hover:border-gray-600' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 dark:border-transparent dark:text-slate-400 dark:hover:text-slate-300 dark:hover:border-slate-600') }}">
@@ -62,11 +62,18 @@
         </div>
     </a>
     @endif
+
+    <a href="{{ route($isNocLayout ? 'noc.acs.guide.index' : 'acs.guide.index') }}" class="px-3 py-2 text-sm font-medium border-b-2 shrink-0 {{ request()->routeIs('*.acs.guide.*', 'acs.guide.*') ? ($isNocLayout ? 'noc-border noc-bg noc-text' : 'border-indigo-500 text-indigo-600 dark:text-indigo-400') : ($isNocLayout ? 'border-transparent text-gray-500 hover:text-gray-300 hover:border-gray-600' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 dark:border-transparent dark:text-slate-400 dark:hover:text-slate-300 dark:hover:border-slate-600') }}">
+        <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined notranslate" style="font-size:18px">help</span>
+            Panduan
+        </div>
+    </a>
   </div>
   
-  <div class="py-2">
-    @if(isset($actions))
-      {!! $actions !!}
-    @endif
+  @if(isset($actions) && trim($actions) !== '')
+  <div class="pb-2 lg:py-2 shrink-0 flex flex-wrap items-center gap-2 lg:justify-end">
+    {!! $actions !!}
   </div>
+  @endif
 </div>

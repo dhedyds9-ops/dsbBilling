@@ -425,7 +425,7 @@
                                     <textarea wire:model="customBindString" rows="2" placeholder="InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1,..."
                                         class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-[11px] font-mono focus:ring-2 focus:ring-purple-500 bg-slate-50 dark:bg-slate-800/50 dark:text-slate-200 resize-none" {{ $useManualBinding ? '' : 'readonly' }}></textarea>
                                     <p class="text-[10px] text-slate-400 mt-1">
-                                        Gunakan tanda koma (<code>,</code>) untuk memisahkan beberapa interface. Pada tipe <strong>ZTE F670L</strong>, sistem akan otomatis mendaftarkan ke tabel <code>X_ZTE-COM_PortBinding</code>.
+                                        Gunakan tanda koma (<code>,</code>) untuk memisahkan beberapa interface. Untuk <strong>ZTE F6201B</strong>, sistem otomatis mengaktifkan port pada tabel <code>Layer2Bridging.*</code> (Bridge Port); model ZTE lain yang mendukung tetap memakai <code>X_ZTE-COM_PortBinding</code>.
                                     </p>
                                 </div>
                             </div>

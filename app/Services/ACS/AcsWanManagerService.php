@@ -580,9 +580,10 @@ JS;
         string $fullPath,
         array $parameters,
         array $xsdTypeOverrides,
-        string $bindString
+        string $bindString,
+        array $params = []
     ): array {
-        $script = $this->buildZteWanProvisionScript($parameters, $xsdTypeOverrides, $fullPath, $bindString);
+        $script = $this->buildZteWanProvisionScript($parameters, $xsdTypeOverrides, $fullPath, $bindString, $params);
         $cleanUuid = preg_replace('/[^a-zA-Z0-9_-]/', '_', $realDeviceId);
         $provName = 'temp_update_wan_' . $cleanUuid;
         $this->driver->upsertProvision($provName, $script);
@@ -610,7 +611,8 @@ JS;
         array $parameters,
         array $xsdTypeOverrides,
         string $fullPath,
-        string $bindString
+        string $bindString,
+        array $params = []
     ): string {
         $lines = [];
         foreach ($parameters as $path => $value) {
@@ -658,7 +660,177 @@ if ("{$escapedBind}" !== "") {
 JS;
         }
 
-        return "const now = Date.now();\n{$body}\n{$bindBlock}";
+        $l2bBlock = $this->buildLayer2BridgingProvisionBlock($params, $bindString);
+
+        return "const now = Date.now();\n{$body}\n{$bindBlock}{$l2bBlock}";
+    }
+
+    /**
+     * Render Layer2Bridging PortEnable declarations for the ZTE bridge WAN (see
+     * buildLayer2BridgingWrites()). Returns an empty string when the device does not expose the
+     * standard TR-098 Layer2Bridging bridge tables.
+     */
+    private function buildLayer2BridgingProvisionBlock(array $params, string $bindString): string
+    {
+        $writes = $this->buildLayer2BridgingWrites($params, $bindString);
+        if (empty($writes)) {
+            return '';
+        }
+
+        $lines = [
+            '',
+            '',
+            '// ZTE F6201B (V9.3.x) realises physical port binding via the standard TR-098',
+            '// InternetGatewayDevice.Layer2Bridging model (web UI: DEV.BRIDGING.BR1.BRPORT{n}), not via',
+            '// X_ZTE-COM_PortBinding. Toggle the bridge port membership that matches the selection.',
+        ];
+        foreach ($writes as $path => $enable) {
+            $lines[] = 'declare(' . json_encode((string) $path) . ', {value: now}, {value: ' . ($enable ? 'true' : 'false') . '});';
+        }
+
+        return "\n" . implode("\n", $lines);
+    }
+
+    /**
+     * Build explicit InternetGatewayDevice.Layer2Bridging.Bridge.{b}.Port.{p}.PortEnable writes for
+     * a ZTE bridge WAN. ZTE F6201B firmware honours the standard TR-098 Layer2Bridging model while
+     * ignoring the legacy X_ZTE-COM_PortBinding table. Only ports that already exist in the device
+     * tree are touched, and the target bridge is picked conservatively (single bridge containing the
+     * mapped ports, or the one that also carries the WAN uplink port).
+     *
+     * @param array<string, mixed> $params Full device parameter tree.
+     * @return array<string, bool> Map of PortEnable path => enable flag.
+     */
+    private function buildLayer2BridgingWrites(array $params, string $bindString): array
+    {
+        $selection = $this->parseBindSelection($bindString);
+        if (empty($selection['lan']) && empty($selection['wlan'])) {
+            return [];
+        }
+
+        $bridges = $params['InternetGatewayDevice']['Layer2Bridging']['Bridge'] ?? null;
+        if (!is_array($bridges)) {
+            return [];
+        }
+
+        $found = [];
+        foreach ($bridges as $bIdx => $bNode) {
+            if (!is_numeric($bIdx) || !is_array($bNode)) {
+                continue;
+            }
+            $ports = $bNode['Port'] ?? null;
+            if (!is_array($ports)) {
+                continue;
+            }
+
+            $entry = ['ports' => [], 'uplink' => false, 'mapped' => 0];
+            foreach ($ports as $pIdx => $pNode) {
+                if (!is_numeric($pIdx) || !is_array($pNode)) {
+                    continue;
+                }
+                $nameRaw = $pNode['PortName']['_value'] ?? ($pNode['PortName'] ?? '');
+                $target = $this->mapBridgePortName(is_string($nameRaw) ? $nameRaw : '');
+                $entry['ports']["InternetGatewayDevice.Layer2Bridging.Bridge.{$bIdx}.Port.{$pIdx}"] = $target;
+                if ($target === null) {
+                    $entry['uplink'] = true;
+                } else {
+                    $entry['mapped']++;
+                }
+            }
+
+            if (!empty($entry['ports'])) {
+                $found[$bIdx] = $entry;
+            }
+        }
+
+        $candidates = array_filter($found, fn ($b) => $b['mapped'] > 0);
+        if (count($candidates) !== 1) {
+            $withUplink = array_filter($candidates, fn ($b) => $b['uplink']);
+            if (count($withUplink) !== 1) {
+                return [];
+            }
+            $candidates = $withUplink;
+        }
+
+        $writes = [];
+        foreach ($candidates as $entry) {
+            foreach ($entry['ports'] as $path => $target) {
+                if ($target === null) {
+                    continue;
+                }
+                [$kind, $num] = $target;
+                $writes["{$path}.PortEnable"] = in_array($num, $selection[$kind], true);
+            }
+        }
+
+        return $writes;
+    }
+
+    /**
+     * Map a TR-098 Layer2Bridging port name to a logical LAN/WLAN target. Handles ZTE positional
+     * BRPORT names (from the F6201B web UI: LAN1-4 => BRPORT2-5, SSID1-8 => BRPORT6-13) as well as
+     * plain LAN{n} / ETH{n} / SSID{n} / WLAN{n} / WIFI{n} names.
+     *
+     * @return array{0: string, 1: int}|null [kind, index] or null for the WAN uplink / reserved ports.
+     */
+    private function mapBridgePortName(string $name): ?array
+    {
+        $norm = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $name) ?? '');
+        if ($norm === '') {
+            return null;
+        }
+
+        if (preg_match('/^(?:LAN|ETH)(\d+)$/', $norm, $m)) {
+            return ['lan', (int) $m[1]];
+        }
+        if (preg_match('/^(?:SSID|WLAN|WIFI)(\d+)$/', $norm, $m)) {
+            return ['wlan', (int) $m[1]];
+        }
+        if (preg_match('/^BRPORT(\d+)$/', $norm, $m)) {
+            $key = (int) $m[1];
+            if ($key >= 2 && $key <= 5) {
+                return ['lan', $key - 1];
+            }
+            if ($key >= 6 && $key <= 13) {
+                return ['wlan', $key - 5];
+            }
+            return null; // BRPORT1 (reserved) / BRPORT14 (WAN uplink)
+        }
+
+        return null;
+    }
+
+    /**
+     * Parse a binding string (interface paths from buildBindString(), or short names from a custom
+     * binding) into the selected LAN and Wi-Fi indexes.
+     *
+     * @return array{lan: int[], wlan: int[]}
+     */
+    private function parseBindSelection(string $bindString): array
+    {
+        $lan = [];
+        $wlan = [];
+
+        foreach (preg_split('/[,\s]+/', trim($bindString)) ?: [] as $token) {
+            $token = trim($token);
+            if ($token === '') {
+                continue;
+            }
+            if (preg_match('/(?:LANEthernetInterfaceConfig|Ethernet\.Interface)\.(\d+)/i', $token, $m)) {
+                $lan[] = (int) $m[1];
+            } elseif (preg_match('/WLANConfiguration\.(\d+)/i', $token, $m)) {
+                $wlan[] = (int) $m[1];
+            } elseif (preg_match('/^LAN(\d+)$/i', $token, $m)) {
+                $lan[] = (int) $m[1];
+            } elseif (preg_match('/^(?:SSID|WLAN)(\d+)$/i', $token, $m)) {
+                $wlan[] = (int) $m[1];
+            }
+        }
+
+        return [
+            'lan' => array_values(array_unique($lan)),
+            'wlan' => array_values(array_unique($wlan)),
+        ];
     }
 
     /**
@@ -777,6 +949,15 @@ JS;
         // Port Binding string construction
         $bindString = $this->buildBindString($data);
         $escapedBind = addslashes($bindString);
+
+        // ZTE F6201B realises physical port binding via the standard TR-098 Layer2Bridging model,
+        // not via the legacy X_ZTE-COM_PortBinding table (see buildLayer2BridgingWrites()).
+        $l2bScript = '';
+        if ($isZte && $bindString !== '') {
+            foreach ($this->buildLayer2BridgingWrites($params, $bindString) as $l2bPath => $l2bEnable) {
+                $l2bScript .= "\ndeclare(" . json_encode((string) $l2bPath) . ", {value: now}, {value: " . ($l2bEnable ? 'true' : 'false') . "});";
+            }
+        }
 
         $credScript = '';
         if ($mode === 'pppoe_route') {
@@ -1056,6 +1237,7 @@ if ("{$escapedBind}" !== "") {
         declare(bindPath + ".WANInterface", {value: now}, {value: pppPath});
         declare(bindPath + ".LANInterface", {value: now}, {value: "{$escapedBind}"});
     }
+{$l2bScript}
 }
 
 {$credScript}
@@ -1751,7 +1933,7 @@ JS;
                 }
 
                 if ($useZteProvision) {
-                    return $this->dispatchZteWanViaProvision($realDeviceId, $fullPath, $parameters, $xsdTypeOverrides, $bindString);
+                    return $this->dispatchZteWanViaProvision($realDeviceId, $fullPath, $parameters, $xsdTypeOverrides, $bindString, $params);
                 }
 
                 try {

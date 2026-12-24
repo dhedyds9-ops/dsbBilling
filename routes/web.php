@@ -221,6 +221,7 @@ Route::middleware(['auth'])->group(function () use ($cs) {
         Route::get('/devices/{id}', \App\Livewire\ACS\Device\Show::class)->name('devices.show');
         Route::get('/tasks', \App\Livewire\ACS\Task\Index::class)->name('tasks.index');
         Route::get('/alarms', \App\Livewire\ACS\Alarm\Index::class)->name('alarms.index');
+        Route::get('/panduan', \App\Livewire\ACS\Guide\Index::class)->name('guide.index');
 
         // Pengaturan Sistem, Parameter Config & Firmware ACS dibatasi untuk Administrator & Manager
         Route::middleware(['role:administrator,manager'])->group(function () {
@@ -541,6 +542,7 @@ Route::middleware(['auth'])->group(function () use ($cs) {
                     Route::get('/devices/{id}', \App\Livewire\ACS\Device\Show::class)->name('devices.show');
                     Route::get('/tasks', \App\Livewire\ACS\Task\Index::class)->name('tasks.index');
                     Route::get('/alarms', \App\Livewire\ACS\Alarm\Index::class)->name('alarms.index');
+                    Route::get('/panduan', \App\Livewire\ACS\Guide\Index::class)->name('guide.index');
                     Route::middleware(['role:administrator,manager'])->group(function () {
                         Route::get('/firmware', \App\Livewire\ACS\Firmware\Index::class)->name('firmware.index');
                         Route::get('/firmware/create', \App\Livewire\ACS\Firmware\Create::class)->name('firmware.create');
