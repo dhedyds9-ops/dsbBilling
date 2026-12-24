@@ -136,6 +136,18 @@ class MonitoringService
                 $seenUuids = [];
                 $seenSerials = [];
 
+                // Preload perangkat lokal sekali agar tidak ada SELECT per device NBI (hindari N+1).
+                $localByUuid = [];
+                $localBySerial = [];
+                foreach (ACSDevice::withoutGlobalScopes()->get(['id', 'uuid', 'serial_number', 'onu_id', 'status', 'last_inform', 'last_contact', 'ip_address', 'connection_request_url']) as $localRow) {
+                    if (!empty($localRow->uuid)) {
+                        $localByUuid[$localRow->uuid] = $localRow;
+                    }
+                    if (!empty($localRow->serial_number)) {
+                        $localBySerial[strtoupper(trim((string) $localRow->serial_number))] = $localRow;
+                    }
+                }
+
                 foreach ($devices as $d) {
                     $uuid = $d['_id'] ?? null;
                     if (!$uuid) {
@@ -177,16 +189,15 @@ class MonitoringService
                         && $elapsedSeconds <= $onlineThreshold;
 
                     try {
-                        $records = ACSDevice::withoutGlobalScopes()
-                            ->where(function ($q) use ($uuid, $snClean) {
-                                $q->where('uuid', $uuid);
-                                if ($snClean !== '') {
-                                    $q->orWhereRaw('UPPER(serial_number) = ?', [$snClean]);
-                                }
-                            })
-                            ->get(['id', 'uuid', 'serial_number', 'onu_id', 'status', 'last_inform', 'last_contact', 'ip_address', 'connection_request_url']);
+                        $matches = [];
+                        if (isset($localByUuid[$uuid])) {
+                            $matches[$localByUuid[$uuid]->id] = $localByUuid[$uuid];
+                        }
+                        if ($snClean !== '' && isset($localBySerial[$snClean])) {
+                            $matches[$localBySerial[$snClean]->id] = $localBySerial[$snClean];
+                        }
 
-                        foreach ($records as $rec) {
+                        foreach ($matches as $rec) {
                             $updateData = [];
                             if ($lastInform !== null) {
                                 $updateData['last_inform'] = $lastInform;

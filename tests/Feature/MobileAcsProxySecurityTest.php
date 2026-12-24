@@ -349,6 +349,11 @@ class MobileAcsProxySecurityTest extends TestCase
      */
     public function test_reseller_a_without_wan_permission_is_rejected(): void
     {
+        // PermissionResolver mengevaluasi STRICT begitu user punya direct permissions.
+        // Beri permission WIFI (bukan WAN) agar reseller ini benar-benar tidak memiliki
+        // 'onu.configure.wan' (tanpa mengaktifkan fallback defaultResellerPermissions()).
+        $this->grantPermission($this->resellerA, UserPermission::OnuConfigureWifi->value);
+
         $token = $this->resellerA->createToken('test-token')->plainTextToken;
 
         $response = $this->withHeader('Authorization', "Bearer {$token}")
@@ -509,6 +514,8 @@ class MobileAcsProxySecurityTest extends TestCase
         $token = $this->technicianBranch1->createToken('test-token')->plainTextToken;
 
         $driverMock = Mockery::mock(GenieACSDriver::class);
+        $driverMock->shouldReceive('resolveDeviceId')->andReturn('ZTEGCRESELLER_A');
+        $driverMock->shouldReceive('getDeviceParameters')->with('ZTEGCRESELLER_A')->andReturn(['_id' => 'ZTEGCRESELLER_A']);
         $driverMock->shouldReceive('rebootDevice')
             ->once()
             ->with('ZTEGCRESELLER_A')

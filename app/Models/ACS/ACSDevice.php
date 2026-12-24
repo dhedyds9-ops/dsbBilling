@@ -187,7 +187,50 @@ class ACSDevice extends Model
         );
     }
 
+    /**
+     * Memo per-instans untuk accessor resolved_* agar tidak query berulang
+     * dalam satu request/render (accessor ini dipakai beberapa kali per baris tabel).
+     */
+    protected array $acsResolvedMemo = [];
+
+    /**
+     * Invalidasi memo resolved_* saat atribut/relasi perangkat berubah
+     * (mis. setelah refresh(), update(), atau eager-load relasi).
+     */
+    public function setRawAttributes(array $attributes, $sync = false)
+    {
+        $this->acsResolvedMemo = [];
+        return parent::setRawAttributes($attributes, $sync);
+    }
+
+    public function setAttribute($key, $value)
+    {
+        $this->acsResolvedMemo = [];
+        return parent::setAttribute($key, $value);
+    }
+
+    public function setRelation($relation, $value)
+    {
+        $this->acsResolvedMemo = [];
+        return parent::setRelation($relation, $value);
+    }
+
+    public function unsetRelation($relation)
+    {
+        $this->acsResolvedMemo = [];
+        return parent::unsetRelation($relation);
+    }
+
     public function getResolvedCustomerAttribute()
+    {
+        if (array_key_exists('customer', $this->acsResolvedMemo)) {
+            return $this->acsResolvedMemo['customer'];
+        }
+
+        return $this->acsResolvedMemo['customer'] = $this->computeResolvedCustomer();
+    }
+
+    protected function computeResolvedCustomer()
     {
         $user = auth()->user();
         $isReseller = $user && $user->hasRole('reseller');
@@ -246,6 +289,15 @@ class ACSDevice extends Model
 
     public function getResolvedOltAttribute(): ?Olt
     {
+        if (array_key_exists('olt', $this->acsResolvedMemo)) {
+            return $this->acsResolvedMemo['olt'];
+        }
+
+        return $this->acsResolvedMemo['olt'] = $this->computeResolvedOlt();
+    }
+
+    protected function computeResolvedOlt(): ?Olt
+    {
         if ($this->relationLoaded('olt') && $this->olt) {
             return $this->olt;
         }
@@ -257,6 +309,15 @@ class ACSDevice extends Model
     }
 
     public function getResolvedOnuAttribute(): ?Onu
+    {
+        if (array_key_exists('onu', $this->acsResolvedMemo)) {
+            return $this->acsResolvedMemo['onu'];
+        }
+
+        return $this->acsResolvedMemo['onu'] = $this->computeResolvedOnu();
+    }
+
+    protected function computeResolvedOnu(): ?Onu
     {
         if ($this->relationLoaded('onu') && $this->onu) {
             return $this->onu;

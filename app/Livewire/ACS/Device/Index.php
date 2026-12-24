@@ -24,11 +24,12 @@ class Index extends BaseACSComponent
     }
 
     /**
-     * Polling ringan untuk memperbarui status online/offline langsung dari GenieACS tanpa reload halaman
+     * Polling ringan untuk memperbarui status online/offline langsung dari GenieACS tanpa reload halaman.
+     * Sengaja memakai cache (bukan force) agar tidak memblok request NBI setiap 20 detik.
      */
     public function pollLiveStatus(): void
     {
-        app(\App\Services\ACS\MonitoringService::class)->syncLiveDeviceStatuses(force: true);
+        app(\App\Services\ACS\MonitoringService::class)->syncLiveDeviceStatuses(force: false, cacheSeconds: 60);
     }
 
     public function delete($id)

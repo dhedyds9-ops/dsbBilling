@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CRM\Customer;
+use App\Models\Customer\CustomerService;
 use App\Models\ISP\Onu;
 use App\Models\ISP\ServiceProfile;
 use App\Models\Master\Branch;
@@ -105,8 +106,6 @@ class MobileResellerIntegrationTest extends TestCase
 
     public function test_reseller_can_view_own_onus(): void
     {
-        Sanctum::actingAs($this->reseller, ['*']);
-
         Onu::create([
             'serial_number' => 'ZTEG11223344',
             'mac_address' => 'AA:BB:CC:11:22:33',
@@ -116,7 +115,7 @@ class MobileResellerIntegrationTest extends TestCase
             'created_by' => $this->reseller->id,
         ]);
 
-        Onu::create([
+        $otherOnu = Onu::create([
             'serial_number' => 'ZTEG99887766',
             'mac_address' => 'AA:BB:CC:99:88:77',
             'name' => 'ONT Reseller Lain',
@@ -124,6 +123,25 @@ class MobileResellerIntegrationTest extends TestCase
             'status' => 'active',
             'created_by' => $this->otherReseller->id,
         ]);
+
+        // Kebijakan: perangkat yang belum terikat pelanggan boleh dilihat reseller mana saja.
+        // Agar ONU reseller lain benar-benar terisolasi, ia harus TERIKAT ke pelanggan reseller tsb.
+        // PENTING: binding dibuat SEBELUM Sanctum::actingAs agar hook HasResellerScope::creating
+        // (yang memaksa reseller_id ke user yang login) tidak menimpa kepemilikan fixture ini.
+        $otherCustomer = Customer::create([
+            'name' => 'Pelanggan Reseller Lain',
+            'code' => 'CUST-RES-OTHER',
+            'phone' => '080011223344',
+            'reseller_id' => $this->otherReseller->id,
+            'status' => 'active',
+        ]);
+        CustomerService::create([
+            'customer_id' => $otherCustomer->id,
+            'onu_id' => $otherOnu->id,
+            'reseller_id' => $this->otherReseller->id,
+        ]);
+
+        Sanctum::actingAs($this->reseller, ['*']);
 
         $response = $this->getJson('/api/mobile/network/devices');
 

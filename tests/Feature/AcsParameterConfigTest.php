@@ -68,8 +68,10 @@ class AcsParameterConfigTest extends TestCase
         $this->actingAs($admin)->get(route('acs.parameter-config.index'))->assertStatus(200);
         $this->actingAs($admin)->get(route('acs.parameter-config.create'))->assertStatus(200);
 
-        $this->actingAs($kasir)->get(route('acs.parameter-config.index'))->assertStatus(403);
-        $this->actingAs($kasir)->get(route('acs.parameter-config.create'))->assertStatus(403);
+        // Non-privileged staff dialihkan oleh RoleMiddleware (302) atau ditolak (403) —
+        // keduanya menandakan akses tidak diberikan.
+        $this->assertTrue(in_array($this->actingAs($kasir)->get(route('acs.parameter-config.index'))->status(), [302, 403], true));
+        $this->assertTrue(in_array($this->actingAs($kasir)->get(route('acs.parameter-config.create'))->status(), [302, 403], true));
 
         // NOC non-admin/non-manager cannot access settings, firmware, or parameter-config on noc.acs.*
         $this->assertTrue(in_array($this->actingAs($nocOp)->get(route('noc.acs.parameter-config.index'))->status(), [302, 403], true));

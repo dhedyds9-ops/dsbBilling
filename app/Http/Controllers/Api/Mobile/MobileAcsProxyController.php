@@ -119,12 +119,13 @@ class MobileAcsProxyController extends Controller
         }
 
         if (!$hasPerm && ($user->isReseller() || $user->hasRole('reseller'))) {
-            // Paritas dengan Web Portal Reseller (AcsDevice/Show: saveWifi tanpa gate permission;
-            // operate hanya pada perangkat ter-scope). Gate ownership/branch/tenant di bawah
-            // (Layer C) yang menjadi batas keamanan sesungguhnya — bukan daftar permission ini.
-            // Tanpa wifi/wan di sini, Reseller berhasil di Web namun selalu 403 di Android.
-            // 'tag' (tunggal) & 'tags' (jamak) keduanya dipakai oleh call-site (addTag/removeTag).
-            if (in_array($operation, ['summon', 'read', 'ping', 'tasks.view', 'reboot', 'delete', 'tag', 'tags', 'wifi', 'wifi.update', 'wan', 'wan.update'], true)) {
+            // Paritas dengan Web Portal Reseller (AcsDevice/Show): operasi wifi/wan di Web
+            // WAJIB memiliki permission 'onu.configure.wifi' / 'onu.configure.wan'.
+            // Reseller memilikinya lewat defaultResellerPermissions(), sehingga tetap lolos
+            // via loop permission di atas. Bila permission dicabut, Android & Web sama-sama
+            // menolak (403). Batas keamanan tambahan tetap pada ownership/branch (Layer C).
+            // 'tag' (tunggal) & 'tags' (jamak) keduanya dipakai call-site (addTag/removeTag).
+            if (in_array($operation, ['summon', 'read', 'ping', 'tasks.view', 'reboot', 'delete', 'tag', 'tags'], true)) {
                 $hasPerm = true;
             }
         }

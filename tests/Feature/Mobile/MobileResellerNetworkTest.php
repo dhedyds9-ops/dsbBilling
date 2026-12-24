@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Mobile;
 
+use App\Models\CRM\Customer;
+use App\Models\Customer\CustomerService;
 use App\Models\ISP\Olt;
 use App\Models\ISP\Onu;
 use App\Models\ISP\PonPort;
@@ -107,6 +109,27 @@ class MobileResellerNetworkTest extends TestCase
         ]);
     }
 
+    /**
+     * Kebijakan: perangkat yang belum terikat pelanggan boleh dilihat reseller mana saja.
+     * Agar ONU milik pengguna lain benar-benar tersaring, ia harus TERIKAT ke pelanggan tsb.
+     */
+    private function bindOnuToOtherReseller(Onu $onu): void
+    {
+        $customer = Customer::create([
+            'name' => 'Pelanggan Mitra Lain',
+            'code' => 'CUST-OTHER-' . $onu->id,
+            'phone' => '080011223344',
+            'reseller_id' => $this->otherUser->id,
+            'status' => 'active',
+        ]);
+
+        CustomerService::create([
+            'customer_id' => $customer->id,
+            'onu_id' => $onu->id,
+            'reseller_id' => $this->otherUser->id,
+        ]);
+    }
+
     public function test_reseller_can_list_only_scoped_olts(): void
     {
         Sanctum::actingAs($this->resellerUser);
@@ -145,6 +168,11 @@ class MobileResellerNetworkTest extends TestCase
 
     public function test_reseller_devices_query_filters_by_ownership(): void
     {
+        // ONU milik pengguna lain TERIKAT ke pelanggannya → harus tersaring dari daftar.
+        // Binding dibuat SEBELUM Sanctum::actingAs agar hook HasResellerScope::creating
+        // tidak menimpa reseller_id fixture ke reseller yang login.
+        $this->bindOnuToOtherReseller($this->otherOnu);
+
         Sanctum::actingAs($this->resellerUser);
 
         $response = $this->getJson('/api/mobile/network/devices');
@@ -157,6 +185,10 @@ class MobileResellerNetworkTest extends TestCase
 
     public function test_reseller_diagnostics_allowed_for_own_onu_and_denied_for_other(): void
     {
+        // ONU pengguna lain TERIKAT ke pelanggannya → akses diagnostik harus ditolak.
+        // Binding dibuat SEBELUM Sanctum::actingAs (lihat test di atas).
+        $this->bindOnuToOtherReseller($this->otherOnu);
+
         Sanctum::actingAs($this->resellerUser);
 
         // Own ONU
