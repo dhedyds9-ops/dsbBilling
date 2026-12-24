@@ -567,6 +567,118 @@ JS;
     }
 
     /**
+     * Persist ZTE TR-098 WAN edits through a GenieACS provision (declare) instead of the
+     * all-or-nothing setParameterValues RPC. This mirrors the server-side recipe: each leaf is
+     * declared idempotently (retried on every Inform, tolerant of individual rejections) and the
+     * authoritative InternetGatewayDevice.X_ZTE-COM_PortBinding.{n} row is created when missing.
+     *
+     * @param array<string, mixed> $parameters Typed leaf writes already filtered for writability.
+     * @param array<string, string> $xsdTypeOverrides Map of path => xsd type for literal rendering.
+     */
+    private function dispatchZteWanViaProvision(
+        string $realDeviceId,
+        string $fullPath,
+        array $parameters,
+        array $xsdTypeOverrides,
+        string $bindString
+    ): array {
+        $script = $this->buildZteWanProvisionScript($parameters, $xsdTypeOverrides, $fullPath, $bindString);
+        $cleanUuid = preg_replace('/[^a-zA-Z0-9_-]/', '_', $realDeviceId);
+        $provName = 'temp_update_wan_' . $cleanUuid;
+        $this->driver->upsertProvision($provName, $script);
+        $dispatched = $this->driver->addProvisionTask($realDeviceId, $provName);
+
+        try {
+            $this->driver->summonDeviceResult($realDeviceId);
+        } catch (\Throwable) {}
+
+        $err = $dispatched ? null : (method_exists($this->driver, 'getLastError') ? $this->driver->getLastError() : null);
+
+        return [
+            'success' => (bool) $dispatched,
+            'message' => $dispatched
+                ? 'Perubahan WAN dikirim via Provision GenieACS (tahan reject parsial).'
+                : ('Gagal mengirim perubahan WAN ke GenieACS' . ($err ? ': ' . $err : '.')),
+        ];
+    }
+
+    /**
+     * Build the GenieACS provision script that declares each writable WAN leaf and reconciles the
+     * ZTE global port-binding table (auto-creating a row when the WAN has no binding entry yet).
+     */
+    private function buildZteWanProvisionScript(
+        array $parameters,
+        array $xsdTypeOverrides,
+        string $fullPath,
+        string $bindString
+    ): string {
+        $lines = [];
+        foreach ($parameters as $path => $value) {
+            // The global port binding table is reconciled separately below so a missing row can be created.
+            if (str_contains($path, 'X_ZTE-COM_PortBinding.')) {
+                continue;
+            }
+            $literal = $this->renderJsLiteral($value, $xsdTypeOverrides[$path] ?? null);
+            $lines[] = 'declare(' . json_encode((string) $path) . ', {value: now}, {value: ' . $literal . '});';
+        }
+
+        $body = implode("\n", $lines);
+
+        $bindBlock = '';
+        if ($bindString !== '') {
+            $escapedBind = addslashes($bindString);
+            $escapedWanPath = addslashes($fullPath);
+            $bindBlock = <<<JS
+
+
+// Port binding is authoritative in InternetGatewayDevice.X_ZTE-COM_PortBinding.{n}
+// (WANInterface -> LANInterface). Reuse the existing row for this WAN, or create a new one.
+if ("{$escapedBind}" !== "") {
+    let bindings = declare("InternetGatewayDevice.X_ZTE-COM_PortBinding.*", {path: 1});
+    let target = null;
+    let maxIdx = 0;
+    for (let b of bindings) {
+        let idx = parseInt(b.path.split(".").pop());
+        if (!isNaN(idx) && idx > maxIdx) {
+            maxIdx = idx;
+        }
+        let wanDecl = declare(b.path + ".WANInterface", {value: 1});
+        let wanVal = (wanDecl && wanDecl.value !== undefined) ? wanDecl.value[0] : "";
+        if (target === null && wanVal === "{$escapedWanPath}") {
+            target = b.path;
+        }
+    }
+    if (target === null) {
+        target = "InternetGatewayDevice.X_ZTE-COM_PortBinding." + (maxIdx + 1);
+    }
+    declare(target, {path: 1}, {path: 1});
+    declare(target + ".WANInterface", {value: now}, {value: "{$escapedWanPath}"});
+    declare(target + ".LANInterface", {value: now}, {value: "{$escapedBind}"});
+}
+JS;
+        }
+
+        return "const now = Date.now();\n{$body}\n{$bindBlock}";
+    }
+
+    /**
+     * Render a PHP scalar as a JavaScript literal for GenieACS provision scripts.
+     */
+    private function renderJsLiteral(mixed $value, ?string $xsdType): string
+    {
+        if ($xsdType === 'xsd:boolean' || is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+        if (is_int($value) || is_float($value)) {
+            return (string) $value;
+        }
+
+        $json = json_encode((string) $value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        return $json === false ? '""' : $json;
+    }
+
+    /**
      * Retrieve all configured WAN connections and port bindings on the ONT.
      */
     public function getWanConnections(string $deviceId): array
@@ -1598,6 +1710,14 @@ JS;
 
         $shouldRecreateDirect = !$isTr069 && !$isTr181 && (($forceRecreate) || ($vlanLockedReadOnly && $vlanChanged && $recreateIfLocked));
 
+        // ZTE firmware treats SetParameterValues as all-or-nothing: a single rejected leaf
+        // (e.g. a read-only inline binding leaf or a stale port-binding row) rolls back the whole
+        // batch, so VLAN / service-list / port binding silently fail to persist. Route ZTE TR-098
+        // WAN edits through a GenieACS provision (declare) — idempotent, retried on every Inform,
+        // and able to auto-create the authoritative X_ZTE-COM_PortBinding.{n} row — mirroring the
+        // server-side recipe that is known to work on F6201B.
+        $useZteProvision = $isZte && !$isTr181 && !$isTr069 && !$shouldRecreateDirect;
+
         $result = $this->getVerificationEngine()->executeWithVerification(
             deviceId: $realDeviceId,
             taskType: 'wan_update',
@@ -1613,6 +1733,8 @@ JS;
                 $xsdTypeOverrides,
                 $writtenVlanPaths,
                 $shouldRecreateDirect,
+                $useZteProvision,
+                $bindString,
                 $vlanChanged,
                 $isTr069,
                 $isTr181,
@@ -1626,6 +1748,10 @@ JS;
                             ? 'Task buat ulang slot WAN dengan VLAN baru berhasil dikirim via Provision GenieACS.'
                             : 'Gagal mengirim task buat ulang WAN ke GenieACS.',
                     ];
+                }
+
+                if ($useZteProvision) {
+                    return $this->dispatchZteWanViaProvision($realDeviceId, $fullPath, $parameters, $xsdTypeOverrides, $bindString);
                 }
 
                 try {
@@ -1673,6 +1799,7 @@ JS;
         // Stage 4: If Connection Request returned HTTP 200 synchronously yet ONT silently ignored the VLAN edit
         if (
             !$shouldRecreateDirect
+            && !$useZteProvision
             && ($result['status'] ?? null) === AcsVerificationEngine::STATUS_PENDING_VERIFY
             && !empty($result['mismatches'])
             && $vlanChanged

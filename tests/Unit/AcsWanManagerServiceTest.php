@@ -318,22 +318,19 @@ class AcsWanManagerServiceTest extends TestCase
         $this->driverMock->shouldReceive('resolveDeviceId')->with($deviceId)->andReturn($deviceId);
         $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
 
-        $capturedParams = null;
-        $capturedOverrides = null;
-        $this->driverMock->shouldReceive('setParameterValues')
+        $capturedScript = null;
+        $this->driverMock->shouldReceive('upsertProvision')
             ->once()
-            ->with(
-                $deviceId,
-                Mockery::on(function ($p) use (&$capturedParams) {
-                    $capturedParams = $p;
-                    return true;
-                }),
-                Mockery::on(function ($o) use (&$capturedOverrides) {
-                    $capturedOverrides = $o;
-                    return true;
-                })
-            )
+            ->with("temp_update_wan_{$deviceId}", Mockery::on(function ($s) use (&$capturedScript) {
+                $capturedScript = $s;
+                return is_string($s);
+            }))
             ->andReturn(true);
+        $this->driverMock->shouldReceive('addProvisionTask')
+            ->once()
+            ->with($deviceId, "temp_update_wan_{$deviceId}")
+            ->andReturn(true);
+        $this->driverMock->shouldReceive('summonDeviceResult')->with($deviceId)->andReturn(['is_online' => true]);
 
         $this->driverMock->shouldReceive('refreshObject')
             ->once()
@@ -352,13 +349,14 @@ class AcsWanManagerServiceTest extends TestCase
         ], $this->user->id);
 
         $this->assertTrue($res['success']);
-        $this->assertSame(250, $capturedParams["{$fullPath}.X_ZTE-COM_VLANID"]);
-        $this->assertSame(true, $capturedParams["{$fullPath}.X_ZTE-COM_VLANEnable"]);
-        $this->assertSame('xsd:boolean', $capturedOverrides["{$fullPath}.X_ZTE-COM_VLANEnable"]);
-        $this->assertSame('1_INTERNET_R_VID_250', $capturedParams["{$fullPath}.Name"]);
-        $this->assertArrayHasKey("{$fullPath}.X_ZTE-COM_LanInterface", $capturedParams);
-        $this->assertArrayNotHasKey("{$fullPath}.X_ZTE-COM_PortBind", $capturedParams);
-        $this->assertArrayNotHasKey("{$parentPath}.X_ZTE-COM_VLANID", $capturedParams);
+        // ZTE edits are dispatched via a GenieACS provision (declare): a single rejected leaf can no
+        // longer roll back the whole atomic setParameterValues batch (VLAN + service + binding).
+        $this->assertStringContainsString('declare("' . $fullPath . '.X_ZTE-COM_VLANID", {value: now}, {value: 250});', $capturedScript);
+        $this->assertStringContainsString('declare("' . $fullPath . '.X_ZTE-COM_VLANEnable", {value: now}, {value: true});', $capturedScript);
+        $this->assertStringContainsString('declare("' . $fullPath . '.Name", {value: now}, {value: "1_INTERNET_R_VID_250"});', $capturedScript);
+        $this->assertStringContainsString('declare("' . $fullPath . '.X_ZTE-COM_LanInterface"', $capturedScript);
+        $this->assertStringNotContainsString($fullPath . '.X_ZTE-COM_PortBind"', $capturedScript);
+        $this->assertStringNotContainsString($parentPath . '.X_ZTE-COM_VLANID"', $capturedScript);
     }
 
     /** ZTE port binding must be persisted to the authoritative global table when the inline leaf is read-only. */
@@ -418,20 +416,21 @@ class AcsWanManagerServiceTest extends TestCase
         $this->driverMock->shouldReceive('resolveDeviceId')->with($deviceId)->andReturn($deviceId);
         $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
 
-        $capturedParams = null;
-        $this->driverMock->shouldReceive('setParameterValues')
+        $capturedScript = null;
+        $this->driverMock->shouldReceive('upsertProvision')
             ->once()
-            ->with(
-                $deviceId,
-                Mockery::on(function ($p) use (&$capturedParams) {
-                    $capturedParams = $p;
-                    return true;
-                }),
-                Mockery::any()
-            )
+            ->with("temp_update_wan_{$deviceId}", Mockery::on(function ($s) use (&$capturedScript) {
+                $capturedScript = $s;
+                return is_string($s);
+            }))
             ->andReturn(true);
+        $this->driverMock->shouldReceive('addProvisionTask')
+            ->once()
+            ->with($deviceId, "temp_update_wan_{$deviceId}")
+            ->andReturn(true);
+        $this->driverMock->shouldReceive('summonDeviceResult')->with($deviceId)->andReturn(['is_online' => true]);
 
-        $this->driverMock->shouldReceive('refreshObject')->zeroOrMoreTimes()->andReturn(true);
+        $this->driverMock->shouldReceive('refreshObject')->once()->with($deviceId, $parentPath)->andReturn(true);
 
         $res = $this->service->updateWanConnection($deviceId, $fullPath, [
             'mode' => 'pppoe_route',
@@ -444,10 +443,98 @@ class AcsWanManagerServiceTest extends TestCase
         ], $this->user->id);
 
         $this->assertTrue($res['success']);
-        // Binding must land in the authoritative global table
-        $this->assertSame($bindString, $capturedParams['InternetGatewayDevice.X_ZTE-COM_PortBinding.1.LANInterface']);
-        // Read-only inline leaf must be skipped
-        $this->assertArrayNotHasKey("{$fullPath}.X_ZTE-COM_LanInterface", $capturedParams);
+        // The authoritative global port-binding row that already targets this WAN is reused and its
+        // LANInterface is declared by the provision script; the read-only inline leaf must not be written.
+        $this->assertStringContainsString('wanVal === "' . $fullPath . '"', $capturedScript);
+        $this->assertStringContainsString('declare(target + ".WANInterface", {value: now}, {value: "' . $fullPath . '"});', $capturedScript);
+        $this->assertStringContainsString('declare(target + ".LANInterface", {value: now}, {value: "' . $bindString . '"});', $capturedScript);
+        $this->assertStringNotContainsString($fullPath . '.X_ZTE-COM_LanInterface"', $capturedScript);
+    }
+
+    /** F6201B (V9.3.x) has no X_ZTE-COM_PortBinding row yet: the provision must create it. */
+    public function test_update_wan_zte_f6201b_creates_port_binding_row_when_missing(): void
+    {
+        $deviceId = '202BC1-F6201B-ZTEGDE92340001';
+        $parentPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1';
+        $fullPath = "{$parentPath}.WANPPPConnection.1";
+        $bindString = 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1,InternetGatewayDevice.LANDevice.1.WLANConfiguration.1';
+
+        ACSDevice::create([
+            'device_id' => $deviceId,
+            'uuid' => $deviceId,
+            'serial_number' => 'ZTEGDE92340001',
+            'manufacturer' => 'ZTE',
+            'product_class' => 'F6201B',
+        ]);
+
+        // Firmware V9.3.10P4N3 exposes the inline binding leaf but no authoritative PortBinding table yet.
+        $paramsTree = [
+            '_deviceId' => [
+                '_Manufacturer' => 'ZTE',
+                '_ProductClass' => 'F6201B',
+                '_SerialNumber' => 'ZTEGDE92340001',
+            ],
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '1' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'ConnectionType' => ['_value' => 'IP_Routed', '_type' => 'xsd:string', '_writable' => true],
+                                        'NATEnabled' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'Name' => ['_value' => '1_INTERNET_R_VID_100', '_type' => 'xsd:string', '_writable' => true],
+                                        'Username' => ['_value' => 'user1', '_type' => 'xsd:string', '_writable' => true],
+                                        'Password' => ['_value' => '', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_ZTE-COM_ServiceList' => ['_value' => 'INTERNET', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_ZTE-COM_LanInterface' => ['_value' => '', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_ZTE-COM_VLANEnable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'X_ZTE-COM_VLANID' => ['_value' => 100, '_type' => 'xsd:unsignedInt', '_writable' => true],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('resolveDeviceId')->with($deviceId)->andReturn($deviceId);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+
+        $capturedScript = null;
+        $this->driverMock->shouldReceive('upsertProvision')
+            ->once()
+            ->with("temp_update_wan_{$deviceId}", Mockery::on(function ($s) use (&$capturedScript) {
+                $capturedScript = $s;
+                return is_string($s);
+            }))
+            ->andReturn(true);
+        $this->driverMock->shouldReceive('addProvisionTask')
+            ->once()
+            ->with($deviceId, "temp_update_wan_{$deviceId}")
+            ->andReturn(true);
+        $this->driverMock->shouldReceive('summonDeviceResult')->with($deviceId)->andReturn(['is_online' => true]);
+        $this->driverMock->shouldReceive('refreshObject')->once()->with($deviceId, $parentPath)->andReturn(true);
+
+        $res = $this->service->updateWanConnection($deviceId, $fullPath, [
+            'mode' => 'pppoe_route',
+            'vlan_enabled' => true,
+            'vlan_id' => 200,
+            'service_list' => 'INTERNET',
+            'nat_enabled' => true,
+            'username' => 'user1',
+            'custom_binding' => $bindString,
+        ], $this->user->id);
+
+        $this->assertTrue($res['success']);
+        // No row exists yet, so the provision must fall through to creating row 1 and bind the WAN to it.
+        $this->assertStringContainsString('target = "InternetGatewayDevice.X_ZTE-COM_PortBinding." + (maxIdx + 1);', $capturedScript);
+        $this->assertStringContainsString('declare(target, {path: 1}, {path: 1});', $capturedScript);
+        $this->assertStringContainsString('declare(target + ".WANInterface", {value: now}, {value: "' . $fullPath . '"});', $capturedScript);
+        $this->assertStringContainsString('declare(target + ".LANInterface", {value: now}, {value: "' . $bindString . '"});', $capturedScript);
+        $this->assertStringContainsString('declare("' . $fullPath . '.X_ZTE-COM_VLANID", {value: now}, {value: 200});', $capturedScript);
     }
 
     public function test_update_wan_recreates_non_tr069_when_vlan_path_is_readonly_and_protects_tr069(): void
@@ -684,22 +771,19 @@ class AcsWanManagerServiceTest extends TestCase
         $this->driverMock->shouldReceive('resolveDeviceId')->with($deviceId)->andReturn($deviceId);
         $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($ctTree);
 
-        $capturedParams = null;
-        $capturedOverrides = null;
-        $this->driverMock->shouldReceive('setParameterValues')
+        $capturedScript = null;
+        $this->driverMock->shouldReceive('upsertProvision')
             ->once()
-            ->with(
-                $deviceId,
-                Mockery::on(function ($p) use (&$capturedParams) {
-                    $capturedParams = $p;
-                    return true;
-                }),
-                Mockery::on(function ($o) use (&$capturedOverrides) {
-                    $capturedOverrides = $o;
-                    return true;
-                })
-            )
+            ->with("temp_update_wan_{$deviceId}", Mockery::on(function ($s) use (&$capturedScript) {
+                $capturedScript = $s;
+                return is_string($s);
+            }))
             ->andReturn(true);
+        $this->driverMock->shouldReceive('addProvisionTask')
+            ->once()
+            ->with($deviceId, "temp_update_wan_{$deviceId}")
+            ->andReturn(true);
+        $this->driverMock->shouldReceive('summonDeviceResult')->with($deviceId)->andReturn(['is_online' => true]);
 
         $this->driverMock->shouldReceive('refreshObject')->with($deviceId, $parentPath)->andReturn(true);
 
@@ -715,44 +799,50 @@ class AcsWanManagerServiceTest extends TestCase
         ], $this->user->id);
 
         $this->assertTrue($res['success']);
-        $this->assertSame(20, $capturedParams["{$fullPath}.X_CT-COM_VLANID"]);
-        $this->assertSame('TAG', $capturedParams["{$fullPath}.X_CT-COM_VLANMode"]);
-        $this->assertSame('INTERNET', $capturedParams["{$fullPath}.X_CT-COM_ServiceList"]);
-        $this->assertArrayHasKey("{$fullPath}.X_CT-COM_LanInterface", $capturedParams);
-        $this->assertArrayNotHasKey("{$fullPath}.X_ZTE-COM_VLANID", $capturedParams);
-        $this->assertArrayNotHasKey("{$fullPath}.X_ZTE-COM_VLANEnable", $capturedParams);
+        // ZTE VLAN / service-list / binding edits are declared via a GenieACS provision so a single
+        // rejected leaf can no longer roll back the whole batch.
+        $this->assertStringContainsString('declare("' . $fullPath . '.X_CT-COM_VLANID", {value: now}, {value: 20});', $capturedScript);
+        $this->assertStringContainsString('declare("' . $fullPath . '.X_CT-COM_VLANMode", {value: now}, {value: "TAG"});', $capturedScript);
+        $this->assertStringContainsString('declare("' . $fullPath . '.X_CT-COM_ServiceList", {value: now}, {value: "INTERNET"});', $capturedScript);
+        $this->assertStringContainsString('declare("' . $fullPath . '.X_CT-COM_LanInterface", {value: now}, {value: "', $capturedScript);
+        $this->assertStringNotContainsString($fullPath . '.X_ZTE-COM_VLANID"', $capturedScript);
+        $this->assertStringNotContainsString($fullPath . '.X_ZTE-COM_VLANEnable"', $capturedScript);
     }
 
     public function test_http_202_with_genieacs_fault_triggers_recreate_fallback(): void
     {
-        $deviceId = 'F814FE-F663NV3A-ZICGA577FAULT';
+        // Huawei ONT: exercises the legacy setParameterValues path (ZTE now routes through a provision).
+        $deviceId = '485754-EG8141H5-HWTC6655AABB';
         $parentPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.3';
         $fullPath = "{$parentPath}.WANPPPConnection.1";
 
         ACSDevice::create([
             'device_id' => $deviceId,
             'uuid' => $deviceId,
-            'serial_number' => 'ZICGA577FAULT',
-            'manufacturer' => 'ZICG',
-            'product_class' => 'F663NV3A',
+            'serial_number' => 'HWTC6655AABB',
+            'manufacturer' => 'Huawei',
+            'product_class' => 'EG8141H5',
         ]);
 
         $tree = [
             '_deviceId' => [
-                '_Manufacturer' => 'ZICG',
-                '_ProductClass' => 'F663NV3A',
-                '_SerialNumber' => 'ZICGA577FAULT',
+                '_Manufacturer' => 'Huawei',
+                '_ProductClass' => 'EG8141H5',
+                '_SerialNumber' => 'HWTC6655AABB',
             ],
             'InternetGatewayDevice' => [
                 'WANDevice' => [
                     '1' => [
                         'WANConnectionDevice' => [
                             '3' => [
+                                'WANEthernetLinkConfig' => [
+                                    'X_HW_VLAN' => ['_value' => 200, '_type' => 'xsd:unsignedInt', '_writable' => true],
+                                ],
                                 'WANPPPConnection' => [
                                     '1' => [
                                         'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
-                                        'X_CT-COM_ServiceList' => ['_value' => 'INTERNET', '_type' => 'xsd:string', '_writable' => true],
-                                        'X_CT-COM_VLANID' => ['_value' => 200, '_type' => 'xsd:unsignedInt', '_writable' => true],
+                                        'X_HW_SERVICELIST' => ['_value' => 'INTERNET', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_HW_VLAN' => ['_value' => 200, '_type' => 'xsd:unsignedInt', '_writable' => true],
                                     ],
                                 ],
                             ],

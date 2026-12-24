@@ -157,16 +157,19 @@ class AcsZteVlanProvisioningTest extends TestCase
             ],
         ]);
 
-        $interceptedParams = [];
-        $driver->shouldReceive('setParameterValues')
+        $capturedScript = null;
+        $driver->shouldReceive('upsertProvision')
             ->once()
-            ->with('28C01B-F663NV3A-ZICGA061FAC9', Mockery::on(function ($params) use (&$interceptedParams) {
-                $interceptedParams = $params;
-                return true;
+            ->with("temp_update_wan_{$deviceId}", Mockery::on(function ($s) use (&$capturedScript) {
+                $capturedScript = $s;
+                return is_string($s);
             }))
             ->andReturn(true);
-
-        $driver->shouldReceive('addTask')->andReturn(['_id' => 'task-123']);
+        $driver->shouldReceive('addProvisionTask')
+            ->once()
+            ->with($deviceId, "temp_update_wan_{$deviceId}")
+            ->andReturn(true);
+        $driver->shouldReceive('summonDeviceResult')->andReturn(['is_online' => true]);
 
         $service = new AcsWanManagerService($driver);
         $fullPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1';
@@ -184,15 +187,14 @@ class AcsZteVlanProvisioningTest extends TestCase
         $res = $service->updateWanConnection('28C01B-F663NV3A-ZICGA061FAC9', $fullPath, $data);
         $this->assertTrue($res['success']);
 
-        // Verify that X_ZTE-COM_VLANID and X_ZTE-COM_VLANEnable are correctly passed
-        $this->assertArrayHasKey("{$fullPath}.X_ZTE-COM_VLANID", $interceptedParams);
-        $this->assertEquals(200, $interceptedParams["{$fullPath}.X_ZTE-COM_VLANID"]);
-        $this->assertArrayHasKey("{$fullPath}.X_ZTE-COM_VLANEnable", $interceptedParams);
-        $this->assertEquals(1, $interceptedParams["{$fullPath}.X_ZTE-COM_VLANEnable"]);
-        $this->assertEquals('mamahlela', $interceptedParams["{$fullPath}.Username"]);
+        // ZTE VLAN / service edits are declared via a GenieACS provision (declare), not the
+        // all-or-nothing setParameterValues RPC.
+        $this->assertStringContainsString('declare("' . $fullPath . '.X_ZTE-COM_VLANID", {value: now}, {value: 200});', $capturedScript);
+        $this->assertStringContainsString('declare("' . $fullPath . '.X_ZTE-COM_VLANEnable", {value: now}, {value: 1});', $capturedScript);
+        $this->assertStringContainsString('declare("' . $fullPath . '.Username", {value: now}, {value: "mamahlela"});', $capturedScript);
 
         // Verify that Huawei X_HW_VLAN was NOT mistakenly set
-        $this->assertArrayNotHasKey('InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANEthernetLinkConfig.X_HW_VLAN', $interceptedParams);
+        $this->assertStringNotContainsString('X_HW_VLAN', $capturedScript);
     }
 
     public function test_wan_manager_service_wires_zte_leaf_parameters_from_catalog_on_create()
