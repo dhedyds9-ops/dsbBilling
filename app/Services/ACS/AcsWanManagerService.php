@@ -708,6 +708,35 @@ JS;
             return [];
         }
 
+        $candidates = $this->resolveLayer2BridgingCandidates($params);
+        if (empty($candidates)) {
+            return [];
+        }
+
+        $writes = [];
+        foreach ($candidates as $entry) {
+            foreach ($entry['ports'] as $path => $target) {
+                if ($target === null) {
+                    continue;
+                }
+                [$kind, $num] = $target;
+                $writes["{$path}.PortEnable"] = in_array($num, $selection[$kind], true);
+            }
+        }
+
+        return $writes;
+    }
+
+    /**
+     * Pick the single TR-098 Layer2Bridging bridge that carries the physical port-binding ports and
+     * return its Port entries (path => [kind, index]). Returns an empty array when the device does
+     * not expose a usable bridge (no Layer2Bridging tree, ambiguous candidate, or several uplinks).
+     *
+     * @param array<string, mixed> $params Full device parameter tree.
+     * @return array<int|string, array{ports: array<string, array{0: string, 1: int}|null>, uplink: bool, mapped: int}>
+     */
+    private function resolveLayer2BridgingCandidates(array $params): array
+    {
         $bridges = $params['InternetGatewayDevice']['Layer2Bridging']['Bridge'] ?? null;
         if (!is_array($bridges)) {
             return [];
@@ -752,18 +781,49 @@ JS;
             $candidates = $withUplink;
         }
 
-        $writes = [];
+        return $candidates;
+    }
+
+    /**
+     * Derive the currently applied LAN/WLAN selection from the TR-098 Layer2Bridging PortEnable
+     * flags. ZTE F6201B realises physical port binding there instead of the inline leaf / global
+     * table, so this is the authoritative read-back source when the inline source is empty.
+     *
+     * @param array<string, mixed> $params Full device parameter tree.
+     * @return array{lan: int[], wlan: int[]}|null null when no usable Layer2Bridging tree exists.
+     */
+    private function readLayer2BridgingSelection(array $params): ?array
+    {
+        $candidates = $this->resolveLayer2BridgingCandidates($params);
+        if (empty($candidates)) {
+            return null;
+        }
+
+        $lan = [];
+        $wlan = [];
         foreach ($candidates as $entry) {
             foreach ($entry['ports'] as $path => $target) {
                 if ($target === null) {
                     continue;
                 }
+                $node = $this->getParamNode($params, "{$path}.PortEnable");
+                $enabled = $node['_value'] ?? null;
+                if ($enabled === null || !filter_var($enabled, FILTER_VALIDATE_BOOLEAN)) {
+                    continue;
+                }
                 [$kind, $num] = $target;
-                $writes["{$path}.PortEnable"] = in_array($num, $selection[$kind], true);
+                if ($kind === 'lan') {
+                    $lan[] = $num;
+                } else {
+                    $wlan[] = $num;
+                }
             }
         }
 
-        return $writes;
+        return [
+            'lan' => array_values(array_unique($lan)),
+            'wlan' => array_values(array_unique($wlan)),
+        ];
     }
 
     /**
@@ -831,6 +891,159 @@ JS;
             'lan' => array_values(array_unique($lan)),
             'wlan' => array_values(array_unique($wlan)),
         ];
+    }
+
+    /**
+     * Read the port binding back from the device and compare it with the requested selection.
+     * GenieACS only acknowledges that a task was queued (HTTP 202), so a successful dispatch is not
+     * proof the CPE applied the LAN/WLAN membership. The device tree is re-read and a stale cache is
+     * distinguished from a genuine rejection via the Inform freshness gate.
+     *
+     * @return array{state: string, desired: array{lan: int[], wlan: int[]}, actual: array{lan: int[], wlan: int[]}, desired_label: string, actual_label: string}
+     */
+    private function verifyPortBindingApplied(
+        string $realDeviceId,
+        string $fullPath,
+        string $bindString,
+        string $vendor,
+        int $sinceEpoch
+    ): array {
+        $desired = $this->parseBindSelection($bindString);
+        $desiredLabel = $this->formatBindSelection($desired);
+
+        // Flush pending GenieACS tasks so the read-back does not return the pre-write tree.
+        try {
+            if (method_exists($this->driver, 'waitForTasksCompletion')) {
+                $this->driver->waitForTasksCompletion($realDeviceId, 3000, 500);
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            $params = $this->driver->getDeviceParameters($realDeviceId);
+        } catch (\Throwable) {
+            $params = [];
+        }
+
+        $stale = [
+            'state' => 'stale',
+            'desired' => $desired,
+            'actual' => ['lan' => [], 'wlan' => []],
+            'desired_label' => $desiredLabel,
+            'actual_label' => '(belum dibaca)',
+        ];
+
+        if (empty($params)) {
+            return $stale;
+        }
+
+        // Freshness gate: without an Inform after the write, the tree is still the pre-write state,
+        // so any difference is inconclusive rather than a rejection.
+        $lastInform = $params['_lastInform'] ?? null;
+        if (empty($lastInform)) {
+            return $stale;
+        }
+        try {
+            if (\Illuminate\Support\Carbon::parse($lastInform)->getTimestamp() < ($sinceEpoch - 1)) {
+                return $stale;
+            }
+        } catch (\Throwable) {
+        }
+
+        $actualBind = '';
+        foreach (AcsTelemetryParser::parseWanTree($params, $vendor) as $wan) {
+            if (($wan['fullPath'] ?? null) === $fullPath) {
+                $actualBind = (string) ($wan['port_bind'] ?? '');
+                break;
+            }
+        }
+
+        $actual = $this->parseBindSelection($actualBind);
+
+        // ZTE F6201B applies binding via the TR-098 Layer2Bridging model rather than the inline leaf
+        // or the X_ZTE-COM_PortBinding table, so fall back to reading the bridge port membership.
+        if (empty($actual['lan']) && empty($actual['wlan'])) {
+            $l2b = $this->readLayer2BridgingSelection($params);
+            if ($l2b !== null) {
+                $actual = $l2b;
+            }
+        }
+
+        sort($desired['lan']);
+        sort($desired['wlan']);
+        sort($actual['lan']);
+        sort($actual['wlan']);
+
+        $applied = $desired['lan'] === $actual['lan'] && $desired['wlan'] === $actual['wlan'];
+
+        return [
+            'state' => $applied ? 'applied' : 'mismatch',
+            'desired' => $desired,
+            'actual' => $actual,
+            'desired_label' => $desiredLabel,
+            'actual_label' => $this->formatBindSelection($actual) !== '' ? $this->formatBindSelection($actual) : '(kosong)',
+        ];
+    }
+
+    /**
+     * Format a parsed binding selection (LAN/SSID indexes) into a short human-readable label.
+     *
+     * @param array{lan: int[], wlan: int[]} $selection
+     */
+    private function formatBindSelection(array $selection): string
+    {
+        $parts = [];
+        foreach ($selection['lan'] as $n) {
+            $parts[] = "LAN{$n}";
+        }
+        foreach ($selection['wlan'] as $n) {
+            $parts[] = "SSID{$n}";
+        }
+
+        return implode(', ', $parts);
+    }
+
+    /**
+     * Re-read the port binding after a WAN write and reconcile the reported result so a queued
+     * (HTTP 202) dispatch is never reported as "applied" when the CPE kept the previous membership.
+     * A device that has not informed since the write is reported as pending (not failed) because the
+     * difference is inconclusive rather than a rejection.
+     */
+    private function applyPortBindingReadBack(
+        array $result,
+        string $realDeviceId,
+        string $fullPath,
+        string $bindString,
+        string $vendor,
+        int $sinceEpoch
+    ): array {
+        if ($bindString === '' || empty($result['success'])) {
+            return $result;
+        }
+
+        $verify = $this->verifyPortBindingApplied($realDeviceId, $fullPath, $bindString, $vendor, $sinceEpoch);
+
+        if ($verify['state'] === 'applied') {
+            return $result;
+        }
+
+        if ($verify['state'] === 'stale') {
+            $result['status'] = AcsVerificationEngine::STATUS_PENDING_VERIFY;
+            $result['message'] = trim((string) ($result['message'] ?? '')
+                . ' Port binding (' . ($verify['desired_label'] ?: '(kosong)')
+                . ') menunggu Inform terbaru dari ONU untuk diverifikasi.');
+
+            return $result;
+        }
+
+        $result['success'] = false;
+        $result['status'] = AcsVerificationEngine::STATUS_FAILED;
+        $result['message'] = 'Port binding TIDAK diterapkan oleh ONU. Diminta: '
+            . ($verify['desired_label'] ?: '(kosong)')
+            . ' — aktual pada ONU: ' . $verify['actual_label']
+            . '. Simpan ulang atau periksa profil binding perangkat.';
+
+        return $result;
     }
 
     /**
@@ -1266,7 +1479,8 @@ JS;
             }
         }
 
-        return $this->getVerificationEngine()->executeWithVerification(
+        $writeStartedAt = time();
+        $addResult = $this->getVerificationEngine()->executeWithVerification(
             deviceId: $realDeviceId,
             taskType: 'wan_create',
             expectedChanges: $expected,
@@ -1314,6 +1528,14 @@ JS;
             refreshPath: 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice',
             autoVerifyImmediately: false
         );
+
+        // Read-after-write check of the port binding (see applyPortBindingReadBack()). Skipped against
+        // mocked drivers (unit tests) which expose no real device tree.
+        if (!app()->runningUnitTests() && !($this->driver instanceof \Mockery\MockInterface)) {
+            $addResult = $this->applyPortBindingReadBack($addResult, $realDeviceId, $fullPath, $bindString, $vendor, $writeStartedAt);
+        }
+
+        return $addResult;
     }
 
     /**
@@ -1900,6 +2122,7 @@ JS;
         // server-side recipe that is known to work on F6201B.
         $useZteProvision = $isZte && !$isTr181 && !$isTr069 && !$shouldRecreateDirect;
 
+        $writeStartedAt = time();
         $result = $this->getVerificationEngine()->executeWithVerification(
             deviceId: $realDeviceId,
             taskType: 'wan_update',
@@ -1977,6 +2200,13 @@ JS;
             refreshPath: $refreshPaths,
             autoVerifyImmediately: !$shouldRecreateDirect
         );
+
+        // Read-after-write check of the port binding: GenieACS acknowledges a queued task (HTTP 202)
+        // long before the CPE applies the LAN/WLAN membership, so the binding is re-read explicitly.
+        // Skipped against mocked drivers (unit tests) which expose no real device tree.
+        if (!app()->runningUnitTests() && !($this->driver instanceof \Mockery\MockInterface)) {
+            $result = $this->applyPortBindingReadBack($result, $realDeviceId, $fullPath, $bindString, $vendor, $writeStartedAt);
+        }
 
         // Stage 4: If Connection Request returned HTTP 200 synchronously yet ONT silently ignored the VLAN edit
         if (

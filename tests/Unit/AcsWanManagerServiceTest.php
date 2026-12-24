@@ -1012,4 +1012,175 @@ class AcsWanManagerServiceTest extends TestCase
         $this->assertTrue($recreateProvisionCalled);
         $this->assertStringContainsString('buat ulang WAN', $res['message']);
     }
+
+    /** Read-back: a queued dispatch the CPE never applied must not be reported as success. */
+    public function test_port_binding_readback_flags_mismatch_when_device_ignores_write(): void
+    {
+        $deviceId = '202BC1-F6201B-ZTEGDE9234MISM';
+        $fullPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1';
+        $bindString = 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1,'
+            . 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1';
+
+        // Post-write tree: the inline binding leaf stayed empty and no Layer2Bridging tree exists.
+        $paramsTree = [
+            '_lastInform' => now()->toIso8601String(),
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '1' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'X_ZTE-COM_LanInterface' => ['_value' => '', '_type' => 'xsd:string', '_writable' => true],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('waitForTasksCompletion')->andReturn(true);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+
+        $verify = $this->invokePrivate('verifyPortBindingApplied', [$deviceId, $fullPath, $bindString, 'zte', time()]);
+        $this->assertSame('mismatch', $verify['state']);
+        $this->assertSame(['lan' => [1], 'wlan' => [1]], $verify['desired']);
+        $this->assertSame('(kosong)', $verify['actual_label']);
+
+        // The wrapper must surface the ignored write as a real error instead of a false success.
+        $res = $this->invokePrivate('applyPortBindingReadBack', [
+            ['success' => true, 'status' => 'pending_verification', 'message' => 'Dikirim ke GenieACS.'],
+            $deviceId, $fullPath, $bindString, 'zte', time(),
+        ]);
+
+        $this->assertFalse($res['success']);
+        $this->assertSame('failed', $res['status']);
+        $this->assertStringContainsString('TIDAK diterapkan', $res['message']);
+    }
+
+    /** ZTE F6201B realises binding via Layer2Bridging, so the read-back must use the bridge ports. */
+    public function test_port_binding_readback_reads_layer2bridging_membership(): void
+    {
+        $deviceId = '202BC1-F6201B-ZTEGDE9234L2B';
+        $fullPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1';
+        $bindString = 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1,'
+            . 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.2,'
+            . 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.3,'
+            . 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.4,'
+            . 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1';
+
+        // BRPORT2-5 (LAN1-4) and BRPORT6 (SSID1) enabled; reserved BRPORT1 and uplink BRPORT14 ignored.
+        $ports = [];
+        for ($i = 1; $i <= 14; $i++) {
+            $ports[(string) $i] = [
+                'PortName' => ['_value' => "BRPORT{$i}", '_type' => 'xsd:string', '_writable' => true],
+                'PortEnable' => ['_value' => in_array($i, [2, 3, 4, 5, 6], true), '_type' => 'xsd:boolean', '_writable' => true],
+            ];
+        }
+
+        $paramsTree = [
+            '_lastInform' => now()->toIso8601String(),
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '1' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'X_ZTE-COM_LanInterface' => ['_value' => '', '_type' => 'xsd:string', '_writable' => false],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+                'Layer2Bridging' => [
+                    'Bridge' => [
+                        '1' => [
+                            'BridgeName' => ['_value' => 'BR1', '_type' => 'xsd:string'],
+                            'Port' => $ports,
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('waitForTasksCompletion')->andReturn(true);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+
+        $verify = $this->invokePrivate('verifyPortBindingApplied', [$deviceId, $fullPath, $bindString, 'zte', time()]);
+        $this->assertSame('applied', $verify['state']);
+        $this->assertSame(['lan' => [1, 2, 3, 4], 'wlan' => [1]], $verify['actual']);
+    }
+
+    /** Without an Inform since the write the read-back is inconclusive -> pending, never failed. */
+    public function test_port_binding_readback_defers_when_device_has_not_informed_since_write(): void
+    {
+        $deviceId = '202BC1-F6201B-ZTEGDE9234STALE';
+        $fullPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1';
+        $bindString = 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1';
+
+        $paramsTree = [
+            '_lastInform' => now()->subMinutes(10)->toIso8601String(),
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '1' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'X_ZTE-COM_LanInterface' => ['_value' => '', '_type' => 'xsd:string', '_writable' => true],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('waitForTasksCompletion')->andReturn(true);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+
+        $res = $this->invokePrivate('applyPortBindingReadBack', [
+            ['success' => true, 'status' => 'pending_verification', 'message' => 'Dikirim ke GenieACS.'],
+            $deviceId, $fullPath, $bindString, 'zte', time(),
+        ]);
+
+        $this->assertTrue($res['success']);
+        $this->assertSame('pending_verification', $res['status']);
+        $this->assertStringContainsString('menunggu Inform', $res['message']);
+    }
+
+    /** No binding selection (or an already-failed dispatch) must be left untouched by the read-back. */
+    public function test_port_binding_readback_is_noop_without_a_binding_selection(): void
+    {
+        $failed = $this->invokePrivate('applyPortBindingReadBack', [
+            ['success' => false, 'status' => 'failed', 'message' => 'Gagal kirim.'],
+            'dev-1', 'path', 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1', 'zte', time(),
+        ]);
+        $this->assertFalse($failed['success']);
+        $this->assertSame('failed', $failed['status']);
+
+        $empty = $this->invokePrivate('applyPortBindingReadBack', [
+            ['success' => true, 'status' => 'pending_verification', 'message' => 'Dikirim.'],
+            'dev-1', 'path', '', 'zte', time(),
+        ]);
+        $this->assertTrue($empty['success']);
+        $this->assertSame('pending_verification', $empty['status']);
+        $this->assertSame('Dikirim.', $empty['message']);
+    }
+
+    private function invokePrivate(string $method, array $args = []): mixed
+    {
+        $ref = new \ReflectionMethod($this->service, $method);
+        $ref->setAccessible(true);
+
+        return $ref->invokeArgs($this->service, $args);
+    }
 }
