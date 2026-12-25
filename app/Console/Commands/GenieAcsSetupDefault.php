@@ -1132,37 +1132,61 @@ declare("Device.ManagementServer.PeriodicInformEnable", {value: 1}, {value: true
 declare("Device.ManagementServer.PeriodicInformInterval", {value: 1}, {value: {$informInterval}});
 
 // Force refresh of essential parameters (Optical, WAN/PPPoE/VLAN, LAN Port Binding, WiFi, SuperAdmin, VirtualParameters)
-declare("InternetGatewayDevice.DeviceInfo.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.DeviceInfo.X_FH_Account.X_FH_WebUserInfo.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.UserInterface.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.UserInterface.X_HW_WebUserInfo.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.UserInterface.X_ZTE-COM_WebUserInfo.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.UserInterface.X_CT-COM_TeleComAccount.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.WANDevice.*.WANPONInterfaceConfig.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.WANDevice.*.X_HW_PONInterfaceConfig.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.WANDevice.*.X_ZTE-COM_WANPONInterfaceConfig.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.WANDevice.*.X_FH_GponInterfaceConfig.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.WANDevice.*.X_FH_PONInterfaceConfig.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.WANDevice.*.X_HW_DEBUG.AMP.OpticalInfo.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.X_ALU_OntOpticalParam.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANEthernetLinkConfig.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANGponLinkConfig.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.LANDevice.1.WLANConfiguration.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.LANDevice.2.WLANConfiguration.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.LANDevice.1.Hosts.*", {path: 1, value: 1});
-declare("InternetGatewayDevice.Layer2Bridging.*", {path: 1, value: 1});
-declare("Device.DeviceInfo.*", {path: 1, value: 1});
-declare("Device.Optical.*", {path: 1, value: 1});
-declare("Device.PPP.Interface.*", {path: 1, value: 1});
-declare("Device.IP.Interface.*", {path: 1, value: 1});
-declare("Device.Ethernet.*", {path: 1, value: 1});
-declare("Device.WiFi.*", {path: 1, value: 1});
-declare("Device.Hosts.*", {path: 1, value: 1});
-declare("VirtualParameters.*", {path: 1, value: 1});
+// PENTING: GenieACS hanya menarik nilai dari CPE bila timestamp di declare() LEBIH BARU dari refresh terakhir.
+// Timestamp lama (mis. 1) = "sudah fresh" -> tidak pernah di-refresh (lihat docs Provisions GenieACS).
+// Timestamp bertingkat dipakai agar objek berat (WiFi/Hosts) tidak dipanggil tiap sesi -> hindari fault too_many_commits.
+const tOptical = Date.now();
+const tWan = Date.now(300000);
+const tHourly = Date.now(3600000);
+
+// Optical (RX/TX) + VirtualParameters: setiap sesi
+// Daftar objek ini harus mencakup SEMUA path optik yang dibaca VP RXPower/TXPower,
+// karena VP hanya membaca data yang sudah di-fetch pada sesi ini (VP tidak memicu fetch sendiri).
+declare("InternetGatewayDevice.WANDevice.*.WANPONInterfaceConfig.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.WANDevice.*.WANEponInterfaceConfig.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.WANDevice.*.X_HW_PONInterfaceConfig.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.WANDevice.*.X_HW_GponInterfaceConfig.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.WANDevice.*.X_HW_EponInterfaceConfig.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.WANDevice.*.X_ZTE-COM_WANPONInterfaceConfig.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.WANDevice.*.X_FH_GponInterfaceConfig.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.WANDevice.*.X_FH_PONInterfaceConfig.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.WANDevice.*.X_CMCC_GponInterfaceConfig.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.WANDevice.*.X_CMCC_EponInterfaceConfig.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.WANDevice.*.X_CT-COM_GponInterfaceConfig.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.WANDevice.*.X_CT-COM_EponInterfaceConfig.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.WANDevice.*.X_CU_WANGPONInterfaceConfig.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.WANDevice.*.X_CU_WANEPONInterfaceConfig.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.WANDevice.*.X_HW_DEBUG.AMP.OpticalInfo.*", {path: tOptical, value: tOptical});
+declare("InternetGatewayDevice.X_ALU_OntOpticalParam.*", {path: tOptical, value: tOptical});
+declare("Device.Optical.*", {path: tOptical, value: tOptical});
+declare("VirtualParameters.*", {path: tOptical, value: tOptical});
+
+// WAN / PPPoE / VLAN: 5 menit
+declare("InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*", {path: tWan, value: tWan});
+declare("InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*", {path: tWan, value: tWan});
+declare("InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANEthernetLinkConfig.*", {path: tWan, value: tWan});
+declare("InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANGponLinkConfig.*", {path: tWan, value: tWan});
+
+// DeviceInfo / UserInterface / LAN / WiFi / Hosts: 1 jam
+declare("InternetGatewayDevice.DeviceInfo.*", {path: tHourly, value: tHourly});
+declare("InternetGatewayDevice.DeviceInfo.X_FH_Account.X_FH_WebUserInfo.*", {path: tHourly, value: tHourly});
+declare("InternetGatewayDevice.UserInterface.*", {path: tHourly, value: tHourly});
+declare("InternetGatewayDevice.UserInterface.X_HW_WebUserInfo.*", {path: tHourly, value: tHourly});
+declare("InternetGatewayDevice.UserInterface.X_ZTE-COM_WebUserInfo.*", {path: tHourly, value: tHourly});
+declare("InternetGatewayDevice.UserInterface.X_CT-COM_TeleComAccount.*", {path: tHourly, value: tHourly});
+declare("InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.*", {path: tHourly, value: tHourly});
+declare("InternetGatewayDevice.LANDevice.1.WLANConfiguration.*", {path: tHourly, value: tHourly});
+declare("InternetGatewayDevice.LANDevice.2.WLANConfiguration.*", {path: tHourly, value: tHourly});
+declare("InternetGatewayDevice.LANDevice.1.Hosts.*", {path: tHourly, value: tHourly});
+declare("InternetGatewayDevice.Layer2Bridging.*", {path: tHourly, value: tHourly});
+declare("Device.DeviceInfo.*", {path: tHourly, value: tHourly});
+declare("Device.PPP.Interface.*", {path: tHourly, value: tHourly});
+declare("Device.IP.Interface.*", {path: tHourly, value: tHourly});
+declare("Device.Ethernet.*", {path: tHourly, value: tHourly});
+declare("Device.WiFi.*", {path: tHourly, value: tHourly});
+declare("Device.Hosts.*", {path: tHourly, value: tHourly});
 JS;
 
         return [
@@ -1218,6 +1242,8 @@ JS,
                     '0 BOOTSTRAP' => true,
                     '1 BOOT' => true,
                     '2 PERIODIC' => true,
+                    '4 VALUE CHANGE' => true,
+                    '6 CONNECTION REQUEST' => true,
                 ],
                 'precondition' => '',
                 'configurations' => [
