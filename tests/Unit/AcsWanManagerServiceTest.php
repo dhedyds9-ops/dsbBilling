@@ -1067,6 +1067,70 @@ class AcsWanManagerServiceTest extends TestCase
         $this->assertStringContainsString('TIDAK diterapkan', $res['message']);
     }
 
+    /**
+     * ZTE keeps the authoritative binding in the global X_ZTE-COM_PortBinding table while the inline
+     * X_ZTE-COM_LanInterface leaf stays empty (read-only), so the empty leaf must not mask it.
+     */
+    public function test_port_binding_readback_reads_zte_global_table_when_inline_leaf_is_empty(): void
+    {
+        $deviceId = '202BC1-F6201B-ZTEGDE9234TBL';
+        $fullPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1';
+        $bindString = 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1,'
+            . 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.2,'
+            . 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.3,'
+            . 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.4,'
+            . 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1';
+
+        $paramsTree = [
+            '_lastInform' => now()->toIso8601String(),
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '1' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'X_ZTE-COM_LanInterface' => ['_value' => '', '_type' => 'xsd:string', '_writable' => true],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+                'X_ZTE-COM_PortBinding' => [
+                    '1' => [
+                        'WANInterface' => ['_value' => $fullPath, '_type' => 'xsd:string'],
+                        'LANInterface' => [
+                            '_value' => 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1,'
+                                . 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.2,'
+                                . 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.3,'
+                                . 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.4,'
+                                . 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1',
+                            '_type' => 'xsd:string',
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('waitForTasksCompletion')->andReturn(true);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+
+        $verify = $this->invokePrivate('verifyPortBindingApplied', [$deviceId, $fullPath, $bindString, 'zte', time()]);
+        $this->assertSame('applied', $verify['state']);
+        $this->assertSame('LAN1, LAN2, LAN3, LAN4, SSID1', $verify['actual_label']);
+
+        $res = $this->invokePrivate('applyPortBindingReadBack', [
+            ['success' => true, 'status' => 'pending_verification', 'message' => 'Dikirim ke GenieACS.'],
+            $deviceId, $fullPath, $bindString, 'zte', time(),
+        ]);
+
+        $this->assertTrue($res['success']);
+        $this->assertNotSame('failed', $res['status']);
+        $this->assertStringNotContainsString('TIDAK diterapkan', $res['message']);
+    }
+
     /** A bind leaf present but never reported (incomplete Inform) is pending, not a rejection. */
     public function test_port_binding_readback_defers_when_leaf_has_no_reported_value(): void
     {

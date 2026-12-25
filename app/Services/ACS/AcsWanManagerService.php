@@ -988,6 +988,18 @@ JS;
 
         $actual = $this->parseBindSelection($actualBind);
 
+        // ZTE stores the authoritative physical port binding in the global
+        // InternetGatewayDevice.X_ZTE-COM_PortBinding.{n} table, while the inline
+        // X_ZTE-COM_LanInterface leaf is frequently read-only and stays empty even after a
+        // successful table write. The parser prefers the inline leaf, so consult the table
+        // explicitly — otherwise a successful write is reported as a rejection.
+        if ($vendor === 'zte' && empty($actual['lan']) && empty($actual['wlan'])) {
+            $tableSelection = $this->readZteBindingTableSelection($params, $fullPath);
+            if ($tableSelection !== null) {
+                $actual = $tableSelection;
+            }
+        }
+
         // A bind leaf may be present yet never reported by the ONU (incomplete Inform). The
         // difference is then inconclusive, so report pending rather than a rejection.
         if (empty($actual['lan']) && empty($actual['wlan']) && $this->bindingLeavesUnreported($params, $fullPath)) {
@@ -1017,6 +1029,26 @@ JS;
             'desired_label' => $desiredLabel,
             'actual_label' => $this->formatBindSelection($actual) !== '' ? $this->formatBindSelection($actual) : '(kosong)',
         ];
+    }
+
+    /**
+     * Read the physical port binding of a WAN from the authoritative ZTE global table
+     * InternetGatewayDevice.X_ZTE-COM_PortBinding.{n} (WANInterface -> LANInterface).
+     *
+     * @param array<string, mixed> $params Full device parameter tree.
+     * @return array{lan: int[], wlan: int[]}|null null when the table holds no usable row for this WAN.
+     */
+    private function readZteBindingTableSelection(array $params, string $fullPath): ?array
+    {
+        foreach ($this->resolveZteBindingTableIndexes($params, $fullPath) as $idx) {
+            $lanIf = (string) ($this->getParamValue($params, "InternetGatewayDevice.X_ZTE-COM_PortBinding.{$idx}.LANInterface") ?? '');
+            $selection = $this->parseBindSelection($lanIf);
+            if (!empty($selection['lan']) || !empty($selection['wlan'])) {
+                return $selection;
+            }
+        }
+
+        return null;
     }
 
     /**
