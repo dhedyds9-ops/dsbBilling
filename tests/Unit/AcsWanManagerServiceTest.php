@@ -247,6 +247,75 @@ class AcsWanManagerServiceTest extends TestCase
         $this->assertContains($task->status, ['completed', 'verified', 'pending_verification']);
     }
 
+    /**
+     * A Huawei ONU whose X_HW_LANBIND object exposes no boolean children must not receive those
+     * children: the unknown parameters make the CPE reject the whole batch with cwmp.9002 and the
+     * VLAN / username edit is lost with it.
+     */
+    public function test_update_wan_skips_huawei_bind_children_absent_from_device_tree(): void
+    {
+        $deviceId = '00259E-HG8145X6-48575443588FDDBA';
+        $fullPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANPPPConnection.1';
+
+        ACSDevice::create([
+            'device_id' => $deviceId,
+            'uuid' => $deviceId,
+            'serial_number' => '48575443588FDDBA',
+            'manufacturer' => 'Huawei',
+        ]);
+
+        $paramsTree = [
+            'InternetGatewayDevice' => [
+                'DeviceInfo' => ['Manufacturer' => ['_value' => 'Huawei']],
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '2' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'Username' => ['_value' => 'old_user', '_type' => 'xsd:string', '_writable' => true],
+                                        // Object reported by the ONU without any per-port child.
+                                        'X_HW_LANBIND' => ['_object' => true, '_writable' => true],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('resolveDeviceId')->andReturn($deviceId);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+
+        $interceptedParams = null;
+        $this->driverMock->shouldReceive('setParameterValues')
+            ->once()
+            ->andReturnUsing(function ($id, $params) use (&$interceptedParams) {
+                $interceptedParams = $params;
+                return true;
+            });
+        $this->driverMock->shouldReceive('refreshObject')->andReturn(true);
+
+        $res = $this->service->updateWanConnection($deviceId, $fullPath, [
+            'mode' => 'pppoe_route',
+            'username' => 'new_hw_user',
+            'password' => 'new_hw_pass',
+            'vlan_enabled' => false,
+            'nat_enabled' => true,
+            'service_list' => 'INTERNET',
+            'bind_lan' => [1, 2, 3, 4],
+            'bind_wlan' => [1],
+        ], $this->user->id);
+
+        $this->assertTrue($res['success'], json_encode($res));
+        $this->assertSame('new_hw_user', $interceptedParams[$fullPath . '.Username']);
+        foreach (array_keys($interceptedParams) as $paramPath) {
+            $this->assertStringNotContainsString('X_HW_LANBIND.', $paramPath);
+        }
+    }
+
     /** Test deleteWanConnection dispatches provision script and deletes object */
     public function test_delete_wan_connection(): void
     {

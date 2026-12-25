@@ -1991,11 +1991,17 @@ JS;
             if ($isHuawei) {
                 // X_HW_LANBIND is an OBJECT of per-port booleans (Lan1..4Enable / SSID1..4Enable), not
                 // a string leaf. Writing a comma-separated string to it is rejected by firmware, which
-                // is why Huawei port binding always failed. Write the per-port booleans instead.
+                // is why Huawei port binding always failed. Write the per-port booleans instead, but
+                // only the children the ONU actually exposes: a SetParameterValues carrying an unknown
+                // child makes Huawei reject the whole batch with cwmp.9002 (Internal error), which also
+                // discards the VLAN / username edit in the same request.
                 $hwBindBase = "{$fullPath}.{$hwWan['port_bind_alias_param']}";
-                if ($this->pathExistsInTree($params, $hwBindBase) || !$hasWanTree) {
-                    foreach ($this->huaweiPortBindingMap($bindString) as $child => $on) {
-                        $addIfAllowed("{$hwBindBase}.{$child}", $on, true);
+                foreach ($this->huaweiPortBindingMap($bindString) as $child => $on) {
+                    $childPath = "{$hwBindBase}.{$child}";
+                    if ($this->pathExistsInTree($params, $childPath)) {
+                        $addIfAllowed($childPath, $on);
+                    } elseif (!$hasWanTree) {
+                        $addIfAllowed($childPath, $on, true);
                     }
                 }
 
