@@ -21,6 +21,15 @@ class GenieACSDriver
     protected ?string $lastSetTaskId = null;
 
     private const PARAMS_MEMO_KEY = 'genieacs.params_memo';
+    private const CR_UNREACHABLE_KEY = 'genieacs.cr_unreachable';
+
+    /**
+     * Batas waktu Connection Request aktif (port 7547). Bila modem berada di balik
+     * NAT/firewall, GenieACS menggantung menunggu sesi CWMP yang tidak pernah datang
+     * sampai klien timeout. Nilai pendek + fallback antre membuat operasi WAN tidak
+     * menumpuk timeout berulang.
+     */
+    private const CONNECTION_REQUEST_TIMEOUT_SECONDS = 4;
 
     /**
      * Memo parameter per-request (keyed by ID yang diminta) untuk menghindari
@@ -36,6 +45,20 @@ class GenieACSDriver
         }
 
         return app()->make(self::PARAMS_MEMO_KEY);
+    }
+
+    /**
+     * Perangkat yang Connection Request-nya sudah terbukti tidak terjangkau pada
+     * request ini. Dipakai agar rangkaian operasi WAN (setParameter, refresh, delete)
+     * hanya mencoba Connection Request sekali, lalu langsung mengantre task.
+     */
+    private function crUnreachableSet(): \ArrayObject
+    {
+        if (!app()->bound(self::CR_UNREACHABLE_KEY)) {
+            app()->instance(self::CR_UNREACHABLE_KEY, new \ArrayObject());
+        }
+
+        return app()->make(self::CR_UNREACHABLE_KEY);
     }
 
     /**
@@ -852,33 +875,41 @@ class GenieACSDriver
         self::forgetDeviceParameters();
 
         $standardTimeout = max(10, $this->timeout);
-        $crTimeout = max(15, $this->timeout);
 
-        if ($tryConnectionRequest) {
-            try {
-                return Http::withBasicAuth($this->username, $this->password)
-                    ->timeout($crTimeout)
-                    ->asJson()
-                    ->post("{$this->baseUrl}/devices/{$encodedId}/tasks?connection_request", $payload);
-            } catch (\Throwable $ce) {
-                $msg = strtolower($ce->getMessage());
-                // Jika connection_request timeout (modem di balik NAT/firewall tidak merespons pemicu port 7547),
-                // antrikan task TANPA ?connection_request ke GenieACS agar tetap tersimpan dan dieksekusi saat modem Inform.
-                if (str_contains($msg, 'timeout') || str_contains($msg, 'timed out') || str_contains($msg, 'curl error 28') || str_contains($msg, 'connection')) {
-                    \Illuminate\Support\Facades\Log::warning("GenieACS connection_request timed out or unreachable for device {$realDeviceId}. Fallbacking to queue task without connection_request. Error: " . $ce->getMessage());
-                    return Http::withBasicAuth($this->username, $this->password)
-                        ->timeout($standardTimeout)
-                        ->asJson()
-                        ->post("{$this->baseUrl}/devices/{$encodedId}/tasks", $payload);
-                }
-                throw $ce;
-            }
+        $queueTask = function () use ($encodedId, $standardTimeout, $payload) {
+            return Http::withBasicAuth($this->username, $this->password)
+                ->timeout($standardTimeout)
+                ->asJson()
+                ->post("{$this->baseUrl}/devices/{$encodedId}/tasks", $payload);
+        };
+
+        if (!$tryConnectionRequest) {
+            return $queueTask();
         }
 
-        return Http::withBasicAuth($this->username, $this->password)
-            ->timeout($standardTimeout)
-            ->asJson()
-            ->post("{$this->baseUrl}/devices/{$encodedId}/tasks", $payload);
+        // Perangkat ini sudah terbukti tidak menjawab Connection Request pada request
+        // ini (mis. port 7547 di balik NAT) — langsung antre tanpa menunggu timeout lagi.
+        $unreachable = $this->crUnreachableSet();
+        if ($unreachable->offsetExists($realDeviceId)) {
+            return $queueTask();
+        }
+
+        try {
+            return Http::withBasicAuth($this->username, $this->password)
+                ->timeout(self::CONNECTION_REQUEST_TIMEOUT_SECONDS)
+                ->asJson()
+                ->post("{$this->baseUrl}/devices/{$encodedId}/tasks?connection_request", $payload);
+        } catch (\Throwable $ce) {
+            $msg = strtolower($ce->getMessage());
+            // Jika connection_request timeout (modem di balik NAT/firewall tidak merespons pemicu port 7547),
+            // antrikan task TANPA ?connection_request ke GenieACS agar tetap tersimpan dan dieksekusi saat modem Inform.
+            if (str_contains($msg, 'timeout') || str_contains($msg, 'timed out') || str_contains($msg, 'curl error 28') || str_contains($msg, 'connection')) {
+                $unreachable[$realDeviceId] = true;
+                \Illuminate\Support\Facades\Log::warning("GenieACS connection_request timed out or unreachable for device {$realDeviceId}. Fallbacking to queue task without connection_request. Error: " . $ce->getMessage());
+                return $queueTask();
+            }
+            throw $ce;
+        }
     }
 
     public function setParameterValues(string $deviceId, array $keyValuePairs, array $xsdTypeOverrides = []): bool

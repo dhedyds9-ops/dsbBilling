@@ -229,8 +229,14 @@ class AcsWanManagerServiceTest extends TestCase
         // SSOT: Huawei leaf names resolve from the catalog (alias keys preserve real device params).
         $this->assertEquals(300, $interceptedParams[$fullPath . '.X_HW_VLAN']);
         $this->assertEquals('INTERNET', $interceptedParams[$fullPath . '.X_HW_SERVICELIST']);
-        $this->assertArrayHasKey($fullPath . '.X_HW_LANBIND', $interceptedParams);
-        $this->assertArrayHasKey($fullPath . '.X_HW_LANBinding', $interceptedParams);
+        // X_HW_LANBIND is an object of per-port booleans (not a string leaf): bind_lan=[1..4], bind_wlan=[1].
+        $this->assertTrue($interceptedParams[$fullPath . '.X_HW_LANBIND.Lan1Enable']);
+        $this->assertTrue($interceptedParams[$fullPath . '.X_HW_LANBIND.Lan2Enable']);
+        $this->assertTrue($interceptedParams[$fullPath . '.X_HW_LANBIND.Lan3Enable']);
+        $this->assertTrue($interceptedParams[$fullPath . '.X_HW_LANBIND.Lan4Enable']);
+        $this->assertTrue($interceptedParams[$fullPath . '.X_HW_LANBIND.SSID1Enable']);
+        $this->assertFalse($interceptedParams[$fullPath . '.X_HW_LANBIND.SSID2Enable']);
+        $this->assertArrayNotHasKey($fullPath . '.X_HW_LANBIND', $interceptedParams);
         foreach (array_keys($interceptedParams) as $paramPath) {
             $this->assertStringNotContainsString('X_ZTE-COM_', $paramPath);
         }
@@ -1059,6 +1065,48 @@ class AcsWanManagerServiceTest extends TestCase
         $this->assertFalse($res['success']);
         $this->assertSame('failed', $res['status']);
         $this->assertStringContainsString('TIDAK diterapkan', $res['message']);
+    }
+
+    /** A bind leaf present but never reported (incomplete Inform) is pending, not a rejection. */
+    public function test_port_binding_readback_defers_when_leaf_has_no_reported_value(): void
+    {
+        $deviceId = '000AC2-HG6145D2-FHTTUNREPORTED';
+        $fullPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANIPConnection.1';
+        $bindString = 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1';
+        // The WAN holds a physical-port binding leaf but the ONU never reported a value for it.
+        $paramsTree = [
+            '_lastInform' => now()->toIso8601String(),
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '1' => [
+                                'WANIPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'X_FH_LanInterface' => ['_object' => false, '_writable' => true],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('waitForTasksCompletion')->andReturn(true);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+
+        $verify = $this->invokePrivate('verifyPortBindingApplied', [$deviceId, $fullPath, $bindString, 'fiberhome', time()]);
+        $this->assertSame('stale', $verify['state']);
+
+        $res = $this->invokePrivate('applyPortBindingReadBack', [
+            ['success' => true, 'status' => 'pending_verification', 'message' => 'Dikirim ke GenieACS.'],
+            $deviceId, $fullPath, $bindString, 'fiberhome', time(),
+        ]);
+        $this->assertTrue($res['success']);
+        $this->assertSame('pending_verification', $res['status']);
+        $this->assertStringContainsString('menunggu Inform', $res['message']);
     }
 
     /** ZTE F6201B realises binding via Layer2Bridging, so the read-back must use the bridge ports. */

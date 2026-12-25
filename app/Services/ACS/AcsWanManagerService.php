@@ -11,6 +11,26 @@ use Illuminate\Support\Str;
 
 class AcsWanManagerService
 {
+    /**
+     * Huawei X_HW_LANBIND is an OBJECT of per-port boolean children, not a comma-separated string
+     * leaf. The authoritative child names come from GenieAcsSetupDefault (SSOT preset).
+     */
+    private const HUAWEI_LANBIND_CHILDREN = [
+        'lan' => ['Lan1Enable', 'Lan2Enable', 'Lan3Enable', 'Lan4Enable'],
+        'wlan' => ['SSID1Enable', 'SSID2Enable', 'SSID3Enable', 'SSID4Enable'],
+    ];
+
+    /** Bind leaves that may exist in the device tree without a reported value (incomplete Inform). */
+    private const BIND_LEAF_NAMES = [
+        'X_FH_LanInterface',
+        'X_FH_LANInterface',
+        'X_ZTE-COM_LanInterface',
+        'X_CT-COM_LanInterface',
+        'LanInterface',
+        'LANInterface',
+        'X_HW_LANBinding',
+    ];
+
     public function __construct(
         protected GenieACSDriver $driver,
         protected ?AcsVerificationEngine $verificationEngine = null
@@ -438,6 +458,8 @@ class AcsWanManagerService
         $escapedBind = addslashes($bindString);
         $escapedService = addslashes($serviceVal);
         $vlanEnabledStr = ($vlanEnabled && $vlanId > 0) ? 'true' : 'false';
+        $hwBindJs = $this->renderHuaweiBindDeclares('pppPath', $bindString);
+        $zteBindRowJs = $this->buildZteBindRowJs('pppPath', $escapedBind);
         $wdParts = explode('.', $parentPath);
         $wdIdx = end($wdParts) ?: '1';
         $wanName = "{$wdIdx}_" . strtoupper(explode(',', $serviceVal)[0] ?? 'INTERNET') . '_' . (str_contains($connType, 'Bridged') ? 'B' : 'R') . "_VID_{$vlanId}";
@@ -511,8 +533,7 @@ if ("{$vendor}".includes("fiberhome")) {
 } else if ("{$vendor}".includes("huawei")) {
     declare(pppPath + ".{$hwWan['service_list_alias_param']}", {value: now}, {value: "{$escapedService}"});
     if ("{$escapedBind}" !== "") {
-        declare(pppPath + ".{$hwWan['port_bind_alias_param']}", {value: now}, {value: "{$escapedBind}"});
-        declare(pppPath + ".{$hwWan['port_bind_param']}", {value: now}, {value: "{$escapedBind}"});
+{$hwBindJs}
     }
     if ({$vlanEnabledStr} && {$vlanId} > 0) {
         declare(basePath + ".WANEthernetLinkConfig.{$hwWan['vlan_param']}", {value: now}, {value: {$vlanId}});
@@ -531,6 +552,7 @@ if ("{$vendor}".includes("fiberhome")) {
         if ("{$escapedBind}" !== "") {
             declare(pppPath + ".{$zteWan['port_bind_alias_param']}", {value: now}, {value: "{$escapedBind}"});
             declare(pppPath + ".{$zteWan['port_bind_param']}", {value: now}, {value: "{$escapedBind}"});
+{$zteBindRowJs}
         }
         if ({$vlanEnabledStr} && {$vlanId} > 0) {
             declare(pppPath + ".{$zteWan['vlan_param']}", {value: now}, {value: {$vlanId}});
@@ -880,6 +902,12 @@ JS;
                 $lan[] = (int) $m[1];
             } elseif (preg_match('/WLANConfiguration\.(\d+)/i', $token, $m)) {
                 $wlan[] = (int) $m[1];
+            } elseif (preg_match('/^LAN(\d+)Enable$/i', $token, $m)) {
+                // Huawei X_HW_LANBIND child (Lan1Enable -> LAN1)
+                $lan[] = (int) $m[1];
+            } elseif (preg_match('/^(?:SSID|WLAN)(\d+)Enable$/i', $token, $m)) {
+                // Huawei X_HW_LANBIND child (SSID1Enable -> SSID1)
+                $wlan[] = (int) $m[1];
             } elseif (preg_match('/^LAN(\d+)$/i', $token, $m)) {
                 $lan[] = (int) $m[1];
             } elseif (preg_match('/^(?:SSID|WLAN)(\d+)$/i', $token, $m)) {
@@ -960,6 +988,12 @@ JS;
 
         $actual = $this->parseBindSelection($actualBind);
 
+        // A bind leaf may be present yet never reported by the ONU (incomplete Inform). The
+        // difference is then inconclusive, so report pending rather than a rejection.
+        if (empty($actual['lan']) && empty($actual['wlan']) && $this->bindingLeavesUnreported($params, $fullPath)) {
+            return $stale;
+        }
+
         // ZTE F6201B applies binding via the TR-098 Layer2Bridging model rather than the inline leaf
         // or the X_ZTE-COM_PortBinding table, so fall back to reading the bridge port membership.
         if (empty($actual['lan']) && empty($actual['wlan'])) {
@@ -1001,6 +1035,109 @@ JS;
         }
 
         return implode(', ', $parts);
+    }
+
+    /**
+     * Map a bind string to the Huawei X_HW_LANBIND per-port boolean children.
+     * The object's children are the SSOT from GenieAcsSetupDefault (Lan1..4Enable, SSID1..4Enable).
+     *
+     * @return array<string, bool> Map of child name => enable flag.
+     */
+    private function huaweiPortBindingMap(string $bindString): array
+    {
+        $selection = $this->parseBindSelection($bindString);
+        $map = [];
+        foreach (self::HUAWEI_LANBIND_CHILDREN['lan'] as $i => $child) {
+            $map[$child] = in_array($i + 1, $selection['lan'], true);
+        }
+        foreach (self::HUAWEI_LANBIND_CHILDREN['wlan'] as $i => $child) {
+            $map[$child] = in_array($i + 1, $selection['wlan'], true);
+        }
+
+        return $map;
+    }
+
+    /**
+     * Render GenieACS declare() lines that write the Huawei X_HW_LANBIND booleans for a base path
+     * expression (e.g. the JS variable `pppPath`).
+     */
+    private function renderHuaweiBindDeclares(string $pathExpr, string $bindString): string
+    {
+        $lines = [];
+        foreach ($this->huaweiPortBindingMap($bindString) as $child => $on) {
+            $lines[] = 'declare(' . $pathExpr . '.X_HW_LANBIND.' . $child . ', {value: now}, {value: ' . ($on ? 'true' : 'false') . '});';
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * Render the GenieACS JS that reconciles the authoritative ZTE port-binding table
+     * InternetGatewayDevice.X_ZTE-COM_PortBinding.{n} (WANInterface -> LANInterface): reuse the row
+     * of this WAN or create a new one. Returns an empty string when no binding was requested.
+     *
+     * @param string $wanPathExpr JS expression yielding the WAN connection path (e.g. `pppPath`).
+     */
+    private function buildZteBindRowJs(string $wanPathExpr, string $escapedBind): string
+    {
+        if ($escapedBind === '') {
+            return '';
+        }
+
+        return <<<JS
+    let zteBindings = declare("InternetGatewayDevice.X_ZTE-COM_PortBinding.*", {path: 1});
+    let zteTarget = null;
+    let zteMaxIdx = 0;
+    for (let b of zteBindings) {
+        let bIdx = parseInt(b.path.split(".").pop());
+        if (!isNaN(bIdx) && bIdx > zteMaxIdx) zteMaxIdx = bIdx;
+        let wanDecl = declare(b.path + ".WANInterface", {value: 1});
+        let wanVal = (wanDecl && wanDecl.value !== undefined) ? wanDecl.value[0] : "";
+        if (zteTarget === null && wanVal === {$wanPathExpr}) zteTarget = b.path;
+    }
+    if (zteTarget === null) {
+        zteTarget = "InternetGatewayDevice.X_ZTE-COM_PortBinding." + (zteMaxIdx + 1);
+    }
+    declare(zteTarget, {path: 1}, {path: 1});
+    declare(zteTarget + ".WANInterface", {value: now}, {value: {$wanPathExpr}});
+    declare(zteTarget + ".LANInterface", {value: now}, {value: "{$escapedBind}"});
+JS;
+    }
+
+    /**
+     * Detect a device tree where a bind leaf is present (and writable) but the ONU never reported a
+     * value for it. Such a tree is incomplete, so a read-back cannot confirm the binding and the
+     * result must be treated as pending (not a rejection).
+     */
+    private function bindingLeavesUnreported(array $params, string $fullPath): bool
+    {
+        foreach (self::BIND_LEAF_NAMES as $leaf) {
+            $node = $this->getParamNode($params, "{$fullPath}.{$leaf}");
+            if (is_array($node) && !array_key_exists('_value', $node)) {
+                return true;
+            }
+        }
+
+        // Huawei: the object may be present with boolean children whose values were never reported.
+        $hwBind = $this->getParamNode($params, "{$fullPath}.X_HW_LANBIND");
+        if (is_array($hwBind)) {
+            $reported = 0;
+            foreach (self::HUAWEI_LANBIND_CHILDREN['lan'] as $child) {
+                if (array_key_exists('_value', $hwBind[$child] ?? [])) {
+                    $reported++;
+                }
+            }
+            foreach (self::HUAWEI_LANBIND_CHILDREN['wlan'] as $child) {
+                if (array_key_exists('_value', $hwBind[$child] ?? [])) {
+                    $reported++;
+                }
+            }
+            if ($reported === 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -1315,8 +1452,10 @@ STATIC;
             if ($isFiberHome) {
                 $parameterValues[] = ["{$fullPath}.{$fhWan['port_bind_param']}", $bindString, "xsd:string"];
             } elseif ($isHuawei) {
-                $parameterValues[] = ["{$fullPath}.{$hwWan['port_bind_alias_param']}", $bindString, "xsd:string"];
-                $parameterValues[] = ["{$fullPath}.{$hwWan['port_bind_param']}", $bindString, "xsd:string"];
+                // X_HW_LANBIND is an object of per-port booleans; write the booleans, not a string.
+                foreach ($this->huaweiPortBindingMap($bindString) as $child => $on) {
+                    $parameterValues[] = ["{$fullPath}.{$hwWan['port_bind_alias_param']}.{$child}", $on, "xsd:boolean"];
+                }
             } elseif ($isZte) {
                 $parameterValues[] = ["{$fullPath}.{$zteWan['port_bind_alias_param']}", $bindString, "xsd:string"];
                 $parameterValues[] = ["{$fullPath}.{$zteWan['port_bind_param']}", $bindString, "xsd:string"];
@@ -1324,6 +1463,7 @@ STATIC;
         }
 
         $vlanEnabledStr = ($vlanEnabled && $vlanId > 0) ? 'true' : 'false';
+        $hwBindJs = $this->renderHuaweiBindDeclares('pppPath', $bindString);
 
         $script = <<<JS
 const now = Date.now();
@@ -1434,8 +1574,7 @@ if ("{$escapedBind}" !== "") {
     if ("{$vendor}".includes("fiberhome")) {
         declare(pppPath + ".{$fhWan['port_bind_param']}", {value: now}, {value: "{$escapedBind}"});
     } else if ("{$vendor}".includes("huawei")) {
-        declare(pppPath + ".{$hwWan['port_bind_alias_param']}", {value: now}, {value: "{$escapedBind}"});
-        declare(pppPath + ".{$hwWan['port_bind_param']}", {value: now}, {value: "{$escapedBind}"});
+{$hwBindJs}
     } else if ("{$vendor}".includes("zte")) {
         declare(pppPath + ".{$zteWan['port_bind_alias_param']}", {value: now}, {value: "{$escapedBind}"});
         declare(pppPath + ".{$zteWan['port_bind_param']}", {value: now}, {value: "{$escapedBind}"});
@@ -1815,63 +1954,78 @@ JS;
             }
         }
 
-        // Port Binding (only include paths present & writable when tree has bind leaves)
+        // Port Binding (only include paths present & writable; never write a leaf the ONU does not expose)
         if (!empty($bindString)) {
-            $bindCandidates = [];
-            if ($isFiberHome) {
-                $bindCandidates = [
-                    "{$fullPath}.{$fhWan['port_bind_param']}",
-                    "{$fullPath}.X_FH_LANInterface",
-                    "{$fullPath}.X_CT-COM_LanInterface",
-                    "{$fullPath}.LanInterface",
-                ];
-            } elseif ($isHuawei) {
-                $bindCandidates = [
-                    "{$fullPath}.{$hwWan['port_bind_alias_param']}",
-                    "{$fullPath}.{$hwWan['port_bind_param']}",
-                ];
-            } elseif ($isZte) {
-                $bindCandidates = [
-                    "{$fullPath}.{$zteWan['port_bind_alias_param']}",
-                    "{$fullPath}.X_ZTE-COM_LANInterface",
-                    "{$fullPath}.X_CT-COM_LanInterface",
-                    "{$fullPath}.X_CT-COM_LANInterface",
-                    "{$fullPath}.LanInterface",
-                    "{$fullPath}.LANInterface",
-                    "{$fullPath}.{$zteWan['port_bind_param']}",
-                ];
+            if ($isHuawei) {
+                // X_HW_LANBIND is an OBJECT of per-port booleans (Lan1..4Enable / SSID1..4Enable), not
+                // a string leaf. Writing a comma-separated string to it is rejected by firmware, which
+                // is why Huawei port binding always failed. Write the per-port booleans instead.
+                $hwBindBase = "{$fullPath}.{$hwWan['port_bind_alias_param']}";
+                if ($this->pathExistsInTree($params, $hwBindBase) || !$hasWanTree) {
+                    foreach ($this->huaweiPortBindingMap($bindString) as $child => $on) {
+                        $addIfAllowed("{$hwBindBase}.{$child}", $on, true);
+                    }
+                }
+
+                // Legacy string leaf, still exposed as a plain string by some HG8* firmware.
+                $hwLegacyLeaf = "{$fullPath}.{$hwWan['port_bind_param']}";
+                if ($this->pathExistsInTree($params, $hwLegacyLeaf)) {
+                    $addIfAllowed($hwLegacyLeaf, $bindString);
+                }
             } else {
-                $bindCandidates = [
-                    "{$fullPath}.X_CT-COM_LanInterface",
-                    "{$fullPath}.X_ZTE-COM_LanInterface",
-                    "{$fullPath}.LanInterface",
-                    "{$fullPath}.X_FH_LanInterface",
-                ];
-            }
-
-            // ZTE firmware stores the authoritative physical port binding in the global table
-            // InternetGatewayDevice.X_ZTE-COM_PortBinding.{n} (WANInterface -> LANInterface).
-            // The per-WAN inline leaf may be read-only or absent, so the table must be updated too.
-            $zteBindIndexes = $isZte ? $this->resolveZteBindingTableIndexes($params, $fullPath) : [];
-
-            $bindAnyInTree = collect($bindCandidates)->contains(fn ($p) => $this->pathExistsInTree($params, $p));
-            if ($bindAnyInTree) {
-                foreach ($bindCandidates as $bp) {
-                    $addIfAllowed($bp, $bindString);
+                $bindCandidates = [];
+                if ($isFiberHome) {
+                    $bindCandidates = [
+                        "{$fullPath}.{$fhWan['port_bind_param']}",
+                        "{$fullPath}.X_FH_LANInterface",
+                        "{$fullPath}.X_CT-COM_LanInterface",
+                        "{$fullPath}.LanInterface",
+                    ];
+                } elseif ($isZte) {
+                    $bindCandidates = [
+                        "{$fullPath}.{$zteWan['port_bind_alias_param']}",
+                        "{$fullPath}.X_ZTE-COM_LANInterface",
+                        "{$fullPath}.X_CT-COM_LanInterface",
+                        "{$fullPath}.X_CT-COM_LANInterface",
+                        "{$fullPath}.LanInterface",
+                        "{$fullPath}.LANInterface",
+                        "{$fullPath}.{$zteWan['port_bind_param']}",
+                    ];
+                } else {
+                    $bindCandidates = [
+                        "{$fullPath}.X_CT-COM_LanInterface",
+                        "{$fullPath}.X_ZTE-COM_LanInterface",
+                        "{$fullPath}.LanInterface",
+                        "{$fullPath}.X_FH_LanInterface",
+                    ];
                 }
-            } elseif (!$hasWanTree) {
-                // Preserve exact legacy fallback when no device parameter tree was fetched (e.g. unit mocks)
-                foreach ($bindCandidates as $bp) {
-                    $addIfAllowed($bp, $bindString, true);
-                }
-            } elseif (empty($zteBindIndexes) && !empty($bindCandidates)) {
-                // Only fall back to the primary leaf when there is no ZTE binding table entry to use;
-                // otherwise setting a missing leaf would fault the whole task (nothing gets saved).
-                $addIfAllowed($bindCandidates[0], $bindString, true);
-            }
 
-            foreach ($zteBindIndexes as $bIdx) {
-                $addIfAllowed("InternetGatewayDevice.X_ZTE-COM_PortBinding.{$bIdx}.LANInterface", $bindString);
+                // ZTE firmware stores the authoritative physical port binding in the global table
+                // InternetGatewayDevice.X_ZTE-COM_PortBinding.{n} (WANInterface -> LANInterface).
+                // The per-WAN inline leaf may be read-only or absent, so an existing row is updated
+                // and a missing row is created by the ZTE provision / recreate script instead
+                // (see buildZteWanProvisionScript()).
+                $zteBindIndexes = $isZte ? $this->resolveZteBindingTableIndexes($params, $fullPath) : [];
+
+                $bindAnyInTree = collect($bindCandidates)->contains(fn ($p) => $this->pathExistsInTree($params, $p));
+                if ($bindAnyInTree) {
+                    foreach ($bindCandidates as $bp) {
+                        $addIfAllowed($bp, $bindString);
+                    }
+                } elseif (!$hasWanTree) {
+                    // Preserve exact legacy fallback when no device parameter tree was fetched (e.g. unit mocks)
+                    foreach ($bindCandidates as $bp) {
+                        $addIfAllowed($bp, $bindString, true);
+                    }
+                } elseif (!$isZte && !empty($bindCandidates)) {
+                    // ZTE is excluded: setting a missing inline leaf would fault the whole batch
+                    // (nothing gets saved); its binding row is created by the provision path instead.
+                    $addIfAllowed($bindCandidates[0], $bindString, true);
+                }
+
+                foreach ($zteBindIndexes as $bIdx) {
+                    $addIfAllowed("InternetGatewayDevice.X_ZTE-COM_PortBinding.{$bIdx}.LANInterface", $bindString);
+                }
             }
         }
 

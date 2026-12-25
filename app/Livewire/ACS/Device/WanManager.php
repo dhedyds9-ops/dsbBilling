@@ -1113,11 +1113,19 @@ JS;
             $cleanId = preg_replace('/[^a-zA-Z0-9_-]/', '_', $this->targetId());
             $provName = "temp_del_wan_" . $cleanId;
             $driver->upsertProvision($provName, $script);
-            $driver->addProvisionTask($this->targetId(), $provName);
+
+            $dispatched = $driver->addProvisionTask($this->targetId(), $provName);
+            if (!$dispatched) {
+                $err = $driver->getLastError();
+                session()->flash('error', 'Gagal mengirim perintah hapus koneksi WAN' . ($err ? ': ' . $err : '.'));
+                return;
+            }
 
             try {
                 $driver->deleteObject($this->targetId(), $fullPath);
-            } catch (\Throwable) {}
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("deleteWan: deleteObject gagal untuk {$fullPath}: " . $e->getMessage());
+            }
 
             $this->wanConnections = collect($this->wanConnections)
                 ->reject(fn($w) => $w['fullPath'] === $fullPath)
