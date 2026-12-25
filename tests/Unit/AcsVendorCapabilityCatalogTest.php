@@ -141,6 +141,21 @@ class AcsVendorCapabilityCatalogTest extends TestCase
         $this->assertContains('5GHz', $profile['bands']);
     }
 
+    public function test_resolve_zte_f672y_profile(): void
+    {
+        $profile = VendorCapabilityCatalog::resolveProfile('ZTE', 'F672Y', 'ZTEGC00112233');
+
+        $this->assertNotNull($profile);
+        $this->assertEquals('zte', $profile['vendor_key']);
+        $this->assertEquals('F672Y', $profile['matched_model']);
+        $this->assertTrue($profile['matched']);
+        $this->assertContains('2.4GHz', $profile['bands']);
+        $this->assertContains('5GHz', $profile['bands']);
+        $this->assertEquals(4, $profile['lan_ports']);
+        $this->assertEquals('X_ZTE-COM_LanInterface', $profile['wan']['port_bind_alias_param']);
+        $this->assertEquals('X_ZTE-COM_PortBind', $profile['wan']['port_bind_param']);
+    }
+
     public function test_unknown_model_falls_back_to_conservative_vendor_baseline(): void
     {
         // Unknown ZTE model must NOT inherit F670L's dual-band / 4-port profile.

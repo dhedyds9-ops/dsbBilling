@@ -267,6 +267,42 @@ class VendorCapabilityCatalog
                     'status' => self::STATUS_DISCOVERED,
                     'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
                 ],
+                'F672Y' => [
+                    'product_class' => 'F672Y',
+                    'data_model' => 'TR-098',
+                    'bands' => ['2.4GHz', '5GHz'],
+                    'max_ssids_24' => 4,
+                    'max_ssids_5' => 4,
+                    'lan_ports' => 4,
+                    'optical' => [
+                        'rx_path' => 'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.RXPower',
+                        'tx_path' => 'InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TXPower',
+                        'swap_rx_tx' => true,
+                        'rx_unit' => '0.01 dBm / dBm',
+                        'formula' => 'val > 0 && val <= 6.0 ? tx_swapped : (val >= 60 ? val / 100 : val)',
+                    ],
+                    'wifi' => [
+                        'base_path_24' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                        'instances_24' => [1, 2, 3, 4],
+                        'base_path_5' => 'InternetGatewayDevice.LANDevice.1.WLANConfiguration',
+                        'instances_5' => [5, 6, 7, 8],
+                        'rf_band_param' => 'X_ZTE-COM_RFBand',
+                        'channel_param' => 'Channel',
+                    ],
+                    // Newer ZTE firmware (F672Y) often omits X_ZTE-COM_PortBind or marks
+                    // X_ZTE-COM_LanInterface read-only, so writers must probe writable leaves and
+                    // reconcile InternetGatewayDevice.X_ZTE-COM_PortBinding.{n} / Layer2Bridging.
+                    'wan' => [
+                        'vlan_param' => 'X_ZTE-COM_VLANID',
+                        'vlan_enable_param' => 'X_ZTE-COM_VLANEnable',
+                        'vlan_id_path' => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.X_ZTE-COM_VLANID',
+                        'service_list_param' => 'X_ZTE-COM_ServiceList',
+                        'port_bind_param' => 'X_ZTE-COM_PortBind',
+                        'port_bind_alias_param' => 'X_ZTE-COM_LanInterface',
+                    ],
+                    'status' => self::STATUS_DISCOVERED,
+                    'physical_verification' => self::STATUS_NOT_PHYSICALLY_VERIFIED,
+                ],
             ],
             'vendor_default' => [
                 'product_class' => 'ZTE Generic ONT',

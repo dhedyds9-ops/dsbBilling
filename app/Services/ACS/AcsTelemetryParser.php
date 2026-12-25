@@ -2043,9 +2043,9 @@ class AcsTelemetryParser
         if (isset($params['InternetGatewayDevice']['X_ZTE-COM_PortBinding']) && is_array($params['InternetGatewayDevice']['X_ZTE-COM_PortBinding'])) {
             foreach ($params['InternetGatewayDevice']['X_ZTE-COM_PortBinding'] as $key => $bindingNode) {
                 if ($key === '_object' || !is_array($bindingNode)) continue;
-                $wanIf = $bindingNode['WANInterface']['_value'] ?? '';
-                $lanIf = $bindingNode['LANInterface']['_value'] ?? '';
-                if ($wanIf && $lanIf) {
+                $wanIf = trim((string) ($bindingNode['WANInterface']['_value'] ?? ''), '.');
+                $lanIf = (string) ($bindingNode['LANInterface']['_value'] ?? '');
+                if ($wanIf !== '' && $lanIf !== '') {
                     $zteBindings[$wanIf] = $lanIf;
                 }
             }

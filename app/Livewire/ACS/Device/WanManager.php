@@ -167,9 +167,9 @@ class WanManager extends Component
             if (isset($params['InternetGatewayDevice']['X_ZTE-COM_PortBinding']) && is_array($params['InternetGatewayDevice']['X_ZTE-COM_PortBinding'])) {
                 foreach ($params['InternetGatewayDevice']['X_ZTE-COM_PortBinding'] as $key => $bindingNode) {
                     if ($key === '_object' || !is_array($bindingNode)) continue;
-                    $wanIf = $bindingNode['WANInterface']['_value'] ?? '';
-                    $lanIf = $bindingNode['LANInterface']['_value'] ?? '';
-                    if ($wanIf && $lanIf) {
+                    $wanIf = trim((string) ($bindingNode['WANInterface']['_value'] ?? ''), '.');
+                    $lanIf = (string) ($bindingNode['LANInterface']['_value'] ?? '');
+                    if ($wanIf !== '' && $lanIf !== '') {
                         $this->zteBindings[$wanIf] = $lanIf;
                     }
                 }
@@ -522,6 +522,193 @@ class WanManager extends Component
         }
     }
 
+    private function buildHuaweiBindJs(string $pathExpr, string $bindString, array $hwWan): string
+    {
+        if (trim($bindString) === '') {
+            return '';
+        }
+
+        $lan = [];
+        $wlan = [];
+        foreach (preg_split('/[,\s]+/', trim($bindString)) ?: [] as $token) {
+            $token = trim($token);
+            if ($token === '') continue;
+            if (preg_match('/(?:LANEthernetInterfaceConfig|Ethernet\.Interface)\.(\d+)/i', $token, $m)) {
+                $lan[] = (int) $m[1];
+            } elseif (preg_match('/WLANConfiguration\.(\d+)/i', $token, $m)) {
+                $wlan[] = (int) $m[1];
+            } elseif (preg_match('/^LAN(\d+)(?:Enable)?$/i', $token, $m)) {
+                $lan[] = (int) $m[1];
+            } elseif (preg_match('/^(?:SSID|WLAN)(\d+)(?:Enable)?$/i', $token, $m)) {
+                $wlan[] = (int) $m[1];
+            }
+        }
+
+        $children = [];
+        foreach ([1, 2, 3, 4] as $i) {
+            $children["Lan{$i}Enable"] = in_array($i, $lan, true);
+        }
+        foreach ([1, 2, 3, 4] as $i) {
+            $children["SSID{$i}Enable"] = in_array($i, $wlan, true);
+        }
+
+        $baseParam = $hwWan['port_bind_alias_param'] ?? 'X_HW_LANBIND';
+        $anyConn = false;
+        $exposed = [];
+        foreach ($this->rawParams['InternetGatewayDevice']['WANDevice'] ?? [] as $wdNode) {
+            if (!is_array($wdNode)) continue;
+            foreach ($wdNode['WANConnectionDevice'] ?? [] as $cdNode) {
+                if (!is_array($cdNode)) continue;
+                foreach (['WANPPPConnection', 'WANIPConnection'] as $slot) {
+                    foreach ($cdNode[$slot] ?? [] as $conn) {
+                        if (!is_array($conn)) continue;
+                        $anyConn = true;
+                        $bindNode = $conn[$baseParam] ?? null;
+                        if (!is_array($bindNode)) continue;
+                        foreach (array_keys($children) as $child) {
+                            if (array_key_exists('_value', $bindNode[$child] ?? [])) {
+                                $exposed[$child] = true;
+                            }
+                        }
+                        foreach ([5, 6, 7, 8] as $i) {
+                            $child = "SSID{$i}Enable";
+                            if (array_key_exists('_value', $bindNode[$child] ?? [])) {
+                                $children[$child] = in_array($i, $wlan, true);
+                                $exposed[$child] = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        $toWrite = $anyConn
+            ? array_filter($children, fn (bool $on, string $child) => isset($exposed[$child]), ARRAY_FILTER_USE_BOTH)
+            : $children;
+
+        $lines = [];
+        foreach ($toWrite as $child => $on) {
+            $lines[] = 'declare(' . $pathExpr . ' + ' . json_encode(".{$baseParam}.{$child}") . ', {value: now}, {value: ' . ($on ? 'true' : 'false') . '});';
+        }
+
+        return implode("\n        ", $lines);
+    }
+
+    private function buildZteInlineBindJs(string $pathExpr, string $escapedBind, array $zteWan): string
+    {
+        if ($escapedBind === '') {
+            return '';
+        }
+
+        $canonical = array_values(array_filter([
+            $zteWan['port_bind_alias_param'] ?? '',
+            $zteWan['port_bind_param'] ?? '',
+        ], fn ($c) => is_string($c) && $c !== ''));
+
+        $candidates = array_values(array_unique(array_merge(
+            $canonical,
+            ['X_ZTE-COM_LANInterface', 'X_CT-COM_LanInterface', 'X_CT-COM_LANInterface']
+        )));
+
+        $anyConn = false;
+        $writable = [];
+        foreach ($this->rawParams['InternetGatewayDevice']['WANDevice'] ?? [] as $wdNode) {
+            if (!is_array($wdNode)) continue;
+            foreach ($wdNode['WANConnectionDevice'] ?? [] as $cdNode) {
+                if (!is_array($cdNode)) continue;
+                foreach (['WANPPPConnection', 'WANIPConnection'] as $slot) {
+                    foreach ($cdNode[$slot] ?? [] as $conn) {
+                        if (!is_array($conn)) continue;
+                        $anyConn = true;
+                        foreach ($candidates as $leaf) {
+                            $node = $conn[$leaf] ?? null;
+                            if (is_array($node) && ($node['_writable'] ?? true) !== false) {
+                                $writable[$leaf] = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        $leaves = $anyConn ? array_values(array_intersect($candidates, array_keys($writable))) : $canonical;
+        $lines = [];
+        foreach ($leaves as $leaf) {
+            $lines[] = 'declare(' . $pathExpr . ' + ' . json_encode('.' . $leaf) . ', {value: now}, {value: "' . $escapedBind . '"});';
+        }
+
+        return implode("\n        ", $lines);
+    }
+
+    private function buildZtePortBindingRowJs(string $wanPathExpr, string $escapedBind): string
+    {
+        if ($escapedBind === '') {
+            return '';
+        }
+
+        return <<<JS
+let zteBindings = declare("InternetGatewayDevice.X_ZTE-COM_PortBinding.*", {path: 1});
+        let zteTarget = null;
+        let zteMaxIdx = 0;
+        for (let b of zteBindings) {
+            let bIdx = parseInt(b.path.split(".").pop());
+            if (!isNaN(bIdx) && bIdx > zteMaxIdx) zteMaxIdx = bIdx;
+            let wanDecl = declare(b.path + ".WANInterface", {value: 1});
+            let wanVal = (wanDecl && wanDecl.value !== undefined) ? String(wanDecl.value[0] || "").replace(/\.+$/, "") : "";
+            if (zteTarget === null && wanVal === String({$wanPathExpr} || "").replace(/\.+$/, "")) zteTarget = b.path;
+        }
+        if (zteTarget === null) {
+            zteTarget = "InternetGatewayDevice.X_ZTE-COM_PortBinding." + (zteMaxIdx + 1);
+        }
+        declare(zteTarget, {path: 1}, {path: 1});
+        declare(zteTarget + ".WANInterface", {value: now}, {value: {$wanPathExpr}});
+        declare(zteTarget + ".LANInterface", {value: now}, {value: "{$escapedBind}"});
+JS;
+    }
+
+    private function resolveZteVlanEnableLiteral(string $leaf, bool $enable): string
+    {
+        foreach ($this->rawParams['InternetGatewayDevice']['WANDevice'] ?? [] as $wdNode) {
+            if (!is_array($wdNode)) continue;
+            foreach ($wdNode['WANConnectionDevice'] ?? [] as $cdNode) {
+                if (!is_array($cdNode)) continue;
+                foreach (['WANPPPConnection', 'WANIPConnection'] as $slot) {
+                    foreach ($cdNode[$slot] ?? [] as $conn) {
+                        $node = is_array($conn) ? ($conn[$leaf] ?? null) : null;
+                        if (!is_array($node)) continue;
+                        if (($node['_type'] ?? null) === 'xsd:boolean' || is_bool($node['_value'] ?? null)) {
+                            return $enable ? 'true' : 'false';
+                        }
+                        return $enable ? '1' : '0';
+                    }
+                }
+            }
+        }
+
+        return $enable ? '1' : '0';
+    }
+
+    private function zteParentVlanWritable(string $leaf): bool
+    {
+        $anyPopulatedCd = false;
+        foreach ($this->rawParams['InternetGatewayDevice']['WANDevice'] ?? [] as $wdNode) {
+            if (!is_array($wdNode)) continue;
+            foreach ($wdNode['WANConnectionDevice'] ?? [] as $cdNode) {
+                if (!is_array($cdNode)) continue;
+                $hasConn = (!empty($cdNode['WANPPPConnection']) && is_array($cdNode['WANPPPConnection']))
+                    || (!empty($cdNode['WANIPConnection']) && is_array($cdNode['WANIPConnection']));
+                if (!$hasConn) continue;
+                $anyPopulatedCd = true;
+                $node = $cdNode[$leaf] ?? null;
+                if (is_array($node) && ($node['_writable'] ?? true) !== false) {
+                    return true;
+                }
+            }
+        }
+
+        return !$anyPopulatedCd;
+    }
+
     public function cancelCreate()
     {
         $this->isCreating = false;
@@ -598,6 +785,23 @@ class WanManager extends Component
             $password = addslashes($this->formPassword);
             $bindString = addslashes($this->generateBindString());
 
+            // Compute writable ZTE inline binding leaves (newer ZTE firmware such as F672Y / F6201B
+            // drops X_ZTE-COM_PortBind or marks X_ZTE-COM_LanInterface read-only).
+            $zteBindInlineJs = $isZte ? $this->buildZteInlineBindJs('pppPath', $bindString, $zteWan) : '';
+            $zteBindRowJs = $isZte && $bindString !== '' ? $this->buildZtePortBindingRowJs('pppPath', $bindString) : '';
+            $hwBindJs = $isHuawei && $bindString !== '' ? $this->buildHuaweiBindJs('pppPath', $bindString, $hwWan) : '';
+            $connTriggerJs = ($connObj === 'WANPPPConnection' && !in_array($this->formMode, ['bridge_ppp', 'bridge_ip'], true))
+                ? 'declare(pppPath + ".ConnectionTrigger", {value: now}, {value: "AlwaysOn"});'
+                : '';
+            $zteVlanEnOnJs = $this->resolveZteVlanEnableLiteral($zteWan['vlan_enable_param'] ?? 'X_ZTE-COM_VLANEnable', true);
+            $zteVlanEnOffJs = $this->resolveZteVlanEnableLiteral($zteWan['vlan_enable_param'] ?? 'X_ZTE-COM_VLANEnable', false);
+            $zteParentVlanOnJs = $this->zteParentVlanWritable($zteWan['vlan_param'] ?? 'X_ZTE-COM_VLANID')
+                ? "declare(basePath + \".{$zteWan['vlan_param']}\", {value: now}, {value: {$vlanId}});"
+                : '';
+            $zteParentVlanOffJs = $this->zteParentVlanWritable($zteWan['vlan_param'] ?? 'X_ZTE-COM_VLANID')
+                ? "declare(basePath + \".{$zteWan['vlan_param']}\", {value: now}, {value: 0});"
+                : '';
+
             $credScript = '';
             if ($this->formMode === 'pppoe_route') {
                 $credScript = <<<CRED
@@ -606,35 +810,63 @@ declare(pppPath + ".Password", {value: now}, {value: "{$password}"});
 CRED;
             }
 
+            // Compute target slot in advance so the provision reuses the slot pre-created by addObject.
+            $wanDevices = $this->rawParams['InternetGatewayDevice']['WANDevice'] ?? [];
+            $maxIdx = 0;
+            $emptySlotIdx = null;
+            if (isset($wanDevices['1']['WANConnectionDevice']) && is_array($wanDevices['1']['WANConnectionDevice'])) {
+                foreach ($wanDevices['1']['WANConnectionDevice'] as $cdIndex => $cdNode) {
+                    if (!is_numeric($cdIndex) || !is_array($cdNode)) continue;
+                    $idx = (int)$cdIndex;
+                    if ($idx > $maxIdx) $maxIdx = $idx;
+                    $hasPpp = !empty($cdNode['WANPPPConnection']) && is_array($cdNode['WANPPPConnection']);
+                    $hasIp = !empty($cdNode['WANIPConnection']) && is_array($cdNode['WANIPConnection']);
+                    if (!$hasPpp && !hasIp && $emptySlotIdx === null) {
+                        $emptySlotIdx = $idx;
+                    }
+                }
+            }
+            $targetWdIdx = ($emptySlotIdx !== null) ? $emptySlotIdx : max(1, $maxIdx + 1);
+            $targetBasePath = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.{$targetWdIdx}";
+            $targetFullPath = "{$targetBasePath}.{$connObj}.1";
+
             $script = <<<JS
 const now = Date.now();
-// Find next available WANConnectionDevice instance or an empty slot
-let wanConns = declare("InternetGatewayDevice.WANDevice.1.WANConnectionDevice.*", {path: 1});
+// Prefer pre-created target slot from addObject; fallback to empty slot or next index.
 let basePath = null;
-let maxIdx = 0;
-
-for (let p of wanConns) {
-    let idx = parseInt(p.path.split(".").pop());
-    if (idx > maxIdx) maxIdx = idx;
-    
-    // Check if slot is empty (no PPP and no IP connection)
-    let ppps = declare(p.path + ".WANPPPConnection.*", {path: 1});
-    let ips = declare(p.path + ".WANIPConnection.*", {path: 1});
-    
-    let hasPpp = false;
-    let hasIp = false;
-    for (let x of ppps) hasPpp = true;
-    for (let x of ips) hasIp = true;
-    
-    if (!hasPpp && !hasIp && !basePath) {
-        basePath = p.path;
-    }
+let preCreated = declare("{$targetFullPath}", {path: 1});
+for (let t of preCreated) {
+    basePath = "{$targetBasePath}";
+    break;
 }
 
-// If no empty slot is found, create a new one
 if (!basePath) {
-    basePath = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice." + (maxIdx + 1);
-    declare(basePath, {path: 1}, {path: 1});
+    let wanConns = declare("InternetGatewayDevice.WANDevice.1.WANConnectionDevice.*", {path: 1});
+    let maxIdx = 0;
+
+    for (let p of wanConns) {
+        let idx = parseInt(p.path.split(".").pop());
+        if (!isNaN(idx) && idx > maxIdx) maxIdx = idx;
+        
+        // Check if slot is empty (no PPP and no IP connection)
+        let ppps = declare(p.path + ".WANPPPConnection.*", {path: 1});
+        let ips = declare(p.path + ".WANIPConnection.*", {path: 1});
+        
+        let hasPpp = false;
+        let hasIp = false;
+        for (let x of ppps) hasPpp = true;
+        for (let x of ips) hasIp = true;
+        
+        if (!hasPpp && !hasIp && !basePath) {
+            basePath = p.path;
+        }
+    }
+
+    // If no empty slot is found, create a new one
+    if (!basePath) {
+        basePath = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice." + (maxIdx + 1);
+        declare(basePath, {path: 1}, {path: 1});
+    }
 }
 
 // Add Connection Object (dideklarasikan lebih awal agar pppPath valid di semua blok di bawah)
@@ -646,8 +878,7 @@ declare(pppPath + ".NATEnabled", {value: now}, {value: {$natEnabled}});
 declare(pppPath + ".Enable", {value: now}, {value: true});
 declare(pppPath + ".Name", {value: now}, {value: "dsBilling_{$connType}_{$vlanId}"});
 
-// Semua WAN (route & bridge) memakai trigger AlwaysOn agar koneksi selalu aktif.
-declare(pppPath + ".ConnectionTrigger", {value: now}, {value: "AlwaysOn"});
+{$connTriggerJs}
 
 if ("{$connObj}" === "WANIPConnection" && "{$connType}" === "IP_Routed") {
     declare(pppPath + ".AddressingType", {value: now}, {value: "DHCP"});
@@ -668,9 +899,8 @@ if ({$vlanEnabled} && {$vlanId} > 0) {
         declare(pppPath + ".{$hwWan['vlan_param']}", {value: now}, {value: {$vlanId}});
     } else if ("{$vendor}".includes("zte")) {
         declare(pppPath + ".{$zteWan['vlan_param']}", {value: now}, {value: {$vlanId}});
-        declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, {value: 1});
-        // ZTE: VLAN juga harus diset di level WANConnectionDevice, bukan hanya di connection.
-        declare(basePath + ".{$zteWan['vlan_param']}", {value: now}, {value: {$vlanId}});
+        declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, {value: {$zteVlanEnOnJs}});
+        {$zteParentVlanOnJs}
     } else {
         declare(pppPath + ".{$fhWan['vlan_enable_write_param']}", {value: now}, {value: true});
         declare(pppPath + ".{$fhWan['vlan_write_param']}", {value: now}, {value: {$vlanId}});
@@ -688,9 +918,9 @@ if ({$vlanEnabled} && {$vlanId} > 0) {
         declare(basePath + ".WANEthernetLinkConfig.{$hwWan['vlan_param']}", {value: now}, {value: 0});
         declare(basePath + ".WANEthernetLinkConfig.Mode", {value: now}, {value: 1});
     } else if ("{$vendor}".includes("zte")) {
-        declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, {value: 0});
+        declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, {value: {$zteVlanEnOffJs}});
         declare(pppPath + ".{$zteWan['vlan_param']}", {value: now}, {value: 0});
-        declare(basePath + ".{$zteWan['vlan_param']}", {value: now}, {value: 0});
+        {$zteParentVlanOffJs}
     }
 }
 
@@ -706,8 +936,8 @@ if ("{$vendor}".includes("fiberhome")) {
     declare(pppPath + ".{$zteWan['service_list_param']}", {value: now}, {value: "{$serviceList}"});
     if ({$vlanEnabled} && {$vlanId} > 0) {
         declare(pppPath + ".{$zteWan['vlan_param']}", {value: now}, {value: {$vlanId}});
-        declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, {value: 1});
-        declare(basePath + ".{$zteWan['vlan_param']}", {value: now}, {value: {$vlanId}});
+        declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, {value: {$zteVlanEnOnJs}});
+        {$zteParentVlanOnJs}
     }
 }
 
@@ -716,22 +946,10 @@ if ("{$bindString}" !== "") {
     if ("{$vendor}".includes("fiberhome")) {
         declare(pppPath + ".{$fhWan['port_bind_param']}", {value: now}, {value: "{$bindString}"});
     } else if ("{$vendor}".includes("huawei") || "{$vendor}".includes("ecomtech")) {
-        declare(pppPath + ".{$hwWan['port_bind_alias_param']}", {value: now}, {value: "{$bindString}"});
-        declare(pppPath + ".{$hwWan['port_bind_param']}", {value: now}, {value: "{$bindString}"});
+        {$hwBindJs}
     } else if ("{$vendor}".includes("zte")) {
-        declare(pppPath + ".{$zteWan['port_bind_alias_param']}", {value: now}, {value: "{$bindString}"});
-        declare(pppPath + ".{$zteWan['port_bind_param']}", {value: now}, {value: "{$bindString}"});
-        let bindings = declare("InternetGatewayDevice.X_ZTE-COM_PortBinding.*", {path: 1});
-        let bindIdx = 1;
-        for (let b of bindings) {
-            let bIdx = parseInt(b.path.split(".").pop());
-            if (bIdx >= bindIdx) bindIdx = bIdx + 1;
-        }
-        let bindPath = "InternetGatewayDevice.X_ZTE-COM_PortBinding." + bindIdx;
-        declare(bindPath, {path: 1}, {path: 1});
-        declare(bindPath + ".WANInterface", {value: now}, {value: pppPath});
-        declare(bindPath + ".LANInterface", {value: now}, {value: "{$bindString}"});
-        declare(pppPath + ".{$zteWan['port_bind_param']}", {value: now}, {value: "{$bindString}"});
+        {$zteBindInlineJs}
+        {$zteBindRowJs}
     }
 }
 
@@ -741,25 +959,6 @@ JS;
 
             // Dispatch AddObject so that hardware table instances are created on the ONT
             try {
-                $wanDevices = $this->rawParams['InternetGatewayDevice']['WANDevice'] ?? [];
-                $maxIdx = 0;
-                $emptySlotIdx = null;
-
-                if (isset($wanDevices['1']['WANConnectionDevice']) && is_array($wanDevices['1']['WANConnectionDevice'])) {
-                    foreach ($wanDevices['1']['WANConnectionDevice'] as $cdIndex => $cdNode) {
-                        if (!is_numeric($cdIndex) || !is_array($cdNode)) continue;
-                        $idx = (int)$cdIndex;
-                        if ($idx > $maxIdx) $maxIdx = $idx;
-                        $hasPpp = !empty($cdNode['WANPPPConnection']) && is_array($cdNode['WANPPPConnection']);
-                        $hasIp = !empty($cdNode['WANIPConnection']) && is_array($cdNode['WANIPConnection']);
-                        if (!$hasPpp && !$hasIp && $emptySlotIdx === null) {
-                            $emptySlotIdx = $idx;
-                        }
-                    }
-                }
-
-                $targetWdIdx = ($emptySlotIdx !== null) ? $emptySlotIdx : max(1, $maxIdx + 1);
-
                 if ($emptySlotIdx === null) {
                     $driver->addObject($targetId, 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice');
                 }
@@ -831,6 +1030,11 @@ JS;
                 $password = addslashes($this->formPassword);
                 $escapedBind = addslashes($bindString);
                 $vlanEnabled = $this->formVlanEnabled ? 'true' : 'false';
+                $zteMigBindInlineJs = $isZte ? $this->buildZteInlineBindJs('pppPath', $escapedBind, $zteWan) : '';
+                $zteMigBindRowJs = $isZte && $escapedBind !== '' ? $this->buildZtePortBindingRowJs('pppPath', $escapedBind) : '';
+                $hwMigBindJs = $isHuawei && $escapedBind !== '' ? $this->buildHuaweiBindJs('pppPath', $escapedBind, $hwWan) : '';
+                $zteMigVlanEnOnJs = $this->resolveZteVlanEnableLiteral($zteWan['vlan_enable_param'] ?? 'X_ZTE-COM_VLANEnable', true);
+                $zteMigVlanEnOffJs = $this->resolveZteVlanEnableLiteral($zteWan['vlan_enable_param'] ?? 'X_ZTE-COM_VLANEnable', false);
 
                 // Cari apakah perangkat sudah memiliki instance WANPPPConnection yang sah (seperti pada WANConnectionDevice.1)
                 $existingPpp = collect($this->wanConnections)->first(function ($w) {
@@ -880,7 +1084,7 @@ if ({$vlanEnabled} && {$vlanId} > 0) {
         declare(pppPath + ".{$hwWan['vlan_param']}", {value: now}, {value: {$vlanId}});
     } else if ("{$vendor}".includes("zte")) {
         declare(pppPath + ".{$zteWan['vlan_param']}", {value: now}, {value: {$vlanId}});
-        declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, {value: 1});
+        declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, {value: {$zteMigVlanEnOnJs}});
     } else {
         declare(pppPath + ".{$fhWan['vlan_enable_write_param']}", {value: now}, {value: true});
         declare(pppPath + ".{$fhWan['vlan_write_param']}", {value: now}, {value: {$vlanId}});
@@ -898,7 +1102,7 @@ if ({$vlanEnabled} && {$vlanId} > 0) {
         declare(targetParent + ".WANEthernetLinkConfig.{$hwWan['vlan_param']}", {value: now}, {value: 0});
         declare(targetParent + ".WANEthernetLinkConfig.Mode", {value: now}, {value: 1});
     } else if ("{$vendor}".includes("zte")) {
-        declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, {value: 0});
+        declare(pppPath + ".{$zteWan['vlan_enable_param']}", {value: now}, {value: {$zteMigVlanEnOffJs}});
         declare(pppPath + ".{$zteWan['vlan_param']}", {value: now}, {value: 0});
     }
 }
@@ -917,21 +1121,10 @@ if ("{$escapedBind}" !== "") {
     if ("{$vendor}".includes("fiberhome")) {
         declare(pppPath + ".{$fhWan['port_bind_param']}", {value: now}, {value: "{$escapedBind}"});
     } else if ("{$vendor}".includes("huawei") || "{$vendor}".includes("ecomtech")) {
-        declare(pppPath + ".{$hwWan['port_bind_alias_param']}", {value: now}, {value: "{$escapedBind}"});
-        declare(pppPath + ".{$hwWan['port_bind_param']}", {value: now}, {value: "{$escapedBind}"});
+        {$hwMigBindJs}
     } else if ("{$vendor}".includes("zte")) {
-        declare(pppPath + ".{$zteWan['port_bind_alias_param']}", {value: now}, {value: "{$escapedBind}"});
-        declare(pppPath + ".{$zteWan['port_bind_param']}", {value: now}, {value: "{$escapedBind}"});
-        let bindings = declare("InternetGatewayDevice.X_ZTE-COM_PortBinding.*", {path: 1});
-        let bindIdx = 1;
-        for (let b of bindings) {
-            let bIdx = parseInt(b.path.split(".").pop());
-            if (bIdx >= bindIdx) bindIdx = bIdx + 1;
-        }
-        let bindPath = "InternetGatewayDevice.X_ZTE-COM_PortBinding." + bindIdx;
-        declare(bindPath, {path: 1}, {path: 1});
-        declare(bindPath + ".WANInterface", {value: now}, {value: pppPath});
-        declare(bindPath + ".LANInterface", {value: now}, {value: "{$escapedBind}"});
+        {$zteMigBindInlineJs}
+        {$zteMigBindRowJs}
     }
 }
 JS;

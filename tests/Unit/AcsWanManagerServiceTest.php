@@ -316,6 +316,78 @@ class AcsWanManagerServiceTest extends TestCase
         }
     }
 
+    /**
+     * Adding a WAN on a Huawei ONU that never reports the X_HW_LANBIND per-port booleans must not
+     * declare those children: an unknown parameter faults the whole provision task with cwmp.9002,
+     * which is exactly why the port binding (and the VLAN/username edit) used to fail.
+     */
+    public function test_add_wan_skips_huawei_bind_children_when_device_does_not_expose_them(): void
+    {
+        $deviceId = '485754-EG8141H5-HWTC55667788';
+
+        ACSDevice::create([
+            'device_id' => $deviceId,
+            'uuid' => $deviceId,
+            'serial_number' => 'HWTC55667788',
+            'manufacturer' => 'Huawei',
+        ]);
+
+        $paramsTree = [
+            'InternetGatewayDevice' => [
+                'DeviceInfo' => ['Manufacturer' => ['_value' => 'Huawei']],
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '1' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'Username' => ['_value' => 'old_user', '_type' => 'xsd:string', '_writable' => true],
+                                        // Object reported by the ONU without any per-port child.
+                                        'X_HW_LANBIND' => ['_object' => true, '_writable' => true],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('resolveDeviceId')->with($deviceId)->andReturn($deviceId);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+
+        $interceptedScript = null;
+        $this->driverMock->shouldReceive('upsertProvision')
+            ->once()
+            ->with(Mockery::type('string'), Mockery::on(function ($script) use (&$interceptedScript) {
+                $interceptedScript = $script;
+                return true;
+            }))
+            ->andReturn(true);
+        $this->driverMock->shouldReceive('addProvisionTask')->andReturn(true);
+
+        $res = $this->service->addWanConnection($deviceId, [
+            'mode' => 'pppoe_route',
+            'username' => 'new_hw_user',
+            'password' => 'new_hw_pass',
+            'vlan_enabled' => true,
+            'vlan_id' => 400,
+            'nat_enabled' => true,
+            'service_list' => 'INTERNET',
+            'bind_lan' => [1, 2, 3, 4],
+            'bind_wlan' => [1],
+        ], $this->user->id);
+
+        $this->assertTrue($res['success'], json_encode($res));
+        $this->assertNotNull($interceptedScript);
+        // The VLAN / username edit must survive the port-binding selection.
+        $this->assertStringContainsString('new_hw_user', $interceptedScript);
+        $this->assertStringContainsString('400', $interceptedScript);
+        // The ONU exposes no X_HW_LANBIND children, so none must be declared.
+        $this->assertStringNotContainsString('X_HW_LANBIND.', $interceptedScript);
+    }
+
     /** Test deleteWanConnection dispatches provision script and deletes object */
     public function test_delete_wan_connection(): void
     {
@@ -1355,6 +1427,634 @@ class AcsWanManagerServiceTest extends TestCase
         $this->assertTrue($empty['success']);
         $this->assertSame('pending_verification', $empty['status']);
         $this->assertSame('Dikirim.', $empty['message']);
+    }
+
+    /**
+     * Adding a WAN on ZTE F672Y where X_ZTE-COM_LanInterface is read-only, X_ZTE-COM_PortBind is
+     * absent, X_ZTE-COM_VLANEnable is xsd:boolean, and WANConnectionDevice lacks X_ZTE-COM_VLANID:
+     * must skip unsupported inline leaves, honour boolean VLANEnable, reuse pre-created slot, and
+     * reconcile InternetGatewayDevice.X_ZTE-COM_PortBinding.{n} via zteTarget reuse/create.
+     */
+    public function test_add_wan_zte_f672y_filters_readonly_inline_leaves_and_reconciles_port_binding_table(): void
+    {
+        $deviceId = '202BC1-F672Y-ZTEG11223344';
+
+        ACSDevice::create([
+            'device_id' => $deviceId,
+            'uuid' => $deviceId,
+            'serial_number' => 'ZTEG11223344',
+            'manufacturer' => 'ZTE',
+            'product_class' => 'F672Y',
+        ]);
+
+        $paramsTree = [
+            '_deviceId' => [
+                '_Manufacturer' => 'ZTE',
+                '_ProductClass' => 'F672Y',
+                '_SerialNumber' => 'ZTEG11223344',
+            ],
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '1' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'X_ZTE-COM_ServiceList' => ['_value' => 'TR069', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_ZTE-COM_VLANEnable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'X_ZTE-COM_VLANID' => ['_value' => 100, '_type' => 'xsd:unsignedInt', '_writable' => true],
+                                        'X_ZTE-COM_LanInterface' => ['_value' => '', '_type' => 'xsd:string', '_writable' => false],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+                'X_ZTE-COM_PortBinding' => [
+                    '1' => [
+                        'WANInterface' => ['_value' => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.', '_type' => 'xsd:string'],
+                        'LANInterface' => ['_value' => '', '_type' => 'xsd:string'],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('resolveDeviceId')->with($deviceId)->andReturn($deviceId);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+        $this->driverMock->shouldReceive('addObject')->andReturn(true);
+
+        $capturedSetParams = [];
+        $this->driverMock->shouldReceive('setParameterValues')
+            ->once()
+            ->with($deviceId, Mockery::on(function ($p) use (&$capturedSetParams) {
+                $capturedSetParams = $p;
+                return true;
+            }))
+            ->andReturn(true);
+
+        $capturedScript = null;
+        $this->driverMock->shouldReceive('upsertProvision')
+            ->once()
+            ->with(Mockery::type('string'), Mockery::on(function ($s) use (&$capturedScript) {
+                $capturedScript = $s;
+                return is_string($s);
+            }))
+            ->andReturn(true);
+        $this->driverMock->shouldReceive('addProvisionTask')->once()->andReturn(true);
+        $this->driverMock->shouldReceive('summonDeviceResult')->andReturn(['is_online' => true]);
+
+        $res = $this->service->addWanConnection($deviceId, [
+            'mode' => 'pppoe_route',
+            'username' => 'f672y_user',
+            'password' => 'secret',
+            'vlan_enabled' => true,
+            'vlan_id' => 220,
+            'nat_enabled' => true,
+            'service_list' => 'INTERNET',
+            'bind_lan' => [1, 2, 3, 4],
+            'bind_wlan' => [1],
+        ], $this->user->id);
+
+        $this->assertTrue($res['success'], json_encode($res));
+
+        $byPath = [];
+        $typesByPath = [];
+        foreach ($capturedSetParams as $entry) {
+            $byPath[$entry[0]] = $entry[1];
+            $typesByPath[$entry[0]] = $entry[2] ?? null;
+        }
+
+        $targetBase = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2';
+        $targetFull = "{$targetBase}.WANPPPConnection.1";
+
+        // Read-only / missing inline leaves and absent parent VLAN leaf must NOT be sent.
+        $this->assertArrayNotHasKey("{$targetFull}.X_ZTE-COM_LanInterface", $byPath);
+        $this->assertArrayNotHasKey("{$targetFull}.X_ZTE-COM_PortBind", $byPath);
+        $this->assertArrayNotHasKey("{$targetBase}.X_ZTE-COM_VLANID", $byPath);
+
+        // X_ZTE-COM_VLANEnable must match existing xsd:boolean type.
+        $this->assertSame(true, $byPath["{$targetFull}.X_ZTE-COM_VLANEnable"] ?? null);
+        $this->assertSame('xsd:boolean', $typesByPath["{$targetFull}.X_ZTE-COM_VLANEnable"] ?? null);
+
+        // Provision script must skip unsupported inline leaves, use boolean VLANEnable, reuse slot,
+        // and reconcile X_ZTE-COM_PortBinding.{n} safely.
+        $this->assertNotNull($capturedScript);
+        $this->assertStringNotContainsString('X_ZTE-COM_LanInterface', $capturedScript);
+        $this->assertStringNotContainsString('X_ZTE-COM_PortBind"', $capturedScript);
+        $this->assertStringNotContainsString('basePath + ".X_ZTE-COM_VLANID"', $capturedScript);
+        $this->assertStringContainsString('pppPath + ".X_ZTE-COM_VLANEnable", {value: now}, {value: true}', $capturedScript);
+        $this->assertStringContainsString('let targetFull = "' . $targetFull . '";', $capturedScript);
+        $this->assertStringContainsString('let zteBindings = declare("InternetGatewayDevice.X_ZTE-COM_PortBinding.*", {path: 1});', $capturedScript);
+        $this->assertStringContainsString('if (!isNaN(bIdx) && bIdx > zteMaxIdx)', $capturedScript);
+        $this->assertStringContainsString('replace(/\.+$/, "")', $capturedScript);
+        $this->assertStringContainsString('declare(zteTarget + ".LANInterface", {value: now},', $capturedScript);
+    }
+
+    /**
+     * When ZTE uses X_CT-COM_* leaves on existing connections (e.g. F663NV3A), addWanConnection()
+     * must emit X_CT-COM_VLANID / X_CT-COM_VLANMode / X_CT-COM_ServiceList / X_CT-COM_LanInterface.
+     */
+    public function test_add_wan_zte_ct_com_variant_uses_ct_com_leaves(): void
+    {
+        $deviceId = 'F814FE-F663NV3A-ZICGA577D0FF';
+
+        ACSDevice::create([
+            'device_id' => $deviceId,
+            'uuid' => $deviceId,
+            'serial_number' => 'ZICGA577D0FF',
+            'manufacturer' => 'ZICG',
+            'product_class' => 'F663NV3A',
+        ]);
+
+        $paramsTree = [
+            '_deviceId' => [
+                '_Manufacturer' => 'ZICG',
+                '_ProductClass' => 'F663NV3A',
+                '_SerialNumber' => 'ZICGA577D0FF',
+            ],
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '1' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'X_CT-COM_VLANID' => ['_value' => 100, '_type' => 'xsd:unsignedInt', '_writable' => true],
+                                        'X_CT-COM_VLANMode' => ['_value' => 'TAG', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_CT-COM_ServiceList' => ['_value' => 'INTERNET', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_CT-COM_LanInterface' => ['_value' => '', '_type' => 'xsd:string', '_writable' => true],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('resolveDeviceId')->with($deviceId)->andReturn($deviceId);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+        $this->driverMock->shouldReceive('addObject')->andReturn(true);
+
+        $capturedSetParams = [];
+        $this->driverMock->shouldReceive('setParameterValues')
+            ->once()
+            ->with($deviceId, Mockery::on(function ($p) use (&$capturedSetParams) {
+                $capturedSetParams = $p;
+                return true;
+            }))
+            ->andReturn(true);
+
+        $capturedScript = null;
+        $this->driverMock->shouldReceive('upsertProvision')
+            ->once()
+            ->with(Mockery::type('string'), Mockery::on(function ($s) use (&$capturedScript) {
+                $capturedScript = $s;
+                return is_string($s);
+            }))
+            ->andReturn(true);
+        $this->driverMock->shouldReceive('addProvisionTask')->once()->andReturn(true);
+        $this->driverMock->shouldReceive('summonDeviceResult')->andReturn(['is_online' => true]);
+
+        $res = $this->service->addWanConnection($deviceId, [
+            'mode' => 'pppoe_route',
+            'username' => 'ct_user',
+            'password' => 'secret',
+            'vlan_enabled' => true,
+            'vlan_id' => 333,
+            'nat_enabled' => true,
+            'service_list' => 'INTERNET',
+            'bind_lan' => [1, 2],
+            'bind_wlan' => [1],
+        ], $this->user->id);
+
+        $this->assertTrue($res['success']);
+        $byPath = [];
+        foreach ($capturedSetParams as $entry) {
+            $byPath[$entry[0]] = $entry[1];
+        }
+        $targetFull = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANPPPConnection.1';
+        $this->assertSame(333, $byPath["{$targetFull}.X_CT-COM_VLANID"] ?? null);
+        $this->assertSame('TAG', $byPath["{$targetFull}.X_CT-COM_VLANMode"] ?? null);
+        $this->assertArrayHasKey("{$targetFull}.X_CT-COM_LanInterface", $byPath);
+        $this->assertArrayNotHasKey("{$targetFull}.X_ZTE-COM_VLANID", $byPath);
+        $this->assertStringContainsString('.X_CT-COM_VLANID', $capturedScript);
+        $this->assertStringContainsString('.X_CT-COM_LanInterface', $capturedScript);
+    }
+
+    /**
+     * When ZTE read-back sees no writable inline leaf, no X_ZTE-COM_PortBinding table, and no
+     * Layer2Bridging tree, empty read-back must be treated as pending (stale), not a false failure.
+     */
+    public function test_port_binding_readback_defers_for_zte_when_no_binding_source_exposed(): void
+    {
+        $deviceId = '202BC1-F672Y-ZTEGNOSRC';
+        $fullPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANPPPConnection.1';
+        $bindString = 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1,'
+            . 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1';
+
+        $paramsTree = [
+            '_lastInform' => now()->toIso8601String(),
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '2' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'X_ZTE-COM_LanInterface' => ['_value' => '', '_type' => 'xsd:string', '_writable' => false],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('waitForTasksCompletion')->andReturn(true);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+
+        $verify = $this->invokePrivate('verifyPortBindingApplied', [$deviceId, $fullPath, $bindString, 'zte', time()]);
+        $this->assertSame('stale', $verify['state']);
+
+        $res = $this->invokePrivate('applyPortBindingReadBack', [
+            ['success' => true, 'status' => 'pending_verification', 'message' => 'Dikirim.'],
+            $deviceId, $fullPath, $bindString, 'zte', time(),
+        ]);
+        $this->assertTrue($res['success']);
+        $this->assertSame('pending_verification', $res['status']);
+    }
+
+    /** Trailing dots in ZTE X_ZTE-COM_PortBinding.WANInterface must still match read-back verification. */
+    public function test_port_binding_readback_matches_zte_table_with_trailing_dot(): void
+    {
+        $deviceId = '202BC1-F672Y-ZTEGDOT';
+        $fullPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANPPPConnection.1';
+        $bindString = 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1,'
+            . 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1';
+
+        $paramsTree = [
+            '_lastInform' => now()->toIso8601String(),
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '2' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+                'X_ZTE-COM_PortBinding' => [
+                    '1' => [
+                        'WANInterface' => ['_value' => "{$fullPath}.", '_type' => 'xsd:string'],
+                        'LANInterface' => ['_value' => $bindString, '_type' => 'xsd:string'],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('waitForTasksCompletion')->andReturn(true);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+
+        $verify = $this->invokePrivate('verifyPortBindingApplied', [$deviceId, $fullPath, $bindString, 'zte', time()]);
+        $this->assertSame('applied', $verify['state']);
+    }
+
+    /** recreateWanViaProvision for ZTE must wrap VLANEnable in {value: ...} and skip read-only inline leaves. */
+    public function test_recreate_wan_zte_uses_valid_declare_syntax_and_filters_readonly_leaves(): void
+    {
+        $deviceId = '202BC1-F672Y-ZTEGRECREATE';
+        $parentPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1';
+        $fullPath = "{$parentPath}.WANPPPConnection.1";
+
+        $paramsTree = [
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '1' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'X_ZTE-COM_VLANEnable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'X_ZTE-COM_LanInterface' => ['_value' => '', '_type' => 'xsd:string', '_writable' => false],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $capturedScript = null;
+        $this->driverMock->shouldReceive('upsertProvision')
+            ->once()
+            ->with(Mockery::type('string'), Mockery::on(function ($s) use (&$capturedScript) {
+                $capturedScript = $s;
+                return is_string($s);
+            }))
+            ->andReturn(true);
+        $this->driverMock->shouldReceive('addProvisionTask')->once()->andReturn(true);
+        $this->driverMock->shouldReceive('summonDeviceResult')->andReturn(['is_online' => true]);
+
+        $ok = $this->invokePrivate('recreateWanViaProvision', [
+            $deviceId,
+            $fullPath,
+            $parentPath,
+            [
+                'mode' => 'pppoe_route',
+                'vlan_enabled' => true,
+                'vlan_id' => 150,
+                'service_list' => 'INTERNET',
+                'bind_lan' => [1, 2],
+                'bind_wlan' => [1],
+            ],
+            'zte',
+            $paramsTree,
+        ]);
+
+        $this->assertTrue($ok);
+        $this->assertStringContainsString('X_ZTE-COM_VLANEnable", {value: now}, {value: true}', $capturedScript);
+        $this->assertStringNotContainsString('{value: now}, 1);', $capturedScript);
+        $this->assertStringNotContainsString('X_ZTE-COM_LanInterface', $capturedScript);
+        $this->assertStringNotContainsString('X_ZTE-COM_PortBind"', $capturedScript);
+        $this->assertStringContainsString('X_ZTE-COM_PortBinding', $capturedScript);
+    }
+
+    /**
+     * Huawei bridge_ip (WANIPConnection) must never send ConnectionTrigger (invalid on
+     * WANIPConnection, causes cwmp.9002: Internal error) or unexposed NATEnabled.
+     */
+    public function test_update_wan_huawei_bridge_ip_omits_connection_trigger_and_unexposed_nat(): void
+    {
+        $deviceId = '00259E-HG8245H5-48575443AAA11122';
+        $parentPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2';
+        $fullPath = "{$parentPath}.WANIPConnection.1";
+
+        ACSDevice::create([
+            'device_id' => $deviceId,
+            'uuid' => $deviceId,
+            'serial_number' => '48575443AAA11122',
+            'manufacturer' => 'Huawei',
+            'product_class' => 'HG8245H5',
+        ]);
+
+        $paramsTree = [
+            'InternetGatewayDevice' => [
+                'DeviceInfo' => ['Manufacturer' => ['_value' => 'Huawei']],
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '2' => [
+                                'WANIPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'ConnectionType' => ['_value' => 'IP_Bridged', '_type' => 'xsd:string', '_writable' => true],
+                                        'Name' => ['_value' => '2_INTERNET_B_VID_112', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_HW_SERVICELIST' => ['_value' => 'INTERNET', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_HW_VLAN' => ['_value' => 112, '_type' => 'xsd:unsignedInt', '_writable' => true],
+                                        'X_HW_LANBIND' => [
+                                            'Lan1Enable' => ['_value' => false, '_type' => 'xsd:boolean', '_writable' => true],
+                                            'Lan2Enable' => ['_value' => false, '_type' => 'xsd:boolean', '_writable' => true],
+                                            'Lan3Enable' => ['_value' => false, '_type' => 'xsd:boolean', '_writable' => true],
+                                            'Lan4Enable' => ['_value' => false, '_type' => 'xsd:boolean', '_writable' => true],
+                                            'SSID1Enable' => ['_value' => false, '_type' => 'xsd:boolean', '_writable' => true],
+                                            'SSID5Enable' => ['_value' => false, '_type' => 'xsd:boolean', '_writable' => true],
+                                        ],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('resolveDeviceId')->with($deviceId)->andReturn($deviceId);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+
+        $captured = [];
+        $this->driverMock->shouldReceive('setParameterValues')
+            ->once()
+            ->andReturnUsing(function ($id, $params) use (&$captured) {
+                $captured = $params;
+                return true;
+            });
+        $this->driverMock->shouldReceive('refreshObject')->andReturn(true);
+
+        $res = $this->service->updateWanConnection($deviceId, $fullPath, [
+            'mode' => 'bridge_ip',
+            'vlan_enabled' => true,
+            'vlan_id' => 112,
+            'service_list' => 'INTERNET',
+            'nat_enabled' => false,
+            'bind_lan' => [1, 2, 3, 4],
+            'bind_wlan' => [1, 5],
+        ], $this->user->id);
+
+        $this->assertTrue($res['success'], json_encode($res));
+        $this->assertArrayNotHasKey("{$fullPath}.ConnectionTrigger", $captured);
+        $this->assertArrayNotHasKey("{$fullPath}.NATEnabled", $captured);
+        $this->assertSame(112, $captured["{$fullPath}.X_HW_VLAN"] ?? null);
+        $this->assertTrue($captured["{$fullPath}.X_HW_LANBIND.Lan1Enable"] ?? false);
+        $this->assertTrue($captured["{$fullPath}.X_HW_LANBIND.SSID1Enable"] ?? false);
+        $this->assertTrue($captured["{$fullPath}.X_HW_LANBIND.SSID5Enable"] ?? false);
+    }
+
+    /**
+     * When Huawei rejects a combined SetParameterValues batch with cwmp.9002 (Internal error),
+     * core WAN edits must be isolated and persisted separately from X_HW_LANBIND.
+     */
+    public function test_update_wan_huawei_isolates_lanbind_on_cwmp_9002_internal_error(): void
+    {
+        $deviceId = '00259E-HG8145X6-48575443BBB22233';
+        $parentPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2';
+        $fullPath = "{$parentPath}.WANIPConnection.1";
+
+        ACSDevice::create([
+            'device_id' => $deviceId,
+            'uuid' => $deviceId,
+            'serial_number' => '48575443BBB22233',
+            'manufacturer' => 'Huawei',
+            'product_class' => 'HG8145X6',
+        ]);
+
+        $paramsTree = [
+            'InternetGatewayDevice' => [
+                'DeviceInfo' => ['Manufacturer' => ['_value' => 'Huawei']],
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '2' => [
+                                'WANIPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'ConnectionType' => ['_value' => 'IP_Bridged', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_HW_SERVICELIST' => ['_value' => 'INTERNET', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_HW_VLAN' => ['_value' => 112, '_type' => 'xsd:unsignedInt', '_writable' => true],
+                                        'X_HW_LANBIND' => [
+                                            'Lan1Enable' => ['_value' => false, '_type' => 'xsd:boolean', '_writable' => true],
+                                            'SSID1Enable' => ['_value' => false, '_type' => 'xsd:boolean', '_writable' => true],
+                                        ],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('resolveDeviceId')->with($deviceId)->andReturn($deviceId);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+
+        $calls = [];
+        $this->driverMock->shouldReceive('setParameterValues')
+            ->times(3)
+            ->andReturnUsing(function ($id, $params) use (&$calls) {
+                $calls[] = $params;
+                $hasBind = collect(array_keys($params))->contains(fn ($k) => str_contains($k, '.X_HW_LANBIND.'));
+                if ($hasBind) {
+                    throw new \Exception('GenieACS Fault (cwmp.9002): Internal error');
+                }
+                return true;
+            });
+        $this->driverMock->shouldReceive('refreshObject')->andReturn(true);
+
+        $res = $this->service->updateWanConnection($deviceId, $fullPath, [
+            'mode' => 'bridge_ip',
+            'vlan_enabled' => true,
+            'vlan_id' => 112,
+            'service_list' => 'INTERNET',
+            'nat_enabled' => false,
+            'bind_lan' => [1],
+            'bind_wlan' => [1],
+        ], $this->user->id);
+
+        $this->assertTrue($res['success'], json_encode($res));
+        $this->assertStringContainsString('ditolak firmware', $res['message']);
+        $this->assertCount(3, $calls);
+        // 2nd call is core-only (no X_HW_LANBIND keys).
+        foreach (array_keys($calls[1]) as $key) {
+            $this->assertStringNotContainsString('X_HW_LANBIND', $key);
+        }
+        // 3rd call isolates X_HW_LANBIND only.
+        foreach (array_keys($calls[2]) as $key) {
+            $this->assertStringContainsString('X_HW_LANBIND.', $key);
+        }
+    }
+
+    /** renderHuaweiBindDeclares must concatenate pathExpr as a JS string, never dot-access on a string. */
+    public function test_render_huawei_bind_declares_uses_valid_js_string_concatenation(): void
+    {
+        $js = $this->invokePrivate('renderHuaweiBindDeclares', [
+            'pppPath',
+            ['Lan1Enable' => true, 'SSID1Enable' => false],
+        ]);
+
+        $this->assertStringContainsString('declare(pppPath + ".X_HW_LANBIND.Lan1Enable", {value: now}, {value: true});', $js);
+        $this->assertStringContainsString('declare(pppPath + ".X_HW_LANBIND.SSID1Enable", {value: now}, {value: false});', $js);
+        $this->assertStringNotContainsString('pppPath.X_HW_LANBIND', $js);
+    }
+
+    /**
+     * Adding a Huawei bridge_ip WAN must omit ConnectionTrigger and unexposed
+     * WANEthernetLinkConfig.Mode / VLAN leaves to prevent cwmp.9002.
+     */
+    public function test_add_wan_huawei_bridge_ip_skips_unexposed_leaves_and_connection_trigger(): void
+    {
+        $deviceId = '485754-HG8145X6-HWTC99001122';
+
+        ACSDevice::create([
+            'device_id' => $deviceId,
+            'uuid' => $deviceId,
+            'serial_number' => 'HWTC99001122',
+            'manufacturer' => 'Huawei',
+            'product_class' => 'HG8145X6',
+        ]);
+
+        $paramsTree = [
+            'InternetGatewayDevice' => [
+                'DeviceInfo' => ['Manufacturer' => ['_value' => 'Huawei']],
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '1' => [
+                                'WANIPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'X_HW_SERVICELIST' => ['_value' => 'INTERNET', '_type' => 'xsd:string', '_writable' => true],
+                                        'X_HW_VLAN' => ['_value' => 112, '_type' => 'xsd:unsignedInt', '_writable' => true],
+                                        'X_HW_LANBIND' => [
+                                            'Lan1Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                            'SSID1Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        ],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('resolveDeviceId')->with($deviceId)->andReturn($deviceId);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+        $this->driverMock->shouldReceive('addObject')->andReturn(true);
+
+        $capturedSetParams = [];
+        $this->driverMock->shouldReceive('setParameterValues')
+            ->once()
+            ->with($deviceId, Mockery::on(function ($p) use (&$capturedSetParams) {
+                $capturedSetParams = $p;
+                return true;
+            }))
+            ->andReturn(true);
+
+        $capturedScript = null;
+        $this->driverMock->shouldReceive('upsertProvision')
+            ->once()
+            ->with(Mockery::type('string'), Mockery::on(function ($s) use (&$capturedScript) {
+                $capturedScript = $s;
+                return is_string($s);
+            }))
+            ->andReturn(true);
+        $this->driverMock->shouldReceive('addProvisionTask')->once()->andReturn(true);
+        $this->driverMock->shouldReceive('summonDeviceResult')->andReturn(['is_online' => true]);
+
+        $res = $this->service->addWanConnection($deviceId, [
+            'mode' => 'bridge_ip',
+            'vlan_enabled' => true,
+            'vlan_id' => 112,
+            'nat_enabled' => false,
+            'service_list' => 'INTERNET',
+            'bind_lan' => [1],
+            'bind_wlan' => [1],
+        ], $this->user->id);
+
+        $this->assertTrue($res['success']);
+        $paths = array_column($capturedSetParams, 0);
+        $targetBase = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2';
+        $targetFull = "{$targetBase}.WANIPConnection.1";
+
+        $this->assertNotContains("{$targetFull}.ConnectionTrigger", $paths);
+        $this->assertNotContains("{$targetBase}.WANEthernetLinkConfig.Mode", $paths);
+        $this->assertNotContains("{$targetBase}.WANEthernetLinkConfig.X_HW_VLAN", $paths);
+        $this->assertContains("{$targetFull}.X_HW_VLAN", $paths);
+        $this->assertContains("{$targetFull}.X_HW_SERVICELIST", $paths);
+        $this->assertStringNotContainsString('ConnectionTrigger', $capturedScript);
+        $this->assertStringNotContainsString('WANEthernetLinkConfig.Mode', $capturedScript);
+        $this->assertStringContainsString('declare(pppPath + ".X_HW_LANBIND.Lan1Enable", {value: now}, {value: true});', $capturedScript);
+        $this->assertStringNotContainsString('pppPath.X_HW_LANBIND', $capturedScript);
     }
 
     private function invokePrivate(string $method, array $args = []): mixed

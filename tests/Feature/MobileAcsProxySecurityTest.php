@@ -317,13 +317,16 @@ class MobileAcsProxySecurityTest extends TestCase
             ]
         ];
         $driverMock->shouldReceive('getDeviceParameters')->with('ZTEGCRESELLER_A')->andReturn($wanParams);
-        $driverMock->shouldReceive('setParameterValues')
+        // ZTE WAN edits are dispatched through a GenieACS provision (declare) so a single rejected
+        // leaf cannot roll back the whole batch; assert the generated script carries the new username.
+        $driverMock->shouldReceive('upsertProvision')
             ->once()
-            ->with('ZTEGCRESELLER_A', Mockery::on(function ($kv) {
-                return isset($kv['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Username'])
-                    && $kv['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Username'] === 'user_mitra_a';
-            }))
+            ->withArgs(function ($name, $script) {
+                return str_contains((string) $script, 'user_mitra_a');
+            })
             ->andReturn(true);
+        $driverMock->shouldReceive('addProvisionTask')->andReturn(true);
+        $driverMock->shouldReceive('summonDeviceResult')->andReturn(true);
         $driverMock->shouldReceive('refreshObject')->andReturn(true);
 
         $this->app->instance(GenieACSDriver::class, $driverMock);
@@ -567,7 +570,9 @@ class MobileAcsProxySecurityTest extends TestCase
             ]
         ];
         $driverMock->shouldReceive('getDeviceParameters')->with('ZTEGCBRANCH2')->andReturn($wanParamsBranch2);
-        $driverMock->shouldReceive('setParameterValues')->once()->andReturn(true);
+        $driverMock->shouldReceive('upsertProvision')->andReturn(true);
+        $driverMock->shouldReceive('addProvisionTask')->andReturn(true);
+        $driverMock->shouldReceive('summonDeviceResult')->andReturn(true);
         $driverMock->shouldReceive('refreshObject')->andReturn(true);
         $this->app->instance(GenieACSDriver::class, $driverMock);
 
