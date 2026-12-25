@@ -141,7 +141,9 @@
                         'LOS'    => 'noc-badge-los',
                         default  => 'noc-badge-offline',
                     };
-                    $rxClass = $onu->rx_power_dbm < -30 ? 'text-red-500' : ($onu->rx_power_dbm < -27 ? 'text-yellow-500' : 'text-emerald-500');
+                    $resolvedRx = $onu->resolved_rx_power ?? null;
+                    $resolvedTx = $onu->resolved_tx_power ?? null;
+                    $rxClass = $resolvedRx === null ? 'noc-muted' : ($resolvedRx < -30 ? 'text-red-500' : ($resolvedRx < -27 ? 'text-yellow-500' : 'text-emerald-500'));
                 @endphp
                 <tr class="hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-800/50 transition-colors noc-row-hover">
                     <td class="p-3 text-center">

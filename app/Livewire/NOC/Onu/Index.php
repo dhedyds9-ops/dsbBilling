@@ -318,7 +318,7 @@ class Index extends AdminComponent
         $rxLow    = -27.0;
         $rxCrit   = -30.0;
 
-        return Onu::withoutTrashed()
+        $paginator = Onu::withoutTrashed()
             ->with([
                 'olt:id,name',
                 'branch:id,name,code',
@@ -328,7 +328,7 @@ class Index extends AdminComponent
                 'customerService.customer:id,name,code',
                 'customerService.pppoeUser:id,customer_service_id,static_ip,ip_allocation_id',
                 'customerService.pppoeUser.ipAllocation:id,ip_address',
-                'acsDevice:id,serial_number,ip_address,mac_address'
+                'acsDevice:id,serial_number,ip_address,mac_address,signal,last_inform'
             ])
             ->select([
                 'id', 'code', 'name', 'serial_number', 'mac_address', 'status',
@@ -426,6 +426,19 @@ class Index extends AdminComponent
                 fn ($q) => $q->orderBy($this->sortField, $this->sortDirection)
             )
             ->paginate($this->perPage === 0 ? 1000000 : $this->perPage);
+
+        // Resolusi optik kanonik (SSOT) agar RX/TX konsisten dengan halaman ACS:
+        // prioritas OLT DDM -> fallback TR-069 (acsDevice.signal).
+        $opticalService = app(\App\Services\Network\CanonicalOnuDataService::class);
+        $paginator->getCollection()->transform(function ($onu) use ($opticalService) {
+            $optical = $opticalService->resolveOptical($onu, $onu->acsDevice);
+            $onu->setAttribute('resolved_rx_power', $optical['rx_power']);
+            $onu->setAttribute('resolved_tx_power', $optical['tx_power']);
+            $onu->setAttribute('resolved_rx_source', $optical['rx_power_source']);
+            return $onu;
+        });
+
+        return $paginator;
     }
 
     #[Computed]
@@ -493,13 +506,16 @@ class Index extends AdminComponent
             return 'OFFLINE';
         }
 
+        // RX efektif: OLT DDM, fallback TR-069 (konsisten dengan kolom RX yang ditampilkan)
+        $rxForStatus = $onu->resolved_rx_power ?? $onu->rx_power_dbm;
+
         // Jika live, periksa apakah terjadi Loss of Signal (LOS)
-        if ($onu->status === 'los' || ($onu->rx_power_dbm !== null && (float)$onu->rx_power_dbm < -30.0)) {
+        if ($onu->status === 'los' || ($rxForStatus !== null && (float)$rxForStatus < -30.0)) {
             return 'LOS';
         }
 
         // Jika redaman lemah (-27 dBm s.d -30 dBm)
-        if ($onu->rx_power_dbm !== null && (float)$onu->rx_power_dbm < -27.0) {
+        if ($rxForStatus !== null && (float)$rxForStatus < -27.0) {
             return 'LOW_RX';
         }
 

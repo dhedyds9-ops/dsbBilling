@@ -240,8 +240,10 @@
                                 'LOS'    => 'bg-red-500',
                                 default  => 'bg-slate-400',
                             };
-                            $rxClass = $onu->rx_power_dbm !== null
-                                ? ($onu->rx_power_dbm < -30 ? 'text-red-600 dark:text-red-400' : ($onu->rx_power_dbm < -27 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'))
+                            $resolvedRx = $onu->resolved_rx_power ?? null;
+                            $resolvedTx = $onu->resolved_tx_power ?? null;
+                            $rxClass = $resolvedRx !== null
+                                ? ($resolvedRx < -30 ? 'text-red-600 dark:text-red-400' : ($resolvedRx < -27 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'))
                                 : 'text-slate-400';
                         @endphp
                         <tr wire:key="onu-{{ $onu->id }}" class="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
@@ -253,7 +255,7 @@
                                             title: '{{ addslashes($onu->name ?: ($onu->serial_number ?: 'ONU #'.$onu->id)) }}',
                                             sn: '{{ addslashes($onu->serial_number ?: '-') }}',
                                             olt_pon: '{{ addslashes(($onu->olt->name ?? '-') . ' (' . ($onu->pon_port ?: 'PON-') . ')') }}',
-                                            rx_power: '{{ $onu->rx_power_dbm !== null ? number_format($onu->rx_power_dbm, 2) . ' dBm' : 'N/A' }}',
+                                            rx_power: '{{ $resolvedRx !== null ? number_format($resolvedRx, 2) . ' dBm' : 'N/A' }}',
                                             rx_class: '{{ $rxClass }}',
                                             customer_name: '{{ addslashes($onu->customer?->name ?? 'Belum Terpasang') }}',
                                             status_label: '{{ str_replace('_', ' ', $st) }}',
@@ -325,10 +327,10 @@
                             </td>
                             <td class="px-4 py-3.5 whitespace-nowrap">
                                 <div class="text-sm font-mono font-semibold {{ $rxClass }}">
-                                    RX: {{ $onu->rx_power_dbm !== null ? number_format($onu->rx_power_dbm, 2) . ' dBm' : '-' }}
+                                    RX: {{ $resolvedRx !== null ? number_format($resolvedRx, 2) . ' dBm' : '-' }}
                                 </div>
                                 <div class="text-xs font-mono text-slate-500 dark:text-slate-400">
-                                    TX: {{ $onu->tx_power_dbm !== null ? number_format($onu->tx_power_dbm, 2) . ' dBm' : '-' }}
+                                    TX: {{ $resolvedTx !== null ? number_format($resolvedTx, 2) . ' dBm' : '-' }}
                                     @if($onu->temperature)
                                         &bull; {{ $onu->temperature }}
                                     @endif
