@@ -362,7 +362,7 @@
         @endif
     </div>
 
-    {{-- Modal Tautkan Pelanggan (dengan pencarian nama, kode, & no HP) --}}
+    {{-- Modal Tautkan Pelanggan ke ONU (Popup Mode, seragam dengan Portal Admin) --}}
     @if($editingCustomerOnuId)
         @php
             $customerOptions = $this->myCustomers->map(fn ($c) => [
@@ -375,12 +375,12 @@
         @endphp
         <div
             wire:key="assign-customer-modal-{{ $editingCustomerOnuId }}"
-            class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm"
+            class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
             x-data="{
                 search: '',
                 selected: @entangle('selectedCustomerId'),
                 customers: {{ \Illuminate\Support\Js::from($customerOptions) }},
-                get filtered() {
+                get matched() {
                     const q = (this.search || '').trim().toLowerCase();
                     if (!q) return this.customers;
                     return this.customers.filter(c =>
@@ -388,6 +388,9 @@
                         (c.code || '').toLowerCase().includes(q) ||
                         (c.phone || '').toLowerCase().includes(q)
                     );
+                },
+                get filtered() {
+                    return this.matched.slice(0, 50);
                 },
                 get selectedCustomer() {
                     if (!this.selected) return null;
@@ -398,101 +401,118 @@
             @keydown.escape.window="$wire.cancelEditCustomer()"
         >
             <div class="fixed inset-0" wire:click="cancelEditCustomer"></div>
-            <div class="relative z-10 w-full max-w-md max-h-[calc(100dvh-1.5rem)] flex flex-col bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+            <div class="relative z-10 w-full max-w-lg max-h-[90vh] flex flex-col bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden" style="max-height: 90vh;">
                 {{-- Header --}}
-                <div class="px-4 py-3.5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 flex items-start justify-between gap-3 shrink-0">
+                <div class="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-700/60 flex items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-800/80 shrink-0">
                     <div class="min-w-0">
-                        <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                            <span class="material-symbols-outlined notranslate text-indigo-500 shrink-0" translate="no" style="font-size:20px">person_add</span>
+                        <h3 class="text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                            <span class="material-symbols-outlined notranslate text-indigo-500 shrink-0" translate="no" style="font-size:20px">link</span>
                             <span class="truncate">Tautkan Pelanggan ke ONU</span>
                         </h3>
-                        <p class="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                            {{ $targetOnu?->serial_number ?: ($targetOnu?->code ?: ('ONU #' . $editingCustomerOnuId)) }}
-                            @if($targetOnu?->name) &bull; {{ $targetOnu->name }} @endif
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                            ONU SN: <span class="font-mono font-medium text-slate-700 dark:text-slate-300">{{ $targetOnu?->serial_number ?: ($targetOnu?->code ?: ('ONU #' . $editingCustomerOnuId)) }}</span>
+                            @if($targetOnu?->name)
+                                &bull; <span class="font-medium text-slate-700 dark:text-slate-300">{{ $targetOnu->name }}</span>
+                            @endif
                         </p>
                     </div>
-                    <button type="button" wire:click="cancelEditCustomer" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg cursor-pointer">
+                    <button type="button"
+                            wire:click="cancelEditCustomer"
+                            class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shrink-0 cursor-pointer">
                         <span class="material-symbols-outlined notranslate" translate="no" style="font-size:20px">close</span>
                     </button>
                 </div>
 
-                {{-- Search Input --}}
-                <div class="p-3 border-b border-slate-100 dark:border-slate-700/80 shrink-0 space-y-2">
-                    <div class="relative">
-                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none flex items-center">
-                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">search</span>
-                        </span>
+                {{-- Status Terpilih Saat Ini --}}
+                <div class="px-4 sm:px-5 py-2.5 sm:py-3 bg-indigo-50/40 dark:bg-indigo-950/20 border-b border-indigo-100/50 dark:border-indigo-900/30 flex items-center justify-between gap-3 shrink-0">
+                    <div class="text-xs truncate min-w-0">
+                        <span class="text-slate-500 dark:text-slate-400">Pilihan saat ini:</span>
+                        <template x-if="selectedCustomer">
+                            <span class="font-semibold text-indigo-700 dark:text-indigo-300 ml-1">
+                                <span x-text="selectedCustomer.name"></span>
+                                <span class="font-mono text-[11px] opacity-75" x-text="selectedCustomer.code ? '(' + selectedCustomer.code + ')' : ''"></span>
+                            </span>
+                        </template>
+                        <template x-if="!selectedCustomer && !selected">
+                            <span class="font-medium text-slate-400 italic ml-1">Tidak ada (ONU belum tertaut)</span>
+                        </template>
+                    </div>
+                    <button type="button"
+                            x-show="selected"
+                            @click="selected = ''"
+                            class="text-[11px] text-red-600 dark:text-red-400 hover:underline shrink-0 flex items-center gap-1 font-medium cursor-pointer">
+                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:13px">link_off</span>
+                        <span>Lepas Tautan</span>
+                    </button>
+                </div>
+
+                {{-- Search Box --}}
+                <div class="p-3 sm:p-4 border-b border-slate-100 dark:border-slate-700/60 bg-white dark:bg-slate-800 shrink-0">
+                    <div class="relative flex items-center">
+                        <span class="material-symbols-outlined notranslate absolute left-3 text-slate-400 pointer-events-none" translate="no" style="font-size:18px">search</span>
                         <input
                             x-ref="custSearchInput"
                             type="text"
                             x-model="search"
-                            placeholder="Ketik nama, kode, atau no HP pelanggan..."
-                            class="w-full pl-9 pr-9 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            placeholder="Cari nama, ID pelanggan, atau nomor telepon..."
+                            class="w-full pl-9 pr-8 py-2 text-sm bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
                         >
-                        <button type="button" x-show="search !== ''" @click="search = ''; $refs.custSearchInput?.focus()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer" title="Hapus pencarian">
-                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">close</span>
+                        <button type="button"
+                                x-show="search !== ''"
+                                @click="search = ''; $refs.custSearchInput?.focus()"
+                                class="absolute right-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                                title="Hapus pencarian">
+                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">cancel</span>
                         </button>
-                    </div>
-
-                    <div x-show="selectedCustomer" class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-xs">
-                        <div class="min-w-0 truncate">
-                            <span class="text-slate-500 dark:text-slate-400">Dipilih:</span>
-                            <span class="font-bold text-indigo-700 dark:text-indigo-300" x-text="selectedCustomer ? selectedCustomer.name : ''"></span>
-                        </div>
-                        <button type="button" @click="selected = ''" class="text-rose-600 dark:text-rose-400 font-semibold hover:underline shrink-0 cursor-pointer">Lepas</button>
                     </div>
                 </div>
 
                 {{-- Customer List --}}
-                <div class="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-700/60 max-h-[50dvh]">
-                    <button
-                        type="button"
-                        @click="selected = ''"
-                        class="w-full px-4 py-2.5 flex items-center justify-between text-left text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors cursor-pointer"
-                        :class="!selected ? 'bg-rose-50/70 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 font-semibold' : 'text-slate-500 dark:text-slate-400'"
-                    >
-                        <span class="flex items-center gap-2">
-                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">link_off</span>
-                            <span>- Kosongkan / Lepas Tautan -</span>
-                        </span>
-                        <span x-show="!selected" class="material-symbols-outlined notranslate text-rose-600 dark:text-rose-400" translate="no" style="font-size:18px">check</span>
-                    </button>
-
+                <div class="flex-1 min-h-0 overflow-y-auto p-2 divide-y divide-slate-100 dark:divide-slate-700/40 max-h-72" style="max-height: min(45vh, 18rem);">
                     <template x-for="c in filtered" :key="c.id">
-                        <button
-                            type="button"
-                            @click="selected = String(c.id)"
-                            class="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer hover:bg-indigo-50/60 dark:hover:bg-indigo-950/30"
-                            :class="String(selected) === String(c.id) ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300' : 'text-slate-700 dark:text-slate-200'"
-                        >
+                        <div @click="selected = String(c.id)"
+                             class="p-2.5 rounded-xl cursor-pointer transition-all flex items-center justify-between gap-3"
+                             :class="String(selected) === String(c.id) ? 'bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300' : 'hover:bg-slate-50 dark:hover:bg-slate-700/40 text-slate-700 dark:text-slate-200'">
                             <div class="min-w-0 flex-1">
-                                <div class="text-sm font-semibold truncate" x-text="c.name"></div>
-                                <div class="text-[11px] font-mono text-slate-400 dark:text-slate-500 truncate mt-0.5">
-                                    <span x-text="c.code || '-'"></span>
-                                    <template x-if="c.phone">
-                                        <span> &bull; <span x-text="c.phone"></span></span>
-                                    </template>
+                                <div class="font-medium text-sm text-slate-800 dark:text-slate-100 truncate" x-text="c.name"></div>
+                                <div class="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                                    <span class="font-mono text-indigo-600 dark:text-indigo-400 font-medium" x-show="c.code" x-text="c.code"></span>
+                                    <span x-show="c.phone" x-text="c.phone"></span>
                                 </div>
                             </div>
-                            <span x-show="String(selected) === String(c.id)" class="material-symbols-outlined notranslate text-indigo-600 dark:text-indigo-400 shrink-0" translate="no" style="font-size:18px">check_circle</span>
-                        </button>
+                            <div class="shrink-0">
+                                <span x-show="String(selected) === String(c.id)" class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center">
+                                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:15px">check</span>
+                                </span>
+                                <span x-show="String(selected) !== String(c.id)" class="block w-6 h-6 rounded-full border border-slate-300 dark:border-slate-600"></span>
+                            </div>
+                        </div>
                     </template>
 
-                    <div x-show="filtered.length === 0" class="px-4 py-8 text-center text-slate-400 dark:text-slate-500 text-xs">
-                        <span class="material-symbols-outlined notranslate text-2xl mb-1 opacity-60 block" translate="no">search_off</span>
-                        Tidak ada pelanggan cocok dengan "<span class="font-semibold" x-text="search"></span>".
+                    <div x-show="filtered.length === 0" class="py-8 text-center text-slate-400 text-sm">
+                        <span class="material-symbols-outlined notranslate text-3xl mb-1 text-slate-300 dark:text-slate-600 block" translate="no">search_off</span>
+                        <p>Pelanggan tidak ditemukan untuk "<span class="font-semibold" x-text="search"></span>"</p>
+                    </div>
+
+                    <div x-show="matched.length > 50" class="py-2 px-3 text-center text-[11px] text-slate-400 dark:text-slate-500">
+                        Menampilkan 50 dari <span class="font-semibold" x-text="matched.length"></span> pelanggan. Ketik untuk menyaring lebih spesifik.
                     </div>
                 </div>
 
-                {{-- Footer --}}
-                <div class="px-4 py-3 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 grid grid-cols-2 gap-2 shrink-0">
-                    <button type="button" wire:click="cancelEditCustomer" class="min-h-10 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 rounded-xl text-xs sm:text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer">
+                {{-- Footer Action Buttons --}}
+                <div class="px-4 sm:px-5 py-3 sm:py-3.5 border-t border-slate-100 dark:border-slate-700/60 bg-slate-50/50 dark:bg-slate-800/80 flex items-center justify-end gap-2.5 shrink-0">
+                    <button type="button"
+                            wire:click="cancelEditCustomer"
+                            class="px-4 py-2 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer">
                         Batal
                     </button>
-                    <button type="button" wire:click="assignCustomer({{ $editingCustomerOnuId }})" wire:loading.attr="disabled" class="min-h-10 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60">
-                        <span wire:loading.remove wire:target="assignCustomer" class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">check</span>
-                        <span wire:loading wire:target="assignCustomer" class="material-symbols-outlined notranslate animate-spin" translate="no" style="font-size:16px">sync</span>
-                        <span>Simpan Tautan</span>
+                    <button type="button"
+                            wire:click="assignCustomer({{ $editingCustomerOnuId }})"
+                            wire:loading.attr="disabled"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50">
+                        <span wire:loading.remove wire:target="assignCustomer" class="material-symbols-outlined notranslate" translate="no" style="font-size:17px">save</span>
+                        <span wire:loading wire:target="assignCustomer" class="material-symbols-outlined notranslate animate-spin" translate="no" style="font-size:17px">refresh</span>
+                        <span>Simpan Perubahan</span>
                     </button>
                 </div>
             </div>
