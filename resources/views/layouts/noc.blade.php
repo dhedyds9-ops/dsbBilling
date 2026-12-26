@@ -1,6 +1,6 @@
 <x-layouts.base
     html-class="h-full dark" html-attributes="style='background-color: #0a0e1a !important;'"
-    body-class="noc-root dark h-screen overflow-hidden flex flex-col bg-[#0a0e1a] text-[#e5e7eb]"
+    body-class="noc-root dark h-screen overflow-hidden flex flex-col bg-[#0a0e1a] text-[#e5e7eb] max-w-full overflow-x-hidden"
 >
     <x-slot:bodyAttributes>
         style="background-color: #0a0e1a !important; color:#e5e7eb;" x-data="nocLayout()" x-init="init()"
@@ -71,7 +71,7 @@
          NOC TOP BAR
          ============================================================ --}}
     <div class="fixed inset-0" style="background-color: #0a0e1a !important; z-index: -50; width: 100vw; height: 100vh;"></div>
-    <header class="flex-none h-10 flex items-center px-3 gap-3 border-b" style="background:#111827;border-color:#1f2937;">
+    <header class="flex-none h-10 flex items-center px-2 sm:px-3 gap-1.5 sm:gap-3 border-b max-w-full overflow-x-hidden" style="background:#111827;border-color:#1f2937;">
 
     @php
         $__nocCheckedIn = false;
@@ -83,15 +83,15 @@
         }
     @endphp
 
-    {{-- Logo + Label --}}
-        <div class="flex items-center gap-2 flex-none">
-            <button @click="navOpen = !navOpen" class="text-gray-400 hover:text-gray-200 transition-colors" title="Navigation">
+        {{-- Logo + Label --}}
+        <div class="flex items-center gap-1.5 sm:gap-2 flex-none min-w-0">
+            <button @click="navOpen = !navOpen" class="text-gray-400 hover:text-gray-200 transition-colors shrink-0" title="Navigation">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
                 </svg>
             </button>
-            <span class="text-xs font-semibold tracking-widest text-blue-400 uppercase noc-mono">dsBilling</span>
-            <span class="text-gray-600 dark:text-gray-400">|</span>
+            <span class="hidden sm:inline text-xs font-semibold tracking-widest text-blue-400 uppercase noc-mono">dsBilling</span>
+            <span class="hidden sm:inline text-gray-600 dark:text-gray-400">|</span>
             <span class="text-xs font-bold tracking-wider text-gray-200 uppercase">NOC</span>
         </div>
 
@@ -136,15 +136,15 @@
         </nav>
 
         {{-- Right Controls --}}
-        <div class="flex items-center gap-3 flex-none ml-auto">
+        <div class="flex items-center gap-1.5 sm:gap-3 flex-none ml-auto min-w-0">
             {{-- LIVE indicator --}}
-            <div class="flex items-center gap-1">
+            <div class="flex items-center gap-1 shrink-0">
                 <span class="w-2 h-2 rounded-full bg-green-400 noc-pulse" style="display:inline-block;"></span>
-                <span class="text-xs text-green-400 font-mono font-semibold">LIVE</span>
+                <span class="hidden sm:inline text-xs text-green-400 font-mono font-semibold">LIVE</span>
             </div>
 
             {{-- Clock --}}
-            <span class="text-xs text-gray-400 noc-mono" x-text="now"></span>
+            <span class="hidden md:inline text-xs text-gray-400 noc-mono shrink-0" x-text="now"></span>
 
             <!-- Realtime Attendance Check-in -->
             @livewire(\App\Livewire\NOC\AttendanceWidget::class)
@@ -152,21 +152,21 @@
             {{-- Refresh --}}
             <button
                 @click="$dispatch('refresh-noc')"
-                class="text-gray-400 hover:text-gray-200 transition-colors"
+                class="text-gray-400 hover:text-gray-200 transition-colors shrink-0 p-1"
                 title="Refresh"
             >
                 <i class="bi bi-arrow-clockwise text-sm"></i>
             </button>
 
             {{-- Fullscreen --}}
-            <button @click="toggleFullscreen()" class="text-gray-400 hover:text-gray-200 transition-colors" title="Fullscreen">
+            <button @click="toggleFullscreen()" class="hidden sm:inline-flex text-gray-400 hover:text-gray-200 transition-colors shrink-0 p-1" title="Fullscreen">
                 <i class="bi bi-fullscreen text-sm"></i>
             </button>
 
             {{-- Logout --}}
-            <form method="POST" action="{{ route('logout') }}" class="inline-flex items-center">
+            <form method="POST" action="{{ route('logout') }}" class="inline-flex items-center shrink-0">
                 @csrf
-                <button type="submit" class="text-gray-500 dark:text-gray-400 hover:text-red-400 transition-colors text-xs flex items-center gap-1" title="Logout">
+                <button type="submit" class="text-gray-500 dark:text-gray-400 hover:text-red-400 transition-colors text-xs flex items-center gap-1 p-1" title="Logout">
                     <i class="bi bi-box-arrow-right text-xs"></i>
                     <span class="hidden xl:inline">Logout</span>
                 </button>
@@ -245,7 +245,7 @@
     {{-- ============================================================
          MAIN CONTENT AREA
          ============================================================ --}}
-    <main class="flex-1 overflow-y-auto noc-scroll">
+    <main class="flex-1 min-h-0 min-w-0 max-w-full overflow-y-auto overflow-x-hidden noc-scroll">
         {{ $slot ?? '' }}
         @yield('content')
     </main>

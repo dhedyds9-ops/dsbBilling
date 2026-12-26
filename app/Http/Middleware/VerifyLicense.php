@@ -22,6 +22,7 @@ class VerifyLicense
             'up',
             'ping-session',
             'livewire/*',
+            'livewire-*/*',
         ];
 
         if ($request->is($exceptPaths) || app()->environment('testing')) {

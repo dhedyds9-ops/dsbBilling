@@ -43,19 +43,19 @@
 
 <div class="flex flex-col bg-[#0d1117] overflow-hidden w-full h-full" x-data="nocTrafficGraphData('{{ $chartId }}')" x-init="initChart(@js($traffic), '{{ $period }}')">
     {{-- HEADER --}}
-    <div class="flex items-center justify-between px-4 py-2 border-b border-gray-800">
-        <div class="flex items-center gap-3">
-            <span class="text-xs font-bold text-gray-300 uppercase tracking-widest">Traffic</span>
-            <span class="flex items-center gap-1 text-[10px] text-green-400">
+    <div class="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-gray-800 min-w-0">
+        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+            <span class="text-xs font-bold text-gray-300 uppercase tracking-widest shrink-0">Traffic</span>
+            <span class="flex items-center gap-1 text-[10px] text-green-400 shrink-0">
                 <span class="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
                 Live
             </span>
         </div>
-        <div class="flex gap-1 bg-[#161b22] p-0.5 rounded border border-gray-800">
+        <div class="flex gap-0.5 sm:gap-1 bg-[#161b22] p-0.5 rounded border border-gray-800 shrink-0">
             @foreach(['15m', '1h', '6h', '24h'] as $p)
                 <button 
                     wire:click="{{ $setPeriodMethod }}('{{ $p }}')" 
-                    class="px-2 py-1 text-[10px] uppercase font-bold rounded transition-colors {{ $period === $p ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-gray-200 hover:bg-gray-800' }}"
+                    class="px-1.5 sm:px-2 py-1 text-[10px] uppercase font-bold rounded transition-colors {{ $period === $p ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-gray-200 hover:bg-gray-800' }}"
                 >
                     {{ $p }}
                 </button>
@@ -64,25 +64,23 @@
     </div>
 
     {{-- CURRENT METRICS --}}
-    <div class="px-4 py-3 border-b border-gray-800 flex gap-8 items-center bg-[#0d1117]">
-        <div class="flex flex-col">
-            <span class="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-0.5">RX (Download)</span>
-            <span class="text-lg font-bold text-green-400 font-mono">{{ $formatBps($currentRx) }}</span>
+    <div class="px-3 sm:px-4 py-2.5 sm:py-3 border-b border-gray-800 grid grid-cols-3 gap-2 sm:flex sm:gap-8 items-center bg-[#0d1117] min-w-0">
+        <div class="flex flex-col min-w-0">
+            <span class="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-0.5 truncate">RX (Download)</span>
+            <span class="text-sm sm:text-lg font-bold text-green-400 font-mono whitespace-nowrap truncate">{{ $formatBps($currentRx) }}</span>
         </div>
-        <div class="flex flex-col">
-            <span class="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-0.5">TX (Upload)</span>
-            <span class="text-lg font-bold text-blue-400 font-mono">{{ $formatBps($currentTx) }}</span>
+        <div class="flex flex-col min-w-0">
+            <span class="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-0.5 truncate">TX (Upload)</span>
+            <span class="text-sm sm:text-lg font-bold text-blue-400 font-mono whitespace-nowrap truncate">{{ $formatBps($currentTx) }}</span>
         </div>
-        <div class="flex flex-col pl-4 border-l border-gray-800">
-            <span class="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-0.5">PEAK</span>
-            <span class="text-lg font-bold text-purple-400 font-mono">{{ $formatBps($peakTotal) }}</span>
+        <div class="flex flex-col min-w-0 pl-2 sm:pl-4 border-l border-gray-800">
+            <span class="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-0.5 truncate">PEAK</span>
+            <span class="text-sm sm:text-lg font-bold text-purple-400 font-mono whitespace-nowrap truncate">{{ $formatBps($peakTotal) }}</span>
         </div>
     </div>
 
     {{-- GRAPH AREA --}}
-    <div class="flex-1 w-full relative min-h-[200px] {{ $heightClass }}"
-         x-data="nocTrafficGraphData('{{ $chartId }}')"
-         x-init="initChart(@js($traffic), '{{ $period }}')">
+    <div class="flex-1 w-full min-w-0 relative min-h-[200px] {{ $heightClass }}">
         
         @if(empty($traffic))
             <div class="absolute inset-0 flex flex-col items-center justify-center bg-[#0d1117] z-10">
@@ -249,10 +247,18 @@ window.nocTrafficGraphData = function(chartId) { return {
             };
             
             this.chart.setOption(option);
-            window.addEventListener('resize', () => this.chart.resize());
+            const onResize = () => { if (this.chart) this.chart.resize(); };
+            window.addEventListener('resize', onResize);
+            let resizeObserver = null;
+            if (typeof ResizeObserver !== 'undefined' && dom.parentElement) {
+                resizeObserver = new ResizeObserver(() => onResize());
+                resizeObserver.observe(dom.parentElement);
+            }
             
             // Cleanup on destroy
             this.$cleanup(() => {
+                window.removeEventListener('resize', onResize);
+                if (resizeObserver) resizeObserver.disconnect();
                 if (this.chart) {
                     this.chart.dispose();
                 }

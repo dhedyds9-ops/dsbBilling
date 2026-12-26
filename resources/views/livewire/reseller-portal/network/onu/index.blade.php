@@ -3,7 +3,7 @@
     <span class="text-lg">Data ONU</span>
 @endsection
 
-<div class="space-y-5 pb-10 min-w-0 max-w-full overflow-x-hidden" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
+<div class="space-y-4 sm:space-y-5 pb-20 sm:pb-10 min-w-0 max-w-full overflow-x-hidden" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
 
     {{-- SESSION FLASH --}}
     @if(session('success'))
@@ -75,58 +75,58 @@
     {{-- TOOLBAR & FILTER (RAPI 2-BARIS SERAGAM DENGAN PORTAL ADMIN) --}}
     <div class="bg-white dark:bg-slate-800 p-2.5 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm space-y-2.5">
         {{-- Baris 1: Tombol Navigasi / Aksi & Info Wilayah --}}
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <a href="{{ route('reseller-portal.network.olts.index') }}" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-700/50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
-                    <span class="material-symbols-outlined notranslate text-indigo-500" translate="no" style="font-size:16px">dns</span>
-                    <span>Data OLT</span>
+        <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+            <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+                <a href="{{ route('reseller-portal.network.olts.index') }}" class="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 sm:px-3.5 sm:py-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-700/50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
+                    <span class="material-symbols-outlined notranslate text-indigo-500 shrink-0" translate="no" style="font-size:16px">dns</span>
+                    <span class="truncate">Data OLT</span>
                 </a>
-                <a href="{{ route('reseller-portal.network.acs-devices.index') }}" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">settings_remote</span>
-                    <span>Devices GenieACS</span>
+                <a href="{{ route('reseller-portal.network.acs-devices.index') }}" class="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 sm:px-3.5 sm:py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
+                    <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:16px">settings_remote</span>
+                    <span class="truncate">Devices GenieACS</span>
                 </a>
-                <a href="{{ route('reseller-portal.network.swap-ont') }}" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">sync_alt</span>
-                    <span>Ganti ONT</span>
+                <a href="{{ route('reseller-portal.network.swap-ont') }}" class="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 sm:px-3.5 sm:py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-all whitespace-nowrap">
+                    <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:16px">sync_alt</span>
+                    <span class="truncate">Ganti ONT</span>
                 </a>
 
                 {{-- TOMBOL SINKRONISASI OLT --}}
                 <button type="button" 
                         wire:click="syncFromOlt" 
                         wire:loading.attr="disabled" 
-                        class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/40 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 text-sm font-medium rounded-lg shadow-sm transition-all cursor-pointer whitespace-nowrap"
+                        class="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 sm:px-3.5 sm:py-2 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/40 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-all cursor-pointer whitespace-nowrap"
                         title="Sinkronkan status & redaman ONU dari perangkat OLT">
-                    <span class="material-symbols-outlined notranslate text-indigo-600 dark:text-indigo-400" wire:loading.class="animate-spin" wire:target="syncFromOlt,syncAll,syncOlt" translate="no" style="font-size:18px">sync</span>
-                    <span wire:loading.remove wire:target="syncFromOlt,syncAll,syncOlt">Sinkronisasi OLT</span>
-                    <span wire:loading wire:target="syncFromOlt,syncAll,syncOlt">Menyinkronkan...</span>
+                    <span class="material-symbols-outlined notranslate text-indigo-600 dark:text-indigo-400 shrink-0" wire:loading.class="animate-spin" wire:target="syncFromOlt,syncAll,syncOlt" translate="no" style="font-size:16px">sync</span>
+                    <span class="truncate" wire:loading.remove wire:target="syncFromOlt,syncAll,syncOlt">Sinkron OLT</span>
+                    <span class="truncate" wire:loading wire:target="syncFromOlt,syncAll,syncOlt">Proses...</span>
                 </button>
 
                 {{-- TOMBOL TAUTKAN PELANGGAN OTOMATIS --}}
                 <button type="button" 
                         wire:click="autoLinkCustomers" 
                         wire:loading.attr="disabled" 
-                        class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-sm font-medium rounded-lg shadow-sm transition-all cursor-pointer whitespace-nowrap"
+                        class="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 sm:px-3.5 sm:py-2 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-all cursor-pointer whitespace-nowrap {{ ($summary['offline'] ?? 0) > 0 ? '' : 'col-span-2 sm:col-auto' }}"
                         title="Cocokkan otomatis ONU yang belum tertaut dengan PPPoE/Pelanggan">
-                    <span class="material-symbols-outlined notranslate" wire:loading.class="animate-spin" wire:target="autoLinkCustomers" translate="no" style="font-size:18px">link</span>
-                    <span wire:loading.remove wire:target="autoLinkCustomers">Tautkan Pelanggan</span>
-                    <span wire:loading wire:target="autoLinkCustomers">Mencocokkan...</span>
+                    <span class="material-symbols-outlined notranslate shrink-0" wire:loading.class="animate-spin" wire:target="autoLinkCustomers" translate="no" style="font-size:16px">link</span>
+                    <span class="truncate" wire:loading.remove wire:target="autoLinkCustomers">Tautkan Otomatis</span>
+                    <span class="truncate" wire:loading wire:target="autoLinkCustomers">Proses...</span>
                 </button>
                 @if(($summary['offline'] ?? 0) > 0)
                     <button type="button" 
                             wire:click="deleteAllOfflineOnu" 
                             wire:confirm="Yakin ingin menghapus SEMUA ONU Offline ({{ $summary['offline'] }} ONU)? Registrasi di OLT fisik juga akan dibersihkan." 
-                            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800/60 text-sm font-medium rounded-lg shadow-sm transition-all cursor-pointer whitespace-nowrap"
+                            class="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 sm:px-3.5 sm:py-2 bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800/60 text-xs sm:text-sm font-medium rounded-lg shadow-sm transition-all cursor-pointer whitespace-nowrap"
                             title="Hapus seluruh ONU offline milik Anda">
-                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">delete_sweep</span>
-                        <span>Hapus Offline</span>
+                        <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:16px">delete_sweep</span>
+                        <span class="truncate">Hapus Offline</span>
                     </button>
                 @endif
             </div>
 
             @if(!empty($territory['label']))
-                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold {{ ($territory['has_territory'] ?? false) ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800/50' : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400' }}">
-                    <span class="material-symbols-outlined notranslate" style="font-size: 16px" translate="no">location_on</span>
-                    {{ $territory['label'] }}
+                <span class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold w-full sm:w-auto {{ ($territory['has_territory'] ?? false) ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800/50' : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400' }}">
+                    <span class="material-symbols-outlined notranslate shrink-0" style="font-size: 16px" translate="no">location_on</span>
+                    <span class="truncate">{{ $territory['label'] }}</span>
                 </span>
             @endif
         </div>
@@ -315,27 +315,13 @@
                                 @endif
                             </td>
                             <td class="px-4 py-3.5 whitespace-nowrap">
-                                @if($editingCustomerOnuId === $onu->id)
-                                    <div class="flex items-center gap-1">
-                                        <select wire:model="selectedCustomerId" class="bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 px-2 py-1 pr-6 text-xs rounded-lg focus:outline-none w-44">
-                                            <option value="">- Kosongkan -</option>
-                                            @foreach($this->myCustomers as $c)
-                                                <option value="{{ $c->id }}">{{ $c->name }} ({{ $c->code }})</option>
-                                            @endforeach
-                                        </select>
-                                        <button type="button" wire:click="assignCustomer({{ $onu->id }})" class="inline-flex items-center justify-center w-7 h-7 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 rounded-md cursor-pointer" title="Simpan">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:15px">check</span>
-                                        </button>
-                                        <button type="button" wire:click="cancelEditCustomer" class="inline-flex items-center justify-center w-7 h-7 bg-red-50 hover:bg-red-100 text-red-600 rounded-md cursor-pointer" title="Batal">
-                                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:15px">close</span>
-                                        </button>
-                                    </div>
-                                @else
-                                    <div class="inline-flex items-center gap-1.5 group cursor-pointer text-sm text-slate-700 dark:text-slate-200" wire:click="editCustomer({{ $onu->id }}, '{{ $onu->customerService?->customer_id ?? '' }}')" title="Klik untuk tautkan pelanggan Anda">
-                                        <span>{{ $onu->customerService?->customer?->name ?? '-' }}</span>
-                                        <span class="material-symbols-outlined notranslate opacity-0 group-hover:opacity-100 text-slate-400 hover:text-indigo-500 transition-opacity" translate="no" style="font-size:14px">edit</span>
-                                    </div>
-                                @endif
+                                <button type="button"
+                                        class="inline-flex items-center gap-1.5 group cursor-pointer text-sm text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+                                        wire:click="editCustomer({{ $onu->id }}, '{{ $onu->customerService?->customer_id ?? '' }}')"
+                                        title="Klik untuk mencari & menautkan pelanggan Anda">
+                                    <span>{{ $onu->customerService?->customer?->name ?? '-' }}</span>
+                                    <span class="material-symbols-outlined notranslate opacity-60 sm:opacity-0 sm:group-hover:opacity-100 text-slate-400 group-hover:text-indigo-500 transition-opacity" translate="no" style="font-size:14px">edit</span>
+                                </button>
                             </td>
                             <td class="px-4 py-3.5 whitespace-nowrap">
                                 <div class="text-sm font-mono font-semibold {{ $rxClass }}">
@@ -370,11 +356,148 @@
         </div>
 
         @if(method_exists($onus, 'hasPages') && $onus->hasPages())
-            <div class="bg-white dark:bg-slate-800 px-4 py-3 border-t border-slate-200 dark:border-slate-700">
+            <div class="bg-white dark:bg-slate-800 px-4 py-3 border-t border-slate-200 dark:border-slate-700 flex justify-center sm:justify-start overflow-x-auto">
                 {{ $onus->links(data: ['scrollTo' => false]) }}
             </div>
         @endif
     </div>
+
+    {{-- Modal Tautkan Pelanggan (dengan pencarian nama, kode, & no HP) --}}
+    @if($editingCustomerOnuId)
+        @php
+            $customerOptions = $this->myCustomers->map(fn ($c) => [
+                'id' => (string) $c->id,
+                'name' => (string) $c->name,
+                'code' => (string) ($c->code ?? ''),
+                'phone' => (string) ($c->phone ?? ''),
+            ])->values()->all();
+            $targetOnu = $this->editingCustomerOnu;
+        @endphp
+        <div
+            wire:key="assign-customer-modal-{{ $editingCustomerOnuId }}"
+            class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm"
+            x-data="{
+                search: '',
+                selected: @entangle('selectedCustomerId'),
+                customers: {{ \Illuminate\Support\Js::from($customerOptions) }},
+                get filtered() {
+                    const q = (this.search || '').trim().toLowerCase();
+                    if (!q) return this.customers;
+                    return this.customers.filter(c =>
+                        (c.name || '').toLowerCase().includes(q) ||
+                        (c.code || '').toLowerCase().includes(q) ||
+                        (c.phone || '').toLowerCase().includes(q)
+                    );
+                },
+                get selectedCustomer() {
+                    if (!this.selected) return null;
+                    return this.customers.find(c => String(c.id) === String(this.selected)) || null;
+                }
+            }"
+            x-init="$nextTick(() => $refs.custSearchInput?.focus())"
+            @keydown.escape.window="$wire.cancelEditCustomer()"
+        >
+            <div class="fixed inset-0" wire:click="cancelEditCustomer"></div>
+            <div class="relative z-10 w-full max-w-md max-h-[calc(100dvh-1.5rem)] flex flex-col bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                {{-- Header --}}
+                <div class="px-4 py-3.5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 flex items-start justify-between gap-3 shrink-0">
+                    <div class="min-w-0">
+                        <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                            <span class="material-symbols-outlined notranslate text-indigo-500 shrink-0" translate="no" style="font-size:20px">person_add</span>
+                            <span class="truncate">Tautkan Pelanggan ke ONU</span>
+                        </h3>
+                        <p class="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                            {{ $targetOnu?->serial_number ?: ($targetOnu?->code ?: ('ONU #' . $editingCustomerOnuId)) }}
+                            @if($targetOnu?->name) &bull; {{ $targetOnu->name }} @endif
+                        </p>
+                    </div>
+                    <button type="button" wire:click="cancelEditCustomer" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg cursor-pointer">
+                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:20px">close</span>
+                    </button>
+                </div>
+
+                {{-- Search Input --}}
+                <div class="p-3 border-b border-slate-100 dark:border-slate-700/80 shrink-0 space-y-2">
+                    <div class="relative">
+                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none flex items-center">
+                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">search</span>
+                        </span>
+                        <input
+                            x-ref="custSearchInput"
+                            type="text"
+                            x-model="search"
+                            placeholder="Ketik nama, kode, atau no HP pelanggan..."
+                            class="w-full pl-9 pr-9 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        >
+                        <button type="button" x-show="search !== ''" @click="search = ''; $refs.custSearchInput?.focus()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer" title="Hapus pencarian">
+                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">close</span>
+                        </button>
+                    </div>
+
+                    <div x-show="selectedCustomer" class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-xs">
+                        <div class="min-w-0 truncate">
+                            <span class="text-slate-500 dark:text-slate-400">Dipilih:</span>
+                            <span class="font-bold text-indigo-700 dark:text-indigo-300" x-text="selectedCustomer ? selectedCustomer.name : ''"></span>
+                        </div>
+                        <button type="button" @click="selected = ''" class="text-rose-600 dark:text-rose-400 font-semibold hover:underline shrink-0 cursor-pointer">Lepas</button>
+                    </div>
+                </div>
+
+                {{-- Customer List --}}
+                <div class="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-700/60 max-h-[50dvh]">
+                    <button
+                        type="button"
+                        @click="selected = ''"
+                        class="w-full px-4 py-2.5 flex items-center justify-between text-left text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors cursor-pointer"
+                        :class="!selected ? 'bg-rose-50/70 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 font-semibold' : 'text-slate-500 dark:text-slate-400'"
+                    >
+                        <span class="flex items-center gap-2">
+                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">link_off</span>
+                            <span>- Kosongkan / Lepas Tautan -</span>
+                        </span>
+                        <span x-show="!selected" class="material-symbols-outlined notranslate text-rose-600 dark:text-rose-400" translate="no" style="font-size:18px">check</span>
+                    </button>
+
+                    <template x-for="c in filtered" :key="c.id">
+                        <button
+                            type="button"
+                            @click="selected = String(c.id)"
+                            class="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer hover:bg-indigo-50/60 dark:hover:bg-indigo-950/30"
+                            :class="String(selected) === String(c.id) ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300' : 'text-slate-700 dark:text-slate-200'"
+                        >
+                            <div class="min-w-0 flex-1">
+                                <div class="text-sm font-semibold truncate" x-text="c.name"></div>
+                                <div class="text-[11px] font-mono text-slate-400 dark:text-slate-500 truncate mt-0.5">
+                                    <span x-text="c.code || '-'"></span>
+                                    <template x-if="c.phone">
+                                        <span> &bull; <span x-text="c.phone"></span></span>
+                                    </template>
+                                </div>
+                            </div>
+                            <span x-show="String(selected) === String(c.id)" class="material-symbols-outlined notranslate text-indigo-600 dark:text-indigo-400 shrink-0" translate="no" style="font-size:18px">check_circle</span>
+                        </button>
+                    </template>
+
+                    <div x-show="filtered.length === 0" class="px-4 py-8 text-center text-slate-400 dark:text-slate-500 text-xs">
+                        <span class="material-symbols-outlined notranslate text-2xl mb-1 opacity-60 block" translate="no">search_off</span>
+                        Tidak ada pelanggan cocok dengan "<span class="font-semibold" x-text="search"></span>".
+                    </div>
+                </div>
+
+                {{-- Footer --}}
+                <div class="px-4 py-3 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 grid grid-cols-2 gap-2 shrink-0">
+                    <button type="button" wire:click="cancelEditCustomer" class="min-h-10 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 rounded-xl text-xs sm:text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer">
+                        Batal
+                    </button>
+                    <button type="button" wire:click="assignCustomer({{ $editingCustomerOnuId }})" wire:loading.attr="disabled" class="min-h-10 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60">
+                        <span wire:loading.remove wire:target="assignCustomer" class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">check</span>
+                        <span wire:loading wire:target="assignCustomer" class="material-symbols-outlined notranslate animate-spin" translate="no" style="font-size:16px">sync</span>
+                        <span>Simpan Tautan</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
 
     {{-- Quick Action Modal --}}
     <x-quick-action-modal model="quickModalOpen" on-close="closeQuickModal()">

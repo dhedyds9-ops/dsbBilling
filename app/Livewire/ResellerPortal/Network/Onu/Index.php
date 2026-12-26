@@ -116,6 +116,15 @@ class Index extends AdminComponent
             ->get();
     }
 
+    #[Computed]
+    public function editingCustomerOnu(): ?Onu
+    {
+        if (!$this->editingCustomerOnuId) {
+            return null;
+        }
+        return Onu::forReseller()->select('id', 'serial_number', 'name', 'code')->find($this->editingCustomerOnuId);
+    }
+
     public function startEditName(int $id, string $currentName = ''): void
     {
         $this->editOnuId = $id;

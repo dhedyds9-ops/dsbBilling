@@ -1,19 +1,19 @@
 {{--
- NOC Overview â€” Main Control Room
+ NOC Overview — Main Control Room
  Layout: Left Health Panel | Center Traffic + Alarms | Bottom Device Table
  Polling: 30 seconds
 --}}
 <div
-    class="h-full flex flex-col overflow-hidden"
+    class="min-h-full lg:h-full w-full max-w-full min-w-0 flex flex-col overflow-x-hidden lg:overflow-hidden"
     style="background:#0a0e1a;"
     wire:poll.120000ms="refreshData"
     x-data="{ trafficChart: null }"
 >
 
 {{-- ============================================================
-     HEADER BAR â€” Network Health Summary
+     HEADER BAR — Network Health Summary
      ============================================================ --}}
-<div class="flex-none px-3 py-2 border-b flex items-center gap-2 sm:gap-4 overflow-x-auto whitespace-nowrap" style="background:#111827;border-color:#1f2937;">
+<div class="flex-none w-full max-w-full min-w-0 px-2.5 sm:px-3 py-2 border-b flex items-center gap-2 sm:gap-4 overflow-x-auto noc-scroll whitespace-nowrap" style="background:#111827;border-color:#1f2937;">
 
     {{-- OLT --}}
     <div class="flex items-center gap-2">
@@ -76,13 +76,13 @@
 {{-- ============================================================
      MAIN 3-COLUMN LAYOUT
      ============================================================ --}}
-<div class="flex-1 flex overflow-hidden min-h-0">
+<div class="flex-1 flex flex-col lg:flex-row min-h-0 min-w-0 max-w-full overflow-x-hidden lg:overflow-hidden">
 
     {{-- ==============================
          LEFT: NETWORK HEALTH PANEL
          ============================== --}}
-    <aside class="flex-none w-44 border-r overflow-y-auto noc-scroll" style="background:#111827;border-color:#1f2937;">
-        <div class="px-3 py-2 border-b" style="border-color:#1f2937;">
+    <aside class="flex-none w-full lg:w-44 border-b lg:border-b-0 lg:border-r lg:overflow-y-auto noc-scroll grid grid-cols-2 sm:grid-cols-3 lg:block" style="background:#111827;border-color:#1f2937;">
+        <div class="col-span-2 sm:col-span-3 lg:col-span-1 px-3 py-1.5 lg:py-2 border-b" style="border-color:#1f2937;">
             <span class="text-xs font-bold text-gray-300 uppercase tracking-widest">Network Health</span>
         </div>
 
@@ -237,7 +237,7 @@
             <div class="flex items-center justify-between px-3 py-1.5 border-b" style="border-color:#1a2332;">
                 <span class="text-xs font-bold text-gray-300 uppercase tracking-widest">Active Alarms</span>
                 @if(Route::has('noc.alarms.index'))
-                <a href="{{ route('noc.alarms.index') }}" class="text-xs text-blue-400 hover:text-blue-300">View All â†’</a>
+                <a href="{{ route('noc.alarms.index') }}" class="text-xs text-blue-400 hover:text-blue-300 whitespace-nowrap shrink-0">View All &rarr;</a>
                 @endif
             </div>
             @if($alarms->isEmpty())
@@ -247,7 +247,7 @@
             @else
             <div class="divide-y" style="border-color:#1a2332;">
                 @foreach($alarms as $alarm)
-                <div class="flex items-center gap-2 px-3 py-1.5">
+                <div class="flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-0.5 px-3 py-1.5 min-w-0">
                     @php
                         $levelColor = match($alarm->level) {
                             'critical' => 'text-red-400',
@@ -255,12 +255,12 @@
                             default    => 'text-blue-400',
                         };
                     @endphp
-                    <span class="w-12 text-xs font-bold {{ $levelColor }} uppercase noc-mono">{{ strtoupper($alarm->level) }}</span>
-                    <span class="flex-1 text-xs text-gray-300 truncate">{{ $alarm->title }}</span>
-                    <span class="text-xs text-gray-600 dark:text-gray-400 noc-mono flex-none">{{ $alarm->source_name }}</span>
-                    <span class="text-xs text-gray-600 dark:text-gray-400 noc-mono flex-none">{{ $alarm->started_at?->diffForHumans() }}</span>
+                    <span class="w-14 shrink-0 text-[11px] font-bold {{ $levelColor }} uppercase noc-mono">{{ strtoupper($alarm->level) }}</span>
+                    <span class="flex-1 min-w-0 text-xs text-gray-300 truncate">{{ $alarm->title }}</span>
+                    <span class="text-[11px] sm:text-xs text-gray-500 dark:text-gray-400 noc-mono flex-none truncate max-w-[140px]">{{ $alarm->source_name }}</span>
+                    <span class="text-[11px] sm:text-xs text-gray-500 dark:text-gray-400 noc-mono flex-none">{{ $alarm->started_at?->diffForHumans() }}</span>
                     @if(Route::has('noc.alarms.show'))
-                    <a href="{{ route('noc.alarms.show', $alarm->id) }}" class="text-xs text-gray-600 dark:text-gray-400 hover:text-gray-300 flex-none">
+                    <a href="{{ route('noc.alarms.show', $alarm->id) }}" class="text-xs text-gray-500 dark:text-gray-400 hover:text-gray-300 flex-none">
                         <i class="bi bi-arrow-right"></i>
                     </a>
                     @endif
@@ -271,17 +271,17 @@
         </div>
 
         {{-- PROVISIONING SUMMARY --}}
-        <div class="flex-none px-3 py-1.5 flex items-center gap-4 border-b text-xs" style="border-color:#1f2937;background:#0d1117;">
+        <div class="flex-none px-3 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 sm:gap-4 border-b text-xs min-w-0" style="border-color:#1f2937;background:#0d1117;">
             <span class="text-gray-500 dark:text-gray-400 uppercase tracking-wider font-semibold">Provisioning</span>
-            <span class="text-gray-500 dark:text-gray-400">Queued: <span class="text-yellow-400 noc-mono">{{ $provisioning['queued'] ?? 0 }}</span></span>
-            <span class="text-gray-500 dark:text-gray-400">Running: <span class="text-blue-400 noc-mono">{{ $provisioning['running'] ?? 0 }}</span></span>
+            <span class="text-gray-500 dark:text-gray-400 whitespace-nowrap">Queued: <span class="text-yellow-400 noc-mono">{{ $provisioning['queued'] ?? 0 }}</span></span>
+            <span class="text-gray-500 dark:text-gray-400 whitespace-nowrap">Running: <span class="text-blue-400 noc-mono">{{ $provisioning['running'] ?? 0 }}</span></span>
             @if(($provisioning['failed'] ?? 0) > 0)
-            <span class="text-red-400 font-medium">Failed: <span class="noc-mono">{{ $provisioning['failed'] }}</span></span>
+            <span class="text-red-400 font-medium whitespace-nowrap">Failed: <span class="noc-mono">{{ $provisioning['failed'] }}</span></span>
             @else
-            <span class="text-gray-500">Failed: <span class="text-gray-600 dark:text-gray-400 noc-mono">0</span></span>
+            <span class="text-gray-500 whitespace-nowrap">Failed: <span class="text-gray-600 dark:text-gray-400 noc-mono">0</span></span>
             @endif
             @if(Route::has('noc.provisioning.index'))
-            <a href="{{ route('noc.provisioning.index') }}" class="ml-auto text-blue-400 hover:text-blue-300">View â†’</a>
+            <a href="{{ route('noc.provisioning.index') }}" class="ml-auto text-blue-400 hover:text-blue-300 whitespace-nowrap">View &rarr;</a>
             @endif
         </div>
     </div>
@@ -293,20 +293,20 @@
 <div class="flex-none border-t" style="background:#111827;border-color:#1f2937;">
 
     {{-- Table Header --}}
-    <div class="flex items-center gap-2 px-3 py-1.5 border-b" style="border-color:#1a2332;">
-        <span class="text-xs font-bold text-gray-300 uppercase tracking-widest">Devices</span>
+    <div class="flex flex-wrap items-center gap-2 px-3 py-2 border-b min-w-0" style="border-color:#1a2332;">
+        <span class="text-xs font-bold text-gray-300 uppercase tracking-widest shrink-0">Devices</span>
 
         {{-- Search --}}
         <input
             type="text"
             wire:model.live.debounce.400ms="deviceSearch"
-            placeholder="Search device / IP / serialâ€¦"
-            class="flex-1 max-w-xs px-2 py-0.5 text-xs rounded border dark:bg-slate-900 dark:text-slate-100"
+            placeholder="Search device / IP / serial…"
+            class="flex-1 min-w-[140px] max-w-xs px-2 py-1 text-xs rounded border dark:bg-slate-900 dark:text-slate-100"
             style="background:#0d1117;border-color:#374151;color:#e5e7eb;"
         >
 
         {{-- Filter --}}
-        <div class="flex gap-1">
+        <div class="flex gap-1 overflow-x-auto noc-scroll max-w-full">
             @foreach(['all' => 'All', 'olt' => 'OLT', 'onu' => 'ONU', 'router' => 'Router', 'pppoe' => 'PPPoE'] as $key => $label)
             <button
                 wire:click="setDeviceFilter('{{ $key }}')"
@@ -333,10 +333,10 @@
             <tbody class="divide-y" style="border-color:#1a2332;">
                 @forelse($devices as $device)
                 <tr class="hover:bg-gray-900/50 transition-colors">
-                    <td class="px-3 py-1.5 font-medium text-gray-300">{{ $device->name ?? 'â€”' }}</td>
+                    <td class="px-3 py-1.5 font-medium text-gray-300">{{ $device->name ?? '—' }}</td>
                     <td class="px-3 py-1.5">
                         <span class="px-1.5 py-0.5 rounded text-xs noc-mono" style="background:#1f2937;color:#9ca3af;">
-                            {{ $device->type ?? 'â€”' }}
+                            {{ $device->type ?? '—' }}
                         </span>
                     </td>
                     <td class="px-3 py-1.5 noc-mono text-gray-400"><x-ui.ip-link :ip="$device->ip ?? null" fallback="—" /></td>
@@ -358,7 +358,7 @@
                         @if($device->last_seen)
                             {{ \Carbon\Carbon::parse($device->last_seen)->diffForHumans() }}
                         @else
-                            â€”
+                            —
                         @endif
                     </td>
                     <td class="px-3 py-1.5">
@@ -374,7 +374,7 @@
                         @if($deviceRoute && $numericId && Route::has($deviceRoute))
                         <a href="{{ route($deviceRoute, $numericId) }}" class="text-blue-400 hover:text-blue-300 text-xs">View</a>
                         @else
-                        <span class="text-gray-600 dark:text-gray-400">â€”</span>
+                        <span class="text-gray-600 dark:text-gray-400">—</span>
                         @endif
                     </td>
                 </tr>
@@ -391,18 +391,18 @@
     @if($devices->hasPages())
     <div class="px-3 py-1.5 flex items-center justify-between border-t" style="border-color:#1a2332;">
         <span class="text-xs text-gray-600 dark:text-gray-400">
-            {{ $devices->firstItem() }}â€“{{ $devices->lastItem() }} of {{ $devices->total() }}
+            {{ $devices->firstItem() }}&ndash;{{ $devices->lastItem() }} of {{ $devices->total() }}
         </span>
         <div class="flex gap-1">
             @if($devices->onFirstPage())
-                <span class="px-2 py-0.5 text-xs text-gray-700 dark:text-gray-300">â†</span>
+                <span class="px-2 py-0.5 text-xs text-gray-700 dark:text-gray-300">&larr;</span>
             @else
-                <button wire:click="previousPage" class="px-2 py-0.5 text-xs text-gray-400 hover:text-gray-200">â†</button>
+                <button wire:click="previousPage" class="px-2 py-0.5 text-xs text-gray-400 hover:text-gray-200">&larr;</button>
             @endif
             @if($devices->hasMorePages())
-                <button wire:click="nextPage" class="px-2 py-0.5 text-xs text-gray-400 hover:text-gray-200">â†’</button>
+                <button wire:click="nextPage" class="px-2 py-0.5 text-xs text-gray-400 hover:text-gray-200">&rarr;</button>
             @else
-                <span class="px-2 py-0.5 text-xs text-gray-700 dark:text-gray-300">â†’</span>
+                <span class="px-2 py-0.5 text-xs text-gray-700 dark:text-gray-300">&rarr;</span>
             @endif
         </div>
     </div>
