@@ -16,7 +16,7 @@ use Src\Domain\Voucher\Actions\ManageVoucherAction;
 use Src\Domain\Voucher\Queries\VoucherListQuery;
 use Throwable;
 
-class VoucherIndex extends \App\Livewire\ISP\BaseNetworkComponent
+class VoucherIndex extends \App\Livewire\Isp\BaseNetworkComponent
 {
     use WithFileUploads;
     use HandlesExcelImport;

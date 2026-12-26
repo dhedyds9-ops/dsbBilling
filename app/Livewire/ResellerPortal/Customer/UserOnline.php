@@ -2,7 +2,7 @@
 
 namespace App\Livewire\ResellerPortal\Customer;
 
-use App\Livewire\ISP\BaseNetworkComponent;
+use App\Livewire\Isp\BaseNetworkComponent;
 use App\Models\ISP\PppActiveSession;
 use App\Models\ISP\HotspotActiveSession;
 use App\Models\ISP\Voucher;
@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 
-class UserOnline extends \App\Livewire\ISP\BaseNetworkComponent
+class UserOnline extends BaseNetworkComponent
 {
     public string $activeTab = 'pppoe';
     public bool $showFilterModal = false;
@@ -30,8 +30,7 @@ class UserOnline extends \App\Livewire\ISP\BaseNetworkComponent
         $this->activePage = 'customers.user-online';
         $this->filters = [];
         $this->breadcrumbs = [
-            ['label' => 'Dashboard', 'url' => route('dashboard')],
-            ['label' => 'ISP', 'url' => route('isp.service-profiles.index')],
+            ['label' => 'Reseller Portal', 'url' => route('reseller-portal.dashboard')],
             ['label' => 'User Online'],
         ];
     }
@@ -153,12 +152,21 @@ class UserOnline extends \App\Livewire\ISP\BaseNetworkComponent
             return false;
         }
 
+        $withRealmSuffix = function (string $expr): string {
+            if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+                return "CONCAT(LOWER({$expr}), '@%')";
+            }
+            return "LOWER({$expr}) || '@%'";
+        };
+
         if ($type === 'pppoe') {
+            $userLike = $withRealmSuffix('username');
+            $paramLike = $withRealmSuffix('?');
             return \App\Models\ISP\PPPoEUser::withoutGlobalScopes()
-                ->where(function($uq) use ($username) {
+                ->where(function($uq) use ($username, $userLike, $paramLike) {
                     $uq->whereRaw('LOWER(username) = LOWER(?)', [$username])
-                       ->orWhereRaw('LOWER(?) LIKE LOWER(username) || \'@%\'', [$username])
-                       ->orWhereRaw('LOWER(username) LIKE LOWER(?) || \'@%\'', [$username]);
+                       ->orWhereRaw("LOWER(?) LIKE {$userLike}", [$username])
+                       ->orWhereRaw("LOWER(username) LIKE {$paramLike}", [$username]);
                 })
                 ->where(function($rq) use ($effectiveResellerId) {
                     $rq->where('reseller_id', $effectiveResellerId)
@@ -232,15 +240,20 @@ class UserOnline extends \App\Livewire\ISP\BaseNetworkComponent
         
         if ($user->hasRole('reseller')) {
             $effectiveResellerId = $user->getEffectiveResellerId();
-            $pppoeQuery->whereExists(function ($sub) use ($effectiveResellerId) {
+            $isMysqlFamily = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true);
+            $concatRealm = fn (string $expr): string => $isMysqlFamily
+                ? "CONCAT(LOWER({$expr}), '@%')"
+                : "LOWER({$expr}) || '@%'";
+
+            $pppoeQuery->whereExists(function ($sub) use ($effectiveResellerId, $concatRealm) {
                 $sub->select(\Illuminate\Support\Facades\DB::raw(1))
                     ->from('pppoe_users')
                     ->leftJoin('customer_services', 'pppoe_users.customer_service_id', '=', 'customer_services.id')
                     ->leftJoin('customers', 'customer_services.customer_id', '=', 'customers.id')
-                    ->where(function($uq) {
+                    ->where(function($uq) use ($concatRealm) {
                         $uq->whereRaw('LOWER(pppoe_users.username) = LOWER(ppp_active_sessions.name)')
-                           ->orWhereRaw('LOWER(ppp_active_sessions.name) LIKE LOWER(pppoe_users.username) || \'@%\'')
-                           ->orWhereRaw('LOWER(pppoe_users.username) LIKE LOWER(ppp_active_sessions.name) || \'@%\'');
+                           ->orWhereRaw('LOWER(ppp_active_sessions.name) LIKE ' . $concatRealm('pppoe_users.username'))
+                           ->orWhereRaw('LOWER(pppoe_users.username) LIKE ' . $concatRealm('ppp_active_sessions.name'));
                     })
                     ->whereNull('pppoe_users.deleted_at')
                     ->where(function($q) use ($effectiveResellerId) {
@@ -250,15 +263,15 @@ class UserOnline extends \App\Livewire\ISP\BaseNetworkComponent
                           ->orWhere('customer_services.reseller_id', $effectiveResellerId);
                     });
             });
-            $hotspotQuery->whereExists(function ($sub) use ($effectiveResellerId) {
+            $hotspotQuery->whereExists(function ($sub) use ($effectiveResellerId, $concatRealm) {
                 $sub->select(\Illuminate\Support\Facades\DB::raw(1))
                     ->from('hotspot_users')
                     ->leftJoin('customer_services', 'hotspot_users.customer_service_id', '=', 'customer_services.id')
                     ->leftJoin('customers', 'customer_services.customer_id', '=', 'customers.id')
-                    ->where(function($uq) {
+                    ->where(function($uq) use ($concatRealm) {
                         $uq->whereRaw('LOWER(hotspot_users.username) = LOWER(hotspot_active_sessions.user)')
-                           ->orWhereRaw('LOWER(hotspot_active_sessions.user) LIKE LOWER(hotspot_users.username) || \'@%\'')
-                           ->orWhereRaw('LOWER(hotspot_users.username) LIKE LOWER(hotspot_active_sessions.user) || \'@%\'');
+                           ->orWhereRaw('LOWER(hotspot_active_sessions.user) LIKE ' . $concatRealm('hotspot_users.username'))
+                           ->orWhereRaw('LOWER(hotspot_users.username) LIKE ' . $concatRealm('hotspot_active_sessions.user'));
                     })
                     ->whereNull('hotspot_users.deleted_at')
                     ->where(function($q) use ($effectiveResellerId) {
