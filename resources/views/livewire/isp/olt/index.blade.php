@@ -454,7 +454,7 @@
                             </td>
                             <td class="px-4 py-3.5 whitespace-nowrap">
                                 <span class="font-mono text-sm text-slate-700 dark:text-slate-200 font-medium">
-                                    <x-ui.ip-link :ip="$olt->ip_address" />
+                                    <x-ui.ip-link :ip="$olt->ip_address" :url="$olt->resolved_web_url" />
                                 </span>
                             </td>
                             <td class="px-4 py-3.5 whitespace-nowrap">

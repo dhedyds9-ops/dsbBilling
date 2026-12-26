@@ -25,6 +25,7 @@ class Edit extends AdminComponent
     public $serial_number;
     public $firmware_version;
     public $ip_address;
+    public $web_url;
 
     public $latitude;
     public $longitude;
@@ -76,6 +77,7 @@ class Edit extends AdminComponent
         $this->serial_number = $this->olt->serial_number;
         $this->firmware_version = $this->olt->firmware_version;
         $this->ip_address = $this->olt->ip_address;
+        $this->web_url = $this->olt->web_url;
 
         $this->latitude = $this->olt->latitude;
         $this->longitude = $this->olt->longitude;
@@ -205,6 +207,7 @@ class Edit extends AdminComponent
             'name' => 'required|string|max:255',
             'pop_id' => 'nullable|exists:pops,id',
             'ip_address' => 'required|ip',
+            'web_url' => ['nullable', 'string', 'max:255', 'url', 'regex:/^https?:\/\//i'],
             'vendor_id' => 'required|exists:vendors,id',
             'status' => 'required|in:active,inactive',
             'snmp_port' => 'required|numeric|min:1|max:65535',
@@ -230,6 +233,7 @@ class Edit extends AdminComponent
             'serial_number' => $this->serial_number,
             'firmware_version' => $this->firmware_version,
             'ip_address' => $this->ip_address,
+            'web_url' => filled($this->web_url) ? trim($this->web_url) : null,
             'host' => $this->host,
             'latitude' => $this->latitude,
             'longitude' => $this->longitude,

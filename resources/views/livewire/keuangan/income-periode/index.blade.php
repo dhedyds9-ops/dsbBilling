@@ -21,42 +21,42 @@
         <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-4">
             <div class="relative overflow-hidden min-w-0 rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-sm bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/50 dark:to-slate-800">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-green-400 rounded-t-xl"></div>
-                <div class="p-4 flex items-center justify-between">
-                    <div class="min-w-0 max-w-full overflow-x-hidden">
-                        <h3 class="text-xs font-bold text-emerald-600 dark:text-emerald-500 uppercase tracking-widest mb-1">{{ $this->isReseller ? 'SETORAN KE PUSAT (MODAL)' : 'NETT SETELAH RESELLER' }}</h3>
-                        <span class="text-xl md:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">Rp {{ number_format($summary['profit'] ?? 0, 0, ',', '.') }}</span>
-                        <p class="text-[10px] text-slate-400 mt-0.5">{{ $this->isReseller ? 'Harga modal / setoran ke ISP dsBilling' : 'Bruto dikurangi komisi reseller' }}</p>
+                <div class="p-3.5 sm:p-4 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <h3 class="text-[11px] sm:text-xs font-bold text-emerald-600 dark:text-emerald-500 uppercase tracking-wider mb-1 truncate">{{ $this->isReseller ? 'SETORAN KE PUSAT (MODAL)' : 'NETT SETELAH RESELLER' }}</h3>
+                        <span class="block text-lg sm:text-xl lg:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight truncate">Rp {{ number_format($summary['profit'] ?? 0, 0, ',', '.') }}</span>
+                        <p class="text-[10px] text-slate-400 mt-0.5 truncate">{{ $this->isReseller ? 'Harga modal / setoran ke ISP dsBilling' : 'Bruto dikurangi komisi reseller' }}</p>
                     </div>
-                    <div class="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-                        <span class="material-symbols-outlined notranslate">check_circle</span>
+                    <div class="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                        <span class="material-symbols-outlined notranslate" translate="no">check_circle</span>
                     </div>
                 </div>
             </div>
 
             <div class="relative overflow-hidden min-w-0 rounded-xl border border-orange-200 dark:border-orange-800/60 shadow-sm bg-gradient-to-br from-orange-50 to-white dark:from-orange-950/50 dark:to-slate-800">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-orange-500 to-amber-400 rounded-t-xl"></div>
-                <div class="p-4 flex items-center justify-between">
-                    <div class="min-w-0 max-w-full overflow-x-hidden">
-                        <h3 class="text-xs font-bold text-orange-600 dark:text-orange-500 uppercase tracking-widest mb-1">{{ $this->isReseller ? 'KOMISI / PENDAPATAN ANDA' : 'KOMISI RESELLER' }}</h3>
-                        <span class="text-xl md:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">Rp {{ number_format($summary['fee_seller'] ?? 0, 0, ',', '.') }}</span>
-                        <p class="text-[10px] text-slate-400 mt-0.5">{{ $this->isReseller ? 'Margin keuntungan bersih reseller' : 'Margin harga jual - harga reseller' }}</p>
+                <div class="p-3.5 sm:p-4 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <h3 class="text-[11px] sm:text-xs font-bold text-orange-600 dark:text-orange-500 uppercase tracking-wider mb-1 truncate">{{ $this->isReseller ? 'KOMISI / PENDAPATAN ANDA' : 'KOMISI RESELLER' }}</h3>
+                        <span class="block text-lg sm:text-xl lg:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight truncate">Rp {{ number_format($summary['fee_seller'] ?? 0, 0, ',', '.') }}</span>
+                        <p class="text-[10px] text-slate-400 mt-0.5 truncate">{{ $this->isReseller ? 'Margin keuntungan bersih reseller' : 'Margin harga jual - harga reseller' }}</p>
                     </div>
-                    <div class="w-10 h-10 rounded-full bg-orange-100 dark:bg-orange-900/40 flex items-center justify-center text-orange-600 dark:text-orange-400">
-                        <span class="material-symbols-outlined notranslate">groups</span>
+                    <div class="w-10 h-10 rounded-full bg-orange-100 dark:bg-orange-900/40 flex items-center justify-center text-orange-600 dark:text-orange-400 shrink-0">
+                        <span class="material-symbols-outlined notranslate" translate="no">groups</span>
                     </div>
                 </div>
             </div>
 
             <div class="relative overflow-hidden min-w-0 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm bg-gradient-to-br from-slate-50 to-white dark:from-slate-800 dark:to-slate-900">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-slate-500 to-gray-400 rounded-t-xl"></div>
-                <div class="p-4 flex items-center justify-between">
-                    <div class="min-w-0 max-w-full overflow-x-hidden">
-                        <h3 class="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-widest mb-1">TOTAL BRUTO TERBAYAR</h3>
-                        <span class="text-xl md:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">Rp {{ number_format($summary['total_ppn'] ?? 0, 0, ',', '.') }}</span>
-                        <p class="text-[10px] text-slate-400 mt-0.5">Total pembayaran yang diterima</p>
+                <div class="p-3.5 sm:p-4 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <h3 class="text-[11px] sm:text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1 truncate">TOTAL BRUTO TERBAYAR</h3>
+                        <span class="block text-lg sm:text-xl lg:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight truncate">Rp {{ number_format($summary['total_ppn'] ?? 0, 0, ',', '.') }}</span>
+                        <p class="text-[10px] text-slate-400 mt-0.5 truncate">Total pembayaran yang diterima</p>
                     </div>
-                    <div class="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-700/50 flex items-center justify-center text-slate-600 dark:text-slate-300">
-                        <span class="material-symbols-outlined notranslate">payments</span>
+                    <div class="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-700/50 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0">
+                        <span class="material-symbols-outlined notranslate" translate="no">payments</span>
                     </div>
                 </div>
             </div>
@@ -65,19 +65,20 @@
         {{-- MAIN TABLE --}}
         <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm">
             {{-- Toolbar --}}
-            <div class="p-3 sm:p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/20 flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-t-xl">
-                <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full lg:w-auto flex-1">
+            <div class="p-3 sm:p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/20 space-y-2.5 rounded-t-xl">
+                {{-- Baris 1: Pencarian, Pilih Periode, & Aksi Export --}}
+                <div class="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap sm:items-center gap-2.5">
                     {{-- Pencarian --}}
-                    <div class="relative w-full sm:w-64">
+                    <div class="relative w-full sm:flex-1 sm:min-w-[200px]">
                         <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                             <span class="material-symbols-outlined notranslate text-slate-400" translate="no" style="font-size: 18px">search</span>
                         </div>
                         <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari invoice / nama pelanggan..." class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full pl-9 pr-3 py-2">
                     </div>
 
-                    <div x-data="{ open: false }" @click.away="open = false" class="relative z-30 w-full sm:w-auto">
-                        <button @click="open = !open" type="button" class="w-full sm:w-auto px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 whitespace-nowrap">
-                            <span class="material-symbols-outlined notranslate" style="font-size:18px">calendar_month</span>
+                    <div x-data="{ open: false }" @click.away="open = false" class="relative z-30 w-full sm:w-auto shrink-0">
+                        <button @click="open = !open" type="button" class="w-full sm:w-auto px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer">
+                            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">calendar_month</span>
                             <span>Pilih Periode</span>
                         </button>
                         
@@ -91,58 +92,59 @@
                                 <input type="date" wire:model.defer="filters.end_date" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block px-3 py-2">
                             </div>
                             <div class="space-y-2">
-                                <button @click="open = false; $wire.$refresh()" type="button" class="w-full px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg text-sm font-medium transition-colors">
+                                <button @click="open = false; $wire.$refresh()" type="button" class="w-full px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg text-sm font-medium transition-colors cursor-pointer">
                                     Terapkan
                                 </button>
-                                <button @click="open = false; $wire.set('filters.start_date', ''); $wire.set('filters.end_date', '');" type="button" class="w-full px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-sm font-medium transition-colors">
+                                <button @click="open = false; $wire.set('filters.start_date', ''); $wire.set('filters.end_date', '');" type="button" class="w-full px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-sm font-medium transition-colors cursor-pointer">
                                     Lihat Semua Data
                                 </button>
                             </div>
                         </div>
                     </div>
-                    
-                    @if(isset($this->filterConfig) && is_array($this->filterConfig))
-                        <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-                            @foreach($this->filterConfig as $f)
-                                @if($f['type'] === 'select')
-                                    <select wire:model.live="filters.{{ $f['key'] }}" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full sm:w-auto pl-3.5 pr-10 py-2 cursor-pointer">
-                                        <option value="all">{{ $f['label'] }}</option>
-                                        @foreach($f['options'] as $val => $lbl)
-                                            <option value="{{ $val }}">{{ $lbl }}</option>
-                                        @endforeach
-                                    </select>
-                                @endif
-                            @endforeach
-                        </div>
-                    @endif
+
+                    <div class="grid grid-cols-3 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0 sm:ml-auto">
+                        <select wire:model.live="perPage" aria-label="Jumlah data per halaman" class="w-full sm:w-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs sm:text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 pl-2.5 sm:pl-3 pr-7 sm:pr-8 py-2 cursor-pointer">
+                            <option value="20">20 / hal</option>
+                            <option value="50">50 / hal</option>
+                            <option value="100">100 / hal</option>
+                            <option value="999999">Semua</option>
+                        </select>
+                        <button wire:click="exportExcel" wire:loading.attr="disabled" type="button" class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 dark:text-emerald-400 rounded-lg text-xs sm:text-sm font-medium hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors whitespace-nowrap disabled:opacity-50 cursor-pointer">
+                            <span wire:loading.remove wire:target="exportExcel" class="material-symbols-outlined notranslate text-[17px]" translate="no">table_view</span>
+                            <svg wire:loading wire:target="exportExcel" class="animate-spin h-4 w-4 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span wire:loading.remove wire:target="exportExcel">Excel</span>
+                            <span wire:loading wire:target="exportExcel">...</span>
+                        </button>
+                        <button wire:click="exportPdf" wire:loading.attr="disabled" type="button" class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-rose-50 text-rose-600 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 dark:text-rose-400 rounded-lg text-xs sm:text-sm font-medium hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors whitespace-nowrap disabled:opacity-50 cursor-pointer">
+                            <span wire:loading.remove wire:target="exportPdf" class="material-symbols-outlined notranslate text-[17px]" translate="no">picture_as_pdf</span>
+                            <svg wire:loading wire:target="exportPdf" class="animate-spin h-4 w-4 text-rose-600 dark:text-rose-400" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span wire:loading.remove wire:target="exportPdf">PDF</span>
+                            <span wire:loading wire:target="exportPdf">...</span>
+                        </button>
+                    </div>
                 </div>
-                
-                <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end">
-                    <select wire:model.live="perPage" aria-label="Jumlah data per halaman" class="flex-1 sm:flex-none bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 pl-3 pr-8 py-2 cursor-pointer">
-                        <option value="20">20 / hal</option>
-                        <option value="50">50 / hal</option>
-                        <option value="100">100 / hal</option>
-                        <option value="999999">Semua</option>
-                    </select>
-                    <button wire:click="exportExcel" wire:loading.attr="disabled" type="button" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 dark:text-emerald-400 rounded-lg text-sm font-medium hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors whitespace-nowrap disabled:opacity-50">
-                        <span wire:loading.remove wire:target="exportExcel" class="material-symbols-outlined notranslate text-[18px]">table_view</span>
-                        <svg wire:loading wire:target="exportExcel" class="animate-spin h-4 w-4 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                        </svg>
-                        <span wire:loading.remove wire:target="exportExcel">Excel</span>
-                        <span wire:loading wire:target="exportExcel">Mengunduh...</span>
-                    </button>
-                    <button wire:click="exportPdf" wire:loading.attr="disabled" type="button" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 bg-rose-50 text-rose-600 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 dark:text-rose-400 rounded-lg text-sm font-medium hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors whitespace-nowrap disabled:opacity-50">
-                        <span wire:loading.remove wire:target="exportPdf" class="material-symbols-outlined notranslate text-[18px]">picture_as_pdf</span>
-                        <svg wire:loading wire:target="exportPdf" class="animate-spin h-4 w-4 text-rose-600 dark:text-rose-400" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                        </svg>
-                        <span wire:loading.remove wire:target="exportPdf">PDF</span>
-                        <span wire:loading wire:target="exportPdf">Mengunduh...</span>
-                    </button>
-                </div>
+
+                {{-- Baris 2: Filter Kategori --}}
+                @if(isset($this->filterConfig) && is_array($this->filterConfig) && count($this->filterConfig) > 0)
+                    <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-700/60">
+                        @foreach($this->filterConfig as $f)
+                            @if($f['type'] === 'select')
+                                <select wire:model.live="filters.{{ $f['key'] }}" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs sm:text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full sm:w-auto pl-3 pr-8 py-2 cursor-pointer">
+                                    <option value="all">{{ $f['label'] }}</option>
+                                    @foreach($f['options'] as $val => $lbl)
+                                        <option value="{{ $val }}">{{ $lbl }}</option>
+                                    @endforeach
+                                </select>
+                            @endif
+                        @endforeach
+                    </div>
+                @endif
             </div>
 
             {{-- Table --}}

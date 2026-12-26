@@ -49,45 +49,45 @@
         </div>
     @else
         {{-- TOP NAVIGATION TABS --}}
-        <div class="print:hidden bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-2 flex flex-wrap items-center justify-between gap-2 shadow-sm">
-            <div class="flex items-center gap-1.5 overflow-x-auto">
+        <div class="print:hidden bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 shadow-sm">
+            <div class="flex items-center gap-1.5 overflow-x-auto max-w-full pb-0.5 lg:pb-0">
                 <button type="button" wire:click="setActiveTab('calculator')"
-                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap {{ $activeTab === 'calculator' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700' }}">
-                    <span class="material-symbols-outlined notranslate" style="font-size:17px">calculate</span>
+                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer {{ $activeTab === 'calculator' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700' }}">
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:17px">calculate</span>
                     Perhitungan Aktif
                 </button>
                 @if ($this->canViewMonthlyCash || $this->canViewOfficeLedger)
                     <button type="button" wire:click="setActiveTab('ledgers')"
-                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap {{ $activeTab === 'ledgers' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700' }}">
-                        <span class="material-symbols-outlined notranslate" style="font-size:17px">account_balance_wallet</span>
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer {{ $activeTab === 'ledgers' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700' }}">
+                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:17px">account_balance_wallet</span>
                         Kas Bulanan &amp; Kantor
                     </button>
                 @endif
                 <button type="button" wire:click="setActiveTab('history')"
-                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap {{ $activeTab === 'history' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700' }}">
-                    <span class="material-symbols-outlined notranslate" style="font-size:17px">history</span>
+                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer {{ $activeTab === 'history' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700' }}">
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:17px">history</span>
                     Arsip Periode ({{ $this->savedPeriods->count() }})
                 </button>
                 @if ($this->isManager)
                     <button type="button" wire:click="setActiveTab('settings')"
-                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap {{ $activeTab === 'settings' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700' }}">
-                        <span class="material-symbols-outlined notranslate" style="font-size:17px">tune</span>
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer {{ $activeTab === 'settings' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700' }}">
+                        <span class="material-symbols-outlined notranslate" translate="no" style="font-size:17px">tune</span>
                         Pengaturan Persentase &amp; Modul
                     </button>
                 @endif
             </div>
-            <div class="flex items-center gap-2 px-2">
+            <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-700/60 lg:pt-0 lg:border-t-0 lg:justify-end">
                 @if ($isResellerView)
-                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                        <span class="material-symbols-outlined notranslate" style="font-size:14px">visibility</span>
-                        {{ $isSelfOnly ? 'Read-Only (Privat Akun Anda)' : 'Read-Only (Transparan Mitra)' }}
+                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold whitespace-nowrap bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                        <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:14px">visibility</span>
+                        {{ $isSelfOnly ? 'Read-Only (Privat)' : 'Read-Only (Transparan)' }}
                     </span>
                 @endif
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold whitespace-nowrap bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
                     {{ $calc['settings']['revenue_basis'] === 'gross' ? 'Gross Omzet' : 'Net Setoran Reseller' }}
                 </span>
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-medium whitespace-nowrap bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                     {{ $calc['settings']['allocation_mode'] === 'custom_percent' ? 'Persen Tetap Custom' : 'Proporsional Otomatis' }}
                 </span>
             </div>
@@ -96,58 +96,58 @@
         {{-- ============ TAB 1: CALCULATOR ============ --}}
         @if ($activeTab === 'calculator' && $calc)
             {{-- Filter & Action Toolbar --}}
-            <div class="print:hidden bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-4 shadow-sm space-y-3">
-                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-                    <div class="md:col-span-3">
+            <div class="print:hidden bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 sm:p-4 shadow-sm space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+                    <div class="min-w-0">
                         <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Tanggal Mulai Cut-off</label>
                         <input type="date" wire:model.live="startDate"
                             class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-sm bg-slate-50 dark:bg-slate-900 dark:text-slate-100">
                     </div>
-                    <div class="md:col-span-3">
+                    <div class="min-w-0">
                         <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Tanggal Akhir Cut-off</label>
                         <input type="date" wire:model.live="endDate"
                             class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-sm bg-slate-50 dark:bg-slate-900 dark:text-slate-100">
                     </div>
-                    <div class="md:col-span-3">
+                    <div class="min-w-0">
                         <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Judul / Label Periode</label>
                         <input type="text" wire:model="periodTitle" placeholder="Periode 26 Mei - 25 Juni"
                             class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-sm bg-slate-50 dark:bg-slate-900 dark:text-slate-100">
                     </div>
-                    <div class="md:col-span-3 flex flex-wrap gap-2 justify-end">
-                        <button type="button" wire:click="applyDefaultCutoff" title="Gunakan cut-off tanggal {{ $cfgCutoffStartDay }} s/d {{ $cfgCutoffEndDay }}"
-                            class="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium transition-colors">
-                            <span class="material-symbols-outlined notranslate" style="font-size:16px">date_range</span>
-                            Cut-off ({{ $cfgCutoffStartDay }}-{{ $cfgCutoffEndDay }})
+                </div>
+                <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-700/60">
+                    <button type="button" wire:click="applyDefaultCutoff" title="Gunakan cut-off tanggal {{ $cfgCutoffStartDay }} s/d {{ $cfgCutoffEndDay }}"
+                        class="col-span-2 sm:col-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer">
+                        <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:16px">date_range</span>
+                        Cut-off ({{ $cfgCutoffStartDay }}-{{ $cfgCutoffEndDay }})
+                    </button>
+                    <button type="button" wire:click="exportCsv"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer">
+                        <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:16px">description</span>
+                        CSV
+                    </button>
+                    <button type="button" wire:click="exportExcel"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer">
+                        <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:16px">table_view</span>
+                        Excel
+                    </button>
+                    <button type="button" wire:click="exportPdf"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer">
+                        <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:16px">picture_as_pdf</span>
+                        PDF
+                    </button>
+                    <button type="button" onclick="window.print()"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer">
+                        <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:16px">print</span>
+                        Cetak
+                    </button>
+                    @if ($this->isManager)
+                        <button type="button" wire:click="lockCurrentPeriod"
+                            wire:confirm="Simpan & kunci snapshot perhitungan periode ini ke Arsip?"
+                            class="col-span-2 sm:col-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors whitespace-nowrap cursor-pointer">
+                            <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:16px">lock</span>
+                            Kunci &amp; Simpan
                         </button>
-                        <button type="button" wire:click="exportCsv"
-                            class="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium transition-colors">
-                            <span class="material-symbols-outlined notranslate" style="font-size:16px">description</span>
-                            CSV
-                        </button>
-                        <button type="button" wire:click="exportExcel"
-                            class="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-lg text-xs font-semibold transition-colors">
-                            <span class="material-symbols-outlined notranslate" style="font-size:16px">table_view</span>
-                            Excel
-                        </button>
-                        <button type="button" wire:click="exportPdf"
-                            class="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-lg text-xs font-semibold transition-colors">
-                            <span class="material-symbols-outlined notranslate" style="font-size:16px">picture_as_pdf</span>
-                            PDF
-                        </button>
-                        <button type="button" onclick="window.print()"
-                            class="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium transition-colors">
-                            <span class="material-symbols-outlined notranslate" style="font-size:16px">print</span>
-                            Cetak
-                        </button>
-                        @if ($this->isManager)
-                            <button type="button" wire:click="lockCurrentPeriod"
-                                wire:confirm="Simpan & kunci snapshot perhitungan periode ini ke Arsip?"
-                                class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors">
-                                <span class="material-symbols-outlined notranslate" style="font-size:16px">lock</span>
-                                Kunci &amp; Simpan
-                            </button>
-                        @endif
-                    </div>
+                    @endif
                 </div>
 
                 @if (($calc['unassigned']['total'] ?? 0) > 0 || ($calc['excluded_resellers_revenue']['total'] ?? 0) > 0)
@@ -170,26 +170,26 @@
             </div>
 
             {{-- Summary KPI Strip --}}
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
-                    <div class="text-xs text-slate-500 dark:text-slate-400">{{ $isSelfOnly ? 'Member & PPPoE Anda' : 'Member & PPPoE' }}</div>
-                    <div class="text-lg sm:text-xl font-bold font-mono text-slate-900 dark:text-slate-100 mt-1">{{ $fmt($calc['totals']['member_revenue']) }}</div>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+                <div class="min-w-0 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 sm:p-4">
+                    <div class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">{{ $isSelfOnly ? 'Member & PPPoE Anda' : 'Member & PPPoE' }}</div>
+                    <div class="text-sm sm:text-lg lg:text-xl font-bold font-mono text-slate-900 dark:text-slate-100 mt-1 truncate">{{ $fmt($calc['totals']['member_revenue']) }}</div>
                 </div>
-                <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
-                    <div class="text-xs text-slate-500 dark:text-slate-400">{{ $isSelfOnly ? 'Voucher Anda' : 'Voucher' }}</div>
-                    <div class="text-lg sm:text-xl font-bold font-mono text-slate-900 dark:text-slate-100 mt-1">{{ $fmt($calc['totals']['voucher_revenue']) }}</div>
+                <div class="min-w-0 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 sm:p-4">
+                    <div class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">{{ $isSelfOnly ? 'Voucher Anda' : 'Voucher' }}</div>
+                    <div class="text-sm sm:text-lg lg:text-xl font-bold font-mono text-slate-900 dark:text-slate-100 mt-1 truncate">{{ $fmt($calc['totals']['voucher_revenue']) }}</div>
                 </div>
-                <div class="bg-white dark:bg-slate-800 rounded-xl border border-rose-200 dark:border-rose-800/60 p-4">
-                    <div class="text-xs text-rose-600 dark:text-rose-400">
+                <div class="min-w-0 bg-white dark:bg-slate-800 rounded-xl border border-rose-200 dark:border-rose-800/60 p-3 sm:p-4">
+                    <div class="text-[11px] sm:text-xs text-rose-600 dark:text-rose-400 truncate">
                         {{ $isSelfOnly ? 'Porsi Beban Anda (' . $pct($calc['totals']['total_share_percent']) . ')' : 'Total Pengeluaran (-)' }}
                     </div>
-                    <div class="text-lg sm:text-xl font-bold font-mono text-rose-700 dark:text-rose-300 mt-1">
+                    <div class="text-sm sm:text-lg lg:text-xl font-bold font-mono text-rose-700 dark:text-rose-300 mt-1 truncate">
                         {{ $fmt($isSelfOnly ? $calc['totals']['total_expense_distributed'] : $calc['totals']['total_expense']) }}
                     </div>
                 </div>
-                <div class="bg-emerald-50 dark:bg-emerald-900/20 rounded-xl border border-emerald-200 dark:border-emerald-800 p-4">
-                    <div class="text-xs text-emerald-700 dark:text-emerald-400 font-semibold">{{ $isSelfOnly ? 'Sisa Bersih Anda' : 'Total Sisa Bersih' }}</div>
-                    <div class="text-lg sm:text-xl font-bold font-mono text-emerald-800 dark:text-emerald-200 mt-1">{{ $fmt($calc['totals']['total_net']) }}</div>
+                <div class="min-w-0 bg-emerald-50 dark:bg-emerald-900/20 rounded-xl border border-emerald-200 dark:border-emerald-800 p-3 sm:p-4">
+                    <div class="text-[11px] sm:text-xs text-emerald-700 dark:text-emerald-400 font-semibold truncate">{{ $isSelfOnly ? 'Sisa Bersih Anda' : 'Total Sisa Bersih' }}</div>
+                    <div class="text-sm sm:text-lg lg:text-xl font-bold font-mono text-emerald-800 dark:text-emerald-200 mt-1 truncate">{{ $fmt($calc['totals']['total_net']) }}</div>
                 </div>
             </div>
 

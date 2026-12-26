@@ -150,6 +150,14 @@
                         @error('ip_address') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
                     </div>
 
+                    {{-- URL Web GUI / Remote Access --}}
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">URL Web GUI / Remote Access <span class="text-slate-400 font-normal text-xs ml-1">(Opsional)</span></label>
+                        <input type="url" wire:model="web_url" placeholder="Contoh: http://olt.mstore.id:2000" class="w-full px-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-slate-100">
+                        <span class="text-xs text-slate-400 mt-1 block">Jika diisi, klik IP OLT akan membuka URL ini. Jika kosong, fallback ke <code>http://IP</code>.</span>
+                        @error('web_url') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                    </div>
+
                     {{-- SNMP Community Read --}}
                     <div>
                         <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">SNMP Community (Read)</label>

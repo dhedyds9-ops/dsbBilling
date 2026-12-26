@@ -23,6 +23,7 @@ class Create extends AdminComponent
     public $serial_number;
     public $firmware_version;
     public $ip_address;
+    public $web_url;
 
     public $latitude;
     public $longitude;
@@ -177,6 +178,7 @@ class Create extends AdminComponent
             'name' => 'required|string|max:255',
             'pop_id' => 'nullable|exists:pops,id',
             'ip_address' => 'required|ip',
+            'web_url' => ['nullable', 'string', 'max:255', 'url', 'regex:/^https?:\/\//i'],
             'vendor_id' => 'required|exists:vendors,id',
             'status' => 'required|in:active,inactive',
             'snmp_port' => 'required|numeric|min:1|max:65535',
@@ -197,6 +199,7 @@ class Create extends AdminComponent
             'serial_number'        => $this->serial_number,
             'firmware_version'     => $this->firmware_version,
             'ip_address'           => $this->ip_address,
+            'web_url'              => filled($this->web_url) ? trim($this->web_url) : null,
             'host'                 => $this->host,
             'latitude'             => $this->latitude,
             'longitude'            => $this->longitude,

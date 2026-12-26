@@ -21,6 +21,10 @@ class Olt extends Model
             if (!empty($model->ip_address)) {
                 $model->ip_address = trim($model->ip_address);
             }
+            if (array_key_exists('web_url', $model->getAttributes())) {
+                $trimmedUrl = trim((string) ($model->web_url ?? ''));
+                $model->web_url = $trimmedUrl !== '' ? $trimmedUrl : null;
+            }
             if (!empty($model->host)) {
                 $model->host = trim($model->host);
             }
@@ -92,6 +96,7 @@ class Olt extends Model
         'pon_type',
         'serial_number',
         'ip_address',
+        'web_url',
         'username',
         'password',
         'zabbix_host_id',
@@ -327,6 +332,22 @@ class Olt extends Model
             return 'WARNING';
         }
         return 'ONLINE';
+    }
+
+    /**
+     * Kembalikan URL Web GUI eksternal yang valid (http:// atau https://), atau null.
+     */
+    public function getResolvedWebUrlAttribute(): ?string
+    {
+        $raw = trim((string) ($this->web_url ?? ''));
+        if ($raw === '') {
+            return null;
+        }
+        $scheme = strtolower((string) parse_url($raw, PHP_URL_SCHEME));
+        if (!in_array($scheme, ['http', 'https'], true)) {
+            return null;
+        }
+        return filter_var($raw, FILTER_VALIDATE_URL) !== false ? $raw : null;
     }
 
     public function branch()
