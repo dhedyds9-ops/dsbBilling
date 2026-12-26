@@ -921,6 +921,18 @@ class GenieACSDriver
             $realDeviceId = $this->resolveDeviceId($deviceId);
             $parameterValues = [];
             foreach ($keyValuePairs as $path => $value) {
+                // Support both associative ['path' => value] and pre-built triple lists
+                // [['path', value, 'xsd:type']] (e.g. AcsWanManagerService::addWanConnection()).
+                if (is_int($path) && is_array($value) && isset($value[0]) && is_string($value[0]) && array_key_exists(1, $value)) {
+                    $triplePath = $value[0];
+                    if ($triplePath === '' || str_starts_with($triplePath, 'VirtualParameters.') || str_starts_with($triplePath, 'Tags.')) {
+                        continue;
+                    }
+                    $tripleVal = $value[1];
+                    $tripleType = !empty($value[2]) ? (string) $value[2] : (is_bool($tripleVal) ? 'xsd:boolean' : (is_int($tripleVal) ? 'xsd:int' : 'xsd:string'));
+                    $parameterValues[] = [$triplePath, $tripleVal, $tripleType];
+                    continue;
+                }
                 if ($path === '' || $path === null) {
                     continue;
                 }

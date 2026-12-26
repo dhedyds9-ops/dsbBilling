@@ -2057,6 +2057,140 @@ class AcsWanManagerServiceTest extends TestCase
         $this->assertStringNotContainsString('pppPath.X_HW_LANBIND', $capturedScript);
     }
 
+    /**
+     * GenieACSDriver::setParameterValues must accept pre-built triple lists [['path', val, 'xsd:type']]
+     * (used by addWanConnection) without turning array indexes 0, 1, 2 into parameter names.
+     */
+    public function test_genieacs_driver_set_parameter_values_accepts_triple_list(): void
+    {
+        $sentPayload = null;
+        \Illuminate\Support\Facades\Http::fake([
+            '*/devices?query=*' => \Illuminate\Support\Facades\Http::response([['_id' => 'dev-triple']], 200),
+            '*/devices/*/tasks*' => function (\Illuminate\Http\Client\Request $request) use (&$sentPayload) {
+                $sentPayload = $request->data();
+                return \Illuminate\Support\Facades\Http::response(['_id' => 't-triple'], 200);
+            },
+        ]);
+
+        $driver = new GenieACSDriver();
+        $ok = $driver->setParameterValues('dev-triple', [
+            ['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Enable', true, 'xsd:boolean'],
+            ['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.X_ZTE-COM_VLANID', 112, 'xsd:unsignedInt'],
+        ]);
+
+        $this->assertTrue($ok);
+        $this->assertSame([
+            ['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Enable', true, 'xsd:boolean'],
+            ['InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.X_ZTE-COM_VLANID', 112, 'xsd:unsignedInt'],
+        ], $sentPayload['parameterValues'] ?? null);
+    }
+
+    /**
+     * ZTE provision script must emit Layer2Bridging BEFORE X_ZTE-COM_PortBinding and skip creating
+     * a new PortBinding row when the table is explicitly read-only (_writable: false).
+     */
+    public function test_zte_provision_script_orders_l2b_before_port_binding_and_respects_readonly_table(): void
+    {
+        $fullPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1';
+        $bindString = 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1,'
+            . 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1';
+
+        $paramsTree = [
+            'InternetGatewayDevice' => [
+                'X_ZTE-COM_PortBinding' => [
+                    '_object' => true,
+                    '_writable' => false,
+                ],
+                'Layer2Bridging' => [
+                    'Bridge' => [
+                        '1' => [
+                            'Port' => [
+                                '1' => ['PortName' => ['_value' => 'BRPORT1'], 'PortEnable' => ['_value' => true]],
+                                '2' => ['PortName' => ['_value' => 'BRPORT2'], 'PortEnable' => ['_value' => false]],
+                                '6' => ['PortName' => ['_value' => 'BRPORT6'], 'PortEnable' => ['_value' => false]],
+                                '14' => ['PortName' => ['_value' => 'BRPORT14'], 'PortEnable' => ['_value' => true]],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $script = $this->invokePrivate('buildZteWanProvisionScript', [
+            ["{$fullPath}.Enable" => true],
+            ["{$fullPath}.Enable" => 'xsd:boolean'],
+            $fullPath,
+            $bindString,
+            $paramsTree,
+        ]);
+
+        $this->assertStringContainsString('Layer2Bridging.Bridge.1.Port.2.PortEnable', $script);
+        $this->assertStringContainsString('Layer2Bridging.Bridge.1.Port.6.PortEnable', $script);
+        $this->assertStringNotContainsString('declare(target, {path: 1}, {path: 1});', $script);
+
+        // When table IS writable, Layer2Bridging must appear before X_ZTE-COM_PortBinding.
+        $paramsTree['InternetGatewayDevice']['X_ZTE-COM_PortBinding']['_writable'] = true;
+        $writableScript = $this->invokePrivate('buildZteWanProvisionScript', [
+            ["{$fullPath}.Enable" => true],
+            ["{$fullPath}.Enable" => 'xsd:boolean'],
+            $fullPath,
+            $bindString,
+            $paramsTree,
+        ]);
+
+        $l2bPos = strpos($writableScript, 'Layer2Bridging.Bridge.1.Port.2.PortEnable');
+        $tblPos = strpos($writableScript, 'X_ZTE-COM_PortBinding.*');
+        $this->assertNotFalse($l2bPos);
+        $this->assertNotFalse($tblPos);
+        $this->assertLessThan($tblPos, $l2bPos);
+    }
+
+    /** Mismatch error message must include diagnostic ONU binding source details. */
+    public function test_port_binding_readback_includes_source_diagnostics_on_mismatch(): void
+    {
+        $deviceId = '202BC1-F672Y-ZTEGDIAG';
+        $fullPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1';
+        $bindString = 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1,'
+            . 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1';
+
+        $paramsTree = [
+            '_lastInform' => now()->toIso8601String(),
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '1' => [
+                                'WANPPPConnection' => [
+                                    '1' => [
+                                        'Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true],
+                                        'X_ZTE-COM_LanInterface' => ['_value' => '', '_type' => 'xsd:string', '_writable' => false],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+                'X_ZTE-COM_PortBinding' => [
+                    '_object' => true,
+                    '_writable' => true,
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('waitForTasksCompletion')->andReturn(true);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+
+        $res = $this->invokePrivate('applyPortBindingReadBack', [
+            ['success' => true, 'status' => 'pending_verification', 'message' => 'Dikirim.'],
+            $deviceId, $fullPath, $bindString, 'zte', time(),
+        ]);
+
+        $this->assertFalse($res['success']);
+        $this->assertStringContainsString('Sumber ONU:', $res['message']);
+        $this->assertStringContainsString('inline X_ZTE-COM_LanInterface=RO', $res['message']);
+        $this->assertStringContainsString('tabel X_ZTE-COM_PortBinding (cocok=0)', $res['message']);
+    }
+
     private function invokePrivate(string $method, array $args = []): mixed
     {
         $ref = new \ReflectionMethod($this->service, $method);

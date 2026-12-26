@@ -673,10 +673,22 @@ JS;
 
         $body = implode("\n", $lines);
 
+        $l2bBlock = $this->buildLayer2BridgingProvisionBlock($params, $bindString);
         $bindBlock = '';
-        if ($bindString !== '') {
+        $zteTableNode = $params['InternetGatewayDevice']['X_ZTE-COM_PortBinding'] ?? null;
+        $zteTableReadOnly = is_array($zteTableNode) && array_key_exists('_writable', $zteTableNode) && $zteTableNode['_writable'] === false;
+        $hasExistingZteRow = !empty($this->resolveZteBindingTableIndexes($params, $fullPath));
+
+        if ($bindString !== '' && (!$zteTableReadOnly || $hasExistingZteRow)) {
             $escapedBind = addslashes($bindString);
             $escapedWanPath = addslashes($fullPath);
+            $createRowJs = $zteTableReadOnly
+                ? 'if (target === null) { /* X_ZTE-COM_PortBinding table is read-only */ }'
+                : "if (target === null) {\n        target = \"InternetGatewayDevice.X_ZTE-COM_PortBinding.\" + (maxIdx + 1);\n    }\n    declare(target, {path: 1}, {path: 1});";
+            $writeRowJs = $zteTableReadOnly
+                ? "if (target !== null) {\n        declare(target + \".WANInterface\", {value: now}, {value: \"{$escapedWanPath}\"});\n        declare(target + \".LANInterface\", {value: now}, {value: \"{$escapedBind}\"});\n    }"
+                : "declare(target + \".WANInterface\", {value: now}, {value: \"{$escapedWanPath}\"});\n    declare(target + \".LANInterface\", {value: now}, {value: \"{$escapedBind}\"});";
+
             $bindBlock = <<<JS
 
 
@@ -697,19 +709,15 @@ if ("{$escapedBind}" !== "") {
             target = b.path;
         }
     }
-    if (target === null) {
-        target = "InternetGatewayDevice.X_ZTE-COM_PortBinding." + (maxIdx + 1);
-    }
-    declare(target, {path: 1}, {path: 1});
-    declare(target + ".WANInterface", {value: now}, {value: "{$escapedWanPath}"});
-    declare(target + ".LANInterface", {value: now}, {value: "{$escapedBind}"});
+    {$createRowJs}
+    {$writeRowJs}
 }
 JS;
         }
 
-        $l2bBlock = $this->buildLayer2BridgingProvisionBlock($params, $bindString);
-
-        return "const now = Date.now();\n{$body}\n{$bindBlock}{$l2bBlock}";
+        // Apply Layer2Bridging BEFORE X_ZTE-COM_PortBinding so models that realise binding via
+        // Layer2Bridging (F6201B / newer ZTE) still apply membership even if the legacy table faults.
+        return "const now = Date.now();\n{$body}{$l2bBlock}\n{$bindBlock}";
     }
 
     /**
@@ -1055,12 +1063,39 @@ JS;
 
         $applied = $desired['lan'] === $actual['lan'] && $desired['wlan'] === $actual['wlan'];
 
+        $diagParts = [];
+        if ($vendor === 'zte') {
+            $inlineNode = $this->getParamNode($params, "{$fullPath}.X_ZTE-COM_LanInterface");
+            if (is_array($inlineNode)) {
+                $diagParts[] = 'inline X_ZTE-COM_LanInterface=' . (($inlineNode['_writable'] ?? true) === false ? 'RO' : 'RW');
+            }
+            $zteTbl = $params['InternetGatewayDevice']['X_ZTE-COM_PortBinding'] ?? null;
+            if (is_array($zteTbl)) {
+                $matchedRows = count($this->resolveZteBindingTableIndexes($params, $fullPath));
+                $diagParts[] = "tabel X_ZTE-COM_PortBinding (cocok={$matchedRows})";
+            }
+            $l2bCount = count($this->resolveLayer2BridgingCandidates($params));
+            if ($l2bCount > 0) {
+                $diagParts[] = "Layer2Bridging (bridge={$l2bCount})";
+            }
+        }
+        $recentFault = null;
+        if (!app()->runningUnitTests() && !($this->driver instanceof \Mockery\MockInterface) && method_exists($this->driver, 'inspectRecentSetFault')) {
+            try {
+                $recentFault = $this->driver->inspectRecentSetFault($realDeviceId, $sinceEpoch, 0);
+            } catch (\Throwable) {
+                $recentFault = null;
+            }
+        }
+
         return [
             'state' => $applied ? 'applied' : 'mismatch',
             'desired' => $desired,
             'actual' => $actual,
             'desired_label' => $desiredLabel,
             'actual_label' => $this->formatBindSelection($actual) !== '' ? $this->formatBindSelection($actual) : '(kosong)',
+            'diagnostics' => implode(', ', $diagParts),
+            'fault' => $recentFault,
         ];
     }
 
@@ -1657,12 +1692,21 @@ JS;
             return $result;
         }
 
+        $diagSuffix = '';
+        if (!empty($verify['fault'])) {
+            $diagSuffix .= ' [Fault: ' . $verify['fault'] . ']';
+        }
+        if (!empty($verify['diagnostics'])) {
+            $diagSuffix .= ' [Sumber ONU: ' . $verify['diagnostics'] . ']';
+        }
+
         $result['success'] = false;
         $result['status'] = AcsVerificationEngine::STATUS_FAILED;
         $result['message'] = 'Port binding TIDAK diterapkan oleh ONU. Diminta: '
             . ($verify['desired_label'] ?: '(kosong)')
-            . ' — aktual pada ONU: ' . $verify['actual_label']
-            . '. Simpan ulang atau periksa profil binding perangkat.';
+            . ' — aktual pada ONU: ' . $verify['actual_label'] . '.'
+            . $diagSuffix
+            . ' Simpan ulang atau periksa profil binding perangkat.';
 
         return $result;
     }
