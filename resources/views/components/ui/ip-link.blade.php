@@ -46,8 +46,8 @@
        onclick="event.stopPropagation();"
        style="text-decoration: none !important;"
        title="{{ $linkTitle }}"
-       {{ $attributes->merge(['class' => 'ip-direct-link no-underline hover:no-underline ' . ($customUrl ? 'text-indigo-600 dark:text-indigo-400 ' : '') . 'hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors inline-flex items-center gap-1']) }}>
-        @if($prefix)<span>{{ $prefix }}</span>@endif<span>{{ $display }}</span>@if($showIcon)<span class="material-symbols-outlined notranslate" translate="no" style="font-size:13px;text-decoration:none !important;">open_in_new</span>@endif
+       {{ $attributes->merge(['class' => 'ip-direct-link group no-underline hover:no-underline ' . ($customUrl ? 'text-indigo-600 dark:text-indigo-400 ' : '') . 'hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors inline-flex items-center gap-1.5']) }}>
+        @if($prefix)<span>{{ $prefix }}</span>@endif<span>{{ $display }}</span>@if($showIcon)<span class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-indigo-50 dark:bg-indigo-900/40 border border-indigo-200/80 dark:border-indigo-700/60 text-indigo-600 dark:text-indigo-400 group-hover:bg-indigo-100 dark:group-hover:bg-indigo-800/60 transition-colors shrink-0"><span class="material-symbols-outlined notranslate" translate="no" style="font-size:13px;line-height:1;text-decoration:none !important;">language</span></span>@endif
     </a>
 @else
     <span style="text-decoration: none !important;" {{ $attributes->merge(['class' => 'ip-direct-link no-underline']) }}>@if($prefix){{ $prefix }}@endif{{ $display }}</span>
