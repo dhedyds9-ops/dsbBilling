@@ -651,6 +651,160 @@ JS;
     }
 
     /**
+     * Ensure a ZTE global port-binding row exists in InternetGatewayDevice.X_ZTE-COM_PortBinding.{n}
+     * using real TR-069 AddObject + SetParameterValues RPCs.
+     *
+     * GenieACS 1.2+ provision scripts cannot create numbered instances with
+     * `declare("...PortBinding.1", {path: 1}, {path: 1})`, which leaves the table at cocok=0 when
+     * no row exists yet. Calling addObject directly on the collection obtains the real CPE instance
+     * number so WANInterface and LANInterface are written deterministically.
+     *
+     * @param array<string, mixed> $params Pre-write device parameter tree.
+     * @return array{attempted: bool, created_instance: int|string|null, error: ?string}
+     */
+    private function ensureZtePortBindingRow(
+        string $realDeviceId,
+        string $fullPath,
+        string $bindString,
+        array $params = []
+    ): array {
+        $outcome = ['attempted' => false, 'created_instance' => null, 'error' => null];
+        if ($bindString === '') {
+            return $outcome;
+        }
+
+        $table = $params['InternetGatewayDevice']['X_ZTE-COM_PortBinding'] ?? null;
+        if (!is_array($table)) {
+            return $outcome;
+        }
+
+        $tableReadOnly = array_key_exists('_writable', $table) && $table['_writable'] === false;
+        $cleanFullPath = rtrim(trim($fullPath), '.');
+        $matchedIndexes = $this->resolveZteBindingTableIndexes($params, $cleanFullPath);
+
+        // Preserve trailing-dot convention if existing rows on this firmware use one.
+        $useTrailingDot = false;
+        foreach ($table as $k => $node) {
+            if (!is_numeric($k) || !is_array($node)) {
+                continue;
+            }
+            $existingWan = trim((string) ($node['WANInterface']['_value'] ?? ''));
+            if ($existingWan !== '' && str_ends_with($existingWan, '.')) {
+                $useTrailingDot = true;
+                break;
+            }
+        }
+        $wanIfValue = $useTrailingDot ? "{$cleanFullPath}." : $cleanFullPath;
+
+        // 1. Existing row matches this WAN: update LANInterface directly.
+        if (!empty($matchedIndexes)) {
+            $idx = $matchedIndexes[0];
+            $outcome['attempted'] = true;
+            try {
+                $this->dispatchSetParameters(
+                    $realDeviceId,
+                    ["InternetGatewayDevice.X_ZTE-COM_PortBinding.{$idx}.LANInterface" => $bindString],
+                    ["InternetGatewayDevice.X_ZTE-COM_PortBinding.{$idx}.LANInterface" => 'xsd:string']
+                );
+                $outcome['created_instance'] = $idx;
+            } catch (\Throwable $e) {
+                $outcome['error'] = 'Update baris X_ZTE-COM_PortBinding.' . $idx . ' gagal: ' . $e->getMessage();
+                Log::warning("AcsWanManagerService: {$outcome['error']} ({$realDeviceId})");
+            }
+            return $outcome;
+        }
+
+        // 2. No matching row: skip addObject only when table is explicitly read-only.
+        if ($tableReadOnly) {
+            $outcome['error'] = 'Tabel X_ZTE-COM_PortBinding bersifat read-only (_writable=false)';
+            return $outcome;
+        }
+
+        $outcome['attempted'] = true;
+        $targetIdx = null;
+        try {
+            $addRes = $this->driver->addObject($realDeviceId, 'InternetGatewayDevice.X_ZTE-COM_PortBinding');
+            if (is_array($addRes)) {
+                if (!empty($addRes['success'])) {
+                    $data = is_array($addRes['data'] ?? null) ? $addRes['data'] : [];
+                    $inst = $data['instance'] ?? $data['instanceNumber'] ?? null;
+                    if (is_numeric($inst) && (int) $inst > 0) {
+                        $targetIdx = (int) $inst;
+                    }
+                } else {
+                    $err = trim((string) ($addRes['error'] ?? 'addObject ditolak ONU'));
+                    $outcome['error'] = 'AddObject X_ZTE-COM_PortBinding gagal: ' . $err;
+                    Log::warning("AcsWanManagerService: {$outcome['error']} ({$realDeviceId})");
+                }
+            }
+        } catch (\Throwable $e) {
+            $outcome['error'] = 'AddObject X_ZTE-COM_PortBinding exception: ' . $e->getMessage();
+            Log::warning("AcsWanManagerService: {$outcome['error']} ({$realDeviceId})");
+        }
+
+        // If addObject returned 202 (no instance in response), refresh table and pick the new empty row.
+        if ($targetIdx === null && $outcome['error'] === null) {
+            try {
+                if (method_exists($this->driver, 'waitForTasksCompletion')) {
+                    $this->driver->waitForTasksCompletion($realDeviceId, 3000, 500);
+                }
+                $this->driver->refreshObject($realDeviceId, 'InternetGatewayDevice.X_ZTE-COM_PortBinding');
+                $freshParams = $this->driver->getDeviceParameters($realDeviceId);
+                $freshMatched = $this->resolveZteBindingTableIndexes($freshParams, $cleanFullPath);
+                if (!empty($freshMatched)) {
+                    $targetIdx = $freshMatched[0];
+                } else {
+                    $freshTable = $freshParams['InternetGatewayDevice']['X_ZTE-COM_PortBinding'] ?? [];
+                    if (is_array($freshTable)) {
+                        $existingNumeric = array_filter(array_keys($table), 'is_numeric');
+                        foreach ($freshTable as $k => $node) {
+                            if (!is_numeric($k) || !is_array($node)) {
+                                continue;
+                            }
+                            $wVal = trim((string) ($node['WANInterface']['_value'] ?? ''));
+                            if ($wVal === '' || !in_array($k, $existingNumeric, true)) {
+                                $targetIdx = (int) $k;
+                                break;
+                            }
+                        }
+                    }
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        if ($targetIdx === null) {
+            if ($outcome['error'] === null) {
+                $outcome['error'] = 'AddObject X_ZTE-COM_PortBinding diantrikan namun nomor instance belum tersedia dari ONU';
+            }
+            return $outcome;
+        }
+
+        $outcome['created_instance'] = $targetIdx;
+        $wanKey = "InternetGatewayDevice.X_ZTE-COM_PortBinding.{$targetIdx}.WANInterface";
+        $lanKey = "InternetGatewayDevice.X_ZTE-COM_PortBinding.{$targetIdx}.LANInterface";
+
+        try {
+            $this->dispatchSetParameters(
+                $realDeviceId,
+                [
+                    $wanKey => $wanIfValue,
+                    $lanKey => $bindString,
+                ],
+                [
+                    $wanKey => 'xsd:string',
+                    $lanKey => 'xsd:string',
+                ]
+            );
+        } catch (\Throwable $e) {
+            $outcome['error'] = "SetParameterValues X_ZTE-COM_PortBinding.{$targetIdx} gagal: " . $e->getMessage();
+            Log::warning("AcsWanManagerService: {$outcome['error']} ({$realDeviceId})");
+        }
+
+        return $outcome;
+    }
+
+    /**
      * Build the GenieACS provision script that declares each writable WAN leaf and reconciles the
      * ZTE global port-binding table (auto-creating a row when the WAN has no binding entry yet).
      */
@@ -1072,7 +1226,25 @@ JS;
             $zteTbl = $params['InternetGatewayDevice']['X_ZTE-COM_PortBinding'] ?? null;
             if (is_array($zteTbl)) {
                 $matchedRows = count($this->resolveZteBindingTableIndexes($params, $fullPath));
-                $diagParts[] = "tabel X_ZTE-COM_PortBinding (cocok={$matchedRows})";
+                $tblPerm = array_key_exists('_writable', $zteTbl)
+                    ? ($zteTbl['_writable'] ? 'RW' : 'RO')
+                    : '?';
+                $rowSamples = [];
+                $totalRows = 0;
+                foreach ($zteTbl as $rk => $rv) {
+                    if (!is_numeric($rk) || !is_array($rv)) {
+                        continue;
+                    }
+                    $totalRows++;
+                    if (count($rowSamples) < 3) {
+                        $wVal = trim((string) ($rv['WANInterface']['_value'] ?? '(kosong)'));
+                        $rowSamples[] = "{$rk}={$wVal}";
+                    }
+                }
+                $sampleStr = ($matchedRows === 0 && !empty($rowSamples))
+                    ? ', isi: ' . implode('; ', $rowSamples)
+                    : '';
+                $diagParts[] = "tabel X_ZTE-COM_PortBinding ({$tblPerm}, total={$totalRows}, cocok={$matchedRows}{$sampleStr})";
             }
             $l2bCount = count($this->resolveLayer2BridgingCandidates($params));
             if ($l2bCount > 0) {
@@ -1671,7 +1843,8 @@ JS;
         string $fullPath,
         string $bindString,
         string $vendor,
-        int $sinceEpoch
+        int $sinceEpoch,
+        ?string $rowCreationError = null
     ): array {
         if ($bindString === '' || empty($result['success'])) {
             return $result;
@@ -1693,6 +1866,9 @@ JS;
         }
 
         $diagSuffix = '';
+        if (!empty($rowCreationError)) {
+            $diagSuffix .= ' [Aksi Tabel: ' . $rowCreationError . ']';
+        }
         if (!empty($verify['fault'])) {
             $diagSuffix .= ' [Fault: ' . $verify['fault'] . ']';
         }
@@ -2301,10 +2477,12 @@ JS;
         // Read-after-write check of the port binding (see applyPortBindingReadBack()). Skipped against
         // mocked drivers (unit tests) which expose no real device tree.
         if (!app()->runningUnitTests() && !($this->driver instanceof \Mockery\MockInterface)) {
+            $zteRowOutcome = null;
             if ($isZte && $bindString !== '') {
+                $zteRowOutcome = $this->ensureZtePortBindingRow($realDeviceId, $fullPath, $bindString, $params);
                 $this->refreshZteBindingObjects($realDeviceId, $params);
             }
-            $addResult = $this->applyPortBindingReadBack($addResult, $realDeviceId, $fullPath, $bindString, $vendor, $writeStartedAt);
+            $addResult = $this->applyPortBindingReadBack($addResult, $realDeviceId, $fullPath, $bindString, $vendor, $writeStartedAt, $zteRowOutcome['error'] ?? null);
         }
 
         return $addResult;
@@ -3062,10 +3240,12 @@ JS;
         // long before the CPE applies the LAN/WLAN membership, so the binding is re-read explicitly.
         // Skipped against mocked drivers (unit tests) which expose no real device tree.
         if (!app()->runningUnitTests() && !($this->driver instanceof \Mockery\MockInterface)) {
+            $zteRowOutcome = null;
             if ($isZte && !$isTr181 && $bindString !== '') {
+                $zteRowOutcome = $this->ensureZtePortBindingRow($realDeviceId, $fullPath, $bindString, $params);
                 $this->refreshZteBindingObjects($realDeviceId, $params);
             }
-            $result = $this->applyPortBindingReadBack($result, $realDeviceId, $fullPath, $bindString, $vendor, $writeStartedAt);
+            $result = $this->applyPortBindingReadBack($result, $realDeviceId, $fullPath, $bindString, $vendor, $writeStartedAt, $zteRowOutcome['error'] ?? null);
         }
 
         // Stage 4: If Connection Request returned HTTP 200 synchronously yet ONT silently ignored the VLAN edit

@@ -2188,7 +2188,166 @@ class AcsWanManagerServiceTest extends TestCase
         $this->assertFalse($res['success']);
         $this->assertStringContainsString('Sumber ONU:', $res['message']);
         $this->assertStringContainsString('inline X_ZTE-COM_LanInterface=RO', $res['message']);
-        $this->assertStringContainsString('tabel X_ZTE-COM_PortBinding (cocok=0)', $res['message']);
+        $this->assertStringContainsString('tabel X_ZTE-COM_PortBinding (RW, total=0, cocok=0)', $res['message']);
+    }
+
+    /** ensureZtePortBindingRow must call addObject and write WANInterface + LANInterface when no row matches. */
+    public function test_ensure_zte_port_binding_row_creates_row_via_add_object_when_missing(): void
+    {
+        $deviceId = '202BC1-F672Y-ZTEGADDROW';
+        $fullPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANPPPConnection.1';
+        $bindString = 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1,'
+            . 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1';
+
+        $paramsTree = [
+            'InternetGatewayDevice' => [
+                'X_ZTE-COM_PortBinding' => [
+                    '_object' => true,
+                    '_writable' => true,
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('addObject')
+            ->once()
+            ->with($deviceId, 'InternetGatewayDevice.X_ZTE-COM_PortBinding')
+            ->andReturn(['success' => true, 'data' => ['instance' => 3]]);
+
+        $this->driverMock->shouldReceive('setParameterValues')
+            ->once()
+            ->with(
+                $deviceId,
+                [
+                    'InternetGatewayDevice.X_ZTE-COM_PortBinding.3.WANInterface' => $fullPath,
+                    'InternetGatewayDevice.X_ZTE-COM_PortBinding.3.LANInterface' => $bindString,
+                ],
+                [
+                    'InternetGatewayDevice.X_ZTE-COM_PortBinding.3.WANInterface' => 'xsd:string',
+                    'InternetGatewayDevice.X_ZTE-COM_PortBinding.3.LANInterface' => 'xsd:string',
+                ]
+            )
+            ->andReturn(true);
+
+        $outcome = $this->invokePrivate('ensureZtePortBindingRow', [
+            $deviceId, $fullPath, $bindString, $paramsTree,
+        ]);
+
+        $this->assertTrue($outcome['attempted']);
+        $this->assertSame(3, $outcome['created_instance']);
+        $this->assertNull($outcome['error']);
+    }
+
+    /** ensureZtePortBindingRow must preserve trailing-dot convention and update existing matching row without addObject. */
+    public function test_ensure_zte_port_binding_row_preserves_trailing_dot_and_reuses_existing_row(): void
+    {
+        $deviceId = '202BC1-F672Y-ZTEGUPDROW';
+        $fullPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANPPPConnection.1';
+        $bindString = 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1';
+
+        $paramsTree = [
+            'InternetGatewayDevice' => [
+                'X_ZTE-COM_PortBinding' => [
+                    '_object' => true,
+                    '_writable' => true,
+                    '1' => [
+                        'WANInterface' => ['_value' => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.'],
+                        'LANInterface' => ['_value' => 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.4'],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('addObject')
+            ->once()
+            ->with($deviceId, 'InternetGatewayDevice.X_ZTE-COM_PortBinding')
+            ->andReturn(['success' => true, 'data' => ['instance' => 2]]);
+
+        $this->driverMock->shouldReceive('setParameterValues')
+            ->once()
+            ->with(
+                $deviceId,
+                [
+                    'InternetGatewayDevice.X_ZTE-COM_PortBinding.2.WANInterface' => "{$fullPath}.",
+                    'InternetGatewayDevice.X_ZTE-COM_PortBinding.2.LANInterface' => $bindString,
+                ],
+                Mockery::type('array')
+            )
+            ->andReturn(true);
+
+        $outcome = $this->invokePrivate('ensureZtePortBindingRow', [
+            $deviceId, $fullPath, $bindString, $paramsTree,
+        ]);
+
+        $this->assertSame(2, $outcome['created_instance']);
+        $this->assertNull($outcome['error']);
+
+        // When a row already matches, addObject must NOT be called.
+        $paramsTree['InternetGatewayDevice']['X_ZTE-COM_PortBinding']['2'] = [
+            'WANInterface' => ['_value' => "{$fullPath}."],
+            'LANInterface' => ['_value' => ''],
+        ];
+        $driver2 = Mockery::mock(GenieACSDriver::class);
+        $driver2->shouldNotReceive('addObject');
+        $driver2->shouldReceive('setParameterValues')
+            ->once()
+            ->with(
+                $deviceId,
+                ['InternetGatewayDevice.X_ZTE-COM_PortBinding.2.LANInterface' => $bindString],
+                ['InternetGatewayDevice.X_ZTE-COM_PortBinding.2.LANInterface' => 'xsd:string']
+            )
+            ->andReturn(true);
+        $service2 = new AcsWanManagerService($driver2);
+        $ref = new \ReflectionMethod($service2, 'ensureZtePortBindingRow');
+        $ref->setAccessible(true);
+        $outcome2 = $ref->invokeArgs($service2, [$deviceId, $fullPath, $bindString, $paramsTree]);
+
+        $this->assertSame('2', (string) $outcome2['created_instance']);
+        $this->assertNull($outcome2['error']);
+    }
+
+    /** Diagnostics must display sample WANInterface values when rows exist but none match the WAN. */
+    public function test_port_binding_readback_includes_row_samples_when_zero_match(): void
+    {
+        $deviceId = '202BC1-F672Y-ZTEGSAMPLES';
+        $fullPath = 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANPPPConnection.1';
+        $bindString = 'InternetGatewayDevice.LANDevice.1.LANEthernetInterfaceConfig.1';
+
+        $paramsTree = [
+            '_lastInform' => now()->toIso8601String(),
+            'InternetGatewayDevice' => [
+                'WANDevice' => [
+                    '1' => [
+                        'WANConnectionDevice' => [
+                            '2' => [
+                                'WANPPPConnection' => [
+                                    '1' => ['Enable' => ['_value' => true, '_type' => 'xsd:boolean', '_writable' => true]],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+                'X_ZTE-COM_PortBinding' => [
+                    '_object' => true,
+                    '_writable' => true,
+                    '1' => [
+                        'WANInterface' => ['_value' => 'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANIPConnection.1'],
+                        'LANInterface' => ['_value' => 'LAN4'],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->driverMock->shouldReceive('waitForTasksCompletion')->andReturn(true);
+        $this->driverMock->shouldReceive('getDeviceParameters')->with($deviceId)->andReturn($paramsTree);
+
+        $res = $this->invokePrivate('applyPortBindingReadBack', [
+            ['success' => true, 'status' => 'pending_verification', 'message' => 'Dikirim.'],
+            $deviceId, $fullPath, $bindString, 'zte', time(), 'AddObject gagal contoh',
+        ]);
+
+        $this->assertFalse($res['success']);
+        $this->assertStringContainsString('[Aksi Tabel: AddObject gagal contoh]', $res['message']);
+        $this->assertStringContainsString('total=1, cocok=0, isi: 1=InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANIPConnection.1', $res['message']);
     }
 
     private function invokePrivate(string $method, array $args = []): mixed
