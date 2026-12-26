@@ -23,7 +23,7 @@ class Pppoe extends AdminComponent
     public $search = '';
     public $sortField = 'created_at';
     public $sortDirection = 'desc';
-    public $perPage = 10;
+    public $perPage = 20;
     public $filters = ['status' => ''];
     public $showTrashed = false;
 
@@ -103,6 +103,21 @@ class Pppoe extends AdminComponent
                    });
             });
         }
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedPerPage(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedFilters(): void
+    {
+        $this->resetPage();
     }
 
     public function updatedSelectAll($value)

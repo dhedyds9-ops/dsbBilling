@@ -1,4 +1,4 @@
-<div x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
+<div x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }" class="min-w-0 max-w-full overflow-x-hidden">
     @section('page_title')
         <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-indigo-500/10 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
@@ -131,10 +131,11 @@
                         <option value="used">Sudah Dipakai</option>
                         <option value="expired">Kedaluwarsa</option>
                     </select>
-                    <select wire:model.live="perPage" class="col-span-2 sm:col-auto w-full sm:w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                    <select wire:model.live="perPage" aria-label="Jumlah data per halaman" class="col-span-2 sm:col-auto w-full sm:w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
                         <option value="20">20 / hal</option>
                         <option value="50">50 / hal</option>
                         <option value="100">100 / hal</option>
+                        <option value="999999">Semua</option>
                     </select>
                 </div>
             </div>
@@ -315,8 +316,8 @@
         <div x-show="show" x-transition.opacity class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm transition-opacity"></div>
         <div class="fixed inset-0 z-10 w-screen overflow-y-auto p-2 sm:p-4">
             <div class="flex min-h-full items-center justify-center">
-                <div x-show="show" x-transition.scale.origin.bottom sm.origin.center class="relative w-full max-w-2xl max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex flex-col overflow-hidden rounded-xl bg-white dark:bg-slate-800 text-left shadow-xl transition-all border border-slate-200 dark:border-slate-700">
-                    <form wire:submit.prevent="generate" class="min-h-0 flex flex-col">
+                <div x-show="show" x-transition.scale.origin.bottom sm:origin-center class="relative w-full max-w-2xl max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex flex-col overflow-hidden rounded-xl bg-white dark:bg-slate-800 text-left shadow-xl transition-all border border-slate-200 dark:border-slate-700">
+                    <form wire:submit.prevent="generate" class="min-h-0 flex-1 flex flex-col">
                         <div class="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 flex justify-between items-center gap-3 shrink-0">
                             <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100" id="modal-title">Generate Voucher</h3>
                             <button type="button" x-on:click="show = false" class="text-slate-400 hover:text-slate-500 dark:text-slate-400 dark:hover:text-slate-300">

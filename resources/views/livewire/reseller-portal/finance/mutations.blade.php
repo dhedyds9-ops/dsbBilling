@@ -1,13 +1,13 @@
-<div>
-    <div class="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+<div class="min-w-0 max-w-full overflow-x-hidden">
+    <div class="mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div>
-            <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Mutasi Saldo</h1>
-            <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Lacak riwayat pemasukan (Kredit) dan pengeluaran (Debit) dompet Anda.</p>
+            <h1 class="text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Mutasi Saldo</h1>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5 sm:mt-1">Lacak riwayat pemasukan (Kredit) dan pengeluaran (Debit) dompet Anda.</p>
         </div>
     </div>
 
     <!-- Filter & Toolbar -->
-    <div class="flex flex-col lg:flex-row gap-3 items-center justify-between bg-white dark:bg-slate-800 p-3 sm:p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 mb-6">
+    <div class="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between bg-white dark:bg-slate-800 p-3 sm:p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 mb-4 sm:mb-6">
         <div class="w-full lg:w-72 relative">
             <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
                 <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 20px">search</span>
@@ -20,10 +20,11 @@
                 <option value="in">Pemasukan (Top Up)</option>
                 <option value="out">Pengeluaran</option>
             </select>
-            <select wire:model.live="perPage" class="w-full sm:w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
-                <option value="10">10 / hal</option>
-                <option value="25">25 / hal</option>
+            <select wire:model.live="perPage" aria-label="Jumlah data per halaman" class="w-full sm:w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                <option value="20">20 / hal</option>
                 <option value="50">50 / hal</option>
+                <option value="100">100 / hal</option>
+                <option value="999999">Semua</option>
             </select>
         </div>
     </div>

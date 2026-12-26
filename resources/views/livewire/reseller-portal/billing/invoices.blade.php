@@ -146,7 +146,7 @@
         <div x-show="show" x-transition.opacity class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm transition-opacity"></div>
         <div class="fixed inset-0 z-10 w-screen overflow-y-auto p-2 sm:p-4">
             <div class="flex min-h-full items-center justify-center">
-                <div x-show="show" x-transition.scale.origin.bottom sm.origin.center class="relative flex w-full max-w-2xl max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex-col overflow-hidden rounded-xl bg-white dark:bg-slate-800 text-left shadow-xl transition-all border border-slate-200 dark:border-slate-700">
+                <div x-show="show" x-transition.scale.origin.bottom sm:origin-center class="relative flex w-full max-w-2xl max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex-col overflow-hidden rounded-xl bg-white dark:bg-slate-800 text-left shadow-xl transition-all border border-slate-200 dark:border-slate-700">
                     
                     @if($selectedInvoice)
                     <div class="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 flex justify-between items-start gap-3 shrink-0">

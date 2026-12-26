@@ -76,7 +76,7 @@
         </div>
 
         {{-- TOOLBAR --}}
-        <div class="flex flex-col sm:flex-row gap-2.5 items-center justify-between bg-white dark:bg-slate-800 p-2.5 sm:p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+        <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between bg-white dark:bg-slate-800 p-2.5 sm:p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
             <div class="w-full sm:w-72 relative">
                 <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
                     <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 18px">search</span>
@@ -84,8 +84,17 @@
                 <input type="search" name="reseller_online_table_search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore
                        wire:model.live.debounce.300ms="search" placeholder="Cari Nama Pelanggan, Username, IP, MAC..." class="w-full pl-9 pr-3 py-1.5 sm:py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
             </div>
-            <div class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 self-start sm:self-center">
-                Menampilkan <span class="font-bold text-slate-700 dark:text-slate-300">{{ ucfirst($activeTab) }}</span> online
+            <div class="flex items-center justify-between sm:justify-end gap-2.5 w-full sm:w-auto">
+                <span class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 truncate">
+                    Menampilkan <span class="font-bold text-slate-700 dark:text-slate-300">{{ ucfirst($activeTab) }}</span> online
+                </span>
+                <select wire:model.live="perPage" aria-label="Jumlah data per halaman"
+                        class="shrink-0 pl-3 pr-8 py-1.5 sm:py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-xs sm:text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
+                    <option value="20">20 / hal</option>
+                    <option value="50">50 / hal</option>
+                    <option value="100">100 / hal</option>
+                    <option value="999999">Semua</option>
+                </select>
             </div>
         </div>
 
@@ -212,7 +221,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="11" class="px-4 py-12 text-center text-slate-500 dark:text-slate-400">
+                            <td colspan="10" class="px-4 py-12 text-center text-slate-500 dark:text-slate-400">
                                 <div class="flex flex-col items-center justify-center">
                                     <span class="material-symbols-outlined notranslate mb-2 text-slate-300 dark:text-slate-600 dark:text-slate-400" translate="no" style="font-size:48px">cell_tower</span>
                                     <p class="text-lg font-medium text-slate-900 dark:text-slate-100 mt-2">Belum ada Sesi Aktif</p>

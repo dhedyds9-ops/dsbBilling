@@ -19,7 +19,7 @@ class ExpenseIndex extends AdminComponent
     public string $filterStatus = '';
     public string $startDate = '';
     public string $endDate = '';
-    public int $perPage = 10;
+    public int $perPage = 20;
 
     // Modal state
     public bool $showModal = false;
@@ -98,6 +98,11 @@ class ExpenseIndex extends AdminComponent
     }
 
     public function updatingEndDate()
+    {
+        $this->resetPage();
+    }
+
+    public function updatingPerPage()
     {
         $this->resetPage();
     }

@@ -35,6 +35,7 @@ class Index extends BaseNetworkComponent
         parent::mount();
         $this->activeModule = 'reseller-portal';
         $this->activePage = 'sales.voucher-request';
+        $this->perPage = 20;
         $this->sortField = 'id';
         $this->sortDirection = 'desc';
         $this->breadcrumbs = [

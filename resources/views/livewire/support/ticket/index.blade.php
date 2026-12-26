@@ -54,7 +54,7 @@ $buildQuickTicket = function ($t) use ($statusLabels): array {
     ];
 };
 ?>
-<div class="flex flex-col h-full min-h-0 bg-slate-50 dark:bg-slate-900" x-data="{
+<div class="flex flex-col h-full min-h-0 min-w-0 max-w-full overflow-x-hidden bg-slate-50 dark:bg-slate-900" x-data="{
     quickModalOpen: false,
     activeItem: {},
     openQuickModal(item) { this.activeItem = item; this.quickModalOpen = true; },
@@ -411,14 +411,16 @@ $buildQuickTicket = function ($t) use ($statusLabels): array {
             </div>
         </div>
 
-        @if ($rows instanceof \Illuminate\Pagination\LengthAwarePaginator && $rows->hasPages())
-            <div class="border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 flex items-center justify-between text-sm">
+        @if ($rows instanceof \Illuminate\Pagination\LengthAwarePaginator && $rows->total() > 0)
+            <div class="border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 flex flex-col sm:flex-row items-center justify-between gap-2 text-sm overflow-x-auto">
                 <div class="text-slate-500 dark:text-slate-400 text-xs">Menampilkan {{ $rows->firstItem() }}-{{ $rows->lastItem() }} dari {{ $rows->total() }}</div>
                 <div class="flex items-center gap-2">
-                    <select wire:model.live="perPage" class="text-xs rounded-md border border-slate-200 dark:border-slate-600 dark:bg-slate-700 py-1 px-2 dark:bg-slate-900 dark:text-slate-100">
-                        <option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option>
+                    <select wire:model.live="perPage" aria-label="Jumlah data per halaman" class="text-xs rounded-md border border-slate-200 dark:border-slate-600 py-1 pl-2 pr-7 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-100 cursor-pointer">
+                        <option value="20">20 / hal</option><option value="50">50 / hal</option><option value="100">100 / hal</option><option value="999999">Semua</option>
                     </select>
-                    {{ $rows->links('livewire::simple-tailwind') }}
+                    @if ($rows->hasPages())
+                        {{ $rows->links('livewire::simple-tailwind') }}
+                    @endif
                 </div>
             </div>
         @endif

@@ -129,10 +129,10 @@
                 </select>
                 <select wire:model.live="perPage"
                         class="w-full sm:w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
-                    <option value="10">10 / hal</option>
-                    <option value="25">25 / hal</option>
+                    <option value="20">20 / hal</option>
                     <option value="50">50 / hal</option>
                     <option value="100">100 / hal</option>
+                    <option value="999999">Semua</option>
                 </select>
                 @if($search !== '' || $statusFilter !== '')
                     <button type="button" wire:click="resetFilters"

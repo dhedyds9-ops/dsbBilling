@@ -1,4 +1,4 @@
-<div x-data="{
+<div class="min-w-0 max-w-full overflow-x-hidden" x-data="{
     quickModalOpen: false,
     activeItem: {},
     openQuickModal(item) { this.activeItem = item; this.quickModalOpen = true; },
@@ -18,63 +18,63 @@
 
     <div class="space-y-4">
         {{-- KPI CARDS --}}
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
             {{-- Total Pemasukan --}}
-            <div wire:click="$set('filters.status', '')" class="relative overflow-x-auto rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-sm bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
+            <div wire:click="$set('filters.status', '')" class="relative overflow-hidden min-w-0 rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-sm bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-green-400 rounded-t-xl"></div>
-                <div class="absolute top-3 right-3 opacity-10 text-emerald-500 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">account_balance_wallet</span>
+                <div class="absolute top-3 right-3 opacity-10 text-emerald-500 group-hover:opacity-20 group-hover:scale-110 transition-all pointer-events-none">
+                    <span class="material-symbols-outlined notranslate text-[36px] sm:text-[56px]" translate="no">account_balance_wallet</span>
                 </div>
-                <div class="p-4 pt-5">
-                    <h3 class="text-xs font-bold text-emerald-600 dark:text-emerald-500 uppercase tracking-widest mb-2">Total Penerimaan</h3>
+                <div class="p-3 sm:p-4 pt-4 sm:pt-5">
+                    <h3 class="text-[10px] sm:text-xs font-bold text-emerald-600 dark:text-emerald-500 uppercase tracking-wider sm:tracking-widest mb-1 sm:mb-2 truncate">Total Penerimaan</h3>
                     <div class="flex items-baseline gap-2">
-                        <span class="text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">Rp {{ number_format($stats['total_amount'] ?? 0, 0, ',', '.') }}</span>
+                        <span class="text-base sm:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight truncate">Rp {{ number_format($stats['total_amount'] ?? 0, 0, ',', '.') }}</span>
                     </div>
-                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">{{ number_format($stats['success'] ?? 0) }} Transaksi Berhasil (dari {{ number_format($stats['total'] ?? 0) }})</p>
+                    <p class="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">{{ number_format($stats['success'] ?? 0) }} Sukses (dari {{ number_format($stats['total'] ?? 0) }})</p>
                 </div>
             </div>
 
             {{-- Sukses --}}
-            <div wire:click="$set('filters.status', 'success')" class="relative overflow-x-auto rounded-xl border border-blue-200 dark:border-blue-800/60 shadow-sm bg-gradient-to-br from-blue-50 to-white dark:from-blue-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
+            <div wire:click="$set('filters.status', 'success')" class="relative overflow-hidden min-w-0 rounded-xl border border-blue-200 dark:border-blue-800/60 shadow-sm bg-gradient-to-br from-blue-50 to-white dark:from-blue-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-500 to-cyan-400 rounded-t-xl"></div>
-                <div class="absolute top-3 right-3 opacity-10 text-blue-500 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">check_circle</span>
+                <div class="absolute top-3 right-3 opacity-10 text-blue-500 group-hover:opacity-20 group-hover:scale-110 transition-all pointer-events-none">
+                    <span class="material-symbols-outlined notranslate text-[36px] sm:text-[56px]" translate="no">check_circle</span>
                 </div>
-                <div class="p-4 pt-5">
-                    <h3 class="text-xs font-bold text-blue-600 dark:text-blue-500 uppercase tracking-widest mb-2">Berhasil (Success)</h3>
-                    <div class="flex items-baseline gap-2">
-                        <span class="text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{{ number_format($stats['success'] ?? 0) }}</span>
-                        <span class="text-sm font-medium text-slate-500 dark:text-slate-400">Transaksi</span>
+                <div class="p-3 sm:p-4 pt-4 sm:pt-5">
+                    <h3 class="text-[10px] sm:text-xs font-bold text-blue-600 dark:text-blue-500 uppercase tracking-wider sm:tracking-widest mb-1 sm:mb-2 truncate">Berhasil</h3>
+                    <div class="flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
+                        <span class="text-base sm:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{{ number_format($stats['success'] ?? 0) }}</span>
+                        <span class="text-[11px] sm:text-sm font-medium text-slate-500 dark:text-slate-400">Transaksi</span>
                     </div>
                 </div>
             </div>
 
             {{-- Menunggu --}}
-            <div wire:click="$set('filters.status', 'pending')" class="relative overflow-x-auto rounded-xl border border-amber-200 dark:border-amber-800/60 shadow-sm bg-gradient-to-br from-amber-50 to-white dark:from-amber-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
+            <div wire:click="$set('filters.status', 'pending')" class="relative overflow-hidden min-w-0 rounded-xl border border-amber-200 dark:border-amber-800/60 shadow-sm bg-gradient-to-br from-amber-50 to-white dark:from-amber-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-500 to-orange-400 rounded-t-xl"></div>
-                <div class="absolute top-3 right-3 opacity-10 text-amber-500 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">hourglass_empty</span>
+                <div class="absolute top-3 right-3 opacity-10 text-amber-500 group-hover:opacity-20 group-hover:scale-110 transition-all pointer-events-none">
+                    <span class="material-symbols-outlined notranslate text-[36px] sm:text-[56px]" translate="no">hourglass_empty</span>
                 </div>
-                <div class="p-4 pt-5">
-                    <h3 class="text-xs font-bold text-amber-600 dark:text-amber-500 uppercase tracking-widest mb-2">Menunggu (Pending)</h3>
-                    <div class="flex items-baseline gap-2">
-                        <span class="text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{{ number_format($stats['pending'] ?? 0) }}</span>
-                        <span class="text-sm font-medium text-slate-500 dark:text-slate-400">Transaksi</span>
+                <div class="p-3 sm:p-4 pt-4 sm:pt-5">
+                    <h3 class="text-[10px] sm:text-xs font-bold text-amber-600 dark:text-amber-500 uppercase tracking-wider sm:tracking-widest mb-1 sm:mb-2 truncate">Menunggu</h3>
+                    <div class="flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
+                        <span class="text-base sm:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{{ number_format($stats['pending'] ?? 0) }}</span>
+                        <span class="text-[11px] sm:text-sm font-medium text-slate-500 dark:text-slate-400">Transaksi</span>
                     </div>
                 </div>
             </div>
 
             {{-- Gagal --}}
-            <div wire:click="$set('filters.status', 'failed')" class="relative overflow-x-auto rounded-xl border border-red-200 dark:border-red-800/60 shadow-sm bg-gradient-to-br from-red-50 to-white dark:from-red-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
+            <div wire:click="$set('filters.status', 'failed')" class="relative overflow-hidden min-w-0 rounded-xl border border-red-200 dark:border-red-800/60 shadow-sm bg-gradient-to-br from-red-50 to-white dark:from-red-950/50 dark:to-slate-800 group hover:shadow-md transition-all cursor-pointer">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-red-500 to-rose-400 rounded-t-xl"></div>
-                <div class="absolute top-3 right-3 opacity-10 text-red-500 group-hover:opacity-20 group-hover:scale-110 transition-all">
-                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:56px">cancel</span>
+                <div class="absolute top-3 right-3 opacity-10 text-red-500 group-hover:opacity-20 group-hover:scale-110 transition-all pointer-events-none">
+                    <span class="material-symbols-outlined notranslate text-[36px] sm:text-[56px]" translate="no">cancel</span>
                 </div>
-                <div class="p-4 pt-5">
-                    <h3 class="text-xs font-bold text-red-600 dark:text-red-500 uppercase tracking-widest mb-2">Gagal / Dibatalkan</h3>
-                    <div class="flex items-baseline gap-2">
-                        <span class="text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{{ number_format($stats['failed'] ?? 0) }}</span>
-                        <span class="text-sm font-medium text-slate-500 dark:text-slate-400">Transaksi</span>
+                <div class="p-3 sm:p-4 pt-4 sm:pt-5">
+                    <h3 class="text-[10px] sm:text-xs font-bold text-red-600 dark:text-red-500 uppercase tracking-wider sm:tracking-widest mb-1 sm:mb-2 truncate">Gagal / Batal</h3>
+                    <div class="flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
+                        <span class="text-base sm:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{{ number_format($stats['failed'] ?? 0) }}</span>
+                        <span class="text-[11px] sm:text-sm font-medium text-slate-500 dark:text-slate-400">Transaksi</span>
                     </div>
                 </div>
             </div>
@@ -111,11 +111,11 @@
                         @endforeach
                     </select>
                     @endif
-                    <select wire:model.live="perPage" class="col-span-2 sm:col-auto w-full sm:w-auto bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block pl-3 pr-8 py-2 dark:bg-slate-900 dark:text-slate-100">
-                        <option value="10">10 Baris</option>
-                        <option value="25">25 Baris</option>
-                        <option value="50">50 Baris</option>
-                        <option value="100">100 Baris</option>
+                    <select wire:model.live="perPage" aria-label="Jumlah data per halaman" class="col-span-2 sm:col-auto w-full sm:w-auto bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block pl-3 pr-8 py-2 dark:bg-slate-900 dark:text-slate-100 cursor-pointer">
+                        <option value="20">20 / hal</option>
+                        <option value="50">50 / hal</option>
+                        <option value="100">100 / hal</option>
+                        <option value="999999">Semua</option>
                     </select>
                 </div>
                 <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">

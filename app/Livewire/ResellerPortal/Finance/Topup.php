@@ -17,7 +17,7 @@ class Topup extends AdminComponent
     
     // List state
     public $search = '';
-    public $perPage = 10;
+    public int $perPage = 20;
     public $status = '';
 
     protected $rules = [
@@ -41,6 +41,21 @@ class Topup extends AdminComponent
             ['label' => 'Data Keuangan', 'url' => '#'],
             ['label' => 'Top Up', 'url' => route('reseller-portal.finance.topup')],
         ];
+    }
+
+    public function updatingSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingStatus(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingPerPage(): void
+    {
+        $this->resetPage();
     }
 
     public function submit()

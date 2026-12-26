@@ -20,7 +20,7 @@ class Index extends AdminComponent
 
     public $search = '';
     public $statusFilter = '';
-    public $perPage = 15;
+    public $perPage = 20;
     public $sortField = 'created_at';
     public $sortDirection = 'desc';
 
@@ -164,7 +164,22 @@ class Index extends AdminComponent
     {
         $this->search = '';
         $this->statusFilter = '';
-        $this->perPage = 15;
+        $this->perPage = 20;
+        $this->resetPage();
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedStatusFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedPerPage(): void
+    {
         $this->resetPage();
     }
 

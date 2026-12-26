@@ -169,6 +169,7 @@ class Index extends BaseEnterpriseList
         }
 
         parent::mount();
+        $this->perPage = 20;
         $this->activeTab = 'kanban';
 
         $defaultResellerId = '';

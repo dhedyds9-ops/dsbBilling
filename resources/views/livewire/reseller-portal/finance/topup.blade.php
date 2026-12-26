@@ -1,11 +1,11 @@
-<div>
-    <div class="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+<div class="min-w-0 max-w-full overflow-x-hidden">
+    <div class="mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div>
-            <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Top Up Saldo</h1>
-            <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Ajukan penambahan saldo dan pantau status riwayat top up Anda.</p>
+            <h1 class="text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Top Up Saldo</h1>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5 sm:mt-1">Ajukan penambahan saldo dan pantau status riwayat top up Anda.</p>
         </div>
-        <div class="flex items-center gap-3">
-            <button wire:click="$set('showModal', true)" class="inline-flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-sm transition-colors">
+        <div class="flex items-center gap-3 w-full sm:w-auto">
+            <button wire:click="$set('showModal', true)" class="w-full sm:w-auto justify-center inline-flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-sm transition-colors">
                 <span class="material-symbols-outlined notranslate mr-1.5" translate="no" style="font-size: 18px">add_circle</span>
                 Ajukan Top Up
             </button>
@@ -13,7 +13,7 @@
     </div>
 
     <!-- Filter & Toolbar -->
-    <div class="flex flex-col lg:flex-row gap-3 items-center justify-between bg-white dark:bg-slate-800 p-3 sm:p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 mb-6">
+    <div class="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between bg-white dark:bg-slate-800 p-3 sm:p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 mb-4 sm:mb-6">
         <div class="w-full lg:w-72 relative">
             <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
                 <span class="material-symbols-outlined notranslate" translate="no" style="font-size: 20px">search</span>
@@ -27,10 +27,11 @@
                 <option value="approved">Berhasil</option>
                 <option value="rejected">Ditolak</option>
             </select>
-            <select wire:model.live="perPage" class="w-full sm:w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
-                <option value="10">10 / hal</option>
-                <option value="25">25 / hal</option>
+            <select wire:model.live="perPage" aria-label="Jumlah data per halaman" class="w-full sm:w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                <option value="20">20 / hal</option>
                 <option value="50">50 / hal</option>
+                <option value="100">100 / hal</option>
+                <option value="999999">Semua</option>
             </select>
         </div>
     </div>
@@ -109,8 +110,8 @@
         <div x-show="show" x-transition.opacity class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm transition-opacity"></div>
         <div class="fixed inset-0 z-10 w-screen overflow-y-auto p-2 sm:p-4">
             <div class="flex min-h-full items-center justify-center">
-                <div x-show="show" x-transition.scale.origin.bottom sm.origin.center class="relative w-full max-w-md max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex flex-col overflow-hidden rounded-xl bg-white dark:bg-slate-800 text-left shadow-xl transition-all border border-slate-200 dark:border-slate-700">
-                    <form wire:submit.prevent="submit" class="min-h-0 flex flex-col">
+                <div x-show="show" x-transition.scale.origin.bottom sm:origin-center class="relative w-full max-w-md max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex flex-col overflow-hidden rounded-xl bg-white dark:bg-slate-800 text-left shadow-xl transition-all border border-slate-200 dark:border-slate-700">
+                    <form wire:submit.prevent="submit" class="min-h-0 flex-1 flex flex-col">
                         <div class="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 flex justify-between items-start gap-3 shrink-0">
                             <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100" id="modal-title">Ajukan Top Up Saldo</h3>
                             <button type="button" x-on:click="show = false" class="text-slate-400 hover:text-slate-500 dark:text-slate-400 dark:hover:text-slate-300">

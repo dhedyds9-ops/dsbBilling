@@ -20,7 +20,7 @@ class Index extends AdminComponent
     public string $statusFilter = '';
 
     #[Url]
-    public int $perPage = 10;
+    public int $perPage = 20;
 
     public string $sortField = 'name';
     public string $sortDirection = 'asc';

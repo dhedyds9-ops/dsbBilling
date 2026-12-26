@@ -28,6 +28,7 @@ class UserOnline extends BaseNetworkComponent
         parent::mount();
         $this->activeModule = 'reseller-portal';
         $this->activePage = 'customers.user-online';
+        $this->perPage = 20;
         $this->filters = [];
         $this->breadcrumbs = [
             ['label' => 'Reseller Portal', 'url' => route('reseller-portal.dashboard')],

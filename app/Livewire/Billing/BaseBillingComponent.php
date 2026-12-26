@@ -12,7 +12,7 @@ abstract class BaseBillingComponent extends AdminComponent
     public $search = '';
     public $sortField = 'created_at';
     public $sortDirection = 'desc';
-    public $perPage = 10;
+    public $perPage = 20;
     public $filters = [];
     public $showFilters = false;
 
@@ -34,6 +34,11 @@ abstract class BaseBillingComponent extends AdminComponent
     }
 
     public function updatedSearch()
+    {
+        $this->resetPage();
+    }
+
+    public function updatedPerPage()
     {
         $this->resetPage();
     }

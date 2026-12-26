@@ -134,7 +134,7 @@
         {{-- Baris 2: Pencarian & Dropdown Filter --}}
         <div class="flex flex-col lg:flex-row lg:items-center gap-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-700/60">
             {{-- Kotak Pencarian Responsif --}}
-            <div class="relative flex-1 min-w-[220px]">
+            <div class="relative w-full lg:flex-1 lg:min-w-[220px]">
                 <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
                     <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">search</span>
                 </span>
@@ -149,9 +149,9 @@
             </div>
 
             {{-- Filter OLT, PON, Status, Per Halaman, & Reset --}}
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 w-full lg:w-auto">
                 <select wire:model.live="oltFilter"
-                        class="pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                        class="w-full sm:w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
                     <option value="">Semua OLT</option>
                     @foreach($olts as $olt)
                         <option value="{{ $olt->id }}">{{ $olt->name }}</option>
@@ -160,7 +160,7 @@
 
                 @if(!empty($oltFilter) && $oltFilter !== 'all')
                     <select wire:model.live="ponFilter"
-                            class="pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                            class="w-full sm:w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
                         <option value="">Semua PON</option>
                         @foreach($ponPorts as $pon)
                             <option value="{{ $pon->id }}">{{ $pon->name }}</option>
@@ -169,7 +169,7 @@
                 @endif
 
                 <select wire:model.live="statusFilter"
-                        class="pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                        class="w-full sm:w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
                     <option value="all">Semua Status</option>
                     <option value="online">Online</option>
                     <option value="offline">Offline</option>
@@ -177,9 +177,9 @@
                     <option value="low_rx">Low RX (-30 s/d -27)</option>
                 </select>
 
-                <select wire:model.live="perPage"
-                        class="pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
-                    <option value="25">25 / hal</option>
+                <select wire:model.live="perPage" aria-label="Jumlah data per halaman"
+                        class="w-full sm:w-auto pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                    <option value="20">20 / hal</option>
                     <option value="50">50 / hal</option>
                     <option value="100">100 / hal</option>
                     <option value="0">Semua</option>
@@ -188,7 +188,7 @@
                 @if($search !== '' || $statusFilter !== 'all' || $oltFilter !== '' || $ponFilter !== '')
                     <button type="button" wire:click="resetFilters"
                             title="Reset Filter"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-red-50 dark:bg-red-900/30 hover:bg-red-100 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap">
+                            class="col-span-2 sm:col-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-red-50 dark:bg-red-900/30 hover:bg-red-100 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap">
                         <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">filter_alt_off</span>
                         <span>Reset</span>
                     </button>

@@ -101,7 +101,7 @@
         </div>
 
         {{-- TOOLBAR --}}
-        <div class="flex flex-col sm:flex-row items-center justify-between gap-2.5 bg-white dark:bg-slate-800 p-2.5 sm:p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 bg-white dark:bg-slate-800 p-2.5 sm:p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
             <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
                 <button wire:click="openCreateModal" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] sm:text-xs font-semibold shadow-sm transition-colors whitespace-nowrap">
                     <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">add_circle</span>
@@ -120,9 +120,11 @@
                     </span>
                     <input type="search" name="reseller_voucher_request_search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore wire:model.live.debounce.300ms="search" placeholder="Cari No. Request..." class="w-full pl-9 pr-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 </div>
-                <select wire:model.live="perPage" class="py-1.5 px-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300">
-                    <option value="10">10 / hal</option>
-                    <option value="25">25 / hal</option>
+                <select wire:model.live="perPage" aria-label="Jumlah data per halaman" class="shrink-0 py-1.5 pl-2.5 pr-8 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                    <option value="20">20 / hal</option>
+                    <option value="50">50 / hal</option>
+                    <option value="100">100 / hal</option>
+                    <option value="999999">Semua</option>
                 </select>
             </div>
         </div>

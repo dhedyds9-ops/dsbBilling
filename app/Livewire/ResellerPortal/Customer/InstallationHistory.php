@@ -18,6 +18,7 @@ class InstallationHistory extends AdminComponent
     public string $statusFilter = 'all'; // all, completed, pending
     public $selectedMonth;
     public $selectedYear;
+    public int $perPage = 20;
 
     public function mount()
     {
@@ -36,6 +37,21 @@ class InstallationHistory extends AdminComponent
     }
 
     public function updatingSearch()
+    {
+        $this->resetPage();
+    }
+
+    public function updatingPerPage()
+    {
+        $this->resetPage();
+    }
+
+    public function updatingSelectedMonth()
+    {
+        $this->resetPage();
+    }
+
+    public function updatingSelectedYear()
     {
         $this->resetPage();
     }
@@ -248,7 +264,7 @@ class InstallationHistory extends AdminComponent
             })->count();
 
         $page = $this->getPage();
-        $perPage = 10;
+        $perPage = $this->perPage > 0 ? $this->perPage : 20;
         $paginatedItems = new \Illuminate\Pagination\LengthAwarePaginator(
             $sortedItems->forPage($page, $perPage),
             $sortedItems->count(),

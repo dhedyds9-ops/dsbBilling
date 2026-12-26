@@ -1,4 +1,4 @@
-<div class="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto">
+<div class="p-3 sm:p-6 space-y-5 sm:space-y-6 max-w-7xl mx-auto min-w-0 max-w-full overflow-x-hidden">
     <!-- Header Banner -->
     <div class="rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden" style="background: linear-gradient(135deg, #064e3b 0%, #042f2e 50%, #0f172a 100%) !important; color: #ffffff !important;">
         <div class="absolute -right-8 -bottom-8 opacity-10 pointer-events-none" style="color: #ffffff;">

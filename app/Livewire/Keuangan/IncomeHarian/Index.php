@@ -81,7 +81,7 @@ class Index extends BaseEnterpriseList
             'reseller_id' => $defaultResellerId,
             'method' => '',
         ];
-        $this->perPage = 50;
+        $this->perPage = 20;
     }
 
     public function openFilterModal()
@@ -290,10 +290,12 @@ class Index extends BaseEnterpriseList
         $items = collect($data['rows']);
         $page = $this->page ?? 1;
         
+        $perPage = (int) $this->perPage > 0 ? (int) $this->perPage : 20;
+        
         $rows = new \Illuminate\Pagination\LengthAwarePaginator(
-            $items->forPage($page, $this->perPage),
+            $items->forPage($page, $perPage),
             $items->count(),
-            $this->perPage,
+            $perPage,
             $page,
             ['path' => \Illuminate\Support\Facades\Request::url(), 'query' => \Illuminate\Support\Facades\Request::query()]
         );

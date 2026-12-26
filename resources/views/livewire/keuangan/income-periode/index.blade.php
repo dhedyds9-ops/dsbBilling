@@ -1,5 +1,5 @@
 
-<div>
+<div class="min-w-0 max-w-full overflow-x-hidden">
     <div x-data="{ subtitle: 'Periode: {{ \Carbon\Carbon::parse($filters['start_date'] ?? now())->translatedFormat('d F Y') }} s/d {{ \Carbon\Carbon::parse($filters['end_date'] ?? now())->translatedFormat('d F Y') }}' }" x-effect="if(document.getElementById('dynamic-subtitle-periode')) document.getElementById('dynamic-subtitle-periode').innerHTML = subtitle"></div>
     <div class="mb-4">
         <h1 class="text-xl font-bold text-slate-800 dark:text-slate-100">Pemasukan Periode</h1>
@@ -18,11 +18,11 @@
         @endif
 
         {{-- KPI CARDS --}}
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div class="relative overflow-x-auto rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-sm bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/50 dark:to-slate-800">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-4">
+            <div class="relative overflow-hidden min-w-0 rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-sm bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/50 dark:to-slate-800">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-green-400 rounded-t-xl"></div>
                 <div class="p-4 flex items-center justify-between">
-                    <div>
+                    <div class="min-w-0 max-w-full overflow-x-hidden">
                         <h3 class="text-xs font-bold text-emerald-600 dark:text-emerald-500 uppercase tracking-widest mb-1">{{ $this->isReseller ? 'SETORAN KE PUSAT (MODAL)' : 'NETT SETELAH RESELLER' }}</h3>
                         <span class="text-xl md:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">Rp {{ number_format($summary['profit'] ?? 0, 0, ',', '.') }}</span>
                         <p class="text-[10px] text-slate-400 mt-0.5">{{ $this->isReseller ? 'Harga modal / setoran ke ISP dsBilling' : 'Bruto dikurangi komisi reseller' }}</p>
@@ -33,10 +33,10 @@
                 </div>
             </div>
 
-            <div class="relative overflow-x-auto rounded-xl border border-orange-200 dark:border-orange-800/60 shadow-sm bg-gradient-to-br from-orange-50 to-white dark:from-orange-950/50 dark:to-slate-800">
+            <div class="relative overflow-hidden min-w-0 rounded-xl border border-orange-200 dark:border-orange-800/60 shadow-sm bg-gradient-to-br from-orange-50 to-white dark:from-orange-950/50 dark:to-slate-800">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-orange-500 to-amber-400 rounded-t-xl"></div>
                 <div class="p-4 flex items-center justify-between">
-                    <div>
+                    <div class="min-w-0 max-w-full overflow-x-hidden">
                         <h3 class="text-xs font-bold text-orange-600 dark:text-orange-500 uppercase tracking-widest mb-1">{{ $this->isReseller ? 'KOMISI / PENDAPATAN ANDA' : 'KOMISI RESELLER' }}</h3>
                         <span class="text-xl md:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">Rp {{ number_format($summary['fee_seller'] ?? 0, 0, ',', '.') }}</span>
                         <p class="text-[10px] text-slate-400 mt-0.5">{{ $this->isReseller ? 'Margin keuntungan bersih reseller' : 'Margin harga jual - harga reseller' }}</p>
@@ -47,10 +47,10 @@
                 </div>
             </div>
 
-            <div class="relative overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm bg-gradient-to-br from-slate-50 to-white dark:from-slate-800 dark:to-slate-900">
+            <div class="relative overflow-hidden min-w-0 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm bg-gradient-to-br from-slate-50 to-white dark:from-slate-800 dark:to-slate-900">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-slate-500 to-gray-400 rounded-t-xl"></div>
                 <div class="p-4 flex items-center justify-between">
-                    <div>
+                    <div class="min-w-0 max-w-full overflow-x-hidden">
                         <h3 class="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-widest mb-1">TOTAL BRUTO TERBAYAR</h3>
                         <span class="text-xl md:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">Rp {{ number_format($summary['total_ppn'] ?? 0, 0, ',', '.') }}</span>
                         <p class="text-[10px] text-slate-400 mt-0.5">Total pembayaran yang diterima</p>
@@ -117,7 +117,13 @@
                     @endif
                 </div>
                 
-                <div class="flex items-center gap-2 w-full lg:w-auto justify-end">
+                <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end">
+                    <select wire:model.live="perPage" aria-label="Jumlah data per halaman" class="flex-1 sm:flex-none bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 pl-3 pr-8 py-2 cursor-pointer">
+                        <option value="20">20 / hal</option>
+                        <option value="50">50 / hal</option>
+                        <option value="100">100 / hal</option>
+                        <option value="999999">Semua</option>
+                    </select>
                     <button wire:click="exportExcel" wire:loading.attr="disabled" type="button" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 dark:text-emerald-400 rounded-lg text-sm font-medium hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors whitespace-nowrap disabled:opacity-50">
                         <span wire:loading.remove wire:target="exportExcel" class="material-symbols-outlined notranslate text-[18px]">table_view</span>
                         <svg wire:loading wire:target="exportExcel" class="animate-spin h-4 w-4 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24">

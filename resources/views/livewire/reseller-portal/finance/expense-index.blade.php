@@ -1,15 +1,15 @@
 <div class="p-0 sm:p-4 bg-slate-50 dark:bg-slate-900/30 min-w-0 max-w-full overflow-x-hidden" x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }">
 
     <!-- Page Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-        <div>
-            <h1 class="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <span class="material-symbols-outlined notranslate text-primary-600" translate="no">receipt_long</span>
-                Pengeluaran Reseller
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 mb-4 sm:mb-6">
+        <div class="min-w-0">
+            <h1 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <span class="material-symbols-outlined notranslate text-primary-600 shrink-0" translate="no">receipt_long</span>
+                <span class="truncate">Pengeluaran Reseller</span>
             </h1>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Kelola dan catat semua biaya operasional, perlengkapan jaringan, dan pengeluaran harian Anda.</p>
         </div>
-        <button wire:click="openCreateModal" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold shadow-sm hover:shadow-md transition-all">
+        <button wire:click="openCreateModal" type="button" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold shadow-sm hover:shadow-md transition-all whitespace-nowrap shrink-0">
             <span class="material-symbols-outlined notranslate text-lg" translate="no">add_circle</span>
             Tambah Pengeluaran
         </button>
@@ -29,69 +29,69 @@
     @endif
 
     <!-- Stat Summary Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 mb-4 sm:mb-6">
         <!-- Bulan Ini -->
-        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 p-5">
-            <div class="flex items-start justify-between">
-                <div>
-                    <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Pengeluaran Bulan Ini</p>
-                    <p class="text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-2">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 p-3 sm:p-5 min-w-0">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <p class="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Bulan Ini</p>
+                    <p class="text-base sm:text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-1 sm:mt-2 truncate">
                         Rp {{ number_format($monthTotal, 0, ',', '.') }}
                     </p>
-                    <p class="text-xs text-slate-400 dark:text-slate-500 mt-1">{{ now()->translatedFormat('F Y') }}</p>
+                    <p class="text-[10px] sm:text-xs text-slate-400 dark:text-slate-500 mt-0.5 sm:mt-1 truncate">{{ now()->translatedFormat('F Y') }}</p>
                 </div>
-                <div class="p-3 rounded-xl bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400">
-                    <span class="material-symbols-outlined notranslate text-2xl" translate="no">trending_down</span>
+                <div class="p-2 sm:p-3 rounded-xl bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 shrink-0">
+                    <span class="material-symbols-outlined notranslate text-lg sm:text-2xl" translate="no">trending_down</span>
                 </div>
             </div>
         </div>
 
         <!-- Hari Ini -->
-        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 p-5">
-            <div class="flex items-start justify-between">
-                <div>
-                    <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Pengeluaran Hari Ini</p>
-                    <p class="text-2xl font-extrabold text-amber-600 dark:text-amber-400 mt-2">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 p-3 sm:p-5 min-w-0">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <p class="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Hari Ini</p>
+                    <p class="text-base sm:text-2xl font-extrabold text-amber-600 dark:text-amber-400 mt-1 sm:mt-2 truncate">
                         Rp {{ number_format($todayTotal, 0, ',', '.') }}
                     </p>
-                    <p class="text-xs text-slate-400 dark:text-slate-500 mt-1">{{ today()->format('d M Y') }}</p>
+                    <p class="text-[10px] sm:text-xs text-slate-400 dark:text-slate-500 mt-0.5 sm:mt-1 truncate">{{ today()->format('d M Y') }}</p>
                 </div>
-                <div class="p-3 rounded-xl bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400">
-                    <span class="material-symbols-outlined notranslate text-2xl" translate="no">calendar_today</span>
+                <div class="p-2 sm:p-3 rounded-xl bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 shrink-0">
+                    <span class="material-symbols-outlined notranslate text-lg sm:text-2xl" translate="no">calendar_today</span>
                 </div>
             </div>
         </div>
 
         <!-- Total Transaksi -->
-        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 p-5">
-            <div class="flex items-start justify-between">
-                <div>
-                    <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Catatan</p>
-                    <p class="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 p-3 sm:p-5 min-w-0">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <p class="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Total Catatan</p>
+                    <p class="text-base sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-1 sm:mt-2 truncate">
                         {{ number_format($totalTransactions, 0, ',', '.') }}
-                        <span class="text-sm font-medium text-slate-400">item</span>
+                        <span class="text-xs sm:text-sm font-medium text-slate-400">item</span>
                     </p>
-                    <p class="text-xs text-slate-400 dark:text-slate-500 mt-1">Sepanjang waktu</p>
+                    <p class="text-[10px] sm:text-xs text-slate-400 dark:text-slate-500 mt-0.5 sm:mt-1 truncate">Sepanjang waktu</p>
                 </div>
-                <div class="p-3 rounded-xl bg-sky-100 dark:bg-sky-900/30 text-sky-600 dark:text-sky-400">
-                    <span class="material-symbols-outlined notranslate text-2xl" translate="no">receipt_long</span>
+                <div class="p-2 sm:p-3 rounded-xl bg-sky-100 dark:bg-sky-900/30 text-sky-600 dark:text-sky-400 shrink-0">
+                    <span class="material-symbols-outlined notranslate text-lg sm:text-2xl" translate="no">receipt_long</span>
                 </div>
             </div>
         </div>
 
         <!-- Pending Approval -->
-        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 p-5">
-            <div class="flex items-start justify-between">
-                <div>
-                    <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Menunggu Approval</p>
-                    <p class="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-2">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 p-3 sm:p-5 min-w-0">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <p class="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Menunggu Approval</p>
+                    <p class="text-base sm:text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-1 sm:mt-2 truncate">
                         {{ number_format($pendingApproval, 0, ',', '.') }}
-                        <span class="text-sm font-medium text-slate-400">item</span>
+                        <span class="text-xs sm:text-sm font-medium text-slate-400">item</span>
                     </p>
-                    <p class="text-xs text-slate-400 dark:text-slate-500 mt-1">Perlu konfirmasi</p>
+                    <p class="text-[10px] sm:text-xs text-slate-400 dark:text-slate-500 mt-0.5 sm:mt-1 truncate">Perlu konfirmasi</p>
                 </div>
-                <div class="p-3 rounded-xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
-                    <span class="material-symbols-outlined notranslate text-2xl" translate="no">pending</span>
+                <div class="p-2 sm:p-3 rounded-xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 shrink-0">
+                    <span class="material-symbols-outlined notranslate text-lg sm:text-2xl" translate="no">pending</span>
                 </div>
             </div>
         </div>
@@ -132,6 +132,14 @@
                     <span class="text-slate-400 text-xs">-</span>
                     <input wire:model.live="endDate" type="date" class="w-1/2 sm:w-auto px-2 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-primary-500 focus:outline-none" title="Sampai Tanggal">
                 </div>
+
+                <!-- Per Page -->
+                <select wire:model.live="perPage" aria-label="Jumlah data per halaman" class="col-span-2 sm:col-auto w-full sm:w-auto pl-3 pr-8 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-primary-500 focus:outline-none cursor-pointer">
+                    <option value="20">20 / hal</option>
+                    <option value="50">50 / hal</option>
+                    <option value="100">100 / hal</option>
+                    <option value="999999">Semua</option>
+                </select>
             </div>
         </div>
     </div>

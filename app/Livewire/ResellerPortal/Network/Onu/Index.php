@@ -31,7 +31,7 @@ class Index extends AdminComponent
     public string $ponFilter = '';
 
     #[Url]
-    public int $perPage = 25;
+    public int $perPage = 20;
 
     public string $sortField = 'serial_number';
     public string $sortDirection = 'asc';

@@ -54,7 +54,7 @@ class Index extends BaseBillingComponent
             'tahun' => $reqFilters['tahun'] ?? '',
             'bulan' => $reqFilters['bulan'] ?? ''
         ];
-        $this->perPage = 10;
+        $this->perPage = 20;
 
         if ($this->isReseller) {
             $this->activeModule = 'reseller-portal';
@@ -418,7 +418,7 @@ class Index extends BaseBillingComponent
         if ($value) {
             $this->selected = $this->buildScopedQuery()
                 ->orderBy($this->sortField, $this->sortDirection)
-                ->limit(max(500, (int) $this->perPage * 10))
+                ->limit(min(5000, max(500, (int) $this->perPage * 10)))
                 ->pluck('id')
                 ->map(fn($id) => (string) $id)
                 ->toArray();

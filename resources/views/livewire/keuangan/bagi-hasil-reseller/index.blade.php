@@ -6,7 +6,7 @@
     $isSelfOnly = $this->portalVisibility === 'self_only';
 @endphp
 
-<div class="space-y-4 pb-10">
+<div class="space-y-4 pb-10 min-w-0 max-w-full overflow-x-hidden">
     @section('page_title')
         <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-600 dark:text-emerald-400">

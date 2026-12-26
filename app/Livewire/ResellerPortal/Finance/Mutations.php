@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Auth;
 class Mutations extends AdminComponent
 {
     public $search = '';
-    public $perPage = 10;
+    public int $perPage = 20;
     public $type = '';
     public $dateRange = '';
 
@@ -24,6 +24,21 @@ class Mutations extends AdminComponent
             ['label' => 'Data Keuangan', 'url' => '#'],
             ['label' => 'Mutasi Saldo', 'url' => route('reseller-portal.finance.mutations')],
         ];
+    }
+
+    public function updatingSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingType(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingPerPage(): void
+    {
+        $this->resetPage();
     }
 
     public function render()

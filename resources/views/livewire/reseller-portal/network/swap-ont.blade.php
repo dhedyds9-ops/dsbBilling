@@ -1,4 +1,4 @@
-<div class="space-y-6 pb-12">
+<div class="space-y-4 sm:space-y-6 pb-12 min-w-0 max-w-full overflow-x-hidden">
     {{-- Alerts --}}
     @if(session('success'))
         <div class="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 rounded-xl text-sm font-semibold flex items-center gap-3 shadow-sm animate-fadeIn">
@@ -16,7 +16,7 @@
 
     {{-- Header Card --}}
     <div style="background: linear-gradient(135deg, #0d9488 0%, #0e7490 50%, #4338ca 100%); color: #ffffff;"
-         class="rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
+         class="rounded-2xl p-4 sm:p-6 text-white shadow-lg relative overflow-hidden">
         <div class="absolute -right-4 -bottom-6 opacity-10 pointer-events-none">
             <span class="material-symbols-outlined text-9xl">sync_alt</span>
         </div>

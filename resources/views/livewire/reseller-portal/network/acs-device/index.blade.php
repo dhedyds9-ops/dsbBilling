@@ -85,6 +85,7 @@
                     <option value="50">50 / hal</option>
                     <option value="100">100 / hal</option>
                     <option value="500">500 / hal</option>
+                    <option value="999999">Semua</option>
                 </select>
                 @if($search !== '' || $status !== '')
                     <button type="button" wire:click="resetFilters"
