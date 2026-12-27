@@ -416,7 +416,7 @@ class Edit extends AdminComponent
             $targetId = $serviceType === 'pppoe' ? ($pppoe->id ?? null) : ($hotspot->id ?? null);
 
             if ($targetId) {
-                dispatch(static function () use ($serviceType, $targetId, $isSuspend, $userId): void {
+                app()->terminating(function () use ($serviceType, $targetId, $isSuspend, $userId): void {
                     try {
                         if ($serviceType === 'pppoe') {
                             $svc = app(\App\Services\ISP\PPPoEService::class);
@@ -436,7 +436,7 @@ class Edit extends AdminComponent
                             'suspend' => $isSuspend,
                         ]);
                     }
-                })->afterResponse();
+                });
             }
         }
 
