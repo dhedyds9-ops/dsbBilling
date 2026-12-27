@@ -221,6 +221,25 @@ class Edit extends AdminComponent
             return;
         }
 
+        // Validasi unik username layanan (termasuk data soft-deleted) sebelum update DB
+        $cs = $customer->customerServices()->first();
+        $trimmedUsername = trim((string) $this->username);
+        if ($trimmedUsername !== '') {
+            $duplicateCs = CustomerService::withoutGlobalScopes()
+                ->withTrashed()
+                ->where('username', $trimmedUsername)
+                ->when($cs, fn ($q) => $q->where('id', '!=', $cs->id))
+                ->first();
+
+            if ($duplicateCs) {
+                $statusSuffix = $duplicateCs->trashed() ? ' (data arsip/terhapus)' : '';
+                $dupMsg = "Username '{$trimmedUsername}' sudah digunakan oleh layanan pelanggan lain{$statusSuffix}. Silakan gunakan username lain.";
+                $this->addError('username', $dupMsg);
+                session()->flash('error', $dupMsg);
+                return;
+            }
+        }
+
         // 1. Update Customer Profile
         $customer->update([
             'name'      => $this->name,
@@ -258,7 +277,6 @@ class Edit extends AdminComponent
         }
 
         // 3. Update / Create CustomerService
-        $cs = $customer->customerServices()->first();
         $isSuspend = in_array($this->status, ['suspended', 'suspend']);
         $actualStatus = $isSuspend ? 'suspended' : ($this->status === 'inactive' ? 'inactive' : 'active');
         $suspendedAt = $isSuspend ? ($this->suspended_at ? \Carbon\Carbon::parse($this->suspended_at) : now()) : null;
@@ -269,8 +287,8 @@ class Edit extends AdminComponent
             'status'             => $actualStatus,
             'suspended_at'       => $suspendedAt,
         ];
-        if (!empty($this->username)) {
-            $serviceData['username'] = $this->username;
+        if ($trimmedUsername !== '') {
+            $serviceData['username'] = $trimmedUsername;
         }
         if (!empty($this->password)) {
             $serviceData['password'] = $this->password;
