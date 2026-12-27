@@ -6,7 +6,8 @@
 <div class="space-y-4 pb-10 min-w-0 max-w-full overflow-x-hidden"
      x-data="{ quickModalOpen: false, activeItem: {}, closeQuickModal() { this.quickModalOpen = false; this.activeItem = {}; } }"
      @open-wa-url.window="if ($event.detail?.url) window.open($event.detail.url, '_blank')"
-     @portal-password-updated.window="if (activeItem && Number(activeItem.id) === Number($event.detail?.id)) { activeItem.portal_password = $event.detail.portal_password ?? activeItem.portal_password; activeItem.portal_username = $event.detail.portal_username ?? activeItem.portal_username; }">
+     @portal-password-updated.window="if (activeItem && Number(activeItem.id) === Number($event.detail?.id)) { activeItem.portal_password = $event.detail.portal_password ?? activeItem.portal_password; activeItem.portal_username = $event.detail.portal_username ?? activeItem.portal_username; }"
+     @service-credentials-updated.window="if (activeItem && Number(activeItem.id) === Number($event.detail?.id)) { activeItem.service_username = $event.detail.service_username ?? activeItem.service_username; activeItem.service_password = $event.detail.service_password ?? activeItem.service_password; activeItem.subtitle = (activeItem.service_username || '-') + ' • ' + (activeItem.paket || 'Tanpa Paket'); }">
     {{-- SESSION FLASH --}}
     @if(session('success'))
         <div class="flex items-center gap-2.5 px-3.5 py-2.5 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 rounded-xl text-emerald-700 dark:text-emerald-400 text-xs sm:text-sm font-medium">
@@ -243,6 +244,9 @@
                                 'status_label' => $quickStatusLabel,
                                 'is_active' => $user->status === 'active',
                                 'paket' => $user->serviceProfile->name ?? '-',
+                                'service_type' => 'hotspot',
+                                'service_username' => (string) ($user->username ?? ''),
+                                'service_password' => (string) ($user->password ?? ''),
                                 'ip_address' => $ipValue,
                                 'owner' => $ownerNamePayload,
                                 'whatsapp' => $cust?->phone ?? ($user->customer->phone ?? '-'),
@@ -429,6 +433,7 @@
                 </div>
             </div>
 
+            @include('livewire.isp.partials.quick-modal-service-credentials')
             @include('livewire.isp.partials.quick-modal-portal-actions')
         </div>
 

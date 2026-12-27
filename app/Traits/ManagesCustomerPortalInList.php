@@ -295,4 +295,118 @@ trait ManagesCustomerPortalInList
         $this->dispatch('toast', type: 'success', message: "Password disimpan ({$synced['plain_password']}). Membuka WhatsApp...");
         $this->dispatch('open-wa-url', url: $url);
     }
+
+    public function saveQuickServiceCredentials(int $id, ?string $newUsername = null, ?string $newPassword = null): void
+    {
+        $ctx = $this->resolvePortalModalContext($id);
+        $networkUser = $ctx['networkUser'];
+        $cs = $ctx['cs'];
+        $serviceType = $ctx['serviceType'] === 'hotspot' ? 'hotspot' : 'pppoe';
+        $label = $serviceType === 'hotspot' ? 'Hotspot' : 'PPPoE';
+
+        if (!$networkUser && !$cs) {
+            $this->dispatch('toast', type: 'error', message: "Akun layanan {$label} tidak ditemukan untuk pelanggan ini.");
+            return;
+        }
+
+        $username = trim((string) ($newUsername ?? ''));
+        $password = trim((string) ($newPassword ?? ''));
+
+        if ($username === '') {
+            $this->dispatch('toast', type: 'error', message: "Username {$label} tidak boleh kosong.");
+            return;
+        }
+        if (strlen($username) > 100) {
+            $this->dispatch('toast', type: 'error', message: "Username {$label} maksimal 100 karakter.");
+            return;
+        }
+        if (strlen($password) > 100) {
+            $this->dispatch('toast', type: 'error', message: "Password {$label} maksimal 100 karakter.");
+            return;
+        }
+
+        // Validasi unik di customer_services (termasuk soft-deleted) untuk mencegah error 500
+        $dupCs = \App\Models\Customer\CustomerService::withoutGlobalScopes()
+            ->withTrashed()
+            ->where('username', $username)
+            ->when($cs, fn ($q) => $q->where('id', '!=', $cs->id))
+            ->first();
+
+        if ($dupCs) {
+            $suffix = $dupCs->trashed() ? ' (data arsip/terhapus)' : '';
+            $this->dispatch('toast', type: 'error', message: "Username '{$username}' sudah dipakai layanan lain{$suffix}.");
+            return;
+        }
+
+        // Validasi unik di tabel pppoe_users / hotspot_users
+        if ($networkUser) {
+            $modelClass = $serviceType === 'hotspot' ? HotspotUser::class : PPPoEUser::class;
+            $dupNet = $modelClass::withoutGlobalScopes()
+                ->withTrashed()
+                ->where('username', $username)
+                ->where('id', '!=', $networkUser->id)
+                ->first();
+
+            if ($dupNet) {
+                $suffix = $dupNet->trashed() ? ' (data arsip/terhapus)' : '';
+                $this->dispatch('toast', type: 'error', message: "Username '{$username}' sudah dipakai akun {$label} lain{$suffix}.");
+                return;
+            }
+        }
+
+        $oldUsername = (string) ($networkUser?->username ?? $cs?->username ?? '');
+        $oldPassword = (string) ($networkUser?->password ?? $cs?->password ?? '');
+        $finalPassword = $password !== '' ? $password : $oldPassword;
+
+        $changed = ($username !== $oldUsername) || ($finalPassword !== $oldPassword);
+
+        if (!$changed) {
+            $this->dispatch('toast', type: 'info', message: "Tidak ada perubahan pada akun {$label}.");
+            return;
+        }
+
+        if ($cs) {
+            $csUpdates = ['username' => $username];
+            if ($password !== '') {
+                $csUpdates['password'] = $finalPassword;
+            }
+            $cs->update($csUpdates);
+        }
+
+        if ($networkUser) {
+            $netUpdates = ['username' => $username];
+            if ($password !== '') {
+                $netUpdates['password'] = $finalPassword;
+            }
+            $networkUser->update($netUpdates);
+
+            $userId = Auth::id() ?? 1;
+            $targetId = (int) $networkUser->id;
+            $isSuspended = in_array(strtolower((string) $networkUser->status), ['suspended', 'suspend'], true);
+
+            app()->terminating(static function () use ($serviceType, $targetId, $isSuspended, $userId): void {
+                try {
+                    if ($serviceType === 'hotspot') {
+                        $svc = app(\App\Services\ISP\HotspotService::class);
+                        $isSuspended
+                            ? $svc->suspendHotspotUser($targetId, $userId)
+                            : $svc->activateHotspotUser($targetId, $userId);
+                    } else {
+                        $svc = app(\App\Services\ISP\PPPoEService::class);
+                        $isSuspended
+                            ? $svc->suspendPPPoEUser($targetId, $userId)
+                            : $svc->reactivatePPPoEUser($targetId, $userId);
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('[ManagesCustomerPortalInList] Deferred MikroTik sync failed: ' . $e->getMessage(), [
+                        'service_type' => $serviceType,
+                        'target_id' => $targetId,
+                    ]);
+                }
+            });
+        }
+
+        $this->dispatch('service-credentials-updated', id: $id, service_username: $username, service_password: $finalPassword);
+        $this->dispatch('toast', type: 'success', message: "Username & password {$label} berhasil diperbarui ({$username})!");
+    }
 }
