@@ -333,4 +333,67 @@ class RouterProvisioningScriptTest extends TestCase
             'nas_name' => 'CallbackRouter',
         ]);
     }
+
+    public function test_generator_supports_l2tp_failover_same_or_separate_vps_with_anti_flapping_scheduler(): void
+    {
+        config(['app.url' => 'https://winets.dsbill.web.id']);
+        config(['radius.secret' => 'RadiusSecretProd123!']);
+
+        $router = $this->createRouter([
+            'name' => 'RouterFailover',
+            'ip_address' => '10.200.0.20',
+            'vpn_ip' => '10.200.0.20',
+            'vpn_username' => 'rtr-failover',
+            'vpn_password' => 'VpnPass123!',
+            'routeros_version' => 'v7',
+        ]);
+
+        $generator = app(RouterProvisioningScriptGenerator::class);
+
+        // 1. Same VPS (fallback_vpn_host omitted)
+        $sameVps = $generator->generateScript($router, 'ether1', [
+            'version' => 'v7',
+            'connection_mode' => 'vpn',
+            'vpn_protocol' => 'openvpn',
+            'vpn_ip' => '10.200.0.20',
+            'host' => '191.222.35.120',
+            'enable_vpn_failover' => true,
+        ]);
+
+        $this->assertStringContainsString('/interface ovpn-client add name="dsb-vpn-tunnel" connect-to="191.222.35.120"', $sameVps);
+        $this->assertStringContainsString('/interface l2tp-client add name="dsb-vpn-backup" connect-to="191.222.35.120" user="rtr-failover" password="VpnPass123!" allow=mschap2 disabled=yes', $sameVps);
+        $this->assertStringNotContainsString('use-ipsec=yes', $sameVps);
+        $this->assertStringContainsString('/system scheduler add name="dsb-vpn-failover" interval=30s policy=read,write,test', $sameVps);
+        $this->assertStringContainsString('src-address=10.200.0.20', $sameVps);
+        $this->assertStringContainsString('dsbVpnFailCount >= 3', $sameVps);
+
+        // 2. Separate backup VPS + IPsec secret
+        $separateVps = $generator->generateScript($router, 'ether1', [
+            'version' => 'v7',
+            'connection_mode' => 'vpn',
+            'vpn_protocol' => 'openvpn',
+            'vpn_ip' => '10.200.0.20',
+            'host' => '191.222.35.120',
+            'enable_vpn_failover' => true,
+            'fallback_vpn_host' => 'vpn2.dsbill.web.id',
+            'fallback_vpn_ipsec_secret' => 'Ipsec$Key"1',
+        ]);
+
+        $this->assertStringContainsString('/interface l2tp-client add name="dsb-vpn-backup" connect-to="vpn2.dsbill.web.id" user="rtr-failover" password="VpnPass123!" use-ipsec=yes ipsec-secret="Ipsec\\$Key\\"1" allow=mschap2 disabled=yes', $separateVps);
+
+        // 3. One-liner includes failover params
+        $oneLiner = RouterProvisioningScriptGenerator::buildOneLineFetchCommand(
+            'https://winets.dsbill.web.id/api/v1/provision/router',
+            'tok123',
+            'ether1',
+            [
+                'connection_mode' => 'vpn',
+                'vpn_protocol' => 'openvpn',
+                'enable_vpn_failover' => true,
+                'fallback_vpn_host' => 'vpn2.dsbill.web.id',
+            ]
+        );
+        $this->assertStringContainsString('vpn_failover=1', $oneLiner);
+        $this->assertStringContainsString('fallback_host=vpn2.dsbill.web.id', $oneLiner);
+    }
 }

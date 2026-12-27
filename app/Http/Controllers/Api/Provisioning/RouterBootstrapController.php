@@ -24,6 +24,9 @@ class RouterBootstrapController extends Controller
             'vpn_protocol' => $request->input('vpn_protocol') ?: $request->query('vpn_protocol'),
             'host' => $request->input('host') ?: $request->query('host'),
             'vpn_ip' => $request->input('vpn_ip') ?: $request->query('vpn_ip'),
+            'enable_vpn_failover' => filter_var($request->input('vpn_failover') ?: $request->query('vpn_failover'), FILTER_VALIDATE_BOOLEAN) ?: null,
+            'fallback_vpn_host' => $request->input('fallback_host') ?: $request->query('fallback_host'),
+            'fallback_vpn_ipsec_secret' => $request->input('fallback_ipsec') ?: $request->query('fallback_ipsec'),
         ], static fn ($v) => $v !== null && $v !== '');
 
         if (!$token) {

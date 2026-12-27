@@ -70,6 +70,15 @@ class RouterProvisioningScriptGenerator
         if (!empty($options['vpn_ip'])) {
             $query['vpn_ip'] = trim((string) $options['vpn_ip']);
         }
+        if (!empty($options['enable_vpn_failover'])) {
+            $query['vpn_failover'] = '1';
+            if (!empty($options['fallback_vpn_host'])) {
+                $query['fallback_host'] = trim((string) $options['fallback_vpn_host']);
+            }
+            if (!empty($options['fallback_vpn_ipsec_secret'])) {
+                $query['fallback_ipsec'] = trim((string) $options['fallback_vpn_ipsec_secret']);
+            }
+        }
 
         $separator = str_contains($cleanUrl, '?') ? '&' : '?';
         $fullUrl = $cleanUrl . $separator . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
@@ -232,6 +241,54 @@ class RouterProvisioningScriptGenerator
             $vpnSrcAddr = (string) $router->ip_address;
         }
         $radiusSrcSegment = ($isVpn && filter_var($vpnSrcAddr, FILTER_VALIDATE_IP)) ? " src-address={$vpnSrcAddr}" : '';
+
+        if ($isVpn && !empty($options['enable_vpn_failover'])) {
+            $backupHost = trim((string) ($options['fallback_vpn_host'] ?? ''));
+            $backupEndpoint = $backupHost !== '' ? $backupHost : $vpnServerEndpoint;
+            $safeBackupEndpoint = self::escapeRouterOsString($backupEndpoint);
+            $ipsecSecret = trim((string) ($options['fallback_vpn_ipsec_secret'] ?? ''));
+            $ipsecSegment = '';
+            if ($ipsecSecret !== '') {
+                $safeIpsec = self::escapeRouterOsString($ipsecSecret);
+                $ipsecSegment = " use-ipsec=yes ipsec-secret=\"{$safeIpsec}\"";
+            }
+
+            $lines[] = "# 0.1 Backup VPN Client (L2TP) & Scheduler Failover Anti-Flapping";
+            $lines[] = ":do { /interface l2tp-client remove [find name=\"dsb-vpn-backup\"] } on-error={}";
+            $lines[] = ":do { /system scheduler remove [find name=\"dsb-vpn-failover\"] } on-error={}";
+            $lines[] = ":do { /interface l2tp-client add name=\"dsb-vpn-backup\" connect-to=\"{$safeBackupEndpoint}\" user=\"{$safeVpnUser}\" password=\"{$safeVpnPass}\"{$ipsecSegment} allow=mschap2 disabled=yes comment=\"managed-by=dsbilling: L2TP Backup Tunnel\" } on-error={ :put \"L2TP backup tunnel gagal dibuat.\" }";
+
+            $pingSrc = filter_var($vpnSrcAddr, FILTER_VALIDATE_IP) ? " src-address={$vpnSrcAddr}" : '';
+            $failoverScript = implode("\r\n", [
+                ':global dsbVpnFailCount',
+                ':if ([:typeof $dsbVpnFailCount] = "nothing") do={ :set dsbVpnFailCount 0 }',
+                ':local targetIP "10.200.0.1"',
+                ':local primaryName "dsb-vpn-tunnel"',
+                ':local backupName "dsb-vpn-backup"',
+                ":local ok [/ping \$targetIP count=3{$pingSrc}]",
+                ':if ($ok > 0) do={',
+                '    :set dsbVpnFailCount 0',
+                '} else={',
+                '    :set dsbVpnFailCount ($dsbVpnFailCount + 1)',
+                '    :if ($dsbVpnFailCount >= 3) do={',
+                '        :set dsbVpnFailCount 0',
+                '        :local primaryDisabled [/interface get [find name=$primaryName] disabled]',
+                '        :if ($primaryDisabled = false) do={',
+                '            /interface set [find name=$primaryName] disabled=yes',
+                '            /interface set [find name=$backupName] disabled=no',
+                '            :log warning "dsBilling VPN Failover: primary down, aktifkan L2TP backup"',
+                '        } else={',
+                '            /interface set [find name=$backupName] disabled=yes',
+                '            /interface set [find name=$primaryName] disabled=no',
+                '            :log warning "dsBilling VPN Failover: L2TP backup down, kembali ke primary"',
+                '        }',
+                '    }',
+                '}',
+            ]);
+            $escapedFailoverScript = self::escapeRouterOsString($failoverScript);
+            $lines[] = ":do { /system scheduler add name=\"dsb-vpn-failover\" interval=30s policy=read,write,test on-event=\"{$escapedFailoverScript}\" comment=\"managed-by=dsbilling: VPN Failover\" } on-error={ :put \"Scheduler failover VPN gagal dibuat.\" }";
+            $lines[] = "";
+        }
 
         $lines[] = "# 2. RADIUS Client, CoA, & PPP/Hotspot AAA";
         $lines[] = ":do { /radius add address={$radiusHost}{$radiusSrcSegment} secret=\"{$safeRadiusSecret}\" service=ppp,hotspot,login authentication-port=1812 accounting-port=1813 timeout=3000ms comment=\"managed-by=dsbilling\" } on-error={ :do { /radius set [find comment~\"managed-by=dsbilling\"] address={$radiusHost}{$radiusSrcSegment} secret=\"{$safeRadiusSecret}\" service=ppp,hotspot,login authentication-port=1812 accounting-port=1813 timeout=3000ms } on-error={} }";

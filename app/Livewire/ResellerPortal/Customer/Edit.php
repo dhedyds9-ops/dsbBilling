@@ -47,6 +47,7 @@ class Edit extends AdminComponent
     // Akun Portal Pelanggan
     public $portal_username = '';
     public $portal_password = '';
+    public string $initialPortalPassword = '';
     public bool $send_whatsapp_on_save = false;
 
     public function mount($id = null)
@@ -106,6 +107,7 @@ class Edit extends AdminComponent
         $portalUser = $customer->user_id ? \App\Models\User::find($customer->user_id) : null;
         $this->portal_username = $portalUser?->username ?: ($customer->code ?: $this->username);
         $this->portal_password = \App\Services\CustomerPortal\CustomerCredentialService::getPlainPortalPassword($portalUser, $customer, $cs) ?? '';
+        $this->initialPortalPassword = (string) $this->portal_password;
 
         $this->breadcrumbs = [
             ['label' => 'Reseller Portal', 'url' => route('reseller-portal.dashboard')],
@@ -235,9 +237,11 @@ class Edit extends AdminComponent
         $actualOnuId = null;
         if (!empty(trim((string)$this->onu_id))) {
             $cleanSn = strtoupper(trim($this->onu_id));
-            $onu = Onu::where('serial_number', $cleanSn)
-                ->orWhere('id', $cleanSn)
-                ->first();
+            $onuQuery = Onu::where('serial_number', $cleanSn);
+            if (ctype_digit($cleanSn)) {
+                $onuQuery->orWhere('id', (int) $cleanSn);
+            }
+            $onu = $onuQuery->first();
 
             if (!$onu) {
                 $onu = Onu::create([
@@ -404,31 +408,49 @@ class Edit extends AdminComponent
             }
         }
 
-        // 5. Sinkronisasi Hardware MikroTik HANYA jika ada perubahan kredensial/paket/router/IP/MAC/status
+        // 5. Sinkronisasi Hardware MikroTik di background (afterResponse) HANYA jika ada perubahan kredensial/paket/router/IP/MAC/status
+        //    Agar response simpan/redirect tidak tertahan koneksi API MikroTik yang lambat atau timeout.
         if ($needsHardwareSync) {
             $userId = auth()->id() ?? 1;
-            if ($isSuspend) {
-                if ($this->service_type === 'pppoe' && isset($pppoe)) {
-                    try { app(\App\Services\ISP\PPPoEService::class)->suspendPPPoEUser($pppoe->id, $userId); } catch (\Throwable) {}
-                } elseif ($this->service_type === 'hotspot' && isset($hotspot)) {
-                    try { app(\App\Services\ISP\HotspotService::class)->suspendHotspotUser($hotspot->id, $userId); } catch (\Throwable) {}
-                }
-            } else {
-                if ($this->service_type === 'pppoe' && isset($pppoe)) {
-                    try { app(\App\Services\ISP\PPPoEService::class)->reactivatePPPoEUser($pppoe->id, $userId); } catch (\Throwable) {}
-                } elseif ($this->service_type === 'hotspot' && isset($hotspot)) {
-                    try { app(\App\Services\ISP\HotspotService::class)->activateHotspotUser($hotspot->id, $userId); } catch (\Throwable) {}
-                }
+            $serviceType = $this->service_type;
+            $targetId = $serviceType === 'pppoe' ? ($pppoe->id ?? null) : ($hotspot->id ?? null);
+
+            if ($targetId) {
+                dispatch(static function () use ($serviceType, $targetId, $isSuspend, $userId): void {
+                    try {
+                        if ($serviceType === 'pppoe') {
+                            $svc = app(\App\Services\ISP\PPPoEService::class);
+                            $isSuspend
+                                ? $svc->suspendPPPoEUser($targetId, $userId)
+                                : $svc->reactivatePPPoEUser($targetId, $userId);
+                        } else {
+                            $svc = app(\App\Services\ISP\HotspotService::class);
+                            $isSuspend
+                                ? $svc->suspendHotspotUser($targetId, $userId)
+                                : $svc->activateHotspotUser($targetId, $userId);
+                        }
+                    } catch (\Throwable $e) {
+                        \Illuminate\Support\Facades\Log::warning('[ResellerPortal\Customer\Edit] Deferred hardware sync failed: ' . $e->getMessage(), [
+                            'service_type' => $serviceType,
+                            'target_id' => $targetId,
+                            'suspend' => $isSuspend,
+                        ]);
+                    }
+                })->afterResponse();
             }
         }
 
-        // 6. Sinkronkan Akun Portal Pelanggan (bila password diisi / minta kirim WA)
+        // 6. Sinkronkan Akun Portal Pelanggan HANYA bila password portal benar-benar diubah atau minta kirim WA
         $trimmedPortalPass = trim((string) $this->portal_password);
-        if ($trimmedPortalPass !== '' || $this->send_whatsapp_on_save) {
+        $portalPassChanged = $trimmedPortalPass !== '' && $trimmedPortalPass !== trim($this->initialPortalPassword);
+
+        if ($portalPassChanged || $this->send_whatsapp_on_save) {
             if ($trimmedPortalPass === '' && $this->send_whatsapp_on_save) {
                 $trimmedPortalPass = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
             }
             [$custPortal, $userPortal, $plainPass] = $this->syncPortalAccount($trimmedPortalPass);
+            $this->initialPortalPassword = (string) $this->portal_password;
+
             if ($this->send_whatsapp_on_save && $custPortal && $userPortal && !empty($plainPass)) {
                 $profile = ServiceProfile::find($this->service_profile_id);
                 app(\App\Services\CustomerPortal\CustomerCredentialService::class)->sendCredentialsViaWhatsApp(
@@ -439,7 +461,7 @@ class Edit extends AdminComponent
                         'service_type' => $this->service_type,
                         'package_name' => $profile?->name ?? 'Portal Pelanggan',
                     ],
-                    sync: true
+                    sync: false
                 );
             }
         }

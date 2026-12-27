@@ -14,6 +14,9 @@ trait HasProvisioningScriptModal
     public string $provisioningUplink = 'ether1';
     public string $provisioningHost = '';
     public string $provisioningVpnIp = '';
+    public bool $provisioningVpnFailover = false;
+    public string $provisioningFallbackHost = '';
+    public string $provisioningFallbackIpsecSecret = '';
 
     abstract protected function resolveProvisioningRouter(): ?Router;
 
@@ -43,6 +46,9 @@ trait HasProvisioningScriptModal
             'vpn_protocol' => $this->provisioningMode === 'vpn' ? $this->provisioningVpnProtocol : null,
             'host' => trim($this->provisioningHost) ?: null,
             'vpn_ip' => $this->provisioningMode === 'vpn' ? (trim($this->provisioningVpnIp) ?: null) : null,
+            'enable_vpn_failover' => ($this->provisioningMode === 'vpn' && $this->provisioningVpnFailover) ? true : null,
+            'fallback_vpn_host' => ($this->provisioningMode === 'vpn' && $this->provisioningVpnFailover) ? (trim($this->provisioningFallbackHost) ?: null) : null,
+            'fallback_vpn_ipsec_secret' => ($this->provisioningMode === 'vpn' && $this->provisioningVpnFailover) ? (trim($this->provisioningFallbackIpsecSecret) ?: null) : null,
         ];
         if ($router && $router->exists) {
             $opts['callback_url'] = $provSvc->buildCallbackUrl($router);
@@ -103,6 +109,21 @@ trait HasProvisioningScriptModal
     }
 
     public function updatedProvisioningVpnIp(): void
+    {
+        $this->refreshProvisioningOutput();
+    }
+
+    public function updatedProvisioningVpnFailover(): void
+    {
+        $this->refreshProvisioningOutput();
+    }
+
+    public function updatedProvisioningFallbackHost(): void
+    {
+        $this->refreshProvisioningOutput();
+    }
+
+    public function updatedProvisioningFallbackIpsecSecret(): void
     {
         $this->refreshProvisioningOutput();
     }
