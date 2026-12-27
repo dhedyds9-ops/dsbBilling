@@ -31,12 +31,14 @@
         </div>
         <div class="flex items-center gap-1.5">
             <div class="relative flex-1">
-                <input :type="(typeof quickModalOpen !== 'undefined' ? quickModalOpen : true) && !showPortalPw ? 'password' : 'text'"
+                <input type="text"
                        name="portal_pw_no_autofill"
-                       autocomplete="new-password"
+                       autocomplete="off"
                        data-lpignore="true"
                        data-1p-ignore
+                       data-form-type="other"
                        x-model="activeItem.portal_password"
+                       :style="!showPortalPw ? '-webkit-text-security: disc;' : ''"
                        placeholder="Belum disimpan — ketik / generate"
                        class="w-full pl-2.5 pr-14 py-1.5 bg-white dark:bg-slate-900 border border-blue-200 dark:border-slate-700 rounded-lg text-xs font-mono text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
                 <div class="absolute inset-y-0 right-0 pr-2 flex items-center gap-1">
