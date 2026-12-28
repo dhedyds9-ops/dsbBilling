@@ -16,7 +16,8 @@
          }
      }"
      @open-wa-url.window="if ($event.detail?.url) window.open($event.detail.url, '_blank')"
-     @portal-password-updated.window="if (activeItem && Number(activeItem.id) === Number($event.detail?.id)) { activeItem.portal_password = $event.detail.portal_password ?? activeItem.portal_password; activeItem.portal_username = $event.detail.portal_username ?? activeItem.portal_username; }">
+     @portal-password-updated.window="if (activeItem && Number(activeItem.id) === Number($event.detail?.id)) { activeItem.portal_password = $event.detail.portal_password ?? activeItem.portal_password; activeItem.portal_username = $event.detail.portal_username ?? activeItem.portal_username; }"
+     @service-credentials-updated.window="if (activeItem && Number(activeItem.id) === Number($event.detail?.id)) { activeItem.service_username = $event.detail.service_username ?? activeItem.service_username; activeItem.service_password = $event.detail.service_password ?? activeItem.service_password; activeItem.code = $event.detail.service_username ?? activeItem.code; }">
     {{-- SESSION FLASH --}}
     @if(session('success'))
         <div class="flex items-center gap-3 px-4 py-3 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 rounded-xl text-emerald-700 dark:text-emerald-400 text-sm font-medium">
@@ -259,6 +260,9 @@
                                             onu_url: '{{ ($onuDevice && !empty($onuDevice['sn'])) ? route('acs.devices.show', $onuDevice['acs_device_id'] ?? $onuDevice['sn']) : '' }}',
                                             onu_sn: '{{ $onuDevice['sn'] ?? '' }}',
                                             package_name: '{{ addslashes($packageName ?? '-') }}',
+                                            service_type: 'hotspot',
+                                            service_username: '{{ addslashes((string) ($user->username ?? '')) }}',
+                                            service_password: '{{ addslashes((string) ($user->password ?? '')) }}',
                                             ip_address: '{{ $currentIp ? ($currentIp . (empty($user->static_ip) ? ' (Dynamic)' : ' (Static)')) : ($isOnline ? 'Dynamic (Online)' : 'Dynamic (Offline)') }}',
                                             owner_name: '{{ addslashes($user->customer?->reseller?->name ?? $user->reseller?->name ?? 'HQ') }}',
                                             is_online: {{ $isOnline ? 'true' : 'false' }},
@@ -511,6 +515,7 @@
                 </div>
             </div>
 
+            @include('livewire.isp.partials.quick-modal-service-credentials')
             @include('livewire.isp.partials.quick-modal-portal-actions')
 
             <div class="space-y-2">

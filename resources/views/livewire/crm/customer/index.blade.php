@@ -16,7 +16,8 @@
          }
      }"
      @open-wa-url.window="if ($event.detail?.url) window.open($event.detail.url, '_blank')"
-     @portal-password-updated.window="if (activeItem && Number(activeItem.id) === Number($event.detail?.id)) { activeItem.portal_password = $event.detail.portal_password ?? activeItem.portal_password; activeItem.portal_username = $event.detail.portal_username ?? activeItem.portal_username; }">
+     @portal-password-updated.window="if (activeItem && Number(activeItem.id) === Number($event.detail?.id)) { activeItem.portal_password = $event.detail.portal_password ?? activeItem.portal_password; activeItem.portal_username = $event.detail.portal_username ?? activeItem.portal_username; }"
+     @service-credentials-updated.window="if (activeItem && Number(activeItem.id) === Number($event.detail?.id)) { activeItem.service_username = $event.detail.service_username ?? activeItem.service_username; activeItem.service_password = $event.detail.service_password ?? activeItem.service_password; activeItem.username = $event.detail.service_username ?? activeItem.username; }">
 
     {{-- SESSION FLASH --}}
     @if(session('success'))
@@ -267,6 +268,9 @@
                                             onu_url: '{{ ($onuDevice && !empty($onuDevice['sn'])) ? route('acs.devices.show', $onuDevice['acs_device_id'] ?? $onuDevice['sn']) : '' }}',
                                             onu_sn: '{{ $onuDevice['sn'] ?? '' }}',
                                             layanan: '{{ $layanan }}',
+                                            service_type: '{{ strtolower($layanan) === 'hotspot' ? 'hotspot' : 'pppoe' }}',
+                                            service_username: '{{ addslashes($username !== '-' ? (string) $username : '') }}',
+                                            service_password: '{{ addslashes($password !== '-' ? (string) $password : '') }}',
                                             paket: '{{ addslashes($paket) }}',
                                             username: '{{ addslashes($username) }}',
                                             phone: '{{ addslashes((string) ($customer->phone ?? '')) }}',
@@ -511,6 +515,7 @@
                 </div>
             </div>
 
+            @include('livewire.isp.partials.quick-modal-service-credentials')
             @include('livewire.isp.partials.quick-modal-portal-actions')
 
             <div class="space-y-2">
