@@ -235,19 +235,47 @@ class MapApiController extends Controller
                         if ($request->has('longitude')) $model->longitude = $request->input('longitude');
                         $model->save();
 
-                        // Hubungkan/perbarui data ONU dan ODP
+                        // Hubungkan/perbarui data ONU, PPPoE, dan ODP
                         $cs = $model->customerServices()->first();
-                        $odpId = $request->input('odp_id');
+                        $hasOdpParam = $request->has('odp_id');
+                        $odpId = $hasOdpParam ? ($request->input('odp_id') ?: null) : null;
                         $onuSn = $request->input('serial_number');
+                        $odpUpdated = false;
                         if ($cs) {
                             $onu = $cs->onu;
                             if ($onu) {
-                                if ($odpId !== null) $onu->odp_id = $odpId ?: null;
+                                if ($hasOdpParam) {
+                                    $onu->odp_id = $odpId;
+                                    $odpUpdated = true;
+                                }
                                 if ($onuSn) $onu->serial_number = $onuSn;
                                 if ($request->has('latitude')) $onu->latitude = $request->input('latitude');
                                 if ($request->has('longitude')) $onu->longitude = $request->input('longitude');
                                 $onu->save();
                             }
+
+                            $pppoeUser = $cs->pppoeUser;
+                            if ($pppoeUser && $hasOdpParam) {
+                                $pppoeUser->odp_id = $odpId;
+                                $pppoeUser->save();
+                                $odpUpdated = true;
+                            }
+
+                            if ($hasOdpParam && \Illuminate\Support\Facades\Schema::hasTable('acs_devices')) {
+                                $acsDevice = $cs->acsDevice;
+                                if ($acsDevice) {
+                                    $acsDevice->odp_id = $odpId;
+                                    $acsDevice->save();
+                                    $odpUpdated = true;
+                                }
+                            }
+                        }
+
+                        if ($hasOdpParam && $odpId !== null && !$odpUpdated) {
+                            return response()->json([
+                                'success' => false,
+                                'message' => 'Data pelanggan tersimpan, namun ODP belum dapat dihubungkan karena pelanggan belum memiliki layanan PPPoE/ONU aktif.',
+                            ], 422);
                         }
                     }
                 }
@@ -261,8 +289,7 @@ class MapApiController extends Controller
             
             $model->save();
 
-            \Illuminate\Support\Facades\Cache::forget('gis_map_data');
-            \Illuminate\Support\Facades\Cache::forget('gis_map_nodes');
+            \App\Livewire\Gis\GisMap::flushCache();
 
             return response()->json(['success' => true, 'id' => $model->id]);
         }

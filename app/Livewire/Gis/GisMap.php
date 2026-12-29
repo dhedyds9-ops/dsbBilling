@@ -342,7 +342,11 @@ class GisMap extends Component
             default   => null,
         };
 
-        if ($original) {
+        if ($nodeType === 'customer') {
+            $cust = Customer::with(['customerServices.onu', 'customerServices.pppoeUser'])->find($nodeId);
+            $cs = $cust?->customerServices->first();
+            $this->nodeFormOdpId = (string) ($cs?->onu?->odp_id ?? $cs?->pppoeUser?->odp_id ?? '');
+        } elseif ($original) {
             $this->nodeFormOltId = (string) ($original->olt_id ?? '');
             $this->nodeFormOdcId = (string) ($original->odc_id ?? '');
             if ($nodeType === 'odc') {
@@ -351,7 +355,7 @@ class GisMap extends Component
             if ($nodeType === 'odp') {
                 $this->nodeFormParentOdpId = (string) ($original->parent_odp_id ?? '');
             }
-            if ($nodeType === 'htb' || $nodeType === 'customer') {
+            if ($nodeType === 'htb') {
                 $this->nodeFormOdpId = (string) ($original->odp_id ?? '');
             }
         }
@@ -902,6 +906,7 @@ class GisMap extends Component
                         'latitude'  => $this->nodeFormLat,
                         'longitude' => $this->nodeFormLon,
                         'status'    => $this->nodeFormStatus,
+                        'odp_id'    => $this->nodeFormOdpId ?: null,
                         'sn'        => $this->nodeFormSn,
                         'mac'       => $this->nodeFormMac,
                         'ssid'      => $this->nodeFormSsid,

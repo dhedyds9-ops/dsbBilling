@@ -3519,7 +3519,7 @@
                             <!-- Action Toolbar Row 3: Edit & CRM Links -->
                             <div class="node-actions" style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
                                 <button type="button" onclick="window.editCustomer('${customer.id}')" class="node-btn node-btn-primary">
-                                    <i class="fa fa-edit"></i> Edit Lokasi
+                                    <i class="fa fa-edit"></i> Edit & ODP
                                 </button>
                                 <a href="/customers/${String(customer.id).replace('onu-', '')}/edit" target="_blank" class="node-btn node-btn-secondary">
                                     <i class="fa fa-external-link-alt"></i> Detail CRM

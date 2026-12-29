@@ -55,16 +55,29 @@ class CustomerManagementService
                 'updated_by' => $user->id,
             ]);
 
-            if (($data['sn'] ?? null) || ($data['mac'] ?? null) || ($data['ssid'] ?? null)) {
+            $hasOdp = array_key_exists('odp_id', $data);
+            $odpId = $hasOdp ? ($data['odp_id'] ?: null) : null;
+
+            if ($hasOdp || ($data['sn'] ?? null) || ($data['mac'] ?? null) || ($data['ssid'] ?? null)) {
                 $cs = $customer->customerServices()->first();
-                if ($cs && $cs->onu_id) {
-                    $onu = \App\Models\ISP\Onu::find($cs->onu_id);
-                    if ($onu) {
-                        $onu->update([
-                            'serial_number' => $data['sn'] ?? $onu->serial_number,
-                            'mac_address' => $data['mac'] ?? $onu->mac_address,
-                            'wifi_ssid' => $data['ssid'] ?? $onu->wifi_ssid,
-                        ]);
+                if ($cs) {
+                    if ($cs->onu_id) {
+                        $onu = \App\Models\ISP\Onu::find($cs->onu_id);
+                        if ($onu) {
+                            $onuUpdate = [
+                                'serial_number' => $data['sn'] ?? $onu->serial_number,
+                                'mac_address' => $data['mac'] ?? $onu->mac_address,
+                                'wifi_ssid' => $data['ssid'] ?? $onu->wifi_ssid,
+                            ];
+                            if ($hasOdp) {
+                                $onuUpdate['odp_id'] = $odpId;
+                            }
+                            $onu->update($onuUpdate);
+                        }
+                    }
+
+                    if ($hasOdp && $cs->pppoeUser) {
+                        $cs->pppoeUser->update(['odp_id' => $odpId]);
                     }
                 }
             }
