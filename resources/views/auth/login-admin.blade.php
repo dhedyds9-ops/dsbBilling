@@ -89,6 +89,13 @@
             </div>
 
             <!-- Session Status -->
+            @if (session('warning'))
+                <div class="mb-6 p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-sm flex items-start gap-3">
+                    <span class="material-symbols-outlined text-[20px]">schedule</span>
+                    <div>{{ session('warning') }}</div>
+                </div>
+            @endif
+
             @if (session('status'))
                 <div class="mb-6 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm flex items-start gap-3">
                     <span class="material-symbols-outlined text-[20px]">check_circle</span>
@@ -182,5 +189,6 @@
             <span class="material-symbols-outlined" style="font-size: 16px; color: #94a3b8; display: flex; align-items: center;">download</span>
         </a>
     </div>
+    @include('partials.csrf-keep-alive')
 </body>
 </html>
