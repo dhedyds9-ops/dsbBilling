@@ -136,6 +136,7 @@ class Index extends AdminComponent
         $this->resetErrorBag();
         $this->showModal = false;
         $this->photo = null;
+        $this->dispatch('reseller-map-resize');
     }
 
     public function deleteExistingPhoto(int $index): void
@@ -254,10 +255,16 @@ class Index extends AdminComponent
         $actionWord = $this->modalMode === 'edit' ? 'diperbarui' : 'didaftarkan';
         $msg = 'Titik ' . strtoupper($this->nodeType) . " berhasil {$actionWord}!";
 
+        $focus = $targetModel ? [
+            'type' => $this->nodeType,
+            'id' => $targetModel->id,
+            'lat' => (float) $targetModel->latitude,
+            'lng' => (float) $targetModel->longitude,
+        ] : null;
+
         $this->closeModal();
         $mapData = $this->buildMapData();
-        $this->dispatch('reseller-map-updated', mapData: $mapData, message: $msg);
-        $this->dispatch('node-saved', message: $msg, mapData: $mapData);
+        $this->dispatch('reseller-map-updated', mapData: $mapData, message: $msg, focus: $focus);
     }
 
     public function updateCoordinates(string $type, int $id, float $lat, float $lng): void
@@ -295,7 +302,6 @@ class Index extends AdminComponent
         $msg = 'Titik koordinat berhasil diperbarui!';
         $mapData = $this->buildMapData();
         $this->dispatch('reseller-map-updated', mapData: $mapData, message: $msg);
-        $this->dispatch('node-saved', message: $msg, mapData: $mapData);
     }
 
     protected function buildMapData(): array

@@ -634,9 +634,8 @@
         <i class="fa fa-check-circle text-emerald-400 text-base"></i>
         <span id="toast-message">Data berhasil diperbarui!</span>
     </div>
-</div>
 
-<script>
+<script wire:ignore>
 (function() {
     window.mapData = {
         olts: @json($olts),
@@ -744,7 +743,11 @@
 
         mapInstance = window.L.map('reseller-map', {
             zoomControl: true,
-            attributionControl: true
+            attributionControl: true,
+            dragging: true,
+            touchZoom: true,
+            scrollWheelZoom: true,
+            doubleClickZoom: true
         }).setView([-6.2088, 106.8456], 12);
         
         let googleHybrid = window.L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { maxZoom: 22, subdomains:['mt0','mt1','mt2','mt3'], attribution: '&copy; Google Hybrid Satellite HD' });
@@ -1172,7 +1175,11 @@
         } else {
             renderResellerMarkers(false);
         }
+        if (detail.focus && detail.focus.lat && detail.focus.lng && mapInstance) {
+            mapInstance.setView([detail.focus.lat, detail.focus.lng], Math.max(mapInstance.getZoom(), 17));
+        }
         setTimeout(ensureMapInteractive, 150);
+        setTimeout(ensureMapInteractive, 500);
         if (detail.message) {
             showToast(detail.message);
         }
@@ -1184,6 +1191,9 @@
             const payload = Array.isArray(event) ? (event[0] || {}) : (event || {});
             applyResellerMapUpdate(payload);
         });
+        Livewire.on('reseller-map-resize', () => {
+            setTimeout(ensureMapInteractive, 150);
+        });
     });
 
     window.addEventListener('reseller-map-updated', function(e) {
@@ -1191,14 +1201,8 @@
         applyResellerMapUpdate(detail);
     });
 
-    window.addEventListener('node-saved', function(e) {
-        const detail = Array.isArray(e.detail) ? (e.detail[0] || {}) : (e.detail || {});
-        if (detail.mapData) {
-            applyResellerMapUpdate(detail);
-        } else if (detail.message) {
-            showToast(detail.message);
-            setTimeout(ensureMapInteractive, 150);
-        }
+    window.addEventListener('reseller-map-resize', function() {
+        setTimeout(ensureMapInteractive, 150);
     });
 
     if (document.readyState === 'loading') { 
@@ -1209,3 +1213,4 @@
     document.addEventListener('livewire:navigated', initResellerMap);
 })();
 </script>
+</div>

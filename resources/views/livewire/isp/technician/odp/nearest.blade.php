@@ -591,9 +591,19 @@
 
             // Listen for single ODP selection/focus
             Livewire.on('focus-odp', (event) => {
-                const payload = event[0] || event || {};
+                const payload = Array.isArray(event) ? (event[0] || {}) : (event || {});
                 if (payload.lat && payload.lng) {
-                    focusOdp(payload.lat, payload.lng, payload.id);
+                    setTimeout(() => focusOdp(payload.lat, payload.lng, payload.id), 150);
+                }
+            });
+
+            // Listen for newly created ODC / Closure focus
+            Livewire.on('focus-node', (event) => {
+                const payload = Array.isArray(event) ? (event[0] || {}) : (event || {});
+                if (payload.lat && payload.lng && map) {
+                    setTimeout(() => {
+                        map.setView([payload.lat, payload.lng], Math.max(map.getZoom(), 17));
+                    }, 150);
                 }
             });
         });
@@ -1098,6 +1108,7 @@
                     btnPhoto.onclick = function() { openUploadPhotoModalFromMap('odp', odp.id, odp.name); };
                 }
 
+                marker.bindTooltip(odp.code || odp.name || 'ODP', { direction: 'top', offset: [0, -14], className: 'text-[10px] font-bold' });
                 marker.bindPopup(popupDiv, { maxWidth: 320, minWidth: 280, className: 'modern-map-popup' });
 
                 marker.on('click', function() {
@@ -1118,6 +1129,9 @@
             if (!map) return;
             map.setView([lat, lng], 17);
             if (odpMarkers[id]) {
+                if (typeof odpMarkers[id].setZIndexOffset === 'function') {
+                    odpMarkers[id].setZIndexOffset(2000);
+                }
                 odpMarkers[id].openPopup();
             }
         }

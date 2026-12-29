@@ -222,8 +222,9 @@ class Nearest extends Component
             if ($relUrl) $photos[] = $relUrl;
         }
 
+        $createdNode = null;
         if ($this->newNodeType === 'odp') {
-            Odp::create([
+            $createdNode = Odp::create([
                 'code' => $this->newNodeCode,
                 'name' => $this->newNodeName,
                 'latitude' => (string)$this->newNodeLat,
@@ -235,7 +236,7 @@ class Nearest extends Component
                 'created_by' => $user?->id,
             ]);
         } elseif ($this->newNodeType === 'odc') {
-            Odc::create([
+            $createdNode = Odc::create([
                 'code' => $this->newNodeCode,
                 'name' => $this->newNodeName,
                 'latitude' => (string)$this->newNodeLat,
@@ -247,7 +248,7 @@ class Nearest extends Component
                 'created_by' => $user?->id,
             ]);
         } else {
-            JointClosure::create([
+            $createdNode = JointClosure::create([
                 'code' => $this->newNodeCode,
                 'name' => $this->newNodeName,
                 'type' => $this->newNodeClosureType,
@@ -267,6 +268,27 @@ class Nearest extends Component
         $this->loadNearestOdps();
         $this->loadAllTopology();
         $this->dispatch('topology-updated', allNodes: $this->allNodes);
+
+        if ($createdNode) {
+            if ($this->newNodeType === 'odp') {
+                $this->selectedOdpId = $createdNode->id;
+                $this->dispatch('focus-odp', [
+                    'lat' => (float) $createdNode->latitude,
+                    'lng' => (float) $createdNode->longitude,
+                    'id' => $createdNode->id,
+                    'code' => $createdNode->code,
+                ]);
+            } else {
+                $this->dispatch('focus-node', [
+                    'type' => $this->newNodeType,
+                    'lat' => (float) $createdNode->latitude,
+                    'lng' => (float) $createdNode->longitude,
+                    'id' => $createdNode->id,
+                    'code' => $createdNode->code,
+                ]);
+            }
+        }
+
         $this->showCreateModal = false;
         $this->newNodePhoto = null;
     }
