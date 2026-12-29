@@ -15,13 +15,99 @@ class MapApiController extends Controller
 {
     public function getConnections()
     {
-        // For now, return empty or implement actual logic if a MapConnection model exists
-        return response()->json([]);
+        if (!\Illuminate\Support\Facades\Schema::hasTable('map_connections')) {
+            return response()->json([]);
+        }
+
+        $query = \App\Models\GIS\MapConnection::query();
+        $user = auth()->user();
+        if ($user && !empty($user->branch_id) && !$user->isSuperAdmin()) {
+            $query->where(function ($q) use ($user) {
+                $q->where('branch_id', $user->branch_id)->orWhereNull('branch_id');
+            });
+        }
+
+        $connections = $query->get(['from_type', 'from_id', 'to_type', 'to_id', 'waypoints']);
+
+        return response()->json($connections->map(function ($conn) {
+            return [
+                'from_type' => $conn->from_type,
+                'from_id' => $conn->from_id,
+                'to_type' => $conn->to_type,
+                'to_id' => $conn->to_id,
+                'waypoints' => is_array($conn->waypoints) ? $conn->waypoints : [],
+            ];
+        })->values());
     }
 
     public function saveConnection(Request $request)
     {
-        return response()->json(['success' => true]);
+        $validated = $request->validate([
+            'from_type' => 'required|string|max:40',
+            'from_id' => 'required',
+            'to_type' => 'required|string|max:40',
+            'to_id' => 'required',
+            'waypoints' => 'nullable|array',
+            'waypoints.*.lat' => 'required_with:waypoints|numeric',
+            'waypoints.*.lng' => 'required_with:waypoints|numeric',
+        ]);
+
+        if (!\Illuminate\Support\Facades\Schema::hasTable('map_connections')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tabel map_connections belum tersedia. Jalankan migrasi terlebih dahulu.',
+            ], 500);
+        }
+
+        $fromType = strtolower(trim($validated['from_type']));
+        $toType = strtolower(trim($validated['to_type']));
+        if ($toType === 'cust') {
+            $toType = 'customer';
+        }
+        if ($fromType === 'cust') {
+            $fromType = 'customer';
+        }
+
+        $fromId = (string) $validated['from_id'];
+        $toId = (string) $validated['to_id'];
+
+        $points = array_values(array_map(function ($p) {
+            return [
+                'lat' => (float) $p['lat'],
+                'lng' => (float) $p['lng'],
+            ];
+        }, $validated['waypoints'] ?? []));
+
+        if (empty($points)) {
+            \App\Models\GIS\MapConnection::where('from_type', $fromType)
+                ->where('from_id', $fromId)
+                ->where('to_type', $toType)
+                ->where('to_id', $toId)
+                ->delete();
+
+            return response()->json(['success' => true, 'waypoints' => []]);
+        }
+
+        $user = auth()->user();
+        $connection = \App\Models\GIS\MapConnection::updateOrCreate(
+            [
+                'from_type' => $fromType,
+                'from_id' => $fromId,
+                'to_type' => $toType,
+                'to_id' => $toId,
+            ],
+            [
+                'waypoints' => $points,
+                'branch_id' => $user?->branch_id ?? null,
+                'updated_by' => $user?->id ?? null,
+            ]
+        );
+
+        return response()->json([
+            'success' => true,
+            'id' => $connection->id,
+            'waypoints' => $connection->waypoints,
+        ]);
     }
 
     public function updateLocation(Request $request, $type, $id)
