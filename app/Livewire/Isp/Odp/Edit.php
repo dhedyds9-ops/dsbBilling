@@ -178,8 +178,13 @@ class Edit extends AdminComponent
     public function render()
     {
         $branches = Branch::where('is_active', true)->orderBy('name')->get();
-        $odcs = Odc::active()->with('parentOdc')->orderBy('name')->get();
-        $jointClosures = \App\Models\ISP\JointClosure::active()->orderBy('name')->get();
+        // Anti-lintas-cabang: batasi opsi ODC & Joint Closure ke cabang node (selaras dengan opsi induk).
+        $odcs = Odc::active()->with('parentOdc')
+            ->withinBranchOption($this->branch_id)
+            ->orderBy('name')->get();
+        $jointClosures = \App\Models\ISP\JointClosure::active()
+            ->withinBranchOption($this->branch_id)
+            ->orderBy('name')->get();
         $parentOdps = OdpModel::active()
             // Anti-siklus: kecualikan ODP ini sendiri + seluruh turunannya dari daftar induk.
             ->whereNotIn('id', array_merge([(int) $this->odpId], $this->odp->descendantIds()))

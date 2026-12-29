@@ -6,6 +6,7 @@ use App\Livewire\AdminComponent;
 use App\Models\ISP\Olt;
 use App\Models\ISP\Pop;
 use App\Models\Master\Branch;
+use App\Services\ISP\NodeCodeGenerator;
 use App\Services\ISP\OdcService;
 use Illuminate\Support\Facades\Auth;
 
@@ -85,6 +86,8 @@ class Create extends AdminComponent
             ['label' => 'ODC', 'url' => route('isp.odcs.index')],
             ['label' => 'Create'],
         ];
+        // Prefill kode ODC via generator terpusat (dapat diubah manual oleh operator).
+        $this->code = app(NodeCodeGenerator::class)->next('ODC', 'odcs');
     }
 
     public function save()
@@ -155,7 +158,9 @@ class Create extends AdminComponent
         $parentOdcs = \App\Models\ISP\Odc::active()
             ->withinBranchOption($this->branch_id)
             ->orderBy('name')->get();
-        $jointClosures = \App\Models\ISP\JointClosure::active()->orderBy('name')->get();
+        $jointClosures = \App\Models\ISP\JointClosure::active()
+            ->withinBranchOption($this->branch_id)
+            ->orderBy('name')->get();
         $odcItems = \App\Models\Inventory\Item::where(function ($q) {
             $q->where('category', 'ODC')->orWhere('name', 'like', '%ODC%');
         })->orderBy('name')->get();

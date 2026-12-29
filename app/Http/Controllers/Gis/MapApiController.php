@@ -10,6 +10,7 @@ use App\Models\ISP\Odc;
 use App\Models\ISP\Odp;
 use App\Models\ISP\DistributionBox;
 use App\Models\ISP\JointClosure;
+use App\Services\ISP\NodeCodeGenerator;
 
 class MapApiController extends Controller
 {
@@ -212,12 +213,7 @@ class MapApiController extends Controller
                 if ($model) {
                     $model->name = $request->input('name');
                     $baseCode = $request->input('code') ?: ('ODC-' . strtoupper(\Illuminate\Support\Str::slug($request->input('name', 'NODE'), '')));
-                    $code = $baseCode;
-                    $counter = 1;
-                    while (Odc::where('code', $code)->where('id', '!=', $id ?? 0)->exists()) {
-                        $code = $baseCode . '-' . $counter++;
-                    }
-                    $model->code = $code;
+                    $model->code = app(NodeCodeGenerator::class)->unique('odcs', $baseCode, $id ? (int) $id : null);
                     $model->address = $request->input('address');
                     $model->description = $request->input('description');
                     $model->port_count = $request->input('port_count') ?: 144;
@@ -244,12 +240,7 @@ class MapApiController extends Controller
                 if ($model) {
                     $model->name = $request->input('name');
                     $baseCode = $request->input('code') ?: ($model->code ?: ('ODP-' . strtoupper(\Illuminate\Support\Str::slug($request->input('name', 'NODE'), ''))));
-                    $code = $baseCode;
-                    $counter = 1;
-                    while (Odp::where('code', $code)->where('id', '!=', $id ?? 0)->exists()) {
-                        $code = $baseCode . '-' . $counter++;
-                    }
-                    $model->code = $code;
+                    $model->code = app(NodeCodeGenerator::class)->unique('odps', $baseCode, $id ? (int) $id : null);
                     $model->address = $request->input('address');
                     $model->description = $request->input('description');
                     $model->port_count = $request->input('port_count') ?: 8;

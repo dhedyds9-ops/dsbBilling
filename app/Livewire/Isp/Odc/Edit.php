@@ -168,7 +168,9 @@ class Edit extends AdminComponent
             // Anti-lintas-cabang: batasi opsi induk ke cabang node.
             ->withinBranchOption($this->branch_id)
             ->orderBy('name')->get();
-        $jointClosures = \App\Models\ISP\JointClosure::active()->orderBy('name')->get();
+        $jointClosures = \App\Models\ISP\JointClosure::active()
+            ->withinBranchOption($this->branch_id)
+            ->orderBy('name')->get();
         return view('livewire.isp.odc.edit', compact('branches', 'olts', 'pops', 'parentOdcs', 'jointClosures'));
     }
 }

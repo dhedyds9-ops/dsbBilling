@@ -6,6 +6,7 @@ use App\Livewire\Isp\Odc\Create as OdcCreate;
 use App\Livewire\Isp\Odc\Edit as OdcEdit;
 use App\Livewire\Isp\Odp\Create as OdpCreate;
 use App\Livewire\Isp\Odp\Edit as OdpEdit;
+use App\Models\ISP\JointClosure;
 use App\Models\ISP\Odc;
 use App\Models\ISP\Odp;
 use App\Models\ISP\Olt;
@@ -202,5 +203,32 @@ class OdcOdpFormsTest extends TestCase
 
         $odp->refresh();
         $this->assertEquals('ODP Renamed', $odp->name);
+    }
+
+    public function test_odp_forms_scope_odc_and_closure_options_to_branch(): void
+    {
+        // Pengguna non-Manager (branch_isolation tidak otomatis) pada cabang tertentu.
+        $branchA = Branch::create(['name' => 'Cabang A', 'code' => 'BR-A', 'is_active' => true]);
+        $branchB = Branch::create(['name' => 'Cabang B', 'code' => 'BR-B', 'is_active' => true]);
+
+        $nocRole = Role::firstOrCreate(['name' => 'noc'], ['display_name' => 'NOC']);
+        $noc = User::factory()->create(['branch_id' => $branchA->id]);
+        $noc->roles()->syncWithoutDetaching([$nocRole->id]);
+        $this->actingAs($noc);
+
+        $odcA = Odc::create(['branch_id' => $branchA->id, 'code' => 'ODC-A', 'name' => 'ODC Cabang A', 'status' => 'active']);
+        $odcB = Odc::create(['branch_id' => $branchB->id, 'code' => 'ODC-B', 'name' => 'ODC Cabang B', 'status' => 'active']);
+        $closureA = JointClosure::create(['branch_id' => $branchA->id, 'code' => 'JC-A', 'name' => 'Closure A', 'status' => 'active']);
+        $closureB = JointClosure::create(['branch_id' => $branchB->id, 'code' => 'JC-B', 'name' => 'Closure B', 'status' => 'active']);
+        $odpA = Odp::create(['branch_id' => $branchA->id, 'odc_id' => $odcA->id, 'code' => 'ODP-A', 'name' => 'ODP Cabang A', 'status' => 'active']);
+
+        // Edit ODP cabang A: hanya opsi ODC & Joint Closure cabang A (bukan lintas cabang).
+        Livewire::test(OdpEdit::class, ['id' => $odpA->id])
+            ->assertViewHas('odcs', fn ($odcs) => $odcs->contains('id', $odcA->id) && !$odcs->contains('id', $odcB->id))
+            ->assertViewHas('jointClosures', fn ($jcs) => $jcs->contains('id', $closureA->id) && !$jcs->contains('id', $closureB->id));
+
+        // Create ODP: saat branch belum dipilih, mengikuti cabang pengguna.
+        Livewire::test(OdpCreate::class)
+            ->assertViewHas('odcs', fn ($odcs) => $odcs->contains('id', $odcA->id) && !$odcs->contains('id', $odcB->id));
     }
 }

@@ -5,6 +5,7 @@ namespace App\Livewire\Isp\Odp;
 use App\Livewire\AdminComponent;
 use App\Models\ISP\Odc;
 use App\Models\Master\Branch;
+use App\Services\ISP\NodeCodeGenerator;
 use App\Services\ISP\OdpService;
 use Illuminate\Support\Facades\Auth;
 
@@ -84,6 +85,8 @@ class Create extends AdminComponent
             ['label' => 'ODP', 'url' => route('isp.odps.index')],
             ['label' => 'Create'],
         ];
+        // Prefill kode ODP via generator terpusat (dapat diubah manual oleh operator).
+        $this->code = app(NodeCodeGenerator::class)->next('ODP', 'odps');
     }
 
     public function save()
@@ -159,11 +162,16 @@ class Create extends AdminComponent
     public function render()
     {
         $branches = Branch::where('is_active', true)->orderBy('name')->get();
-        $odcs = Odc::active()->with('parentOdc')->orderBy('name')->get();
+        // Anti-lintas-cabang: batasi opsi ODC & Joint Closure ke cabang node (selaras dengan opsi induk).
+        $odcs = Odc::active()->with('parentOdc')
+            ->withinBranchOption($this->branch_id)
+            ->orderBy('name')->get();
         $parentOdps = \App\Models\ISP\Odp::active()
             ->withinBranchOption($this->branch_id)
             ->orderBy('name')->get();
-        $jointClosures = \App\Models\ISP\JointClosure::active()->orderBy('name')->get();
+        $jointClosures = \App\Models\ISP\JointClosure::active()
+            ->withinBranchOption($this->branch_id)
+            ->orderBy('name')->get();
         $odpItems = \App\Models\Inventory\Item::where(function ($q) {
             $q->where('category', 'ODP')->orWhere('name', 'like', '%ODP%');
         })->orderBy('name')->get();

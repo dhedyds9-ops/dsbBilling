@@ -7,9 +7,9 @@ use App\Models\ISP\Odc;
 use App\Models\ISP\Odp;
 use App\Livewire\Gis\GisMap;
 use App\Services\ISP\GisMapDataProvider;
+use App\Services\ISP\NodeCodeGenerator;
 use App\Services\ISP\NodePhotoService;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Livewire\WithFileUploads;
 
 class Index extends AdminComponent
@@ -82,30 +82,14 @@ class Index extends AdminComponent
         $this->feedbackMessage = null;
 
         if ($this->nodeType === 'odc') {
-            $this->nodeCode = $this->generateNodeCode('ODC', 'odcs');
+            $this->nodeCode = app(NodeCodeGenerator::class)->next('ODC', 'odcs');
             $this->portCount = 48;
         } else {
-            $this->nodeCode = $this->generateNodeCode('ODP', 'odps');
+            $this->nodeCode = app(NodeCodeGenerator::class)->next('ODP', 'odps');
             $this->portCount = 8;
         }
 
         $this->showModal = true;
-    }
-
-    /**
-     * R4: kode unik berbasis prefix. Tidak lagi memakai count()+1 yang rawan bentrok
-     * setelah penghapusan (kode lama bisa terpakai ulang). Loop inkremen hingga kosong.
-     */
-    protected function generateNodeCode(string $prefix, string $table): string
-    {
-        $n = DB::table($table)->where('code', 'like', $prefix . '-%')->count() + 1;
-
-        do {
-            $code = $prefix . '-' . sprintf('%03d', $n);
-            $n++;
-        } while (DB::table($table)->where('code', $code)->exists());
-
-        return $code;
     }
 
     public function openEditModal(string $type, int $id): void
