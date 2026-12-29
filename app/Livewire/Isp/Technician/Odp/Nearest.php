@@ -174,18 +174,30 @@ class Nearest extends Component
 
     public function updatedNewNodeType()
     {
-        $prefix = $this->newNodeType === 'closure' ? 'JC-' : 'ODP-';
-        $label = $this->newNodeType === 'closure' ? 'Closure ' : 'ODP ';
+        $prefix = match ($this->newNodeType) {
+            'closure' => 'JC-',
+            'odc' => 'ODC-',
+            default => 'ODP-',
+        };
+        $label = match ($this->newNodeType) {
+            'closure' => 'Closure ',
+            'odc' => 'ODC ',
+            default => 'ODP ',
+        };
         $suffix = strtoupper(substr(uniqid(), -5));
         $this->newNodeCode = $prefix . $suffix;
         $this->newNodeName = $label . $suffix;
-        $this->newNodePortCount = $this->newNodeType === 'closure' ? 24 : 8;
+        $this->newNodePortCount = match ($this->newNodeType) {
+            'closure' => 24,
+            'odc' => 48,
+            default => 8,
+        };
     }
 
     public function saveNewNode()
     {
         $this->validate([
-            'newNodeType' => 'required|in:odp,closure',
+            'newNodeType' => 'required|in:odp,odc,closure',
             'newNodeCode' => 'required|string|max:100',
             'newNodeName' => 'required|string|max:255',
             'newNodeLat' => 'required|numeric',
@@ -199,7 +211,11 @@ class Nearest extends Component
         $photos = [];
 
         if ($this->newNodePhoto) {
-            $folder = $this->newNodeType === 'closure' ? 'closures' : 'odp';
+            $folder = match ($this->newNodeType) {
+                'closure' => 'closures',
+                'odc' => 'odc',
+                default => 'odp',
+            };
             $dataUri = \App\Services\ISP\NodePhotoService::createDataUri($this->newNodePhoto);
             $relUrl = \App\Services\ISP\NodePhotoService::mirrorPhysicalFile($this->newNodePhoto, $folder);
             if ($dataUri) $photos[] = $dataUri;
@@ -208,6 +224,18 @@ class Nearest extends Component
 
         if ($this->newNodeType === 'odp') {
             Odp::create([
+                'code' => $this->newNodeCode,
+                'name' => $this->newNodeName,
+                'latitude' => (string)$this->newNodeLat,
+                'longitude' => (string)$this->newNodeLng,
+                'address' => $this->newNodeAddress,
+                'port_count' => $this->newNodePortCount,
+                'branch_id' => $user?->branch_id,
+                'photos' => $photos,
+                'created_by' => $user?->id,
+            ]);
+        } elseif ($this->newNodeType === 'odc') {
+            Odc::create([
                 'code' => $this->newNodeCode,
                 'name' => $this->newNodeName,
                 'latitude' => (string)$this->newNodeLat,
@@ -233,9 +261,12 @@ class Nearest extends Component
             ]);
         }
 
+        \App\Livewire\Gis\GisMap::flushCache();
+
         $this->createSuccessMessage = "Titik " . strtoupper($this->newNodeType) . " {$this->newNodeName} berhasil disimpan!";
         $this->loadNearestOdps();
         $this->loadAllTopology();
+        $this->dispatch('topology-updated', allNodes: $this->allNodes);
         $this->showCreateModal = false;
         $this->newNodePhoto = null;
     }
@@ -286,6 +317,8 @@ class Nearest extends Component
             \App\Services\ISP\NodePhotoService::attachPhoto($node, $target, $this->uploadTargetType, true);
         }
 
+        \App\Livewire\Gis\GisMap::flushCache();
+
         $this->createSuccessMessage = "Foto tiang untuk {$this->uploadTargetName} berhasil disimpan!";
         $this->showUploadPhotoModal = false;
         $this->additionalPhoto = null;
@@ -308,6 +341,8 @@ class Nearest extends Component
         if ($node) {
             \App\Services\ISP\NodePhotoService::deletePhotos($node);
         }
+
+        \App\Livewire\Gis\GisMap::flushCache();
 
         $this->createSuccessMessage = "Foto dokumentasi tiang untuk {$this->uploadTargetName} berhasil dihapus!";
         $this->showUploadPhotoModal = false;

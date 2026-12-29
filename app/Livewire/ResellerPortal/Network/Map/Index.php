@@ -255,7 +255,9 @@ class Index extends AdminComponent
         $msg = 'Titik ' . strtoupper($this->nodeType) . " berhasil {$actionWord}!";
 
         $this->closeModal();
-        $this->dispatch('node-saved', ['message' => $msg]);
+        $mapData = $this->buildMapData();
+        $this->dispatch('reseller-map-updated', mapData: $mapData, message: $msg);
+        $this->dispatch('node-saved', message: $msg, mapData: $mapData);
     }
 
     public function updateCoordinates(string $type, int $id, float $lat, float $lng): void
@@ -290,12 +292,13 @@ class Index extends AdminComponent
         Cache::forget('gis_map_data');
         Cache::forget('gis_map_nodes');
 
-        $this->dispatch('node-saved', [
-            'message' => 'Titik koordinat berhasil diperbarui!',
-        ]);
+        $msg = 'Titik koordinat berhasil diperbarui!';
+        $mapData = $this->buildMapData();
+        $this->dispatch('reseller-map-updated', mapData: $mapData, message: $msg);
+        $this->dispatch('node-saved', message: $msg, mapData: $mapData);
     }
 
-    public function render()
+    protected function buildMapData(): array
     {
         $user = auth()->user();
         $ownerId = $user?->hasRole('reseller') ? $user->getEffectiveResellerId() : null;
@@ -328,10 +331,12 @@ class Index extends AdminComponent
                 $pppoe = $service?->pppoeUser;
                 $hotspot = $service?->hotspotUser;
 
-                if (empty($c->latitude) || empty($c->longitude) || !is_numeric($c->latitude) || !is_numeric($c->longitude)) {
+                $lat = $c->latitude;
+                $lng = $c->longitude;
+                if (empty($lat) || empty($lng) || !is_numeric($lat) || !is_numeric($lng)) {
                     if ($onu && !empty($onu->latitude) && !empty($onu->longitude)) {
-                        $c->latitude = $onu->latitude;
-                        $c->longitude = $onu->longitude;
+                        $lat = $onu->latitude;
+                        $lng = $onu->longitude;
                     }
                 }
 
@@ -346,14 +351,21 @@ class Index extends AdminComponent
                     $isOnline = true;
                 }
 
-                $c->is_online = $isOnline;
-                $c->odp_id = $onu?->odp_id ?? $pppoe?->odp_id ?? $c->odp_id;
-                $c->ssid_name = $onu?->wifi_ssid ?: 'WIFI-' . $c->name;
-                $c->service_type = $pppoe ? 'PPPoE' : ($hotspot ? 'Hotspot' : 'Internet');
-
-                return $c;
+                return [
+                    'id' => $c->id,
+                    'code' => $c->code,
+                    'name' => $c->name,
+                    'phone' => $c->phone,
+                    'latitude' => (float) $lat,
+                    'longitude' => (float) $lng,
+                    'is_online' => $isOnline,
+                    'odp_id' => $onu?->odp_id ?? $pppoe?->odp_id ?? null,
+                    'ssid_name' => $onu?->wifi_ssid ?: 'WIFI-' . $c->name,
+                    'service_type' => $pppoe ? 'PPPoE' : ($hotspot ? 'Hotspot' : 'Internet'),
+                ];
             })
-            ->values();
+            ->values()
+            ->toArray();
 
         $formatPhotos = function ($rawPhotos) {
             return array_values(array_filter(array_map(function ($p) {
@@ -375,7 +387,7 @@ class Index extends AdminComponent
             'latitude' => $o->latitude ? (float)$o->latitude : null,
             'longitude' => $o->longitude ? (float)$o->longitude : null,
             'photos' => $formatPhotos($o->photos),
-        ]);
+        ])->values()->toArray();
 
         $odcs = Odc::withoutGlobalScopes()->forReseller()->with(['olt:id,name,latitude,longitude'])->get()->map(fn($o) => [
             'id' => $o->id,
@@ -389,7 +401,7 @@ class Index extends AdminComponent
             'latitude' => $o->latitude ? (float)$o->latitude : null,
             'longitude' => $o->longitude ? (float)$o->longitude : null,
             'photos' => $formatPhotos($o->photos),
-        ]);
+        ])->values()->toArray();
 
         $closures = JointClosure::withoutGlobalScopes()->forReseller()->with(['odc:id,name,latitude,longitude'])->get()->map(fn($c) => [
             'id' => $c->id,
@@ -403,7 +415,7 @@ class Index extends AdminComponent
             'latitude' => $c->latitude ? (float)$c->latitude : null,
             'longitude' => $c->longitude ? (float)$c->longitude : null,
             'photos' => $formatPhotos($c->photos),
-        ]);
+        ])->values()->toArray();
 
         $odps = Odp::withoutGlobalScopes()->forReseller()->with(['olt:id,name', 'odc:id,name,latitude,longitude'])->get()->map(function($o) use ($formatPhotos) {
             $totalP = (int)($o->port_count ?: 8);
@@ -424,8 +436,14 @@ class Index extends AdminComponent
                 'longitude' => $o->longitude ? (float)$o->longitude : null,
                 'photos' => $formatPhotos($o->photos),
             ];
-        });
+        })->values()->toArray();
 
+        return compact('olts', 'odcs', 'closures', 'odps', 'customers');
+    }
+
+    public function render()
+    {
+        $mapData = $this->buildMapData();
         $oltOptions = Olt::withoutGlobalScope('branch_isolation')->where('status', '!=', 'inactive')->forReseller()->orderBy('name')->get(['id', 'name', 'code']);
         $odcOptions = Odc::withoutGlobalScopes()->forReseller()->orderBy('name')->get(['id', 'name', 'code']);
 
@@ -444,11 +462,11 @@ class Index extends AdminComponent
             'status' => $this->status,
             'photo' => $this->photo,
             'existingPhotos' => $this->existingPhotos,
-            'customers' => $customers,
-            'odps' => $odps,
-            'closures' => $closures,
-            'odcs' => $odcs,
-            'olts' => $olts,
+            'customers' => $mapData['customers'],
+            'odps' => $mapData['odps'],
+            'closures' => $mapData['closures'],
+            'odcs' => $mapData['odcs'],
+            'olts' => $mapData['olts'],
             'oltOptions' => $oltOptions,
             'odcOptions' => $odcOptions,
         ]);

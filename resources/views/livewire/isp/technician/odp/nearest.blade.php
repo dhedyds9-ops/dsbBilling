@@ -229,16 +229,21 @@
                 {{-- Pilihan Jenis Node --}}
                 <div>
                     <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Jenis Titik Jaringan</label>
-                    <div class="grid grid-cols-2 gap-2">
+                    <div class="grid grid-cols-3 gap-2">
                         <button type="button" wire:click="$set('newNodeType', 'odp')"
-                                class="py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 {{ $newNodeType === 'odp' ? 'bg-indigo-50 border-indigo-500 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400' }}">
+                                class="py-2.5 px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1 {{ $newNodeType === 'odp' ? 'bg-indigo-50 border-indigo-500 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400' }}">
                             <span>📦</span>
-                            <span>ODP (Distribusi)</span>
+                            <span>ODP</span>
+                        </button>
+                        <button type="button" wire:click="$set('newNodeType', 'odc')"
+                                class="py-2.5 px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1 {{ $newNodeType === 'odc' ? 'bg-amber-50 border-amber-500 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400' }}">
+                            <span>🗄️</span>
+                            <span>ODC</span>
                         </button>
                         <button type="button" wire:click="$set('newNodeType', 'closure')"
-                                class="py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 {{ $newNodeType === 'closure' ? 'bg-teal-50 border-teal-500 text-teal-600 dark:bg-teal-950/40 dark:text-teal-400' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400' }}">
+                                class="py-2.5 px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1 {{ $newNodeType === 'closure' ? 'bg-teal-50 border-teal-500 text-teal-600 dark:bg-teal-950/40 dark:text-teal-400' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400' }}">
                             <span>🧰</span>
-                            <span>Closure FO (Joint)</span>
+                            <span>Closure</span>
                         </button>
                     </div>
                 </div>
@@ -559,6 +564,8 @@
             }
         });
 
+        let currentAllNodes = @json($allNodes);
+
         document.addEventListener('livewire:initialized', () => {
             initMap();
 
@@ -569,6 +576,17 @@
                 const center = payload.center || null;
                 const hasGps = payload.hasGps || false;
                 renderOdpsOnMap(odps, center, hasGps);
+                setTimeout(() => { if (map) map.invalidateSize(); }, 150);
+            });
+
+            // Listen for topology updates (ODT/ODC/Closure) after adding a node
+            Livewire.on('topology-updated', (event) => {
+                const payload = Array.isArray(event) ? (event[0] || {}) : (event || {});
+                if (payload.allNodes) {
+                    currentAllNodes = payload.allNodes;
+                }
+                renderBackboneNodes();
+                setTimeout(() => { if (map) map.invalidateSize(); }, 150);
             });
 
             // Listen for single ODP selection/focus
@@ -646,7 +664,7 @@
             if (!backboneLayerGroup) return;
             backboneLayerGroup.clearLayers();
 
-            const allNodes = @json($allNodes);
+            const allNodes = currentAllNodes || {};
             const olts = allNodes.olts || [];
             const odcs = allNodes.odcs || [];
             const closures = allNodes.closures || [];
@@ -981,7 +999,7 @@
                 boundsGroup.push(marker);
 
                 // Connect Closure -> ODP or ODC -> ODP line
-                const allNodesData = (typeof allNodes !== 'undefined') ? allNodes : (@json($allNodes) || {});
+                const allNodesData = currentAllNodes || {};
                 let uplinkNode = null;
                 let lineColor = '#fd7e14';
 

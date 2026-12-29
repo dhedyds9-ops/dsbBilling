@@ -3,7 +3,9 @@
     <span class="text-lg text-[#00e5ff] font-bold">Peta Jaringan</span>
 @endsection
 
-<div class="reseller-map-page h-[calc(100dvh-7rem)] min-h-[360px] sm:h-[calc(100vh-100px)] sm:min-h-[600px] w-full flex flex-col relative" x-data="{ clickToAddMode: false, clickAddType: 'odp' }">
+<div class="reseller-map-page h-[calc(100dvh-7rem)] min-h-[360px] sm:h-[calc(100vh-100px)] sm:min-h-[600px] w-full flex flex-col relative"
+     x-data="{ clickToAddMode: false, clickAddType: 'odp' }"
+     x-init="window.__resellerClickAddMode = clickToAddMode; window.__resellerClickAddType = clickAddType; $watch('clickToAddMode', v => window.__resellerClickAddMode = v); $watch('clickAddType', v => window.__resellerClickAddType = v);">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/leaflet-ant-path@1.3.0/dist/leaflet-ant-path.min.js"></script>
 
@@ -402,6 +404,18 @@
                         title="Klik titik di peta untuk langsung mendaftarkan koordinat ODP/ODC">
                     <i class="fa fa-crosshairs"></i> <span x-text="clickToAddMode ? 'Batal Klik Titik' : 'Pilih Titik di Peta'"></span>
                 </button>
+                <div x-show="clickToAddMode" x-cloak class="flex items-center gap-1">
+                    <button type="button" @click="clickAddType = 'odp'"
+                            :class="clickAddType === 'odp' ? 'bg-emerald-600 text-white border-emerald-400' : 'bg-slate-800 text-slate-300 border-slate-700'"
+                            class="tb-btn tb-btn-action" style="padding: 6px 10px; font-size: 11px;">
+                        ODP
+                    </button>
+                    <button type="button" @click="clickAddType = 'odc'"
+                            :class="clickAddType === 'odc' ? 'bg-amber-600 text-white border-amber-400' : 'bg-slate-800 text-slate-300 border-slate-700'"
+                            class="tb-btn tb-btn-action" style="padding: 6px 10px; font-size: 11px;">
+                        ODC
+                    </button>
+                </div>
             </div>
 
             <div class="reseller-map-header-spacer" style="flex:1;"></div>
@@ -742,9 +756,53 @@
         
         linesLayer = window.L.layerGroup().addTo(mapInstance);
         markersLayer = window.L.layerGroup().addTo(mapInstance);
+
+        // Map Click Listener for "Click to Add Node" mode (Alpine v3 safe)
+        mapInstance.on('click', function(e) {
+            if (window.__resellerClickAddMode) {
+                const lat = e.latlng.lat.toFixed(7);
+                const lng = e.latlng.lng.toFixed(7);
+                const type = window.__resellerClickAddType || 'odp';
+                Livewire.dispatch('open-create-modal', { type: type, lat: parseFloat(lat), lng: parseFloat(lng) });
+            }
+        });
+
+        renderResellerMarkers(true);
+
+        setTimeout(() => { if(mapInstance) mapInstance.invalidateSize(); }, 250);
+        setTimeout(() => { if(mapInstance) mapInstance.invalidateSize(); }, 800);
+        window.addEventListener('resize', () => { if(mapInstance) mapInstance.invalidateSize(); });
+    }
+
+    function ensureMapInteractive() {
+        if (!mapInstance) return;
+        try {
+            if (mapInstance.dragging && !mapInstance.dragging.enabled()) mapInstance.dragging.enable();
+            if (mapInstance.touchZoom && !mapInstance.touchZoom.enabled()) mapInstance.touchZoom.enable();
+            if (mapInstance.scrollWheelZoom && !mapInstance.scrollWheelZoom.enabled()) mapInstance.scrollWheelZoom.enable();
+            if (mapInstance.doubleClickZoom && !mapInstance.doubleClickZoom.enabled()) mapInstance.doubleClickZoom.enable();
+            mapInstance.invalidateSize();
+        } catch (e) {}
+    }
+
+    function bindDragSave(marker, type, id) {
+        marker.on('dragend', function(e) {
+            const pos = e.target.getLatLng();
+            if (typeof Livewire !== 'undefined') {
+                Livewire.dispatch('update-coordinates', { type: type, id: id, lat: pos.lat, lng: pos.lng });
+            }
+        });
+    }
+
+    function renderResellerMarkers(shouldFitBounds = false) {
+        if (!mapInstance || !markersLayer || !linesLayer) return;
+
+        markersLayer.clearLayers();
+        linesLayer.clearLayers();
+
         let bounds = [];
         const popupOpt = { maxWidth: 330, minWidth: 280, className: 'modern-map-popup', autoPan: true };
-        
+
         const olts = window.mapData.olts || [];
         const odcs = window.mapData.odcs || [];
         const closures = window.mapData.closures || [];
@@ -857,9 +915,10 @@
                         </div>
                     </div>`;
 
-                let marker = window.L.marker([i.latitude, i.longitude], { icon: icon, interactive: true })
+                let marker = window.L.marker([i.latitude, i.longitude], { icon: icon, interactive: true, draggable: true })
                     .addTo(markersLayer)
                     .bindPopup(popupHtml, popupOpt);
+                bindDragSave(marker, 'odc', i.id);
                 bounds.push([i.latitude, i.longitude]);
 
                 if(i.olt_id) {
@@ -1009,9 +1068,10 @@
                         </div>
                     </div>`;
 
-                let marker = window.L.marker([i.latitude, i.longitude], { icon: icon, interactive: true })
+                let marker = window.L.marker([i.latitude, i.longitude], { icon: icon, interactive: true, draggable: true })
                     .addTo(markersLayer)
                     .bindPopup(popupHtml, popupOpt);
+                bindDragSave(marker, 'odp', i.id);
                 bounds.push([i.latitude, i.longitude]);
 
                 if(i.odc_id) {
@@ -1074,9 +1134,10 @@
                         </div>
                     </div>`;
 
-                let marker = window.L.marker([i.latitude, i.longitude], { icon: icon, interactive: true })
+                let marker = window.L.marker([i.latitude, i.longitude], { icon: icon, interactive: true, draggable: true })
                     .addTo(markersLayer)
                     .bindPopup(popupHtml, popupOpt);
+                bindDragSave(marker, 'customer', i.id);
                 bounds.push([i.latitude, i.longitude]);
 
                 if(i.odp_id) {
@@ -1094,36 +1155,50 @@
             }
         });
         
-        // Map Click Listener for "Click to Add Node" mode
-        mapInstance.on('click', function(e) {
-            const root = document.querySelector('[x-data]');
-            if (root && root.__x && root.__x.$data.clickToAddMode) {
-                const lat = e.latlng.lat.toFixed(7);
-                const lng = e.latlng.lng.toFixed(7);
-                const type = root.__x.$data.clickAddType || 'odp';
-                Livewire.dispatch('open-create-modal', { type: type, lat: parseFloat(lat), lng: parseFloat(lng) });
-            }
-        });
-
-        if (bounds.length > 0) { 
-            mapInstance.fitBounds(bounds, { padding: [50, 50], maxZoom: 17 }); 
+        if (shouldFitBounds && bounds.length > 0) {
+            mapInstance.fitBounds(bounds, { padding: [50, 50], maxZoom: 17 });
         }
-        
-        setTimeout(() => { if(mapInstance) mapInstance.invalidateSize(); }, 250);
-        setTimeout(() => { if(mapInstance) mapInstance.invalidateSize(); }, 800);
-        window.addEventListener('resize', () => { if(mapInstance) mapInstance.invalidateSize(); });
+
+        ensureMapInteractive();
     }
 
-    // Listen to Livewire events
+    function applyResellerMapUpdate(detail) {
+        if (!detail) return;
+        if (detail.mapData) {
+            window.mapData = detail.mapData;
+        }
+        if (!mapInstance) {
+            initResellerMap();
+        } else {
+            renderResellerMarkers(false);
+        }
+        setTimeout(ensureMapInteractive, 150);
+        if (detail.message) {
+            showToast(detail.message);
+        }
+    }
+
+    // Listen to Livewire 3 events (both browser & Livewire.on)
+    document.addEventListener('livewire:initialized', () => {
+        Livewire.on('reseller-map-updated', (event) => {
+            const payload = Array.isArray(event) ? (event[0] || {}) : (event || {});
+            applyResellerMapUpdate(payload);
+        });
+    });
+
+    window.addEventListener('reseller-map-updated', function(e) {
+        const detail = Array.isArray(e.detail) ? (e.detail[0] || {}) : (e.detail || {});
+        applyResellerMapUpdate(detail);
+    });
+
     window.addEventListener('node-saved', function(e) {
-        const detail = e.detail || {};
-        showToast(detail.message || 'Data berhasil disimpan!');
-        // Refresh page data or reinit
-        setTimeout(() => {
-            if (typeof Livewire !== 'undefined') {
-                Livewire.dispatch('$refresh');
-            }
-        }, 1200);
+        const detail = Array.isArray(e.detail) ? (e.detail[0] || {}) : (e.detail || {});
+        if (detail.mapData) {
+            applyResellerMapUpdate(detail);
+        } else if (detail.message) {
+            showToast(detail.message);
+            setTimeout(ensureMapInteractive, 150);
+        }
     });
 
     if (document.readyState === 'loading') { 
