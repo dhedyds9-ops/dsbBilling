@@ -598,18 +598,48 @@
 
                 {{-- Kredensial PPPoE / Hotspot --}}
                 <div class="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase flex items-center justify-between">
-                        <span>Kredensial Layanan PPPoE / Hotspot</span>
-                        <span class="text-[10px] text-slate-400 font-normal normal-case">Opsional (Kosongkan jika auto-generate)</span>
-                    </label>
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase flex items-center gap-2">
+                            <span>Kredensial Layanan PPPoE / Hotspot</span>
+                            @if($has_existing_credentials)
+                                <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 text-[10px] font-bold normal-case">
+                                    Terdaftar
+                                </span>
+                            @endif
+                        </label>
+                        @if($has_existing_credentials && !$allow_edit_credentials)
+                            <button type="button" wire:click="enableEditCredentials" class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 self-start sm:self-center">
+                                <span class="material-symbols-outlined text-xs notranslate" translate="no">edit</span>
+                                <span>Ubah Kredensial</span>
+                            </button>
+                        @elseif(!$has_existing_credentials)
+                            <span class="text-[10px] text-slate-400 font-normal normal-case">Opsional (Kosongkan jika auto-generate)</span>
+                        @endif
+                    </div>
+
+                    @if($has_existing_credentials)
+                        <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-[11px] text-emerald-800 dark:text-emerald-300 flex items-start gap-2">
+                            <span class="material-symbols-outlined text-sm text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5 notranslate" translate="no">verified</span>
+                            <span>
+                                Menggunakan kredensial yang sudah terdaftar dari registrasi ({{ $existing_credential_source ?? 'Layanan Pelanggan' }}). Teknisi <strong>tidak perlu membuat ulang</strong> username & password.
+                            </span>
+                        </div>
+                    @endif
+
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Username</label>
-                            <input type="text" wire:model="custom_username" class="w-full px-4 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono" placeholder="Default: Otomatis sistem">
+                            <input type="text" wire:model="custom_username"
+                                   @if($has_existing_credentials && !$allow_edit_credentials) readonly @endif
+                                   class="w-full px-4 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-slate-100 font-mono {{ ($has_existing_credentials && !$allow_edit_credentials) ? 'bg-slate-100 dark:bg-slate-800/70 cursor-not-allowed text-slate-600 dark:text-slate-300' : 'bg-slate-50 dark:bg-slate-800' }}"
+                                   placeholder="Default: Otomatis sistem">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Password</label>
-                            <input type="text" wire:model="custom_password" class="w-full px-4 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono" placeholder="Default: pppoe">
+                            <input type="text" wire:model="custom_password"
+                                   @if($has_existing_credentials && !$allow_edit_credentials) readonly @endif
+                                   class="w-full px-4 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-slate-100 font-mono {{ ($has_existing_credentials && !$allow_edit_credentials) ? 'bg-slate-100 dark:bg-slate-800/70 cursor-not-allowed text-slate-600 dark:text-slate-300' : 'bg-slate-50 dark:bg-slate-800' }}"
+                                   placeholder="Default: pppoe">
                         </div>
                     </div>
                 </div>

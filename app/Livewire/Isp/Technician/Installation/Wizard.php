@@ -53,6 +53,9 @@ class Wizard extends Component
 
     public $custom_username = '';
     public $custom_password = '';
+    public bool $has_existing_credentials = false;
+    public bool $allow_edit_credentials = false;
+    public ?string $existing_credential_source = null;
 
     public $wifi_ssid = '';
     public $wifi_password = '';
@@ -259,9 +262,11 @@ class Wizard extends Component
                 if ($existingTicketCust) {
                     $this->customer_id = (string) $existingTicketCust->id;
                     $this->is_new_customer = false;
+                    $this->loadExistingCredentials($existingTicketCust->id);
                 } else {
                     $this->customer_id = null;
                     $this->is_new_customer = true;
+                    $this->resetExistingCredentialState();
                     $this->new_customer_name = $sanitized['name'] !== 'Pelanggan Baru' ? $sanitized['name'] : ($ticket->title ?: 'Pelanggan Baru');
                     $this->new_customer_phone = $sanitized['phone'] ?? '';
                     $this->new_customer_address = $sanitized['address'] !== 'Alamat belum tercatat' ? $sanitized['address'] : '';
@@ -369,15 +374,18 @@ class Wizard extends Component
                 if ($existingCust) {
                     $this->customer_id = (string) $existingCust->id;
                     $this->is_new_customer = false;
+                    $this->loadExistingCredentials($existingCust->id);
                 } elseif ($inst->survey && $inst->survey->prospect) {
                     $this->customer_id = null;
                     $this->is_new_customer = true;
+                    $this->resetExistingCredentialState();
                     $this->new_customer_name = $inst->survey->prospect->name;
                     $this->new_customer_phone = $cleanPhone ?? '';
                     $this->new_customer_address = $cleanAddress;
                 } else {
                     $this->customer_id = null;
                     $this->is_new_customer = true;
+                    $this->resetExistingCredentialState();
                     $this->new_customer_name = $sanitized['name'] !== 'Pelanggan Baru' ? $sanitized['name'] : ($inst->customer_name ?: 'Pelanggan Baru');
                     $this->new_customer_phone = $cleanPhone ?? '';
                     $this->new_customer_address = $cleanAddress;
@@ -415,6 +423,7 @@ class Wizard extends Component
                 if ($req->customer_id) {
                     $this->customer_id = (string) $req->customer_id;
                     $this->is_new_customer = false;
+                    $this->loadExistingCredentials((int) $req->customer_id);
                 }
                 $this->activeWorkOrder = [
                     'type' => 'requisition',
@@ -440,6 +449,7 @@ class Wizard extends Component
             $this->installation_id = null;
             $this->requisition_id = null;
             $this->customer_id = null;
+            $this->resetExistingCredentialState();
         } else {
             $this->activeWorkOrder = null;
             $this->ticket_id = null;
@@ -1017,13 +1027,35 @@ class Wizard extends Component
                 $companyName = \App\Models\Setting::getValue('company.name', 'dsbilling');
                 $companySuffix = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $companyName));
 
+                $existingService = null;
+                $existingPppoe = null;
+                if (!$this->is_new_customer && $customer && $customer->exists) {
+                    $existingService = \App\Models\Customer\CustomerService::withoutGlobalScopes()
+                        ->where('customer_id', $customer->id)
+                        ->when($this->service_profile_id, fn ($q) => $q->orderByRaw('CASE WHEN service_profile_id = ? THEN 0 ELSE 1 END', [$this->service_profile_id]))
+                        ->latest('id')
+                        ->first();
+                    if ($existingService) {
+                        $existingPppoe = \App\Models\ISP\PPPoEUser::withoutGlobalScopes()
+                            ->where('customer_service_id', $existingService->id)
+                            ->first();
+                    }
+                }
+
+                $existingUsername = trim((string) ($existingPppoe?->username ?: ($existingService?->username ?? '')));
+                $existingPassword = trim((string) ($existingPppoe?->password ?: ($existingService?->password ?? '')));
+
                 $username = !empty(trim($this->custom_username ?? ''))
                     ? trim($this->custom_username)
-                    : strtolower($customer->code) . ($this->service_type === 'pppoe' ? '@' . $companySuffix : '');
+                    : ($existingUsername !== ''
+                        ? $existingUsername
+                        : strtolower($customer->code) . ($this->service_type === 'pppoe' ? '@' . $companySuffix : ''));
 
                 $password = !empty(trim($this->custom_password ?? ''))
                     ? trim($this->custom_password)
-                    : ($this->service_type === 'hotspot' ? substr(str_shuffle('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'), 0, 6) : 'pppoe');
+                    : ($existingPassword !== ''
+                        ? $existingPassword
+                        : ($this->service_type === 'hotspot' ? substr(str_shuffle('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'), 0, 6) : 'pppoe'));
 
                 // E. Simpan atau perbarui ONU dengan branch_id terikat
                 $wifiSsid = !empty(trim($this->wifi_ssid ?? '')) ? trim($this->wifi_ssid) : ('WINETS-' . substr($sn, -4));
@@ -1581,6 +1613,15 @@ class Wizard extends Component
             ->toArray();
     }
 
+    public function updatedIsNewCustomer($value): void
+    {
+        if ($value) {
+            $this->resetExistingCredentialState();
+        } elseif ($this->customer_id) {
+            $this->loadExistingCredentials((int) $this->customer_id);
+        }
+    }
+
     public function updatedCustomerId($value)
     {
         if ($value) {
@@ -1588,6 +1629,60 @@ class Wizard extends Component
             if ($cust && !empty($cust->reseller_id)) {
                 $this->new_customer_reseller_id = (string) $cust->reseller_id;
             }
+            $this->loadExistingCredentials((int) $value);
+        } else {
+            $this->resetExistingCredentialState();
+        }
+    }
+
+    public function enableEditCredentials(): void
+    {
+        $this->allow_edit_credentials = true;
+    }
+
+    protected function resetExistingCredentialState(): void
+    {
+        if ($this->has_existing_credentials) {
+            $this->custom_username = '';
+            $this->custom_password = '';
+        }
+        $this->has_existing_credentials = false;
+        $this->allow_edit_credentials = false;
+        $this->existing_credential_source = null;
+    }
+
+    protected function loadExistingCredentials(?int $customerId): void
+    {
+        if (!$customerId) {
+            $this->resetExistingCredentialState();
+            return;
+        }
+
+        $serviceQuery = \App\Models\Customer\CustomerService::withoutGlobalScopes()
+            ->where('customer_id', $customerId);
+
+        if ($this->service_profile_id) {
+            $serviceQuery->orderByRaw('CASE WHEN service_profile_id = ? THEN 0 ELSE 1 END', [$this->service_profile_id]);
+        }
+
+        $existingService = $serviceQuery->latest('id')->first();
+        $existingPppoe = $existingService
+            ? \App\Models\ISP\PPPoEUser::withoutGlobalScopes()
+                ->where('customer_service_id', $existingService->id)
+                ->first()
+            : null;
+
+        $username = trim((string) ($existingPppoe?->username ?: ($existingService?->username ?? '')));
+        $password = trim((string) ($existingPppoe?->password ?: ($existingService?->password ?? '')));
+
+        if ($username !== '' || $password !== '') {
+            $this->custom_username = $username;
+            $this->custom_password = $password;
+            $this->has_existing_credentials = true;
+            $this->allow_edit_credentials = false;
+            $this->existing_credential_source = $existingPppoe ? 'Akun PPPoE Terdaftar' : 'Layanan Pelanggan Terdaftar';
+        } else {
+            $this->resetExistingCredentialState();
         }
     }
 
