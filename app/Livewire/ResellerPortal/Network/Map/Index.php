@@ -3,14 +3,13 @@
 namespace App\Livewire\ResellerPortal\Network\Map;
 
 use App\Livewire\AdminComponent;
-use App\Models\ISP\Olt;
 use App\Models\ISP\Odc;
 use App\Models\ISP\Odp;
-use App\Models\ISP\JointClosure;
-use App\Models\CRM\Customer;
 use App\Livewire\Gis\GisMap;
+use App\Services\ISP\GisMapDataProvider;
 use App\Services\ISP\NodePhotoService;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Livewire\WithFileUploads;
 
 class Index extends AdminComponent
@@ -53,6 +52,17 @@ class Index extends AdminComponent
         ];
     }
 
+    /**
+     * Query node (ODC/ODP) dalam batas visibilitas reseller — SSOT via GisMapDataProvider.
+     * Mencegah IDOR: reseller tidak dapat membaca/mengubah node milik tenant lain.
+     */
+    protected function scopedNodeQuery(string $type)
+    {
+        $provider = app(GisMapDataProvider::class);
+
+        return $type === 'odc' ? $provider->odcsQuery() : $provider->odpsQuery();
+    }
+
     public function openCreateModal(string $type = 'odp', ?float $lat = null, ?float $lng = null): void
     {
         $this->resetValidation();
@@ -72,16 +82,30 @@ class Index extends AdminComponent
         $this->feedbackMessage = null;
 
         if ($this->nodeType === 'odc') {
-            $count = Odc::withoutGlobalScopes()->count() + 1;
-            $this->nodeCode = 'ODC-' . sprintf('%03d', $count);
+            $this->nodeCode = $this->generateNodeCode('ODC', 'odcs');
             $this->portCount = 48;
         } else {
-            $count = Odp::withoutGlobalScopes()->count() + 1;
-            $this->nodeCode = 'ODP-' . sprintf('%03d', $count);
+            $this->nodeCode = $this->generateNodeCode('ODP', 'odps');
             $this->portCount = 8;
         }
 
         $this->showModal = true;
+    }
+
+    /**
+     * R4: kode unik berbasis prefix. Tidak lagi memakai count()+1 yang rawan bentrok
+     * setelah penghapusan (kode lama bisa terpakai ulang). Loop inkremen hingga kosong.
+     */
+    protected function generateNodeCode(string $prefix, string $table): string
+    {
+        $n = DB::table($table)->where('code', 'like', $prefix . '-%')->count() + 1;
+
+        do {
+            $code = $prefix . '-' . sprintf('%03d', $n);
+            $n++;
+        } while (DB::table($table)->where('code', $code)->exists());
+
+        return $code;
     }
 
     public function openEditModal(string $type, int $id): void
@@ -96,7 +120,7 @@ class Index extends AdminComponent
         $this->feedbackMessage = null;
 
         if ($this->nodeType === 'odc') {
-            $odc = Odc::withoutGlobalScopes()->find($id);
+            $odc = $this->scopedNodeQuery('odc')->find($id);
             if (!$odc) {
                 $this->dispatch('node-saved', ['message' => 'ODC tidak ditemukan!', 'type' => 'error']);
                 return;
@@ -111,7 +135,7 @@ class Index extends AdminComponent
             $this->status = $odc->status ?? 'active';
             $this->existingPhotos = (array)($odc->photos ?? []);
         } else {
-            $odp = Odp::withoutGlobalScopes()->find($id);
+            $odp = $this->scopedNodeQuery('odp')->find($id);
             if (!$odp) {
                 $this->dispatch('node-saved', ['message' => 'ODP tidak ditemukan!', 'type' => 'error']);
                 return;
@@ -143,9 +167,7 @@ class Index extends AdminComponent
     {
         if (!$this->nodeId) return;
 
-        $model = $this->nodeType === 'odc'
-            ? Odc::withoutGlobalScopes()->find($this->nodeId)
-            : Odp::withoutGlobalScopes()->find($this->nodeId);
+        $model = $this->scopedNodeQuery($this->nodeType)->find($this->nodeId);
 
         if ($model && !empty($model->photos)) {
             $photos = $model->photos;
@@ -174,6 +196,18 @@ class Index extends AdminComponent
             'photo' => 'nullable|image|max:10240',
         ]);
 
+        // R2: induk harus ada DAN berada dalam wilayah reseller (cegah lintas-tenant & error FK 500).
+        if ($this->parentId) {
+            $provider = app(GisMapDataProvider::class);
+            $parentExists = $this->nodeType === 'odc'
+                ? $provider->oltsQuery()->whereKey($this->parentId)->exists()
+                : $provider->odcsQuery()->whereKey($this->parentId)->exists();
+            if (! $parentExists) {
+                $this->addError('parentId', 'Induk yang dipilih tidak valid atau berada di luar wilayah Anda.');
+                return;
+            }
+        }
+
         $user = auth()->user();
         $effectiveResellerId = $user ? $user->getEffectiveResellerId() : null;
         $branchId = $user?->branch_id;
@@ -182,8 +216,8 @@ class Index extends AdminComponent
 
         if ($this->nodeType === 'odc') {
             if ($this->modalMode === 'edit' && $this->nodeId) {
-                $odc = Odc::withoutGlobalScopes()->findOrFail($this->nodeId);
-                $odc->update([
+                $odc = $this->scopedNodeQuery('odc')->findOrFail($this->nodeId);
+                $payload = [
                     'name' => $this->nodeName,
                     'code' => $this->nodeCode,
                     'olt_id' => $this->parentId,
@@ -193,7 +227,15 @@ class Index extends AdminComponent
                     'address' => $this->address,
                     'status' => $this->status,
                     'updated_by' => $user?->id,
-                ]);
+                ];
+                // R3: bila induk OLT diganti, selaraskan cabang ODC dengan cabang OLT baru.
+                if ($this->parentId) {
+                    $newBranch = app(GisMapDataProvider::class)->oltsQuery()->whereKey($this->parentId)->value('branch_id');
+                    if ($newBranch !== null && (int) $odc->branch_id !== (int) $newBranch) {
+                        $payload['branch_id'] = $newBranch;
+                    }
+                }
+                $odc->update($payload);
                 $targetModel = $odc;
             } else {
                 $odc = Odc::create([
@@ -213,8 +255,8 @@ class Index extends AdminComponent
             }
         } else {
             if ($this->modalMode === 'edit' && $this->nodeId) {
-                $odp = Odp::withoutGlobalScopes()->findOrFail($this->nodeId);
-                $odp->update([
+                $odp = $this->scopedNodeQuery('odp')->findOrFail($this->nodeId);
+                $payload = [
                     'name' => $this->nodeName,
                     'code' => $this->nodeCode,
                     'odc_id' => $this->parentId,
@@ -224,7 +266,15 @@ class Index extends AdminComponent
                     'address' => $this->address,
                     'status' => $this->status,
                     'updated_by' => $user?->id,
-                ]);
+                ];
+                // R3: bila induk ODC diganti, selaraskan cabang ODP dengan cabang ODC baru.
+                if ($this->parentId) {
+                    $newBranch = app(GisMapDataProvider::class)->odcsQuery()->whereKey($this->parentId)->value('branch_id');
+                    if ($newBranch !== null && (int) $odp->branch_id !== (int) $newBranch) {
+                        $payload['branch_id'] = $newBranch;
+                    }
+                }
+                $odp->update($payload);
                 $targetModel = $odp;
             } else {
                 $odp = Odp::create([
@@ -273,21 +323,21 @@ class Index extends AdminComponent
         $lngStr = (string)$lng;
 
         if ($type === 'customer') {
-            $customer = Customer::withoutGlobalScopes()->find($id);
+            $customer = app(GisMapDataProvider::class)->customersQuery()->find($id);
             if ($customer) {
                 $customer->latitude = $latStr;
                 $customer->longitude = $lngStr;
                 $customer->save();
             }
         } elseif ($type === 'odp') {
-            $odp = Odp::withoutGlobalScopes()->find($id);
+            $odp = $this->scopedNodeQuery('odp')->find($id);
             if ($odp) {
                 $odp->latitude = $latStr;
                 $odp->longitude = $lngStr;
                 $odp->save();
             }
         } elseif ($type === 'odc') {
-            $odc = Odc::withoutGlobalScopes()->find($id);
+            $odc = $this->scopedNodeQuery('odc')->find($id);
             if ($odc) {
                 $odc->latitude = $latStr;
                 $odc->longitude = $lngStr;
@@ -306,143 +356,40 @@ class Index extends AdminComponent
 
     protected function buildMapData(): array
     {
-        $user = auth()->user();
-        $ownerId = $user?->hasRole('reseller') ? $user->getEffectiveResellerId() : null;
+        // SSOT: seluruh query, tenant scoping (territory reseller), status online, dan
+        // normalisasi foto berasal dari GisMapDataProvider — sama dengan NOC & Teknisi.
+        $provider = app(GisMapDataProvider::class);
 
-        $customers = Customer::withoutGlobalScopes()->with([
-            'customerServices' => function($q) {
-                $q->withoutGlobalScopes()->with([
-                    'onu' => fn($oq) => $oq->withoutGlobalScopes(),
-                    'pppoeUser' => fn($pq) => $pq->withoutGlobalScopes(),
-                    'hotspotUser' => fn($hq) => $hq->withoutGlobalScopes(),
-                ]);
-            }
-        ])
-            ->where(function($q) use ($ownerId) {
-                if ($ownerId) {
-                    $q->where('reseller_id', $ownerId)->orWhere('created_by', $ownerId);
-                }
-            })
-            ->get()
-            ->filter(function ($c) {
-                $hasCoords = !empty($c->latitude) && !empty($c->longitude) && is_numeric($c->latitude) && is_numeric($c->longitude);
-                if ($hasCoords) return true;
-                $service = $c->customerServices->first();
-                $onu = $service?->onu;
-                return !empty($onu?->latitude) && !empty($onu?->longitude) && is_numeric($onu->latitude) && is_numeric($onu->longitude);
-            })
-            ->map(function ($c) {
-                $service = $c->customerServices->firstWhere('status', 'active') ?? $c->customerServices->first();
-                $onu = $service?->onu;
-                $pppoe = $service?->pppoeUser;
-                $hotspot = $service?->hotspotUser;
-
-                $lat = $c->latitude;
-                $lng = $c->longitude;
-                if (empty($lat) || empty($lng) || !is_numeric($lat) || !is_numeric($lng)) {
-                    if ($onu && !empty($onu->latitude) && !empty($onu->longitude)) {
-                        $lat = $onu->latitude;
-                        $lng = $onu->longitude;
-                    }
-                }
-
-                $isOnline = false;
-                if ($pppoe && in_array(strtolower($pppoe->status ?? ''), ['active', 'online'])) {
-                    $isOnline = true;
-                } elseif ($hotspot && in_array(strtolower($hotspot->status ?? ''), ['active', 'online'])) {
-                    $isOnline = true;
-                } elseif ($service && strtolower($service->status ?? '') === 'active') {
-                    $isOnline = true;
-                } elseif ($onu && $onu->last_seen_at && $onu->last_seen_at->diffInMinutes(now()) <= 10) {
-                    $isOnline = true;
-                }
-
-                return [
-                    'id' => $c->id,
-                    'code' => $c->code,
-                    'name' => $c->name,
-                    'phone' => $c->phone,
-                    'latitude' => (float) $lat,
-                    'longitude' => (float) $lng,
-                    'is_online' => $isOnline,
-                    'odp_id' => $onu?->odp_id ?? $pppoe?->odp_id ?? null,
-                    'ssid_name' => $onu?->wifi_ssid ?: 'WIFI-' . $c->name,
-                    'service_type' => $pppoe ? 'PPPoE' : ($hotspot ? 'Hotspot' : 'Internet'),
-                ];
-            })
+        // Marker pelanggan ter-scope reseller. ONU standalone (tanpa pelanggan) tidak
+        // ditampilkan di portal reseller (perilaku lama dipertahankan).
+        $customers = $provider->customerMarkers()
+            ->reject(fn ($c) => $c['is_standalone_onu'])
+            ->map(fn ($c) => [
+                'id' => $c['id'],
+                'code' => $c['code'],
+                'name' => $c['name'],
+                'phone' => $c['phone'],
+                'latitude' => $c['latitude'],
+                'longitude' => $c['longitude'],
+                'is_online' => $c['is_online'],
+                'odp_id' => $c['odp_id'],
+                'ssid_name' => $c['ssid_name'],
+                'service_type' => $c['service_type'],
+            ])
             ->values()
             ->toArray();
 
-        $formatPhotos = function ($rawPhotos) {
-            return array_values(array_filter(array_map(function ($p) {
-                if (empty($p)) return null;
-                $clean = preg_replace('/^https?:\/\/[^\/]+(\/storage\/.*)$/', '$1', (string) $p);
-                if (str_starts_with($clean, 'http://') || str_starts_with($clean, 'https://') || str_starts_with($clean, '/storage/')) return $clean;
-                return '/storage/' . ltrim($clean, '/');
-            }, (array) ($rawPhotos ?? []))));
-        };
+        $olts = $provider->oltsQuery()->where('status', '!=', 'inactive')->get()
+            ->map(fn ($o) => $provider->formatOltArray($o))->values()->toArray();
 
-        $olts = Olt::withoutGlobalScope('branch_isolation')->where('status', '!=', 'inactive')->forReseller()->get()->map(fn($o) => [
-            'id' => $o->id,
-            'name' => $o->name,
-            'code' => $o->code,
-            'ip_address' => $o->ip_address ?: ($o->host ?: '-'),
-            'model' => $o->model ?: '-',
-            'pon_port_count' => (int)($o->pon_port_count ?: ($o->port_count ?: 8)),
-            'address' => $o->address ?: '-',
-            'latitude' => $o->latitude ? (float)$o->latitude : null,
-            'longitude' => $o->longitude ? (float)$o->longitude : null,
-            'photos' => $formatPhotos($o->photos),
-        ])->values()->toArray();
+        $odcs = $provider->odcsQuery()->with(['olt:id,name,latitude,longitude'])->get()
+            ->map(fn ($o) => $provider->formatOdcArray($o))->values()->toArray();
 
-        $odcs = Odc::withoutGlobalScopes()->forReseller()->with(['olt:id,name,latitude,longitude'])->get()->map(fn($o) => [
-            'id' => $o->id,
-            'name' => $o->name,
-            'code' => $o->code,
-            'capacity' => (int)($o->port_count ?: ($o->capacity ?: 48)),
-            'olt_id' => $o->olt_id,
-            'olt_name' => $o->olt?->name ?? 'OLT Default',
-            'pon_port' => $o->pon_port ?? '-',
-            'address' => $o->address ?: '-',
-            'latitude' => $o->latitude ? (float)$o->latitude : null,
-            'longitude' => $o->longitude ? (float)$o->longitude : null,
-            'photos' => $formatPhotos($o->photos),
-        ])->values()->toArray();
+        $closures = $provider->closuresQuery()->with(['odc:id,name,latitude,longitude'])->get()
+            ->map(fn ($c) => $provider->formatClosureArray($c))->values()->toArray();
 
-        $closures = JointClosure::withoutGlobalScopes()->forReseller()->with(['odc:id,name,latitude,longitude'])->get()->map(fn($c) => [
-            'id' => $c->id,
-            'name' => $c->name,
-            'code' => $c->code,
-            'type' => $c->type ?? 'Dome',
-            'port_count' => (int)($c->port_count ?: 24),
-            'odc_id' => $c->odc_id,
-            'odc_name' => $c->odc?->name ?? 'N/A',
-            'address' => $c->address ?: '-',
-            'latitude' => $c->latitude ? (float)$c->latitude : null,
-            'longitude' => $c->longitude ? (float)$c->longitude : null,
-            'photos' => $formatPhotos($c->photos),
-        ])->values()->toArray();
-
-        $odps = Odp::withoutGlobalScopes()->forReseller()->with(['olt:id,name', 'odc:id,name,latitude,longitude'])->get()->map(function($o) use ($formatPhotos) {
-            $totalP = (int)($o->port_count ?: 8);
-            $usedP = (int)($o->used_port_count ?? 0);
-            $reservedP = (int)($o->reserved_port_count ?? 0);
-            $availP = max(0, $totalP - $usedP - $reservedP);
-            return [
-                'id' => $o->id,
-                'name' => $o->name,
-                'code' => $o->code,
-                'port_count' => $totalP,
-                'used_port_count' => $usedP,
-                'available_port_count' => $availP,
-                'odc_id' => $o->odc_id,
-                'odc_name' => $o->odc?->name ?? 'N/A',
-                'address' => $o->address ?: ($o->description ?: '-'),
-                'latitude' => $o->latitude ? (float)$o->latitude : null,
-                'longitude' => $o->longitude ? (float)$o->longitude : null,
-                'photos' => $formatPhotos($o->photos),
-            ];
-        })->values()->toArray();
+        $odps = $provider->odpsQuery()->with(['olt:id,name', 'odc:id,name,latitude,longitude'])->get()
+            ->map(fn ($o) => $provider->formatOdpArray($o))->values()->toArray();
 
         return compact('olts', 'odcs', 'closures', 'odps', 'customers');
     }
@@ -450,8 +397,11 @@ class Index extends AdminComponent
     public function render()
     {
         $mapData = $this->buildMapData();
-        $oltOptions = Olt::withoutGlobalScope('branch_isolation')->where('status', '!=', 'inactive')->forReseller()->orderBy('name')->get(['id', 'name', 'code']);
-        $odcOptions = Odc::withoutGlobalScopes()->forReseller()->orderBy('name')->get(['id', 'name', 'code']);
+
+        // SSOT: opsi form memakai query provider yang sama (ter-scope reseller).
+        $provider = app(GisMapDataProvider::class);
+        $oltOptions = $provider->oltsQuery()->where('status', '!=', 'inactive')->orderBy('name')->get(['id', 'name', 'code']);
+        $odcOptions = $provider->odcsQuery()->orderBy('name')->get(['id', 'name', 'code']);
 
         return view('livewire.reseller-portal.network.map.index', [
             'showModal' => $this->showModal,

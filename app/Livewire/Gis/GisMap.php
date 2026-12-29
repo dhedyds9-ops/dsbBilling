@@ -13,6 +13,7 @@ use App\Models\ISP\JointClosure;
 use App\Models\ISP\DistributionBox;
 use App\Services\CRM\CustomerManagementService;
 use App\Services\ISP\DistributionBoxService;
+use App\Services\ISP\GisMapDataProvider;
 use App\Services\ISP\JointClosureService;
 use App\Services\ISP\OdcService;
 use App\Services\ISP\OdpService;
@@ -120,13 +121,9 @@ class GisMap extends Component
 
     public static function flushCache(): void
     {
+        // SSOT: seluruh invalidasi cache peta didelegasikan ke GisMapDataProvider.
+        GisMapDataProvider::flushCache();
         Cache::forget(self::cacheKey());
-        Cache::forget('gis_map_data');
-        Cache::forget('gis_map_data_all');
-        Cache::forget('gis_map_nodes');
-        Cache::forget('gis_nodes_all');
-        Cache::forget('gis_regions');
-        Cache::forget('gis_coordinators');
     }
 
     protected function canWriteGis(): bool
@@ -135,6 +132,7 @@ class GisMap extends Component
         if (!$user) return false;
         if (
             $user->hasRole(\App\Enums\UserRole::Administrator->value)
+            || $user->hasRole(\App\Enums\UserRole::Noc->value)
             || $user->hasRole(\App\Enums\UserRole::Manager->value)
             || $user->hasRole(\App\Enums\UserRole::Teknisi->value)
             || $user->hasRole('technician')
@@ -148,21 +146,12 @@ class GisMap extends Component
 
     public function getMapDataProperty()
     {
-        $formatPhotos = function ($photos) {
-            return array_values(array_filter(array_map(function ($p) {
-                if (empty($p)) return null;
-                if (str_starts_with($p, '/storage/data:image')) return substr($p, 9);
-                if (str_starts_with($p, 'storage/data:image')) return substr($p, 8);
-                if (str_starts_with($p, 'data:image')) return $p;
-                $clean = preg_replace('/^https?:\/\/[^\/]+(\/storage\/.*)$/', '$1', (string) $p);
-                if (str_starts_with($clean, 'http://') || str_starts_with($clean, 'https://') || str_starts_with($clean, '/storage/')) return $clean;
-                return '/storage/' . ltrim($clean, '/');
-            }, (array) ($photos ?? []))));
-        };
+        // SSOT: seluruh query/scope/normalisasi foto berasal dari GisMapDataProvider.
+        return Cache::remember(self::cacheKey(), 120, function () {
+            $provider = app(GisMapDataProvider::class);
 
-        return Cache::remember(self::cacheKey(), 120, function () use ($formatPhotos) {
             return [
-                'olts' => Olt::with(['ponPorts'])->get()->map(function ($olt) use ($formatPhotos) {
+                'olts' => $provider->oltsQuery()->with(['ponPorts'])->get()->map(function ($olt) {
                     $total = max(1, $olt->pon_port_count ?? 1);
                     $used = $olt->active_port_count ?? 0;
                     return [
@@ -174,12 +163,12 @@ class GisMap extends Component
                         'status' => $olt->status,
                         'utilization' => (int) round(($used / $total) * 100),
                         'pon_port_count' => $olt->ponPorts->count(),
-                        'photos' => $formatPhotos($olt->photos),
+                        'photos' => GisMapDataProvider::formatPhotos($olt->photos),
                         'description' => $olt->description ?? $olt->address ?? '',
                     ];
                 })->toArray(),
 
-                'odcs' => Odc::with(['splitters'])->get()->map(function ($odc) use ($formatPhotos) {
+                'odcs' => $provider->odcsQuery()->with(['splitters'])->get()->map(function ($odc) {
                     return [
                         'id' => $odc->id,
                         'olt_id' => $odc->olt_id,
@@ -190,13 +179,13 @@ class GisMap extends Component
                         'lat' => (float) $odc->latitude,
                         'lon' => (float) $odc->longitude,
                         'status' => $odc->status,
-                        'photos' => $formatPhotos($odc->photos),
+                        'photos' => GisMapDataProvider::formatPhotos($odc->photos),
                         'splitter_count' => $odc->splitters->count(),
                         'description' => $odc->description ?? $odc->address ?? '',
                     ];
                 })->toArray(),
-                
-                'odps' => Odp::with(['splitters'])->get()->map(function ($odp) use ($formatPhotos) {
+
+                'odps' => $provider->odpsQuery()->with(['splitters'])->get()->map(function ($odp) {
                     $total = max(1, $odp->port_count ?? 1);
                     $used = $odp->used_port_count ?? 0;
                     return [
@@ -212,12 +201,12 @@ class GisMap extends Component
                         'status' => $odp->status,
                         'utilization' => (int) round(($used / $total) * 100),
                         'splitter_count' => $odp->splitters->count(),
-                        'photos' => $formatPhotos($odp->photos),
+                        'photos' => GisMapDataProvider::formatPhotos($odp->photos),
                         'description' => $odp->description ?? $odp->address ?? '',
                     ];
                 })->toArray(),
 
-                'htbs' => DistributionBox::get()->map(function ($htb) {
+                'htbs' => $provider->htbsQuery()->get()->map(function ($htb) {
                     return [
                         'id' => $htb->id,
                         'name' => $htb->name,
@@ -228,7 +217,7 @@ class GisMap extends Component
                     ];
                 })->toArray(),
 
-                'closures' => JointClosure::get()->map(function ($closure) use ($formatPhotos) {
+                'closures' => $provider->closuresQuery()->get()->map(function ($closure) {
                     return [
                         'id' => $closure->id,
                         'name' => $closure->name,
@@ -242,11 +231,11 @@ class GisMap extends Component
                         'lat' => (float) $closure->latitude,
                         'lon' => (float) $closure->longitude,
                         'status' => $closure->status,
-                        'photos' => $formatPhotos($closure->photos),
+                        'photos' => GisMapDataProvider::formatPhotos($closure->photos),
                         'description' => $closure->description ?? $closure->address ?? '',
                     ];
                 })->toArray(),
-                
+
                 'onus' => \App\Models\ISP\Onu::whereNotNull('latitude')->whereNotNull('longitude')->get()->map(function ($onu) {
                     return [
                         'id' => $onu->id,
@@ -261,30 +250,22 @@ class GisMap extends Component
                     ];
                 })->toArray(),
 
-                'customers' => Customer::with(['customerServices.onu'])
-                    ->when(auth()->check() && (method_exists(auth()->user(), 'hasRole') && auth()->user()->hasRole('reseller')), function($q) {
-                        $q->where(function($qq) {
-                            $qq->where('reseller_id', auth()->id())
-                               ->orWhere('created_by', auth()->id());
-                        });
-                    })
-                    ->whereNotNull('latitude')->whereNotNull('longitude')->get()->map(function ($member) {
-                    // Coba ambil info ONU pertama dari layanan pelanggan ini (jika ada)
-                    $cs = $member->customerServices->first();
-                    $onu = $cs ? $cs->onu : null;
-                    return [
-                        'id' => $member->id,
-                        'odp_id' => $onu ? $onu->odp_id : null,
-                        'name' => $member->name,
-                        'code' => $member->code,
-                        'lat' => (float) $member->latitude,
-                        'lon' => (float) $member->longitude,
-                        'status' => $member->status,
-                        'sn' => $onu ? $onu->serial_number : null,
-                        'mac' => $onu ? $onu->mac_address : null,
-                        'ssid' => $onu ? $onu->wifi_ssid : null,
-                    ];
-                })->toArray(),
+                // Marker pelanggan kanonik (scope + status online SSOT). ONU standalone
+                // dikeluarkan agar tetap konsisten dengan key `onus` terpisah di atas.
+                'customers' => $provider->customerMarkers()
+                    ->reject(fn ($c) => $c['is_standalone_onu'])
+                    ->map(fn ($c) => [
+                        'id' => $c['id'],
+                        'odp_id' => $c['odp_id'],
+                        'name' => $c['name'],
+                        'code' => $c['code'],
+                        'lat' => (float) $c['latitude'],
+                        'lon' => (float) $c['longitude'],
+                        'status' => $c['status'],
+                        'sn' => $c['serial_number'],
+                        'mac' => $c['mac_address'],
+                        'ssid' => $c['ssid_name'],
+                    ])->values()->toArray(),
             ];
         });
     }
@@ -880,6 +861,26 @@ class GisMap extends Component
             'nodeFormEmail.unique'   => 'Email pelanggan sudah digunakan',
         ]);
 
+        // Anti-siklus: node tidak boleh menjadikan dirinya sendiri / turunannya sebagai induk.
+        if ($this->isEditMode && $this->editNodeId) {
+            if ($this->nodeFormType === 'odc' && $this->nodeFormParentOdcId) {
+                $self = Odc::withoutGlobalScopes()->find($this->editNodeId);
+                $invalid = $self ? array_map('intval', array_merge([$self->id], $self->descendantIds())) : [];
+                if ($self && in_array((int) $this->nodeFormParentOdcId, $invalid, true)) {
+                    $this->addError('nodeFormParentOdcId', 'Induk ODC tidak valid: menimbulkan siklus hirarki.');
+                    return;
+                }
+            }
+            if ($this->nodeFormType === 'odp' && $this->nodeFormParentOdpId) {
+                $self = Odp::withoutGlobalScopes()->find($this->editNodeId);
+                $invalid = $self ? array_map('intval', array_merge([$self->id], $self->descendantIds())) : [];
+                if ($self && in_array((int) $this->nodeFormParentOdpId, $invalid, true)) {
+                    $this->addError('nodeFormParentOdpId', 'Induk ODP tidak valid: menimbulkan siklus hirarki.');
+                    return;
+                }
+            }
+        }
+
         $common = [
             'code'      => $this->nodeFormCode,
             'name'      => $this->nodeFormName,
@@ -892,9 +893,13 @@ class GisMap extends Component
         if ($this->nodeFormOltId)   $common['olt_id']   = $this->nodeFormOltId;
         if ($this->nodeFormOdcId)   $common['odc_id']   = $this->nodeFormOdcId;
         if ($this->nodeFormType === 'odc') {
+            // Selalu set (termasuk null) agar induk ODC dapat dikosongkan saat edit.
             $common['parent_odc_id'] = $this->nodeFormParentOdcId ?: null;
         }
-        if ($this->nodeFormType === 'odp' && $this->nodeFormParentOdpId) $common['parent_odp_id'] = $this->nodeFormParentOdpId;
+        if ($this->nodeFormType === 'odp') {
+            // Selalu set (termasuk null) agar induk ODP dapat dikosongkan saat edit — samakan dengan pola ODC.
+            $common['parent_odp_id'] = $this->nodeFormParentOdpId ?: null;
+        }
         if ($this->nodeFormType === 'htb' && $this->nodeFormOdpId)       $common['odp_id']         = $this->nodeFormOdpId;
         
         $record = null;
@@ -979,153 +984,20 @@ class GisMap extends Component
 
     public function render()
     {
-        $cachedNodes = Cache::remember('gis_map_nodes', 30, function() {
-            $customers = Customer::select(['id', 'name', 'code', 'phone', 'address', 'latitude', 'longitude', 'status'])
-                ->with([
-                    'customerServices' => function($q) {
-                        $q->select(['id', 'customer_id', 'onu_id', 'service_profile_id', 'username', 'status', 'tr069_status', 'offline_reason', 'last_seen_at'])
-                          ->with([
-                              'onu' => function($oq) {
-                                  $oq->select(['id', 'odp_id', 'name', 'serial_number', 'mac_address', 'wifi_ssid', 'wifi_password', 'rx_power_dbm', 'tx_power_dbm', 'latitude', 'longitude', 'last_seen_at', 'status', 'operational_status']);
-                              },
-                              'pppoeUser' => function($pq) {
-                                  $pq->select(['id', 'customer_service_id', 'username', 'odp_id', 'status']);
-                              },
-                              'hotspotUser' => function($hq) {
-                                  $hq->select(['id', 'customer_service_id', 'username', 'status']);
-                              }
-                          ]);
-                    }
-                ])
-                ->get()
-                ->filter(function ($c) {
-                    $hasCustCoords = !empty($c->latitude) && !empty($c->longitude) && is_numeric($c->latitude) && is_numeric($c->longitude);
-                    if ($hasCustCoords) return true;
-                    // Cek jika relasi ONU memiliki koordinat
-                    $service = $c->customerServices->first();
-                    $onu = $service?->onu;
-                    return !empty($onu?->latitude) && !empty($onu?->longitude) && is_numeric($onu->latitude) && is_numeric($onu->longitude);
-                })
-                ->map(function ($c) {
-                    $service = $c->customerServices->first();
-                    $onu = $service?->onu;
-                    if (!$onu && $service && $service->onu_id) {
-                        $onu = \App\Models\ISP\Onu::find($service->onu_id);
-                    }
-                    $pppoe = $service?->pppoeUser;
-                    $hotspot = $service?->hotspotUser;
+        // SSOT data layer peta (query + scope + status online).
+        $provider = app(GisMapDataProvider::class);
 
-                    // Jika customer tidak punya koordinat, ambil dari ONU
-                    if (empty($c->latitude) || empty($c->longitude) || !is_numeric($c->latitude) || !is_numeric($c->longitude)) {
-                        if ($onu && !empty($onu->latitude) && !empty($onu->longitude)) {
-                            $c->latitude = $onu->latitude;
-                            $c->longitude = $onu->longitude;
-                        }
-                    }
-
-                    $isOnline = false;
-                    $lastReason = 'Modem Offline';
-
-                    // Evaluasi Murni Status Hardware Perangkat (OLT, DDM Optical, TR-069 Inform)
-                    // JANGAN mengambil sesi aktif PPPoE atau Hotspot
-                    $rx = ($onu?->rx_power_dbm !== null && $onu?->rx_power_dbm !== '') ? (float) $onu->rx_power_dbm : null;
-                    $hasOpticalSignal = ($rx !== null && $rx !== 0.0 && $rx > -35.0);
-                    $onuLastSeen = $onu?->last_seen_at ? \Illuminate\Support\Carbon::parse($onu->last_seen_at) : null;
-                    $isOltActive = in_array(strtolower((string) $onu?->operational_status), ['online', 'active', 'up', 'working'])
-                        || in_array(strtolower((string) $onu?->status), ['online', 'active', 'up', 'working'])
-                        || ($onuLastSeen && $onuLastSeen->diffInMinutes(now()) <= 15);
-
-                    if ($hasOpticalSignal && $isOltActive) {
-                        $isOnline = true;
-                        $lastReason = 'Online di OLT & Optik Normal';
-                    } elseif ($isOltActive) {
-                        $isOnline = true;
-                        $lastReason = 'ONU Terdaftar Aktif di OLT';
-                    } elseif ($hasOpticalSignal) {
-                        $isOnline = true;
-                        $lastReason = 'Sinyal Optik DDM Terdeteksi';
-                    } else {
-                        $isOnline = false;
-                        if ($rx !== null && $rx <= -35.0) {
-                            $lastReason = 'Kabel Optik Putus (LOS Alarm)';
-                        } elseif ($onu && $onu->last_seen_at) {
-                            $lastReason = 'Modem Mati / Terputus dari OLT';
-                        } else {
-                            $lastReason = 'Perangkat Tidak Terhubung OLT';
-                        }
-                    }
-
-                    // Inject properties expected by map JS
-                    $c->is_online = $isOnline;
-                    $c->odp_id = $onu?->odp_id ?? $pppoe?->odp_id ?? $c->odp_id;
-                    $c->tr069_ip = $service?->tr069_status ?: ($onu?->serial_number ? 'TR069-' . $onu->serial_number : 'unknown');
-                    $c->ssid_name = $onu?->wifi_ssid ?: null;
-                    $c->ssid_password = $onu?->wifi_password ?: null;
-                    $c->rx_power = ($onu?->rx_power_dbm !== null && $onu?->rx_power_dbm !== '') ? $onu->rx_power_dbm . ' dBm' : null;
-                    $c->rdm_power = ($onu?->tx_power_dbm !== null && $onu?->tx_power_dbm !== '') ? $onu->tx_power_dbm . ' dBm' : null;
-                    $c->last_inform = $onu?->last_seen_at ?? $service?->last_seen_at;
-                    $c->last_reason = $lastReason;
-                    $c->has_genie_status = (bool) ($service?->tr069_status || $onu?->wifi_ssid);
-                    $c->serial_number = $onu?->serial_number ?: '-';
-                    $c->mac_address = $onu?->mac_address ?: '-';
-                    $c->service_type = $pppoe ? 'PPPoE' : ($hotspot ? 'Hotspot' : 'Internet');
-                    $c->username = $pppoe?->username ?? $hotspot?->username ?? $service?->username ?? $c->code;
-
-                    return $c;
-                })
-                ->values();
-
-            // Load ONU Mandiri / Standalone yang memiliki koordinat tetapi belum terpetakan di customer
-            $standaloneOnus = \App\Models\ISP\Onu::whereNotNull('latitude')
-                ->whereNotNull('longitude')
-                ->whereRaw("latitude != '' AND longitude != ''")
-                ->get()
-                ->filter(function($onu) use ($customers) {
-                    if (!is_numeric($onu->latitude) || !is_numeric($onu->longitude)) return false;
-                    return !$customers->contains(function($c) use ($onu) {
-                        return ($c->serial_number && $c->serial_number === $onu->serial_number) ||
-                               (abs((float)$c->latitude - (float)$onu->latitude) < 0.00001 && abs((float)$c->longitude - (float)$onu->longitude) < 0.00001);
-                    });
-                })
-                ->map(function($onu) {
-                    $onuLastSeen = $onu->last_seen_at ? \Illuminate\Support\Carbon::parse($onu->last_seen_at) : null;
-                    $isOnline = $onuLastSeen && $onuLastSeen->diffInMinutes(now()) <= 15;
-                    return (object)[
-                        'id' => 'onu-' . $onu->id,
-                        'name' => $onu->name ?: ('ONU ' . ($onu->serial_number ?: $onu->code)),
-                        'code' => $onu->code,
-                        'phone' => '-',
-                        'address' => $onu->description ?: 'Standalone ONU Device',
-                        'latitude' => $onu->latitude,
-                        'longitude' => $onu->longitude,
-                        'status' => $onu->status ?? 'active',
-                        'is_online' => $isOnline,
-                        'odp_id' => $onu->odp_id,
-                        'tr069_ip' => $onu->serial_number ? 'TR069-' . $onu->serial_number : 'unknown',
-                        'ssid_name' => $onu->wifi_ssid ?: null,
-                        'ssid_password' => $onu->wifi_password ?: null,
-                        'rx_power' => ($onu->rx_power_dbm !== null && $onu->rx_power_dbm !== '') ? $onu->rx_power_dbm . ' dBm' : null,
-                        'rdm_power' => ($onu->tx_power_dbm !== null && $onu->tx_power_dbm !== '') ? $onu->tx_power_dbm . ' dBm' : null,
-                        'last_inform' => $onu->last_seen_at,
-                        'last_reason' => $isOnline ? 'ONU Active on OLT' : 'ONU Offline / LOS',
-                        'has_genie_status' => (bool)$onu->wifi_ssid,
-                        'serial_number' => $onu->serial_number ?: ($onu->code ?: '-'),
-                        'mac_address' => $onu->mac_address ?: '-',
-                        'service_type' => 'ONU Device',
-                        'username' => $onu->serial_number ?: $onu->code,
-                        'is_standalone_onu' => true,
-                    ];
-                });
-
-            $allCustomersAndOnus = $customers->concat($standaloneOnus);
-
+        $cachedNodes = Cache::remember('gis_map_nodes', 30, function() use ($provider) {
+            // SSOT: seluruh query, tenant scoping, status online, dan normalisasi foto
+            // berasal dari GisMapDataProvider (sama dengan Portal Reseller & Teknisi).
             return [
-                'customers' => $allCustomersAndOnus,
-                'odps' => \App\Models\ISP\Odp::all(),
-                'htbs' => class_exists(\App\Models\ISP\DistributionBox::class) ? \App\Models\ISP\DistributionBox::all() : collect([]),
-                'closures' => class_exists(\App\Models\ISP\JointClosure::class) ? \App\Models\ISP\JointClosure::all() : collect([]),
-                'odcs' => \App\Models\ISP\Odc::all(),
-                'olts' => \App\Models\ISP\Olt::with(['vendor:id,name'])->withCount(['odcs', 'onus'])->get(),
+                // Marker pelanggan + ONU standalone (scope & status online seragam).
+                'customers' => $provider->customerMarkers(),
+                'odps' => $provider->odpsQuery()->get(),
+                'htbs' => $provider->htbsQuery()->get(),
+                'closures' => $provider->closuresQuery()->get(),
+                'odcs' => $provider->odcsQuery()->get(),
+                'olts' => $provider->oltsQuery()->with(['vendor:id,name'])->withCount(['odcs', 'onus'])->get(),
                 'assets' => (class_exists(\App\Models\Inventory\Asset::class) && \Illuminate\Support\Facades\Schema::hasColumn('assets', 'latitude')) ? \App\Models\Inventory\Asset::whereNotNull('latitude')->whereNotNull('longitude')->get() : collect([]),
             ];
         });
@@ -1138,9 +1010,24 @@ class GisMap extends Component
             return class_exists(\App\Models\User::class) ? \App\Models\User::orderBy('name')->get(['id', 'name']) : collect([]);
         });
 
-        $rawOlts = \App\Models\ISP\Olt::with(['vendor:id,name'])->withCount(['odcs', 'onus'])->orderBy('name')->get();
-        $rawOdcs = \App\Models\ISP\Odc::orderBy('name')->get();
-        $rawOdps = \App\Models\ISP\Odp::orderBy('name')->get();
+        $rawOlts = $provider->oltsQuery()->with(['vendor:id,name'])->withCount(['odcs', 'onus'])->orderBy('name')->get();
+        $rawOdcs = $provider->odcsQuery()->orderBy('name')->get();
+        $rawOdps = $provider->odpsQuery()->orderBy('name')->get();
+
+        // Anti-siklus: saat mengedit, kecualikan node yang sedang diedit + seluruh turunannya dari daftar induk.
+        if ($this->isEditMode && $this->editNodeId) {
+            if ($this->nodeFormType === 'odc') {
+                $self = Odc::withoutGlobalScopes()->find($this->editNodeId);
+                if ($self) {
+                    $rawOdcs = $rawOdcs->whereNotIn('id', array_merge([$self->id], $self->descendantIds()))->values();
+                }
+            } elseif ($this->nodeFormType === 'odp') {
+                $self = Odp::withoutGlobalScopes()->find($this->editNodeId);
+                if ($self) {
+                    $rawOdps = $rawOdps->whereNotIn('id', array_merge([$self->id], $self->descendantIds()))->values();
+                }
+            }
+        }
 
         return view('livewire.gis.components.map', [
             'customers' => $cachedNodes['customers'] ?? [],

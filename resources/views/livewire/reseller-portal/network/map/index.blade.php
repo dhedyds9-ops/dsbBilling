@@ -11,6 +11,22 @@
 
     <style>
         .map-tiles-dark { filter: invert(100%) hue-rotate(180deg) brightness(85%) contrast(90%) !important; }
+        #reseller-map {
+            position: relative;
+            z-index: 1;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            cursor: grab;
+        }
+        #reseller-map:active,
+        #reseller-map.leaflet-dragging {
+            cursor: grabbing;
+        }
+        #reseller-map .leaflet-pane,
+        #reseller-map .leaflet-tile-pane {
+            touch-action: none;
+        }
         .map-smart-toolbar { 
             display: flex; 
             align-items: center; 
@@ -734,11 +750,17 @@
             return;
         }
 
-        if (container._leaflet_id) { container._leaflet_id = null; }
-        if (mapInstance) { 
-            try { mapInstance.remove(); } catch(e){}
-            mapInstance = null; 
+        // Prevent double-init from corrupting Leaflet drag listeners
+        if (mapInstance && mapInstance.getContainer && mapInstance.getContainer() === container && container._leaflet_id) {
+            ensureMapInteractive();
+            return;
         }
+
+        if (mapInstance) {
+            try { mapInstance.remove(); } catch(e){}
+            mapInstance = null;
+        }
+        if (container._leaflet_id) { container._leaflet_id = null; }
         container.innerHTML = "";
 
         mapInstance = window.L.map('reseller-map', {
@@ -747,8 +769,12 @@
             dragging: true,
             touchZoom: true,
             scrollWheelZoom: true,
-            doubleClickZoom: true
+            doubleClickZoom: true,
+            tap: false
         }).setView([-6.2088, 106.8456], 12);
+        window.resellerMapInstance = mapInstance;
+
+        mapInstance.on('popupclose', ensureMapInteractive);
         
         let googleHybrid = window.L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { maxZoom: 22, subdomains:['mt0','mt1','mt2','mt3'], attribution: '&copy; Google Hybrid Satellite HD' });
         let googleRoad = window.L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 22, subdomains:['mt0','mt1','mt2','mt3'], attribution: '&copy; Google Road Clean HD' });
@@ -929,9 +955,9 @@
                     if(olt && olt.latitude && olt.longitude) {
                         let path = [[olt.latitude, olt.longitude], [i.latitude, i.longitude]];
                         if (window.L.polyline && window.L.polyline.antPath) {
-                            window.L.polyline.antPath(path, { color: '#6f42c1', weight: 4, opacity: 0.9, pulseColor: '#ffffff', delay: 400 }).addTo(linesLayer);
+                            window.L.polyline.antPath(path, { color: '#6f42c1', weight: 4, opacity: 0.9, pulseColor: '#ffffff', delay: 400, interactive: false }).addTo(linesLayer);
                         } else {
-                            window.L.polyline(path, { color: '#6f42c1', weight: 3, opacity: 0.8, className: 'connection-line' }).addTo(linesLayer);
+                            window.L.polyline(path, { color: '#6f42c1', weight: 3, opacity: 0.8, className: 'connection-line', interactive: false }).addTo(linesLayer);
                         }
                     }
                 }
@@ -996,9 +1022,9 @@
                     if(odc && odc.latitude && odc.longitude) {
                         let path = [[odc.latitude, odc.longitude], [i.latitude, i.longitude]];
                         if (window.L.polyline && window.L.polyline.antPath) {
-                            window.L.polyline.antPath(path, { color: '#0d9488', weight: 3, opacity: 0.8, dashArray: [4, 8], pulseColor: '#ffffff', delay: 400 }).addTo(linesLayer);
+                            window.L.polyline.antPath(path, { color: '#0d9488', weight: 3, opacity: 0.8, dashArray: [4, 8], pulseColor: '#ffffff', delay: 400, interactive: false }).addTo(linesLayer);
                         } else {
-                            window.L.polyline(path, { color: '#0d9488', weight: 2.5, opacity: 0.8, className: 'connection-line' }).addTo(linesLayer);
+                            window.L.polyline(path, { color: '#0d9488', weight: 2.5, opacity: 0.8, className: 'connection-line', interactive: false }).addTo(linesLayer);
                         }
                     }
                 }
@@ -1082,9 +1108,9 @@
                     if(odc && odc.latitude && odc.longitude) {
                         let path = [[odc.latitude, odc.longitude], [i.latitude, i.longitude]];
                         if (window.L.polyline && window.L.polyline.antPath) {
-                            window.L.polyline.antPath(path, { color: '#fd7e14', weight: 4, opacity: 0.8, pulseColor: '#ffffff', delay: 400 }).addTo(linesLayer);
+                            window.L.polyline.antPath(path, { color: '#fd7e14', weight: 4, opacity: 0.8, pulseColor: '#ffffff', delay: 400, interactive: false }).addTo(linesLayer);
                         } else {
-                            window.L.polyline(path, { color: '#fd7e14', weight: 3, opacity: 0.8, className: 'connection-line' }).addTo(linesLayer);
+                            window.L.polyline(path, { color: '#fd7e14', weight: 3, opacity: 0.8, className: 'connection-line', interactive: false }).addTo(linesLayer);
                         }
                     }
                 }
@@ -1148,9 +1174,9 @@
                     if(odp && odp.latitude && odp.longitude) {
                         let path = [[odp.latitude, odp.longitude], [i.latitude, i.longitude]];
                         if (i.is_online && window.L.polyline && window.L.polyline.antPath) {
-                            window.L.polyline.antPath(path, { color: '#00f2ff', weight: 3, opacity: 1.0, dashArray: [2, 10], pulseColor: '#ffffff', delay: 320 }).addTo(linesLayer);
+                            window.L.polyline.antPath(path, { color: '#00f2ff', weight: 3, opacity: 1.0, dashArray: [2, 10], pulseColor: '#ffffff', delay: 320, interactive: false }).addTo(linesLayer);
                         } else {
-                            let opts = i.is_online ? { color: '#00f2fff3', weight: 3, opacity: 1.0, dashArray: '4, 8', className: 'connection-online' } : { color: '#6b7280', weight: 2, opacity: 0.5, dashArray: '2, 6' };
+                            let opts = i.is_online ? { color: '#00f2fff3', weight: 3, opacity: 1.0, dashArray: '4, 8', className: 'connection-line connection-online', interactive: false } : { color: '#6b7280', weight: 2, opacity: 0.5, dashArray: '2, 6', interactive: false };
                             window.L.polyline(path, opts).addTo(linesLayer);
                         }
                     }

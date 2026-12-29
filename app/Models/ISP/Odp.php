@@ -248,6 +248,29 @@ class Odp extends Model
         return $this->hasMany(self::class, 'parent_odp_id');
     }
 
+    /**
+     * Seluruh ID ODP turunan (rekursif) untuk mencegah siklus hirarki parent_odp_id.
+     * Digunakan saat menyusun opsi induk & memvalidasi relasi sebelum simpan.
+     */
+    public function descendantIds(): array
+    {
+        $ids = [];
+        $queue = Odp::withoutGlobalScopes()->where('parent_odp_id', $this->id)->pluck('id')->all();
+
+        while (!empty($queue)) {
+            $id = (int) array_shift($queue);
+            if (in_array($id, $ids, true)) {
+                continue; // pengaman bila data lama sudah siklik
+            }
+            $ids[] = $id;
+            foreach (Odp::withoutGlobalScopes()->where('parent_odp_id', $id)->pluck('id') as $childId) {
+                $queue[] = (int) $childId;
+            }
+        }
+
+        return $ids;
+    }
+
     public function splitters()
     {
         return $this->hasMany(Splitter::class);

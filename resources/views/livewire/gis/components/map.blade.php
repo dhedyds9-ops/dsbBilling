@@ -374,6 +374,17 @@
                             @endforeach
                         </select>
                     </div>
+
+                    <div class="mb-3">
+                        <label for="odp_parent_odp" class="form-label font-semibold">{{ __('Induk ODP (Parent ODP)') }}</label>
+                        <select class="form-select dark:bg-slate-900 dark:text-slate-100 dark:border-slate-700" id="odp_parent_odp" name="parent_odp_id">
+                            <option value="">{{ __('Tanpa Induk (Uplink langsung ke ODC)') }}</option>
+                            @foreach($odpModels ?? [] as $parentCandidate)
+                                <option value="{{ $parentCandidate->id }}">{{ $parentCandidate->name }} ({{ $parentCandidate->code }})</option>
+                            @endforeach
+                        </select>
+                        <small class="text-xs text-slate-400">{{ __('Gunakan untuk topologi ODP cascade (ODP ➔ ODP splitter)') }}</small>
+                    </div>
                     
                     <div class="mb-3">
                         <label for="odp_description" class="form-label font-semibold">{{ __('Deskripsi') }}</label>
@@ -4000,6 +4011,7 @@
                 safeSetVal('odp_lng', odp.longitude);
                 safeSetVal('odp_port_count', odp.port_count || 8);
                 safeSetVal('odp_odc', odp.odc_id || '');
+                safeSetVal('odp_parent_odp', odp.parent_odp_id || '');
                 safeSetVal('odp_color', odp.color || 'blue');
                 safeSetVal('odp_description', odp.description || '');
                 safeSetVal('odp_address', odp.address || odp.kampung || '');

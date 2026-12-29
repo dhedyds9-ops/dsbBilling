@@ -38,6 +38,16 @@
         </div>
     @endif
 
+    @if($editSuccessMessage)
+        <div class="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 rounded-xl text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-base">check_circle</span>
+                <span>{{ $editSuccessMessage }}</span>
+            </div>
+            <button type="button" wire:click="$set('editSuccessMessage', null)" class="text-emerald-600 hover:text-emerald-800">&times;</button>
+        </div>
+    @endif
+
     {{-- Search & Filter Toolbar --}}
     <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700/80 p-3.5 sm:p-4 space-y-3">
         {{-- Search Input --}}
@@ -160,12 +170,20 @@
                                 <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">{{ $odp['name'] }}</p>
                             </div>
 
-                            @if($odp['distance'] !== null)
-                                <span class="inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 rounded-lg shrink-0">
-                                    <span class="material-symbols-outlined text-[13px] notranslate" translate="no">route</span>
-                                    <span>{{ $odp['distance'] }} km</span>
-                                </span>
-                            @endif
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                @if($odp['distance'] !== null)
+                                    <span class="inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 rounded-lg">
+                                        <span class="material-symbols-outlined text-[13px] notranslate" translate="no">route</span>
+                                        <span>{{ $odp['distance'] }} km</span>
+                                    </span>
+                                @endif
+                                {{-- T4: tombol edit node --}}
+                                <button type="button" wire:click.stop="openEditModal('odp', {{ $odp['id'] }})"
+                                        class="p-1 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
+                                        title="Edit ODP">
+                                    <span class="material-symbols-outlined text-base notranslate" translate="no">edit</span>
+                                </button>
+                            </div>
                         </div>
 
                         {{-- Port Stats Pill --}}
@@ -209,9 +227,7 @@
         </div>
     </div>
 
-    {{-- Leaflet CSS & JS --}}
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    {{-- Leaflet CSS & JS sudah dimuat global oleh layouts/technician-app (hindari duplikasi) --}}
 
     {{-- Modal Tambah Titik Jaringan Baru (ODP / Closure FO) --}}
     @if($showCreateModal)
@@ -257,6 +273,26 @@
                         <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Nama Titik</label>
                         <input type="text" wire:model="newNodeName" class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl" required>
                     </div>
+                </div>
+
+                {{-- T3: Penautan induk opsional (OLT untuk ODC, ODC untuk ODP/Closure) --}}
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        {{ $newNodeType === 'odc' ? 'Induk OLT (Opsional)' : 'Induk ODC (Opsional)' }}
+                    </label>
+                    <select wire:model="newNodeParentId" class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl">
+                        <option value="">— Tidak ditautkan (titik survei) —</option>
+                        @if($newNodeType === 'odc')
+                            @foreach($allNodes['olts'] as $olt)
+                                <option value="{{ $olt['id'] }}">{{ $olt['name'] }} ({{ $olt['code'] }})</option>
+                            @endforeach
+                        @else
+                            @foreach($allNodes['odcs'] as $odc)
+                                <option value="{{ $odc['id'] }}">{{ $odc['name'] }} ({{ $odc['code'] }})</option>
+                            @endforeach
+                        @endif
+                    </select>
+                    @error('newNodeParentId') <span class="text-rose-500 text-[11px] mt-1 block">{{ $message }}</span> @enderror
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -332,6 +368,98 @@
                     <button type="button" wire:click="closeCreateModal" class="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl">Batal</button>
                     <button type="submit" wire:loading.attr="disabled" class="px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm flex items-center gap-1.5">
                         <span wire:loading.remove>Simpan Titik</span>
+                        <span wire:loading>Menyimpan...</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    @endif
+
+    {{-- T4: Modal Edit Titik Jaringan (ODP / ODC / Closure) --}}
+    @if($showEditModal)
+    <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-lg overflow-hidden animate-in fade-in duration-200">
+            <div class="px-5 py-4 bg-gradient-to-r from-amber-500 to-orange-600 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-xl">edit_location_alt</span>
+                    <h3 class="font-bold text-sm sm:text-base">Edit Titik {{ strtoupper($editType) }}</h3>
+                </div>
+                <button type="button" wire:click="closeEditModal" class="text-white/80 hover:text-white text-lg">&times;</button>
+            </div>
+
+            <form wire:submit.prevent="saveEdit" class="p-5 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Kode Titik</label>
+                        <input type="text" wire:model="editCode" class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-mono uppercase" required>
+                        @error('editCode') <span class="text-rose-500 text-[11px] mt-1 block">{{ $message }}</span> @enderror
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Nama Titik</label>
+                        <input type="text" wire:model="editName" class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl" required>
+                        @error('editName') <span class="text-rose-500 text-[11px] mt-1 block">{{ $message }}</span> @enderror
+                    </div>
+                </div>
+
+                {{-- Penautan induk (OLT untuk ODC, ODC untuk ODP/Closure) --}}
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        {{ $editType === 'odc' ? 'Induk OLT (Opsional)' : 'Induk ODC (Opsional)' }}
+                    </label>
+                    <select wire:model="editParentId" class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl">
+                        <option value="">— Tidak ditautkan (titik survei) —</option>
+                        @if($editType === 'odc')
+                            @foreach($allNodes['olts'] as $olt)
+                                <option value="{{ $olt['id'] }}">{{ $olt['name'] }} ({{ $olt['code'] }})</option>
+                            @endforeach
+                        @else
+                            @foreach($allNodes['odcs'] as $odc)
+                                <option value="{{ $odc['id'] }}">{{ $odc['name'] }} ({{ $odc['code'] }})</option>
+                            @endforeach
+                        @endif
+                    </select>
+                    @error('editParentId') <span class="text-rose-500 text-[11px] mt-1 block">{{ $message }}</span> @enderror
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                            {{ $editType === 'closure' ? 'Kapasitas Core FO' : 'Kapasitas Port' }}
+                        </label>
+                        <input type="number" wire:model="editPortCount" class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold" min="1" max="512">
+                        @error('editPortCount') <span class="text-rose-500 text-[11px] mt-1 block">{{ $message }}</span> @enderror
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Status</label>
+                        <select wire:model="editStatus" class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl">
+                            <option value="active">Aktif</option>
+                            <option value="inactive">Non-aktif</option>
+                        </select>
+                    </div>
+                </div>
+
+                @if($editType === 'closure')
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Model Closure</label>
+                    <select wire:model="editClosureType" class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl">
+                        <option value="Dome">Dome (Kubah Tiang)</option>
+                        <option value="Inline">Inline (Horizontal)</option>
+                        <option value="Wall Mount">Wall Mount (Dinding)</option>
+                    </select>
+                </div>
+                @endif
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Alamat / Patokan Tiang</label>
+                    <input type="text" wire:model="editAddress" placeholder="Misal: Depan Pos Ronda RT 02 / Tiang No. 14" class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl">
+                    @error('editAddress') <span class="text-rose-500 text-[11px] mt-1 block">{{ $message }}</span> @enderror
+                </div>
+
+                <div class="pt-3 border-t border-slate-100 dark:border-slate-700 flex items-center justify-end gap-2">
+                    <button type="button" wire:click="closeEditModal" class="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl">Batal</button>
+                    <button type="submit" wire:loading.attr="disabled" class="px-4 py-2 text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white rounded-xl shadow-sm flex items-center gap-1.5">
+                        <span wire:loading.remove>Simpan Perubahan</span>
                         <span wire:loading>Menyimpan...</span>
                     </button>
                 </div>
@@ -804,6 +932,9 @@
                                 <button type="button" class="node-btn btn-upload-photo" style="background:#d97706; color:white;">
                                     📸 Tambah / Ganti Foto Tiang
                                 </button>
+                                <button type="button" class="node-btn btn-edit-node" style="background:#b45309; color:white;">
+                                    ✏️ Edit ODC
+                                </button>
                                 <a href="${gmapsUrl}" target="_blank" class="node-btn" style="background:#1e293b; color:#cbd5e1; border:1px solid #334155;">
                                     ➔ Rute Maps
                                 </a>
@@ -814,6 +945,10 @@
                 const btnPhoto = popupDiv.querySelector('.btn-upload-photo');
                 if (btnPhoto) {
                     btnPhoto.onclick = function() { openUploadPhotoModalFromMap('odc', c.id, c.name); };
+                }
+                const btnEdit = popupDiv.querySelector('.btn-edit-node');
+                if (btnEdit) {
+                    btnEdit.onclick = function() { openEditModalFromMap('odc', c.id); };
                 }
 
                 L.marker([c.latitude, c.longitude], { icon, interactive: true }).addTo(backboneLayerGroup).bindPopup(popupDiv, popupOpt);
@@ -870,6 +1005,9 @@
                                 <button type="button" class="node-btn btn-upload-photo" style="background:#0d9488; color:white; width:100%;">
                                     📸 Tambah / Ganti Foto Tiang
                                 </button>
+                                <button type="button" class="node-btn btn-edit-node" style="background:#0f766e; color:white; width:100%;">
+                                    ✏️ Edit Closure
+                                </button>
                             </div>
                         </div>
                     </div>`;
@@ -877,6 +1015,10 @@
                 const btnPhoto = popupDiv.querySelector('.btn-upload-photo');
                 if (btnPhoto) {
                     btnPhoto.onclick = function() { openUploadPhotoModalFromMap('closure', jc.id, jc.name); };
+                }
+                const btnEdit = popupDiv.querySelector('.btn-edit-node');
+                if (btnEdit) {
+                    btnEdit.onclick = function() { openEditModalFromMap('closure', jc.id); };
                 }
 
                 L.marker([jc.latitude, jc.longitude], { icon, interactive: true }).addTo(backboneLayerGroup).bindPopup(popupDiv, popupOpt);
@@ -969,6 +1111,10 @@
 
         function openUploadPhotoModalFromMap(type, id, name) {
             @this.openUploadPhotoModal(type, id, name);
+        }
+
+        function openEditModalFromMap(type, id) {
+            @this.openEditModal(type, id);
         }
 
         function renderOdpsOnMap(odps, center, hasGps) {
@@ -1096,6 +1242,9 @@
                                 <button type="button" class="node-btn btn-upload-photo" style="background:#0284c7; color:white;">
                                     📸 Tambah / Ganti Foto Tiang
                                 </button>
+                                <button type="button" class="node-btn btn-edit-node" style="background:#0369a1; color:white;">
+                                    ✏️ Edit ODP
+                                </button>
                                 <a href="${gmapsUrl}" target="_blank" class="node-btn" style="background:#1e293b; color:#cbd5e1; border:1px solid #334155;">
                                     ➔ Rute Maps
                                 </a>
@@ -1106,6 +1255,10 @@
                 const btnPhoto = popupDiv.querySelector('.btn-upload-photo');
                 if (btnPhoto) {
                     btnPhoto.onclick = function() { openUploadPhotoModalFromMap('odp', odp.id, odp.name); };
+                }
+                const btnEdit = popupDiv.querySelector('.btn-edit-node');
+                if (btnEdit) {
+                    btnEdit.onclick = function() { openEditModalFromMap('odp', odp.id); };
                 }
 
                 marker.bindTooltip(odp.code || odp.name || 'ODP', { direction: 'top', offset: [0, -14], className: 'text-[10px] font-bold' });

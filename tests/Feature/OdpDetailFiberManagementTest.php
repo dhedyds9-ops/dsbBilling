@@ -196,8 +196,11 @@ class OdpDetailFiberManagementTest extends TestCase
 
         $this->actingAs($managerBranchB);
 
-        // Attempting to access an ODP from branch A by manager of branch B should throw ModelNotFoundException
-        $this->expectException(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
-        Livewire::test(Show::class, ['id' => $odpBranchA->id]);
+        // Akses ODP cabang A oleh manager cabang B harus ditolak.
+        // Livewire test harness merender ModelNotFoundException sebagai response 404
+        // (lihat RequestBroker::temporarilyDisableExceptionHandlingAndMiddleware),
+        // bukan melempar exception — jadi diperiksa lewat status 404.
+        Livewire::test(Show::class, ['id' => $odpBranchA->id])
+            ->assertNotFound();
     }
 }

@@ -4,9 +4,10 @@ namespace App\Livewire\Isp\Technician\Odp;
 
 use App\Models\ISP\Odp;
 use App\Models\ISP\Odc;
-use App\Models\ISP\Olt;
 use App\Models\ISP\JointClosure;
+use App\Services\ISP\GisMapDataProvider;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\Attributes\Layout;
@@ -39,8 +40,23 @@ class Nearest extends Component
     public string $newNodeAddress = '';
     public int $newNodePortCount = 8;
     public string $newNodeClosureType = 'Dome';
+    // T3: induk opsional — olt_id untuk ODC, odc_id untuk ODP/Closure. Kosong = titik survei.
+    public ?int $newNodeParentId = null;
     public $newNodePhoto = null;
     public ?string $createSuccessMessage = null;
+
+    // T4: Edit Node Modal (ODP / ODC / Closure)
+    public bool $showEditModal = false;
+    public string $editType = 'odp';
+    public ?int $editId = null;
+    public string $editCode = '';
+    public string $editName = '';
+    public string $editAddress = '';
+    public int $editPortCount = 8;
+    public ?int $editParentId = null;
+    public string $editClosureType = 'Dome';
+    public string $editStatus = 'active';
+    public ?string $editSuccessMessage = null;
 
     // Upload Additional Photo Modal (untuk titik yang sudah ada)
     public bool $showUploadPhotoModal = false;
@@ -60,92 +76,50 @@ class Nearest extends Component
     public function loadAllTopology()
     {
         $user = auth()->user();
-        $branchId = $user?->branch_id;
 
-        $oltsQuery = Olt::withoutGlobalScope('branch_isolation')->where('status', '!=', 'inactive');
-        if ($branchId && !$user->isSuperAdmin()) {
-            $oltsQuery->where(function ($q) use ($branchId) {
-                $q->where('branch_id', $branchId)->orWhereNull('branch_id')->orWhere('branch_id', 1);
-            });
-        }
-        $formatPhotos = function ($rawPhotos) {
-            return array_values(array_filter(array_map(function ($p) {
-                if (empty($p)) return null;
-                if (str_starts_with($p, '/storage/data:image')) return substr($p, 9);
-                if (str_starts_with($p, 'storage/data:image')) return substr($p, 8);
-                if (str_starts_with($p, 'data:image')) return $p;
-                $clean = preg_replace('/^https?:\/\/[^\/]+(\/storage\/.*)$/', '$1', (string) $p);
-                if (str_starts_with($clean, 'http://') || str_starts_with($clean, 'https://') || str_starts_with($clean, '/storage/')) return $clean;
-                return '/storage/' . ltrim($clean, '/');
-            }, (array) ($rawPhotos ?? []))));
+        // SSOT: query dasar (scope tenant) + formatter berasal dari GisMapDataProvider.
+        $provider = app(GisMapDataProvider::class);
+
+        // Isolasi cabang teknisi dipertahankan eksplisit (role teknisi bukan Manager,
+        // sehingga global branch scope tidak otomatis berlaku untuk portal ini).
+        $applyBranchScope = function ($query) use ($user) {
+            if ($user && $user->branch_id && !$user->isSuperAdmin()) {
+                $query->where(function ($q) use ($user) {
+                    $q->where('branch_id', $user->branch_id)
+                        ->orWhereNull('branch_id')
+                        ->orWhere('branch_id', 1);
+                });
+            }
+            return $query;
         };
 
-        $olts = $oltsQuery->get()->map(fn($o) => [
-            'id' => $o->id,
-            'name' => $o->name,
-            'code' => $o->code,
-            'ip_address' => $o->ip_address ?: ($o->host ?: '-'),
-            'model' => $o->model ?: '-',
-            'pon_port_count' => (int)($o->pon_port_count ?: ($o->port_count ?: 8)),
-            'address' => $o->address ?: '-',
-            'latitude' => $o->latitude ? (float)$o->latitude : null,
-            'longitude' => $o->longitude ? (float)$o->longitude : null,
-            'photos' => $formatPhotos($o->photos),
-        ])->toArray();
+        $olts = $applyBranchScope($provider->oltsQuery())
+            ->where('status', '!=', 'inactive')
+            ->get()
+            ->map(fn($o) => $provider->formatOltArray($o))
+            ->toArray();
 
-        $odcsQuery = Odc::withoutGlobalScopes()->with(['olt:id,name,latitude,longitude']);
-        if ($branchId && !$user->isSuperAdmin()) {
-            $odcsQuery->where(function ($q) use ($branchId) {
-                $q->where('branch_id', $branchId)->orWhereNull('branch_id')->orWhere('branch_id', 1);
-            });
-        }
-        $odcs = $odcsQuery->get()->map(function($o) use ($formatPhotos) {
-            $oltDist = null;
-            if ($o->olt && $o->olt->latitude && $o->olt->longitude && $o->latitude && $o->longitude) {
-                $oltDist = round($this->calculateHaversine((float)$o->latitude, (float)$o->longitude, (float)$o->olt->latitude, (float)$o->olt->longitude), 2);
-            }
-            return [
-                'id' => $o->id,
-                'name' => $o->name,
-                'code' => $o->code,
-                'capacity' => (int)($o->port_count ?: ($o->capacity ?: 48)),
-                'olt_id' => $o->olt_id,
-                'olt_name' => $o->olt?->name ?? 'OLT Default',
-                'olt_distance' => $oltDist,
-                'pon_port' => $o->pon_port ?? '-',
-                'address' => $o->address ?: ($o->description ?: '-'),
-                'latitude' => $o->latitude ? (float)$o->latitude : null,
-                'longitude' => $o->longitude ? (float)$o->longitude : null,
-                'photos' => $formatPhotos($o->photos),
-            ];
-        })->toArray();
+        $odcs = $applyBranchScope($provider->odcsQuery()->with(['olt:id,name,latitude,longitude']))
+            ->get()
+            ->map(function ($o) use ($provider) {
+                $row = $provider->formatOdcArray($o);
+                $row['olt_distance'] = ($o->olt && $o->olt->latitude && $o->olt->longitude && $o->latitude && $o->longitude)
+                    ? round($this->calculateHaversine((float)$o->latitude, (float)$o->longitude, (float)$o->olt->latitude, (float)$o->olt->longitude), 2)
+                    : null;
+                return $row;
+            })
+            ->toArray();
 
-        $closuresQuery = JointClosure::withoutGlobalScopes()->with(['odc:id,name,latitude,longitude']);
-        if ($branchId && !$user->isSuperAdmin()) {
-            $closuresQuery->where(function ($q) use ($branchId) {
-                $q->where('branch_id', $branchId)->orWhereNull('branch_id')->orWhere('branch_id', 1);
-            });
-        }
-        $closures = $closuresQuery->get()->map(function($c) use ($formatPhotos) {
-            $odcDist = null;
-            if ($c->odc && $c->odc->latitude && $c->odc->longitude && $c->latitude && $c->longitude) {
-                $odcDist = round($this->calculateHaversine((float)$c->latitude, (float)$c->longitude, (float)$c->odc->latitude, (float)$c->odc->longitude), 2);
-            }
-            return [
-                'id' => $c->id,
-                'name' => $c->name,
-                'code' => $c->code,
-                'type' => $c->type ?? 'Dome',
-                'port_count' => (int)($c->port_count ?: 24),
-                'odc_id' => $c->odc_id,
-                'odc_name' => $c->odc?->name ?? 'N/A',
-                'odc_distance' => $odcDist,
-                'address' => $c->address ?: ($c->description ?: '-'),
-                'latitude' => $c->latitude ? (float)$c->latitude : null,
-                'longitude' => $c->longitude ? (float)$c->longitude : null,
-                'photos' => $formatPhotos($c->photos),
-            ];
-        })->toArray();
+        $closures = $applyBranchScope($provider->closuresQuery()->with(['odc:id,name,latitude,longitude']))
+            ->get()
+            ->map(function ($c) use ($provider) {
+                $row = $provider->formatClosureArray($c);
+                $row['odc_distance'] = ($c->odc && $c->odc->latitude && $c->odc->longitude && $c->latitude && $c->longitude)
+                    ? round($this->calculateHaversine((float)$c->latitude, (float)$c->longitude, (float)$c->odc->latitude, (float)$c->odc->longitude), 2)
+                    : null;
+                return $row;
+            })
+            ->toArray();
 
         $this->allNodes = [
             'olts' => $olts,
@@ -158,9 +132,21 @@ class Nearest extends Component
     {
         $this->newNodeLat = $lat ? (float)$lat : ($this->latitude ?? -6.2088);
         $this->newNodeLng = $lng ? (float)$lng : ($this->longitude ?? 106.8456);
-        $this->newNodeCode = ($this->newNodeType === 'closure' ? 'JC-' : 'ODP-') . strtoupper(substr(uniqid(), -5));
-        $this->newNodeName = ($this->newNodeType === 'closure' ? 'Closure ' : 'ODP ') . substr($this->newNodeCode, -5);
+        $prefix = match ($this->newNodeType) {
+            'closure' => 'JC-',
+            'odc' => 'ODC-',
+            default => 'ODP-',
+        };
+        $label = match ($this->newNodeType) {
+            'closure' => 'Closure ',
+            'odc' => 'ODC ',
+            default => 'ODP ',
+        };
+        $suffix = strtoupper(substr(uniqid(), -5));
+        $this->newNodeCode = $prefix . $suffix;
+        $this->newNodeName = $label . $suffix;
         $this->newNodeAddress = '';
+        $this->newNodeParentId = null;
         $this->newNodePhoto = null;
         $this->createSuccessMessage = null;
         $this->showCreateModal = true;
@@ -192,20 +178,44 @@ class Nearest extends Component
             'odc' => 48,
             default => 8,
         };
+        // T3: daftar pilihan induk bergantung jenis node, reset agar tidak salah rujuk.
+        $this->newNodeParentId = null;
     }
 
     public function saveNewNode()
     {
+        // T1: kode harus unik per tabel node — cegah QueryException (500) dari UNIQUE constraint.
+        $codeTable = match ($this->newNodeType) {
+            'odc' => 'odcs',
+            'closure' => 'joint_closures',
+            default => 'odps',
+        };
+
         $this->validate([
             'newNodeType' => 'required|in:odp,odc,closure',
-            'newNodeCode' => 'required|string|max:100',
+            'newNodeCode' => ['required', 'string', 'max:100', Rule::unique($codeTable, 'code')],
             'newNodeName' => 'required|string|max:255',
             'newNodeLat' => 'required|numeric',
             'newNodeLng' => 'required|numeric',
             'newNodeAddress' => 'nullable|string|max:500',
             'newNodePortCount' => 'required|integer|min:1|max:512',
+            'newNodeParentId' => 'nullable|integer',
             'newNodePhoto' => 'nullable|image|max:10240',
         ]);
+
+        // T3: induk (bila dipilih) harus ada DAN berada dalam wilayah teknisi — cegah lintas-tenant.
+        // Catatan: role teknisi bukan Manager, sehingga global scope `branch_isolation` tidak
+        // aktif — penyaringan cabang dilakukan eksplisit via withinBranchOption() (selaras dropdown).
+        $provider = app(GisMapDataProvider::class);
+        if ($this->newNodeParentId) {
+            $parentExists = $this->newNodeType === 'odc'
+                ? $provider->oltsQuery()->withinBranchOption()->whereKey($this->newNodeParentId)->exists()
+                : $provider->odcsQuery()->withinBranchOption()->whereKey($this->newNodeParentId)->exists();
+            if (! $parentExists) {
+                $this->addError('newNodeParentId', 'Induk yang dipilih tidak valid atau di luar wilayah Anda.');
+                return;
+            }
+        }
 
         $user = auth()->user();
         $photos = [];
@@ -223,15 +233,28 @@ class Nearest extends Component
         }
 
         $createdNode = null;
+
+        // T3: bila induk dipilih, cabang node mengikuti cabang induk (konsisten dengan R3).
+        $branchId = $user?->branch_id;
+        if ($this->newNodeParentId) {
+            $parentBranch = $this->newNodeType === 'odc'
+                ? $provider->oltsQuery()->withinBranchOption()->whereKey($this->newNodeParentId)->value('branch_id')
+                : $provider->odcsQuery()->withinBranchOption()->whereKey($this->newNodeParentId)->value('branch_id');
+            if ($parentBranch !== null) {
+                $branchId = $parentBranch;
+            }
+        }
+
         if ($this->newNodeType === 'odp') {
             $createdNode = Odp::create([
                 'code' => $this->newNodeCode,
                 'name' => $this->newNodeName,
+                'odc_id' => $this->newNodeParentId,
                 'latitude' => (string)$this->newNodeLat,
                 'longitude' => (string)$this->newNodeLng,
                 'address' => $this->newNodeAddress,
                 'port_count' => $this->newNodePortCount,
-                'branch_id' => $user?->branch_id,
+                'branch_id' => $branchId,
                 'photos' => $photos,
                 'created_by' => $user?->id,
             ]);
@@ -239,11 +262,12 @@ class Nearest extends Component
             $createdNode = Odc::create([
                 'code' => $this->newNodeCode,
                 'name' => $this->newNodeName,
+                'olt_id' => $this->newNodeParentId,
                 'latitude' => (string)$this->newNodeLat,
                 'longitude' => (string)$this->newNodeLng,
                 'address' => $this->newNodeAddress,
                 'port_count' => $this->newNodePortCount,
-                'branch_id' => $user?->branch_id,
+                'branch_id' => $branchId,
                 'photos' => $photos,
                 'created_by' => $user?->id,
             ]);
@@ -252,11 +276,12 @@ class Nearest extends Component
                 'code' => $this->newNodeCode,
                 'name' => $this->newNodeName,
                 'type' => $this->newNodeClosureType,
+                'odc_id' => $this->newNodeParentId,
                 'latitude' => (string)$this->newNodeLat,
                 'longitude' => (string)$this->newNodeLng,
                 'address' => $this->newNodeAddress,
                 'port_count' => $this->newNodePortCount,
-                'branch_id' => $user?->branch_id,
+                'branch_id' => $branchId,
                 'photos' => $photos,
                 'created_by' => $user?->id,
             ]);
@@ -293,6 +318,157 @@ class Nearest extends Component
         $this->newNodePhoto = null;
     }
 
+    /**
+     * T4: buka modal edit node (ODP/ODC/Closure) — dibatasi wilayah teknisi (withinBranchOption).
+     */
+    public function openEditModal(string $type, int $id): void
+    {
+        $type = in_array($type, ['odp', 'odc', 'closure'], true) ? $type : 'odp';
+
+        $provider = app(GisMapDataProvider::class);
+        $model = match ($type) {
+            'odc' => $provider->odcsQuery()->withinBranchOption()->find($id),
+            'closure' => $provider->closuresQuery()->withinBranchOption()->find($id),
+            default => $provider->odpsQuery()->withinBranchOption()->find($id),
+        };
+
+        if (! $model) {
+            $this->createSuccessMessage = 'Titik tidak ditemukan atau berada di luar wilayah Anda.';
+            return;
+        }
+
+        $this->resetValidation();
+        $this->editType = $type;
+        $this->editId = $model->id;
+        $this->editCode = (string) $model->code;
+        $this->editName = (string) $model->name;
+        $this->editAddress = (string) ($model->address ?: ($model->description ?? ''));
+        $this->editPortCount = (int) ($model->port_count ?: ($type === 'closure' ? 24 : 8));
+        $this->editStatus = $model->status ?: 'active';
+        $this->editClosureType = $model->type ?: 'Dome';
+        $this->editParentId = $type === 'odc' ? $model->olt_id : $model->odc_id;
+        $this->editSuccessMessage = null;
+        $this->showEditModal = true;
+    }
+
+    public function closeEditModal(): void
+    {
+        $this->resetValidation();
+        $this->showEditModal = false;
+    }
+
+    /**
+     * T4: simpan perubahan node. Validasi kode unik per tabel, induk ter-scope,
+     * dan sinkronisasi cabang bila induk berubah (konsisten R3/T3).
+     */
+    public function saveEdit(): void
+    {
+        if (! $this->editId) {
+            return;
+        }
+
+        $table = match ($this->editType) {
+            'odc' => 'odcs',
+            'closure' => 'joint_closures',
+            default => 'odps',
+        };
+
+        $this->validate([
+            'editCode' => ['required', 'string', 'max:100', Rule::unique($table, 'code')->ignore($this->editId)],
+            'editName' => 'required|string|max:255',
+            'editAddress' => 'nullable|string|max:500',
+            'editPortCount' => 'required|integer|min:1|max:512',
+            'editStatus' => 'required|in:active,inactive',
+            'editParentId' => 'nullable|integer',
+        ]);
+
+        $provider = app(GisMapDataProvider::class);
+
+        $model = match ($this->editType) {
+            'odc' => $provider->odcsQuery()->withinBranchOption()->find($this->editId),
+            'closure' => $provider->closuresQuery()->withinBranchOption()->find($this->editId),
+            default => $provider->odpsQuery()->withinBranchOption()->find($this->editId),
+        };
+
+        if (! $model) {
+            $this->addError('editCode', 'Titik tidak ditemukan atau di luar wilayah Anda.');
+            return;
+        }
+
+        if ($this->editParentId) {
+            $parentExists = $this->editType === 'odc'
+                ? $provider->oltsQuery()->withinBranchOption()->whereKey($this->editParentId)->exists()
+                : $provider->odcsQuery()->withinBranchOption()->whereKey($this->editParentId)->exists();
+            if (! $parentExists) {
+                $this->addError('editParentId', 'Induk yang dipilih tidak valid atau di luar wilayah Anda.');
+                return;
+            }
+        }
+
+        $payload = [
+            'code' => $this->editCode,
+            'name' => $this->editName,
+            'address' => $this->editAddress,
+            'port_count' => $this->editPortCount,
+            'status' => $this->editStatus,
+            'updated_by' => auth()->id(),
+        ];
+
+        if ($this->editType === 'odc') {
+            $payload['olt_id'] = $this->editParentId;
+        } elseif ($this->editType === 'closure') {
+            $payload['odc_id'] = $this->editParentId;
+            $payload['type'] = $this->editClosureType;
+        } else {
+            $payload['odc_id'] = $this->editParentId;
+        }
+
+        if ($this->editParentId) {
+            $parentBranch = $this->editType === 'odc'
+                ? $provider->oltsQuery()->withinBranchOption()->whereKey($this->editParentId)->value('branch_id')
+                : $provider->odcsQuery()->withinBranchOption()->whereKey($this->editParentId)->value('branch_id');
+            if ($parentBranch !== null && (int) $model->branch_id !== (int) $parentBranch) {
+                $payload['branch_id'] = $parentBranch;
+            }
+        }
+
+        $model->update($payload);
+
+        \App\Livewire\Gis\GisMap::flushCache();
+
+        $this->loadNearestOdps();
+        $this->loadAllTopology();
+        $this->dispatch('topology-updated', allNodes: $this->allNodes);
+        $this->dispatch('focus-node', [
+            'type' => $this->editType,
+            'lat' => (float) $model->latitude,
+            'lng' => (float) $model->longitude,
+            'id' => $model->id,
+            'code' => $model->code,
+        ]);
+
+        $this->editSuccessMessage = "Titik " . strtoupper($this->editType) . " {$model->name} berhasil diperbarui!";
+        $this->showEditModal = false;
+    }
+
+    /**
+     * Query node ter-scope wilayah teknisi untuk modal foto (anti-IDOR).
+     * SSOT via GisMapDataProvider + withinBranchOption (role teknisi bukan Manager).
+     */
+    protected function scopedNodeQuery(string $type)
+    {
+        $provider = app(GisMapDataProvider::class);
+
+        $query = match ($type) {
+            'olt' => $provider->oltsQuery(),
+            'odc' => $provider->odcsQuery(),
+            'closure' => $provider->closuresQuery(),
+            default => $provider->odpsQuery(),
+        };
+
+        return $query->withinBranchOption();
+    }
+
     public function openUploadPhotoModal(string $type, int $id, string $name)
     {
         $this->uploadTargetType = $type;
@@ -301,12 +477,7 @@ class Nearest extends Component
         $this->additionalPhoto = null;
         $this->croppedPhotoData = null;
 
-        $node = match ($type) {
-            'olt' => Olt::withoutGlobalScopes()->find($id),
-            'odc' => Odc::withoutGlobalScopes()->find($id),
-            'closure' => JointClosure::withoutGlobalScopes()->find($id),
-            default => Odp::withoutGlobalScopes()->find($id),
-        };
+        $node = $this->scopedNodeQuery($type)->find($id);
         $this->existingTargetPhoto = ($node && is_array($node->photos) && count($node->photos) > 0) ? $node->photos[0] : null;
         $this->showUploadPhotoModal = true;
     }
@@ -327,12 +498,7 @@ class Nearest extends Component
             ]);
         }
 
-        $node = match ($this->uploadTargetType) {
-            'olt' => Olt::withoutGlobalScopes()->find($this->uploadTargetId),
-            'odc' => Odc::withoutGlobalScopes()->find($this->uploadTargetId),
-            'closure' => JointClosure::withoutGlobalScopes()->find($this->uploadTargetId),
-            default => Odp::withoutGlobalScopes()->find($this->uploadTargetId),
-        };
+        $node = $this->scopedNodeQuery($this->uploadTargetType)->find($this->uploadTargetId);
 
         if ($node) {
             $target = $this->croppedPhotoData ?: $this->additionalPhoto;
@@ -353,12 +519,7 @@ class Nearest extends Component
 
     public function deleteCurrentPhoto()
     {
-        $node = match ($this->uploadTargetType) {
-            'olt' => Olt::withoutGlobalScopes()->find($this->uploadTargetId),
-            'odc' => Odc::withoutGlobalScopes()->find($this->uploadTargetId),
-            'closure' => JointClosure::withoutGlobalScopes()->find($this->uploadTargetId),
-            default => Odp::withoutGlobalScopes()->find($this->uploadTargetId),
-        };
+        $node = $this->scopedNodeQuery($this->uploadTargetType)->find($this->uploadTargetId);
 
         if ($node) {
             \App\Services\ISP\NodePhotoService::deletePhotos($node);
@@ -416,7 +577,11 @@ class Nearest extends Component
     {
         $user = auth()->user();
 
-        $query = Odp::withoutGlobalScopes()->with(['olt:id,name', 'odc:id,name,latitude,longitude', 'branch:id,name'])
+        // SSOT: query dasar (scope tenant) + formatter ODP dari GisMapDataProvider.
+        $provider = app(GisMapDataProvider::class);
+
+        $query = $provider->odpsQuery()
+            ->with(['olt:id,name', 'odc:id,name,latitude,longitude', 'branch:id,name'])
             ->when($user && $user->branch_id && !$user->isSuperAdmin(), function ($q) use ($user) {
                 $q->where(function ($b) use ($user) {
                     $b->where('branch_id', $user->branch_id)
@@ -449,52 +614,19 @@ class Nearest extends Component
         $userLat = $this->latitude;
         $userLng = $this->longitude;
 
-        $results = $allOdps->map(function ($odp) use ($hasGps, $userLat, $userLng) {
-            $dist = null;
-            if ($hasGps && $odp->latitude && $odp->longitude) {
-                $dist = $this->calculateHaversine((float) $userLat, (float) $userLng, (float) $odp->latitude, (float) $odp->longitude);
-            }
+        $results = $allOdps->map(function ($odp) use ($provider, $hasGps, $userLat, $userLng) {
+            // Formatter ODP SSOT (port count/occupancy/odc_name/olt_name/photos).
+            $row = $provider->formatOdpArray($odp);
 
-            $totalP = (int) ($odp->port_count ?: 8);
-            $usedP = (int) ($odp->used_port_count ?? 0);
-            $reservedP = (int) ($odp->reserved_port_count ?? 0);
-            $availP = max(0, $totalP - $usedP - $reservedP);
-            $occupancy = $totalP > 0 ? round(($usedP / $totalP) * 100, 1) : 0;
+            $row['distance'] = ($hasGps && $odp->latitude && $odp->longitude)
+                ? round($this->calculateHaversine((float) $userLat, (float) $userLng, (float) $odp->latitude, (float) $odp->longitude), 2)
+                : null;
 
-            $photos = array_values(array_filter(array_map(function($p) {
-                if (empty($p)) return null;
-                $clean = preg_replace('/^https?:\/\/[^\/]+(\/storage\/.*)$/', '$1', (string) $p);
-                if (str_starts_with($clean, 'http://') || str_starts_with($clean, 'https://') || str_starts_with($clean, '/storage/')) return $clean;
-                return '/storage/' . ltrim($clean, '/');
-            }, (array) ($odp->photos ?? []))));
+            $row['odc_distance'] = ($odp->odc && $odp->odc->latitude && $odp->odc->longitude && $odp->latitude && $odp->longitude)
+                ? round($this->calculateHaversine((float)$odp->latitude, (float)$odp->longitude, (float)$odp->odc->latitude, (float)$odp->odc->longitude), 2)
+                : null;
 
-            $odcDist = null;
-            if ($odp->odc && $odp->odc->latitude && $odp->odc->longitude && $odp->latitude && $odp->longitude) {
-                $odcDist = round($this->calculateHaversine((float)$odp->latitude, (float)$odp->longitude, (float)$odp->odc->latitude, (float)$odp->odc->longitude), 2);
-            }
-
-            return [
-                'id' => $odp->id,
-                'code' => $odp->code,
-                'name' => $odp->name,
-                'latitude' => $odp->latitude ? (float) $odp->latitude : null,
-                'longitude' => $odp->longitude ? (float) $odp->longitude : null,
-                'distance' => $dist !== null ? round($dist, 2) : null,
-                'port_count' => $totalP,
-                'used_port_count' => $usedP,
-                'reserved_port_count' => $reservedP,
-                'available_port_count' => $availP,
-                'occupancy' => $occupancy,
-                'address' => $odp->address ?: ($odp->description ?: 'Alamat belum diisi'),
-                'status' => $odp->status,
-                'olt_name' => $odp->olt?->name ?? 'OLT Default',
-                'odc_id' => $odp->odc_id,
-                'odc_name' => $odp->odc?->name ?? 'N/A',
-                'odc_distance' => $odcDist,
-                'color' => $odp->color ?? 'blue',
-                'cable_no' => $odp->cable_no ?? '-',
-                'photos' => $photos,
-            ];
+            return $row;
         });
 
         // Filter radius hanya jika tidak sedang search teks bebas dan ada GPS & radius > 0

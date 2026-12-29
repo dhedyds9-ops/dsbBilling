@@ -159,6 +159,29 @@ class Odc extends Model
         return $this->hasMany(Odc::class, 'parent_odc_id');
     }
 
+    /**
+     * Seluruh ID ODC turunan (rekursif) untuk mencegah siklus hirarki parent_odc_id.
+     * Digunakan saat menyusun opsi induk & memvalidasi relasi sebelum simpan.
+     */
+    public function descendantIds(): array
+    {
+        $ids = [];
+        $queue = Odc::withoutGlobalScopes()->where('parent_odc_id', $this->id)->pluck('id')->all();
+
+        while (!empty($queue)) {
+            $id = (int) array_shift($queue);
+            if (in_array($id, $ids, true)) {
+                continue; // pengaman bila data lama sudah siklik
+            }
+            $ids[] = $id;
+            foreach (Odc::withoutGlobalScopes()->where('parent_odc_id', $id)->pluck('id') as $childId) {
+                $queue[] = (int) $childId;
+            }
+        }
+
+        return $ids;
+    }
+
     public function pop()
     {
         return $this->belongsTo(Pop::class);

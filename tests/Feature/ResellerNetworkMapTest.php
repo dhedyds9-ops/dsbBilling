@@ -104,7 +104,7 @@ class ResellerNetworkMapTest extends TestCase
             ->set('address', 'Jl. Cisarap No. 12')
             ->call('save')
             ->assertSet('showModal', false)
-            ->assertDispatched('node-saved');
+            ->assertDispatched('reseller-map-updated');
 
         $this->assertDatabaseHas('odps', [
             'name' => 'ODP Baru Den Roy',
@@ -132,7 +132,7 @@ class ResellerNetworkMapTest extends TestCase
             ->set('address', 'Jl. Raya Cisarap')
             ->call('save')
             ->assertSet('showModal', false)
-            ->assertDispatched('node-saved');
+            ->assertDispatched('reseller-map-updated');
 
         $this->assertDatabaseHas('odcs', [
             'name' => 'ODC Baru Den Roy',
@@ -168,12 +168,43 @@ class ResellerNetworkMapTest extends TestCase
             ->set('portCount', 16)
             ->call('save')
             ->assertSet('showModal', false)
-            ->assertDispatched('node-saved');
+            ->assertDispatched('reseller-map-updated');
 
         $this->assertDatabaseHas('odps', [
             'id' => $odp->id,
             'name' => 'ODP Sudah Diperbarui',
             'port_count' => 16,
         ]);
+    }
+
+    public function test_reseller_auto_code_avoids_collision_after_deletion()
+    {
+        $reseller = $this->createResellerUser(1);
+        $this->actingAs($reseller);
+
+        $first = Odp::withoutGlobalScopes()->create([
+            'name' => 'ODP Satu',
+            'code' => 'ODP-001',
+            'branch_id' => 1,
+            'port_count' => 8,
+            'latitude' => '-6.2100',
+            'longitude' => '106.8100',
+        ]);
+
+        Odp::withoutGlobalScopes()->create([
+            'name' => 'ODP Dua',
+            'code' => 'ODP-002',
+            'branch_id' => 1,
+            'port_count' => 8,
+            'latitude' => '-6.2200',
+            'longitude' => '106.8200',
+        ]);
+
+        // Hapus permanen ODP-001 → skema lama (count()+1) menghasilkan 'ODP-002' yang bentrok.
+        $first->forceDelete();
+
+        Livewire::test(Index::class)
+            ->call('openCreateModal', 'odp', -6.2300, 106.8300)
+            ->assertSet('nodeCode', 'ODP-003');
     }
 }

@@ -121,11 +121,15 @@
                 @php
                     $isExempt = in_array($item['route'], ['dashboard', 'noc.overview']);
                     $isLocked = !$__nocCheckedIn && !$isExempt;
+                    // Hindari wildcard terlalu luas: 'gis.index' tidak boleh menjadi 'gis.*'
+                    // agar menu "GIS Dashboard" tidak ikut ter-highlight saat berada di peta.
+                    $routePattern = $item['route'] === 'gis.index' ? 'gis.index' : str_replace('.index', '.*', $item['route']);
+                    $isActive = request()->routeIs($routePattern) || request()->routeIs($item['route']);
                 @endphp
                 <a href="{{ $isLocked ? 'javascript:void(0)' : route($item['route']) }}"
                    @if($isLocked) onclick="alert('Wajib Check-In: Silakan tekan tombol Check-In di pojok kanan atas sebelum membuka menu {{ $item['label'] }}.'); return false;" @endif
                    class="flex items-center gap-1 px-2 py-1 rounded text-xs whitespace-nowrap transition-colors
-                          {{ $isLocked ? 'text-gray-600 dark:text-gray-500 cursor-not-allowed opacity-75' : (request()->routeIs(str_replace('.index', '.*', $item['route'])) || request()->routeIs($item['route'])
+                          {{ $isLocked ? 'text-gray-600 dark:text-gray-500 cursor-not-allowed opacity-75' : ($isActive
                               ? 'bg-blue-900 text-blue-300 font-medium'
                               : 'text-gray-400 hover:text-gray-200 hover:bg-gray-800') }}">
                     <i class="bi bi-{{ $isLocked ? 'lock' : $item['icon'] }} text-xs"></i>

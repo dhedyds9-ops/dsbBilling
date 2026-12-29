@@ -109,4 +109,25 @@ trait HasBranchScope
             }
         });
     }
+
+    /**
+     * Batasi daftar opsi relasi (mis. daftar induk ODC/ODP) agar tidak lintas cabang.
+     * Node dengan cabang sama, node global (branch_id NULL), dan node kantor pusat
+     * (branch_id = 1) tetap diizinkan — selaras dengan aturan isolasi cabang di atas.
+     */
+    public function scopeWithinBranchOption($query, $branchId = null)
+    {
+        $branchId = $branchId ?: (auth()->user()?->branch_id ?? null);
+        if (empty($branchId)) {
+            return $query;
+        }
+
+        $table = $query->getModel()->getTable();
+
+        return $query->where(function ($w) use ($branchId, $table) {
+            $w->where($table . '.branch_id', $branchId)
+              ->orWhereNull($table . '.branch_id')
+              ->orWhere($table . '.branch_id', 1);
+        });
+    }
 }

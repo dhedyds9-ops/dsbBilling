@@ -222,7 +222,20 @@ class MapApiController extends Controller
                     $model->description = $request->input('description');
                     $model->port_count = $request->input('port_count') ?: 144;
                     if ($request->has('olt_id')) $model->olt_id = $request->input('olt_id') ?: null;
-                    if ($request->has('parent_odc_id')) $model->parent_odc_id = $request->input('parent_odc_id') ?: null;
+                    if ($request->has('parent_odc_id')) {
+                        $parentOdcId = $request->input('parent_odc_id') ?: null;
+                        // Anti-siklus: induk ODC tidak boleh ODC ini sendiri atau salah satu turunannya.
+                        if ($parentOdcId && $model->exists) {
+                            $invalid = array_map('intval', array_merge([(int) $model->id], $model->descendantIds()));
+                            if (in_array((int) $parentOdcId, $invalid, true)) {
+                                return response()->json([
+                                    'success' => false,
+                                    'message' => 'Induk ODC tidak valid: menimbulkan siklus hirarki.',
+                                ], 422);
+                            }
+                        }
+                        $model->parent_odc_id = $parentOdcId;
+                    }
                     if ($request->has('joint_closure_id')) $model->joint_closure_id = $request->input('joint_closure_id') ?: null;
                 }
                 break;
@@ -242,6 +255,20 @@ class MapApiController extends Controller
                     $model->port_count = $request->input('port_count') ?: 8;
                     $model->split_ratio = $request->input('split_ratio') ?: 8;
                     if ($request->has('odc_id')) $model->odc_id = $request->input('odc_id');
+                    if ($request->has('parent_odp_id')) {
+                        $parentOdpId = $request->input('parent_odp_id') ?: null;
+                        // Anti-siklus: induk ODP tidak boleh ODP ini sendiri atau salah satu turunannya.
+                        if ($parentOdpId && $model->exists) {
+                            $invalid = array_map('intval', array_merge([(int) $model->id], $model->descendantIds()));
+                            if (in_array((int) $parentOdpId, $invalid, true)) {
+                                return response()->json([
+                                    'success' => false,
+                                    'message' => 'Induk ODP tidak valid: menimbulkan siklus hirarki.',
+                                ], 422);
+                            }
+                        }
+                        $model->parent_odp_id = $parentOdpId;
+                    }
                     if ($request->has('joint_closure_id')) $model->joint_closure_id = $request->input('joint_closure_id') ?: null;
                     if ($request->has('color')) $model->color = $request->input('color');
                 }

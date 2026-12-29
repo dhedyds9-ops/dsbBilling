@@ -152,7 +152,9 @@ class Create extends AdminComponent
         $branches = Branch::where('is_active', true)->orderBy('name')->get();
         $olts = Olt::active()->get();
         $pops = Pop::active()->get();
-        $parentOdcs = \App\Models\ISP\Odc::active()->orderBy('name')->get();
+        $parentOdcs = \App\Models\ISP\Odc::active()
+            ->withinBranchOption($this->branch_id)
+            ->orderBy('name')->get();
         $jointClosures = \App\Models\ISP\JointClosure::active()->orderBy('name')->get();
         $odcItems = \App\Models\Inventory\Item::where(function ($q) {
             $q->where('category', 'ODC')->orWhere('name', 'like', '%ODC%');

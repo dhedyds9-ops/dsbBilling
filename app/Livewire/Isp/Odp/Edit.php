@@ -118,6 +118,15 @@ class Edit extends AdminComponent
             'postal_code' => 'nullable|string|max:20',
         ]);
 
+        // Anti-siklus: induk ODP tidak boleh ODP ini sendiri atau salah satu turunannya.
+        if ($this->uplink_type === 'odp' && $this->parent_odp_id) {
+            $invalid = array_map('intval', array_merge([(int) $this->odpId], $this->odp->descendantIds()));
+            if (in_array((int) $this->parent_odp_id, $invalid, true)) {
+                $this->addError('parent_odp_id', 'Induk ODP tidak boleh berupa ODP ini sendiri atau turunannya (mencegah siklus hirarki).');
+                return;
+            }
+        }
+
         $photos = $this->existingPhotos;
         if (!empty($this->croppedPhotoData)) {
             $res = NodePhotoService::attachPhoto($this->odp, $this->croppedPhotoData, 'odp', true);
@@ -171,7 +180,12 @@ class Edit extends AdminComponent
         $branches = Branch::where('is_active', true)->orderBy('name')->get();
         $odcs = Odc::active()->with('parentOdc')->orderBy('name')->get();
         $jointClosures = \App\Models\ISP\JointClosure::active()->orderBy('name')->get();
-        $parentOdps = OdpModel::active()->where('id', '!=', $this->odpId)->orderBy('name')->get();
+        $parentOdps = OdpModel::active()
+            // Anti-siklus: kecualikan ODP ini sendiri + seluruh turunannya dari daftar induk.
+            ->whereNotIn('id', array_merge([(int) $this->odpId], $this->odp->descendantIds()))
+            // Anti-lintas-cabang: batasi opsi induk ke cabang node.
+            ->withinBranchOption($this->branch_id)
+            ->orderBy('name')->get();
         return view('livewire.isp.odp.edit', compact('branches', 'odcs', 'jointClosures', 'parentOdps'));
     }
 }

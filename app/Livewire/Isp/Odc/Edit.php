@@ -105,6 +105,15 @@ class Edit extends AdminComponent
             'photo' => 'nullable|image|max:12288',
         ]);
 
+        // Anti-siklus: induk ODC tidak boleh ODC ini sendiri atau salah satu turunannya.
+        if ($this->uplink_type === 'odc' && $this->parent_odc_id) {
+            $invalid = array_map('intval', array_merge([(int) $this->odcId], $this->odc->descendantIds()));
+            if (in_array((int) $this->parent_odc_id, $invalid, true)) {
+                $this->addError('parent_odc_id', 'Induk ODC tidak boleh berupa ODC ini sendiri atau turunannya (mencegah siklus hirarki).');
+                return;
+            }
+        }
+
         $photos = $this->existingPhotos;
         if ($this->croppedPhotoData) {
             $res = \App\Services\ISP\NodePhotoService::attachPhoto($this->odc, $this->croppedPhotoData, 'odc', true);
@@ -153,7 +162,12 @@ class Edit extends AdminComponent
         $branches = Branch::where('is_active', true)->orderBy('name')->get();
         $olts = Olt::active()->get();
         $pops = Pop::active()->get();
-        $parentOdcs = OdcModel::active()->where('id', '!=', $this->odcId)->orderBy('name')->get();
+        $parentOdcs = OdcModel::active()
+            // Anti-siklus: kecualikan ODC ini sendiri + seluruh turunannya dari daftar induk.
+            ->whereNotIn('id', array_merge([(int) $this->odcId], $this->odc->descendantIds()))
+            // Anti-lintas-cabang: batasi opsi induk ke cabang node.
+            ->withinBranchOption($this->branch_id)
+            ->orderBy('name')->get();
         $jointClosures = \App\Models\ISP\JointClosure::active()->orderBy('name')->get();
         return view('livewire.isp.odc.edit', compact('branches', 'olts', 'pops', 'parentOdcs', 'jointClosures'));
     }
