@@ -133,7 +133,15 @@ class GisMap extends Component
     {
         $user = auth()->user();
         if (!$user) return false;
-        if ($user->hasRole(\App\Enums\UserRole::Administrator->value) || $user->hasRole(\App\Enums\UserRole::Manager->value)) return true;
+        if (
+            $user->hasRole(\App\Enums\UserRole::Administrator->value)
+            || $user->hasRole(\App\Enums\UserRole::Manager->value)
+            || $user->hasRole(\App\Enums\UserRole::Teknisi->value)
+            || $user->hasRole('technician')
+            || $user->hasRole(\App\Enums\UserRole::Reseller->value)
+        ) {
+            return true;
+        }
         if (\Gate::has('*') && \Gate::allows('*')) return true;
         return false;
     }

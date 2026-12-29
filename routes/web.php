@@ -487,33 +487,7 @@ Route::middleware(['auth'])->group(function () use ($cs) {
             Route::get('/loginpage', \App\Livewire\Pengaturan\LoginPage\Index::class)->name('loginpage');
         });
 
-        // === GIS (Peta Jaringan & Pelanggan) ===
-        Route::prefix('gis')->name('gis.')->group(function () use ($cs) {
-            Route::get('/', \App\Livewire\Gis\GisDashboard::class)->name('index');
-            Route::get('/map', \App\Livewire\Gis\GisMap::class)->name('map');
-            Route::get('/analytics', \App\Livewire\Gis\GisAnalytics::class)->name('analytics');
-            Route::get('/customer-map', fn() => redirect()->route('gis.map'))->name('customer-map');
-        });
-
-        // === GIS Map APIs (for the JS frontend) ===
-        Route::prefix('map')->group(function () {
-            Route::get('/connections', [\App\Http\Controllers\Gis\MapApiController::class, 'getConnections'])->name('map.connections.index');
-            Route::post('/connections/save', [\App\Http\Controllers\Gis\MapApiController::class, 'saveConnection'])->name('map.connections.save');
-            Route::put('/location/{type}/{id}', [\App\Http\Controllers\Gis\MapApiController::class, 'updateLocation'])->name('map.location.update');
-            Route::post('/node/{type}', [\App\Http\Controllers\Gis\MapApiController::class, 'storeNode'])->name('map.node.store');
-            Route::put('/node/{type}/{id}', [\App\Http\Controllers\Gis\MapApiController::class, 'updateNode'])->name('map.node.update');
-            Route::post('/node/{type}/{id}/photo', [\App\Http\Controllers\Gis\MapApiController::class, 'uploadPhoto'])->name('map.node.photo');
-            Route::delete('/node/{type}/{id}/photo', [\App\Http\Controllers\Gis\MapApiController::class, 'deletePhoto'])->name('map.node.photo.delete');
-            Route::post('/node/{type}/{id}/photo/delete', [\App\Http\Controllers\Gis\MapApiController::class, 'deletePhoto'])->name('map.node.photo.delete.post');
-            Route::get('/wlan-status/{id}', [\App\Http\Controllers\Gis\MapApiController::class, 'wlanStatus'])->name('map.wlan-status');
-            Route::post('/wlan-update/{id}', [\App\Http\Controllers\Gis\MapApiController::class, 'wlanUpdate'])->name('map.wlan-update');
-            Route::get('/optical-budget/{id}', [\App\Http\Controllers\Gis\MapApiController::class, 'opticalBudget'])->name('map.optical-budget');
-            Route::post('/ping', [\App\Http\Controllers\Gis\MapApiController::class, 'ping'])->name('map.ping');
-            Route::get('/odps', function() {
-                return response()->json(\App\Models\ISP\Odp::select(['id', 'name', 'code', 'latitude', 'longitude', 'port_count'])->whereNotNull('latitude')->whereNotNull('longitude')->get());
-            })->name('map.odps');
-        });
-        Route::get('/api/network/online-paths', [\App\Http\Controllers\Gis\MapApiController::class, 'onlinePaths'])->name('api.network.online-paths');
+        // === GIS & Map APIs moved to shared group below (includes teknisi & reseller) ===
 
         // === Enterprise Inventory Management ===
         Route::prefix('inventory')->name('inventory.')->middleware(['workforce.checked_in'])->group(function () {
@@ -644,6 +618,37 @@ Route::middleware(['auth'])->group(function () use ($cs) {
             Route::get('/payroll/{id}', \App\Livewire\Admin\Payroll\Show::class)->name('payroll.show');
             Route::get('/payroll/{id}/edit', \App\Livewire\Admin\Payroll\Edit::class)->name('payroll.edit');
         });
+    });
+
+    // ==================== SHARED GIS & MAP (INCLUDES TEKNISI & RESELLER) ====================
+    Route::middleware(['role:administrator,manager,admin_gudang,noc,kasir,customer_service,marketing,teknisi,reseller'])->group(function () use ($cs) {
+        // === GIS (Peta Jaringan & Pelanggan) ===
+        Route::prefix('gis')->name('gis.')->group(function () use ($cs) {
+            Route::get('/', \App\Livewire\Gis\GisDashboard::class)->name('index');
+            Route::get('/map', \App\Livewire\Gis\GisMap::class)->name('map');
+            Route::get('/analytics', \App\Livewire\Gis\GisAnalytics::class)->name('analytics');
+            Route::get('/customer-map', fn() => redirect()->route('gis.map'))->name('customer-map');
+        });
+
+        // === GIS Map APIs (for the JS frontend) ===
+        Route::prefix('map')->group(function () {
+            Route::get('/connections', [\App\Http\Controllers\Gis\MapApiController::class, 'getConnections'])->name('map.connections.index');
+            Route::post('/connections/save', [\App\Http\Controllers\Gis\MapApiController::class, 'saveConnection'])->name('map.connections.save');
+            Route::put('/location/{type}/{id}', [\App\Http\Controllers\Gis\MapApiController::class, 'updateLocation'])->name('map.location.update');
+            Route::post('/node/{type}', [\App\Http\Controllers\Gis\MapApiController::class, 'storeNode'])->name('map.node.store');
+            Route::put('/node/{type}/{id}', [\App\Http\Controllers\Gis\MapApiController::class, 'updateNode'])->name('map.node.update');
+            Route::post('/node/{type}/{id}/photo', [\App\Http\Controllers\Gis\MapApiController::class, 'uploadPhoto'])->name('map.node.photo');
+            Route::delete('/node/{type}/{id}/photo', [\App\Http\Controllers\Gis\MapApiController::class, 'deletePhoto'])->name('map.node.photo.delete');
+            Route::post('/node/{type}/{id}/photo/delete', [\App\Http\Controllers\Gis\MapApiController::class, 'deletePhoto'])->name('map.node.photo.delete.post');
+            Route::get('/wlan-status/{id}', [\App\Http\Controllers\Gis\MapApiController::class, 'wlanStatus'])->name('map.wlan-status');
+            Route::post('/wlan-update/{id}', [\App\Http\Controllers\Gis\MapApiController::class, 'wlanUpdate'])->name('map.wlan-update');
+            Route::get('/optical-budget/{id}', [\App\Http\Controllers\Gis\MapApiController::class, 'opticalBudget'])->name('map.optical-budget');
+            Route::post('/ping', [\App\Http\Controllers\Gis\MapApiController::class, 'ping'])->name('map.ping');
+            Route::get('/odps', function() {
+                return response()->json(\App\Models\ISP\Odp::select(['id', 'name', 'code', 'latitude', 'longitude', 'port_count'])->whereNotNull('latitude')->whereNotNull('longitude')->get());
+            })->name('map.odps');
+        });
+        Route::get('/api/network/online-paths', [\App\Http\Controllers\Gis\MapApiController::class, 'onlinePaths'])->name('api.network.online-paths');
     });
 
     // ==================== RESELLER PORTAL ====================
