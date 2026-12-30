@@ -19,6 +19,7 @@ class IncomeReportService
         $rows = collect();
         $totalProfit = 0;
         $totalFeeSeller = 0;
+        $totalFeeSales = 0;
         $totalPlusPpn = 0;
 
         $userType = $filters['user_type'] ?? 'all';
@@ -29,7 +30,7 @@ class IncomeReportService
             $query = Invoice::withoutGlobalScopes()
                 ->whereIn('status', ['paid', 'success', 'lunas'])
                 ->with([
-                    'customer' => fn($q) => $q->withoutGlobalScopes()->with(['customerServices.serviceProfile', 'reseller', 'createdBy']),
+                    'customer' => fn($q) => $q->withoutGlobalScopes()->with(['customerServices.serviceProfile', 'reseller', 'sales', 'createdBy']),
                     'items', 
                     'payments' => function($q) {
                         $q->withoutGlobalScopes()->where('status', 'success');
@@ -75,6 +76,7 @@ class IncomeReportService
             $invoices = $query->latest('updated_at')->get();
             $calc = new \App\Services\Keuangan\SettlementCalculator();
             $commissionSvc = app(\App\Services\Keuangan\ResellerCommissionService::class);
+            $salesCommissionSvc = app(\App\Services\Keuangan\SalesCommissionService::class);
 
             foreach ($invoices as $invoice) {
                 $payment = $invoice->payments->sortByDesc('paid_at')->first();
@@ -109,6 +111,9 @@ class IncomeReportService
                 }
 
                 $profit = $hargaPpn - $feeSeller;
+
+                // Komisi sales = persen efektif × harga jual paket (mengikuti sales_id customer)
+                $feeSales = $salesCommissionSvc->calculateCommission($hargaPpn, $invoice->customer?->sales);
                 
                 $serviceType = 'POST';
                 $profilePaketId = null;
@@ -140,6 +145,7 @@ class IncomeReportService
 
                 $totalProfit += $profit;
                 $totalFeeSeller += $feeSeller;
+                $totalFeeSales += $feeSales;
                 $totalPlusPpn += $hargaPpn;
 
                 $resellerName = '-';
@@ -169,6 +175,7 @@ class IncomeReportService
                     'package_name' => $invoice->items->first()?->description ?? 'Unknown',
                     'harga_ppn' => $hargaPpn,
                     'fee_seller' => $feeSeller,
+                    'fee_sales' => $feeSales,
                     'profit' => $profit,
                     'paid_at' => $paidAt ? $paidAt->format('Y-m-d H:i:s') : '-',
                     'timestamp' => $paidAt ? $paidAt->timestamp : 0,
@@ -297,6 +304,7 @@ class IncomeReportService
             'summary' => [
                 'profit' => $totalProfit,
                 'fee_seller' => $totalFeeSeller,
+                'fee_sales' => $totalFeeSales,
                 'total_ppn' => $totalPlusPpn,
                 'total_plus_ppn' => $totalPlusPpn,
             ],

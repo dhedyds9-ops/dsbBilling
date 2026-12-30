@@ -18,7 +18,7 @@
         @endif
 
         {{-- KPI CARDS --}}
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-4">
+        <div class="grid grid-cols-1 {{ $this->isReseller ? 'md:grid-cols-3' : 'md:grid-cols-4' }} gap-2.5 sm:gap-4">
             <div class="relative overflow-hidden min-w-0 rounded-xl border border-emerald-200 dark:border-emerald-800/60 shadow-sm bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/50 dark:to-slate-800">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-green-400 rounded-t-xl"></div>
                 <div class="p-3.5 sm:p-4 flex items-center justify-between gap-3">
@@ -60,6 +60,22 @@
                     </div>
                 </div>
             </div>
+
+            @if(!$this->isReseller)
+                <div class="relative overflow-hidden min-w-0 rounded-xl border border-indigo-200 dark:border-indigo-800/60 shadow-sm bg-gradient-to-br from-indigo-50 to-white dark:from-indigo-950/50 dark:to-slate-800">
+                    <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-indigo-500 to-violet-400 rounded-t-xl"></div>
+                    <div class="p-3.5 sm:p-4 flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <h3 class="text-[11px] sm:text-xs font-bold text-indigo-600 dark:text-indigo-500 uppercase tracking-wider mb-1 truncate">KOMISI SALES</h3>
+                            <span class="block text-lg sm:text-xl lg:text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight truncate">Rp {{ number_format($summary['fee_sales'] ?? 0, 0, ',', '.') }}</span>
+                            <p class="text-[10px] text-slate-400 mt-0.5 truncate">Persen sales × harga jual paket</p>
+                        </div>
+                        <div class="w-10 h-10 rounded-full bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                            <span class="material-symbols-outlined notranslate" translate="no">handshake</span>
+                        </div>
+                    </div>
+                </div>
+            @endif
         </div>
 
         {{-- MAIN TABLE --}}
@@ -160,6 +176,9 @@
                             <th scope="col" class="px-2.5 py-2.5 whitespace-nowrap">Paket Langganan</th>
                             <th scope="col" class="px-2.5 py-2.5 whitespace-nowrap text-right">Total Bruto</th>
                             <th scope="col" class="px-2.5 py-2.5 whitespace-nowrap text-right">Komisi Reseller</th>
+                            @if(!$this->isReseller)
+                                <th scope="col" class="px-2.5 py-2.5 whitespace-nowrap text-right">Komisi Sales</th>
+                            @endif
                             <th scope="col" class="px-2.5 py-2.5 whitespace-nowrap text-right">{{ $this->isReseller ? 'Setor Pusat' : 'Nett (Stlh Reseller)' }}</th>
                             <th scope="col" class="px-2.5 py-2.5 whitespace-nowrap">Tanggal Aktif</th>
                             @if(!$this->isReseller)
@@ -190,6 +209,9 @@
                                 <td class="px-2.5 py-2 whitespace-nowrap text-slate-700 dark:text-slate-300">{{ $r['package_name'] ?? '-' }}</td>
                                 <td class="px-2.5 py-2 whitespace-nowrap text-right font-medium text-slate-700 dark:text-slate-300">Rp {{ number_format($r['harga_ppn'] ?? 0, 0, ',', '.') }}</td>
                                 <td class="px-2.5 py-2 whitespace-nowrap text-right text-slate-700 dark:text-slate-300">Rp {{ number_format($r['fee_seller'] ?? 0, 0, ',', '.') }}</td>
+                                @if(!$this->isReseller)
+                                    <td class="px-2.5 py-2 whitespace-nowrap text-right text-slate-700 dark:text-slate-300">Rp {{ number_format($r['fee_sales'] ?? 0, 0, ',', '.') }}</td>
+                                @endif
                                 <td class="px-2.5 py-2 whitespace-nowrap text-right font-semibold text-emerald-700 dark:text-emerald-400">Rp {{ number_format($r['profit'] ?? 0, 0, ',', '.') }}</td>
                                 <td class="px-2.5 py-2 whitespace-nowrap text-slate-700 dark:text-slate-300">{{ $r['paid_at'] ?? '-' }}</td>
                                 @if(!$this->isReseller)

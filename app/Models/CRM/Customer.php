@@ -24,6 +24,7 @@ class Customer extends Model
         'user_id',
         'code',
         'reseller_id',
+        'sales_id',
         'branch_id',
         'latitude',
         'longitude',
@@ -174,6 +175,11 @@ class Customer extends Model
     public function reseller(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reseller_id');
+    }
+
+    public function sales(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sales_id');
     }
 
     public function user(): BelongsTo

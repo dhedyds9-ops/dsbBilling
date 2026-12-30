@@ -25,6 +25,7 @@ class Edit extends AdminComponent
     public $pppoe_username = '';
     public $pppoe_password = '';
     public $reseller_id = '';
+    public $sales_id = '';
     public $branch_id = '';
     public $notes = '';
 
@@ -46,6 +47,7 @@ class Edit extends AdminComponent
         $this->status = $this->customer->status;
         $this->onu_serial_number = $this->customer->onu_device['sn'] ?? '';
         $this->reseller_id = $this->customer->reseller_id;
+        $this->sales_id = $this->customer->sales_id;
         $this->branch_id = $this->customer->branch_id;
         $this->notes = $this->customer->notes;
     }
@@ -61,6 +63,7 @@ class Edit extends AdminComponent
             'longitude' => 'nullable|string',
             'status' => 'required|in:active,inactive,suspended',
             'reseller_id' => 'nullable|exists:users,id',
+            'sales_id' => 'nullable|exists:users,id',
             'onu_serial_number' => 'nullable|string|max:100',
             'notes' => 'nullable|string',
         ]);
@@ -89,6 +92,7 @@ class Edit extends AdminComponent
             'longitude' => $this->longitude ?: null,
             'status' => $this->status,
             'reseller_id' => $newResellerId,
+            'sales_id' => $this->sales_id ?: null,
             'notes' => $this->notes,
             'updated_by' => auth()->id(),
         ]);
@@ -168,6 +172,13 @@ class Edit extends AdminComponent
             ->take(50)
             ->get(['id', 'serial_number', 'name', 'model']);
 
-        return view('livewire.crm.customer.edit', compact('resellers', 'availableOnus'));
+        // Daftar Sales (user aktif non-customer) — ditunjuk manual untuk komisi sales
+        $salesOptions = \App\Models\User::query()
+            ->where('is_active', true)
+            ->whereDoesntHave('roles', fn($q) => $q->where('name', 'customer'))
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        return view('livewire.crm.customer.edit', compact('resellers', 'availableOnus', 'salesOptions'));
     }
 }

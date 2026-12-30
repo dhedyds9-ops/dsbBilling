@@ -28,6 +28,7 @@ class Create extends AdminComponent
 
     // Kepemilikan
     public $reseller_id = '';
+    public $sales_id = '';
     public $branch_id = '';
     public $notes = '';
     public $isSaving = false;
@@ -64,6 +65,7 @@ class Create extends AdminComponent
             'pppoe_username'     => 'nullable|string',
             'pppoe_password'     => 'nullable|string',
             'reseller_id'        => 'nullable|exists:users,id',
+            'sales_id'           => 'nullable|exists:users,id',
             'branch_id'          => 'nullable|exists:branches,id',
         ]);
 
@@ -109,6 +111,7 @@ class Create extends AdminComponent
 
             $ownershipData = [
                 'reseller_id' => $this->reseller_id ?: null,
+                'sales_id'    => $this->sales_id ?: null,
                 'branch_id'   => $this->branch_id   ?: null,
             ];
 
@@ -204,6 +207,13 @@ class Create extends AdminComponent
             ->orderBy('name')
             ->get(['id', 'name', 'code']);
 
-        return view('livewire.crm.customer.create', compact('serviceProfiles', 'routers', 'resellers', 'branches'));
+        // Daftar Sales (user aktif non-customer) — ditunjuk manual untuk komisi sales
+        $salesOptions = \App\Models\User::query()
+            ->where('is_active', true)
+            ->whereDoesntHave('roles', fn($q) => $q->where('name', 'customer'))
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        return view('livewire.crm.customer.create', compact('serviceProfiles', 'routers', 'resellers', 'branches', 'salesOptions'));
     }
 }

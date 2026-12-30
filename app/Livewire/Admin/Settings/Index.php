@@ -22,6 +22,7 @@ class Index extends AdminComponent
     public $tax_percent;
     public $late_fee_percent;
     public $reseller_commission_percent;
+    public $sales_commission_percent;
     public $currency;
     public bool $reseller_profit_sharing_enabled = false;
 
@@ -53,6 +54,7 @@ class Index extends AdminComponent
         $this->tax_percent = Setting::getValue('tax_percent', 0);
         $this->late_fee_percent = Setting::getValue('late_fee_percent', 0);
         $this->reseller_commission_percent = Setting::getValue('reseller_commission_percent', 0);
+        $this->sales_commission_percent = Setting::getValue('sales_commission_percent', 0);
         $this->currency = Setting::getValue('currency', 'IDR');
         $this->reseller_profit_sharing_enabled = (bool) Setting::getValue('reseller_profit_sharing.enabled', false);
 
@@ -75,6 +77,7 @@ class Index extends AdminComponent
             'tax_percent' => 'nullable|numeric|min:0|max:100',
             'late_fee_percent' => 'nullable|numeric|min:0|max:100',
             'reseller_commission_percent' => 'nullable|numeric|min:0|max:100',
+            'sales_commission_percent' => 'nullable|numeric|min:0|max:100',
             'currency' => 'nullable|string|max:10',
             'notif_invoice_before_days' => 'nullable|integer|min:0|max:30',
             'notif_isolir_before_days' => 'nullable|integer|min:0|max:30',
@@ -114,6 +117,7 @@ class Index extends AdminComponent
             'tax_percent' => 'nullable|numeric|min:0|max:100',
             'late_fee_percent' => 'nullable|numeric|min:0|max:100',
             'reseller_commission_percent' => 'nullable|numeric|min:0|max:100',
+            'sales_commission_percent' => 'nullable|numeric|min:0|max:100',
             'currency' => 'nullable|string|max:10',
         ]);
 
@@ -123,6 +127,7 @@ class Index extends AdminComponent
             'tax_percent' => $this->tax_percent,
             'late_fee_percent' => $this->late_fee_percent,
             'reseller_commission_percent' => ($this->reseller_commission_percent !== '' && $this->reseller_commission_percent !== null) ? (float) $this->reseller_commission_percent : 0,
+            'sales_commission_percent' => ($this->sales_commission_percent !== '' && $this->sales_commission_percent !== null) ? (float) $this->sales_commission_percent : 0,
             'currency' => $this->currency,
             'reseller_profit_sharing.enabled' => (bool) $this->reseller_profit_sharing_enabled,
         ], 'billing');
