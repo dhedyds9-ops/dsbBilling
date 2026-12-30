@@ -31,6 +31,7 @@ class WhatsAppGatewaySettingsService
                 'api_base_url' => $conn['base_url'] ?? ($conn['api_base_url'] ?? ($cfg['api_base_url'] ?? 'https://api.fonnte.com')),
                 'sender_number' => $conn['sender_number'] ?? ($cfg['sender_number'] ?? ''),
                 'device_id' => $conn['device_id'] ?? ($cfg['device_id'] ?? ''),
+                'session_id' => ($conn['device_id'] ?? '') ?: ($cfg['session_id'] ?? 'dsbilling'),
                 'delay_ms' => ((int)($conn['delay_per_message'] ?? 1)) * 1000,
             ]);
         }

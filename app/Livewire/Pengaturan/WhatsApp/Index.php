@@ -32,6 +32,7 @@ class Index extends AdminComponent
     public array $providers = [
         ['code' => 'fonnte', 'name' => 'Fonnte', 'type' => 'Device Gateway', 'default_base_url' => 'https://api.fonnte.com/send'],
         ['code' => 'alijaya', 'name' => 'WA Gateway (Baileys Self-Hosted)', 'type' => 'Device Gateway', 'default_base_url' => 'https://wa.domainanda.com'],
+        ['code' => 'baileys', 'name' => 'Baileys REST (Free Self-Hosted - Node.js)', 'type' => 'Device Gateway', 'default_base_url' => 'http://127.0.0.1:3000'],
         ['code' => 'wablas', 'name' => 'Wablas', 'type' => 'Device Gateway', 'default_base_url' => 'https://jogja.wablas.com/api/send-message'],
         ['code' => 'whacenter', 'name' => 'Whacenter', 'type' => 'Device Gateway', 'default_base_url' => 'https://app.whacenter.com/api/send'],
         ['code' => 'whatsapp_cloud', 'name' => 'WhatsApp Cloud API (Meta Official)', 'type' => 'Official', 'default_base_url' => 'https://graph.facebook.com/v18.0'],
@@ -212,6 +213,9 @@ class Index extends AdminComponent
                 'alijaya' => Http::timeout(8)
                     ->withHeaders(['x-api-key' => $this->connection['api_token']])
                     ->get(rtrim((string)$this->connection['base_url'], '/') . '/api/devices'),
+                'baileys' => Http::timeout(8)
+                    ->withToken((string)$this->connection['api_token'])
+                    ->get(rtrim((string)$this->connection['base_url'], '/') . '/client/' . ($this->connection['device_id'] ?: 'dsbilling') . '/status'),
                 default => null,
             };
 
@@ -284,8 +288,11 @@ class Index extends AdminComponent
                 $target = $phone;
             }
 
+            $sessionId = $this->connection['device_id'] ?: 'dsbilling';
+
             $url = match ($this->connection['provider']) {
                 'alijaya' => rtrim((string)$this->connection['base_url'], '/') . '/api/send-message',
+                'baileys' => rtrim((string)$this->connection['base_url'], '/') . '/client/' . $sessionId . '/send-text',
                 default => (string)$this->connection['base_url'],
             };
 
@@ -300,6 +307,10 @@ class Index extends AdminComponent
                     'sender' => $this->connection['sender_number'] ?? '',
                     'number' => $target,
                     'message' => $this->testMessage,
+                ],
+                'baileys' => [
+                    'to' => $target,
+                    'text' => $this->testMessage,
                 ],
                 'wablas' => [
                     'phone' => $phone,
@@ -318,13 +329,14 @@ class Index extends AdminComponent
             $headers = match ($this->connection['provider']) {
                     'fonnte' => ['Authorization' => $this->connection['api_token']],
                     'alijaya' => ['x-api-key' => $this->connection['api_token']],
+                    'baileys' => ['Authorization' => 'Bearer ' . $this->connection['api_token']],
                     'wablas' => ['Wablas-Api-Key' => $this->connection['api_token']],
                     'whacenter' => [],
                     default => [],
                 };
 
             $request = Http::timeout(15)->withHeaders($headers);
-            $request = $this->connection['provider'] === 'alijaya' ? $request->asJson() : $request->asForm();
+            $request = in_array($this->connection['provider'], ['alijaya', 'baileys'], true) ? $request->asJson() : $request->asForm();
             $response = $request->post($url, $payload);
 
             if ($response->successful()) {

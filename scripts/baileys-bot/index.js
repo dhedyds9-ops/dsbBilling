@@ -2,54 +2,62 @@
 'use strict';
 /**
  * =============================================================================
- *   dsBilling - Self-Hosted WhatsApp Interactive Bot (Baileys MD)
+ *   dsBilling - Self-Hosted WhatsApp Gateway (Baileys Multi-Device)
  *
- *   Feature Summary:
- *   1. QR Code login via terminal (scan dengan WA HP utama).
- *   2. Message Router: incoming text → forward ke backend Laravel dsBilling
- *      POST /api/whatsapp/webhook/baileys/{sigToken}.
- *   3. Outgoing Sender: Kirim text/image/document dari Laravel (jika pakai
- *      BaileysRestWaDriver) — terima webhook dari Laravel di /webhook-outgoing.
- *   4. Anti-banned / Rate Limit:
- *        - sliding window MAX_MSG_PER_MINUTE
- *        - exponential backoff per nomor (SAME_NUMBER_COOLDOWN_S)
- *        - daily cap MAX_DAILY_PER_NUMBER per nomor
- *   5. Auto reconnect + creds persistent (tidak perlu scan ulang setelah restart).
- *   6. Auto-presence "recording" 300ms sebelum reply = tampak natural seperti CS.
+ *   Ini adalah "kaki" Node.js untuk gateway WhatsApp milik dsBilling.
+ *   SEMUA logika bisnis (bot command, template, anti-spam, riwayat pesan,
+ *   broadcast) tetap ada di backend Laravel (Single Source of Truth).
+ *   Proses ini hanya: koneksi WA + kirim pesan + forward pesan masuk.
+ *
+ *   Kontrak yang dipakai SAMA PERSIS dengan driver Laravel
+ *   App\Services\Notifications\WhatsApp\Drivers\BaileysRestWaDriver:
+ *
+ *   OUTGOING (Laravel -> bot), auth: header "Authorization: Bearer <API_TOKEN>"
+ *     POST /client/{session}/send-text      body {to, text}
+ *     POST /client/{session}/send-image     body {to, imageUrl, caption}
+ *     POST /client/{session}/send-document  body {to, documentUrl, fileName, caption}
+ *     GET  /client/{session}/status         -> { status:'connected', user:{...} }
+ *     GET  /health                          -> { ok:true, session, connected }
+ *     `to` = nomor 62xxxx atau JID xxxx@s.whatsapp.net
+ *     Balasan sukses: { ok:true, messageID:"..." }  |  gagal: HTTP 4xx/5xx {ok:false,error}
+ *
+ *   INCOMING (bot -> Laravel):
+ *     POST {DSBILLING_BASE_URL}/api/whatsapp/webhook/baileys/{sigToken}
+ *     body meniru bentuk Baileys asli: { key:{remoteJid,id,fromMe},
+ *                                        pushName, message:{conversation}, messageTimestamp }
+ *
+ *   Fitur: QR login terminal · auto-reconnect · sesi tersimpan · anti-ban
+ *          (rate limit per menit + cooldown per nomor + daily cap) yang
+ *          dipersist ke disk agar tidak reset saat restart.
  *
  *   Instalasi:
  *     $ cd scripts/baileys-bot
  *     $ copy .env.example .env   (edit sesuai)
  *     $ npm install
- *     $ npm start                 (tampilkan QR code, scan)
+ *     $ npm start                (scan QR)
  *
- *   Production (PM2):
- *     $ npm run start:pm2
- *     $ pm2 save && pm2 startup
+ *   Lihat README.md di folder ini untuk setup PM2 / systemd.
  * =============================================================================
  */
 require('dotenv').config();
 
 const path = require('path');
 const fs = require('fs');
-const crypto = require('crypto');
+const http = require('http');
+const axios = require('axios');
+const pino = require('pino');
 const {
   default: makeWASocket,
   useMultiFileAuthState,
   DisconnectReason,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
-  MessageRetryMap,
-  getAggregateVotesInPollMessage,
-  makeInMemoryStore,
   jidDecode,
   delay,
   getContentType,
 } = require('@whiskeysockets/baileys');
-const MAIN_LOGGER = require('pino')({ level: process.env.LOG_LEVEL || 'info', transport: { target: 'pino-pretty', options: { colorize: true, singleLine: true } } });
-const logger = MAIN_LOGGER.child({});
-logger.level = process.env.LOG_LEVEL || 'info';
-const axios = require('axios');
+
+const logger = pino({ level: process.env.LOG_LEVEL || 'info' });
 
 // ----------------------------------------------------------------------------
 // ENV
@@ -57,31 +65,27 @@ const axios = require('axios');
 const env = (k, d) => process.env[k] ?? d;
 const DSBILLING_BASE_URL = String(env('DSBILLING_BASE_URL', 'http://localhost:8000')).replace(/\/+$/, '');
 const DSBILLING_WEBHOOK_SIGTOKEN = String(env('DSBILLING_WEBHOOK_SIGTOKEN', ''));
-const SESSION_NAME = String(env('SESSION_NAME', 'dsbilling-primary'));
+const SESSION_NAME = String(env('SESSION_NAME', 'dsbilling'));
 const SESSION_FOLDER = path.resolve(__dirname, String(env('SESSION_FOLDER', './auth_sessions')));
+const API_TOKEN = String(env('API_TOKEN', ''));
+const HTTP_HOST = String(env('HTTP_HOST', '127.0.0.1'));
+const HTTP_PORT = Number(env('HTTP_PORT', 3000));
 const MAX_MSG_PER_MINUTE = Number(env('MAX_MSG_PER_MINUTE', 60));
 const BROADCAST_DELAY_MS = Number(env('BROADCAST_DELAY_MS', 1200));
 const SAME_NUMBER_COOLDOWN_S = Number(env('SAME_NUMBER_COOLDOWN_S', 90));
 const MAX_DAILY_PER_NUMBER = Number(env('MAX_DAILY_PER_NUMBER', 20));
+const RATE_STATE_FILE = path.resolve(SESSION_FOLDER, `ratelimit-${SESSION_NAME}.json`);
 
 if (!DSBILLING_WEBHOOK_SIGTOKEN || DSBILLING_WEBHOOK_SIGTOKEN.length < 16) {
-  console.error('[CONFIG][FATAL] DSBILLING_WEBHOOK_SIGTOKEN di .env minimal 16 karakter. Isi dengan: substr(md5(APP_KEY_LARAVEL+\':baileys\'),0,24)');
+  console.error('[CONFIG][FATAL] DSBILLING_WEBHOOK_SIGTOKEN minimal 16 karakter. Isi dengan substr(md5(APP_KEY_LARAVEL+\':baileys\'),0,24)');
   process.exit(1);
 }
 
-const LOG_DIR = path.resolve(__dirname, String(env('LOG_DIR', './logs')));
-if (!fs.existsSync(LOG_DIR)) fs.mkdirSync(LOG_DIR, { recursive: true });
 if (!fs.existsSync(SESSION_FOLDER)) fs.mkdirSync(SESSION_FOLDER, { recursive: true });
 
 // ----------------------------------------------------------------------------
-// IN-MEMORY STORE untuk message history + rate limit counter.
-// Untuk prod >1000 pesan/hari → ganti ke SQLite/Redis.
+// RATE LIMIT (anti-ban) — dipersist supaya tidak reset saat restart
 // ----------------------------------------------------------------------------
-const store = makeInMemoryStore({ logger });
-store.readFromFile(path.join(SESSION_FOLDER, `store-${SESSION_NAME}.json`));
-setInterval(() => { store.writeToFile(path.join(SESSION_FOLDER, `store-${SESSION_NAME}.json`)); }, 30000);
-
-/** Sliding window counter key=prefix  value=[timestamp,...] */
 class SlidingWindow {
   constructor(windowMs = 60000, maxEvents = 60) { this.wMs = windowMs; this.max = maxEvents; this.bucket = []; }
   acquire(n = 1) {
@@ -93,15 +97,29 @@ class SlidingWindow {
     }
     return false;
   }
-  count() {
-    this.bucket = this.bucket.filter(t => t > Date.now() - this.wMs);
-    return this.bucket.length;
-  }
+  load(bucket) { const now = Date.now(); this.bucket = (bucket || []).filter(t => t > now - this.wMs); }
 }
 const globalPerMinute = new SlidingWindow(60000, MAX_MSG_PER_MINUTE);
 const sentByNumber = new Map(); // phone -> {lastSentTs, todayCount, todayDate}
 
-// Helper: normalisasi nomor Indonesia → 628xxxxx (tanpa +, tanpa spasi)
+function loadRateState() {
+  try {
+    if (!fs.existsSync(RATE_STATE_FILE)) return;
+    const s = JSON.parse(fs.readFileSync(RATE_STATE_FILE, 'utf8'));
+    globalPerMinute.load(s.bucket);
+    for (const [k, v] of Object.entries(s.numbers || {})) sentByNumber.set(k, v);
+    logger.info('[RATE] state dipulihkan dari disk');
+  } catch (e) { logger.warn({ err: String(e.message || e) }, '[RATE] gagal load state'); }
+}
+function saveRateState() {
+  try {
+    const numbers = {};
+    for (const [k, v] of sentByNumber.entries()) numbers[k] = v;
+    fs.writeFileSync(RATE_STATE_FILE, JSON.stringify({ bucket: globalPerMinute.bucket, numbers }));
+  } catch (e) { logger.warn({ err: String(e.message || e) }, '[RATE] gagal simpan state'); }
+}
+
+/** normalisasi nomor Indonesia -> 628xxxxx (tanpa +, tanpa spasi) */
 function normalizePhone(raw) {
   if (!raw) return '';
   let s = String(raw).replace(/[^0-9]/g, '');
@@ -112,7 +130,7 @@ function normalizePhone(raw) {
   return /^628[0-9]{8,14}$/.test(s) ? s : '';
 }
 
-/** cek nomor: boleh kirim? Jika tidak return alasan string */
+/** cek boleh kirim? jika tidak, kembalikan alasan */
 function canSendTo(phoneNorm, priorityHigh = false) {
   if (!phoneNorm) return { ok: false, reason: 'invalid_phone' };
   if (priorityHigh) return { ok: true };
@@ -127,33 +145,41 @@ function canSendTo(phoneNorm, priorityHigh = false) {
 }
 
 function markSent(phoneNorm) {
-  const n = sentByNumber.get(phoneNorm) ?? { lastSentTs: 0, todayCount: 0, todayDate: new Date().toISOString().slice(0, 10) };
+  const today = new Date().toISOString().slice(0, 10);
+  const n = sentByNumber.get(phoneNorm) ?? { lastSentTs: 0, todayCount: 0, todayDate: today };
   n.lastSentTs = Date.now();
-  if (n.todayDate !== new Date().toISOString().slice(0, 10)) { n.todayDate = new Date().toISOString().slice(0, 10); n.todayCount = 0; }
+  if (n.todayDate !== today) { n.todayDate = today; n.todayCount = 0; }
   n.todayCount += 1;
   sentByNumber.set(phoneNorm, n);
 }
 
+function decodeJid(jid) {
+  if (!jid) return '';
+  try {
+    const d = jidDecode(jid);
+    if (d) return d.user;
+  } catch (_) { /* noop */ }
+  return String(jid).split('@')[0] || '';
+}
+
 // ----------------------------------------------------------------------------
-// FORWARD incoming ke backend dsBilling
+// FORWARD pesan masuk ke backend dsBilling (bentuk payload = Baileys asli)
 // ----------------------------------------------------------------------------
-async function forwardToBackend(jid, msgText, pushName, msgContext) {
+let isConnected = false;
+let meInfo = null;
+
+async function forwardToBackend(jid, msgText, pushName, msgId) {
   const phone = normalizePhone(decodeJid(jid));
   if (!phone) return;
+  const body = {
+    key: { remoteJid: jid, id: msgId || '', fromMe: false },
+    pushName: pushName || '',
+    message: { conversation: msgText },
+    messageTimestamp: Math.floor(Date.now() / 1000),
+  };
+  const url = `${DSBILLING_BASE_URL}/api/whatsapp/webhook/baileys/${DSBILLING_WEBHOOK_SIGTOKEN}`;
+  const hdr = { 'Content-Type': 'application/json', 'x-wa-bot-session': SESSION_NAME };
   try {
-    const body = {
-      event: 'messages.upsert',
-      timestamp: Math.floor(Date.now() / 1000),
-      from_jid: jid,
-      from_phone: phone,
-      sender_name: pushName || '',
-      message_id: msgContext?.msgId || '',
-      message_type: 'text',
-      text: msgText,
-      raw: JSON.stringify(msgContext?.raw || {}),
-    };
-    const url = `${DSBILLING_BASE_URL}/api/whatsapp/webhook/baileys/${DSBILLING_WEBHOOK_SIGTOKEN}`;
-    const hdr = { 'Content-Type': 'application/json', 'x-wa-bot-session': SESSION_NAME };
     logger.debug({ phone, text_len: msgText.length }, '[dsBilling] forward incoming');
     await axios.post(url, body, { headers: hdr, timeout: 15000, validateStatus: () => true });
   } catch (e) {
@@ -162,10 +188,8 @@ async function forwardToBackend(jid, msgText, pushName, msgContext) {
 }
 
 // ----------------------------------------------------------------------------
-// BOT REPLY handler (optional: jika backend terlalu lambat / fallback lokal)
-//   Catatan: reply SEBENARNYA (tagihan/status/bayar/gangguan) dihandle LARAVEL
-//   -> balasan dikirim balik lewat sendWa dari dsBilling via BaileysRestWaDriver
-//   Fungsi ini cuma greeting + help bila backend OFFLINE selama 15detik.
+// FALLBACK LOKAL — hanya bila backend dsBilling offline (mode maintenance)
+//   Reply command sebenarnya (tagihan/status/bayar/gangguan) dihandle Laravel.
 // ----------------------------------------------------------------------------
 const HELP_TEXT = `🤖 Bot dsBilling (lokal fallback):
 Perintah tersedia:
@@ -180,13 +204,110 @@ function isLikelyCommand(text) {
   return ['tagihan', 'bill', 'invoice', 'list', 'status', 'cekinet', 'ping', 'bayar', 'pay', 'payment', 'gangguan', 'tiket', 'trouble', 'lapor', 'bantuan', 'help', 'menu', 'halo', 'hallo', 'hi', 'test', 'p'].includes(t);
 }
 
-function decodeJid(jid) {
-  if (!jid) return '';
+// ----------------------------------------------------------------------------
+// HTTP API (dipakai oleh BaileysRestWaDriver) — tanpa express, router manual
+// ----------------------------------------------------------------------------
+function sendJson(res, code, obj) {
+  const bodyStr = JSON.stringify(obj);
+  res.writeHead(code, { 'Content-Type': 'application/json' });
+  res.end(bodyStr);
+}
+
+function targetJid(to) {
+  const raw = String(to || '').trim();
+  if (!raw) return '';
+  if (raw.includes('@')) return raw;          // sudah JID (mis. grup / s.whatsapp.net)
+  const p = normalizePhone(raw);
+  return p ? `${p}@s.whatsapp.net` : '';
+}
+
+async function handleOutgoing(sock, session, req, res) {
+  if (session !== SESSION_NAME) return sendJson(res, 404, { ok: false, error: 'session_not_found' });
+
+  // Auth Bearer (opsional: hanya bila API_TOKEN di-set)
+  if (API_TOKEN) {
+    const auth = String(req.headers['authorization'] || '');
+    const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+    if (token !== API_TOKEN) return sendJson(res, 401, { ok: false, error: 'unauthorized' });
+  }
+
+  if (!isConnected || !sock) return sendJson(res, 503, { ok: false, error: 'not_connected' });
+
+  const route = req.url.replace(/^\/client\/[^/]+/, '');
+  let body = '';
+  await new Promise((resolve) => { req.on('data', (c) => { body += c; }); req.on('end', resolve); });
+  let payload = {};
+  if (body) { try { payload = JSON.parse(body); } catch (_) { return sendJson(res, 400, { ok: false, error: 'bad_json' }); } }
+
+  const jid = targetJid(payload.to);
+  if (!jid) return sendJson(res, 422, { ok: false, error: 'invalid_to' });
+
+  const phone = normalizePhone(decodeJid(jid)) || decodeJid(jid);
+
   try {
-    const d = jidDecode(jid);
-    if (d) return d.user;
-  } catch (_) { /* noop */ }
-  return String(jid).split('@')[0] || '';
+    let content = null;
+    if (route.startsWith('/send-text')) {
+      const text = String(payload.text || '');
+      if (!text) return sendJson(res, 422, { ok: false, error: 'invalid_text' });
+      content = { text };
+    } else if (route.startsWith('/send-image')) {
+      const imageUrl = String(payload.imageUrl || '');
+      if (!imageUrl) return sendJson(res, 422, { ok: false, error: 'invalid_imageUrl' });
+      content = { image: { url: imageUrl }, caption: payload.caption || undefined };
+    } else if (route.startsWith('/send-document')) {
+      const documentUrl = String(payload.documentUrl || '');
+      if (!documentUrl) return sendJson(res, 422, { ok: false, error: 'invalid_documentUrl' });
+      content = {
+        document: { url: documentUrl },
+        fileName: String(payload.fileName || 'dokumen.pdf'),
+        mimetype: 'application/octet-stream',
+        caption: payload.caption || undefined,
+      };
+    } else {
+      return sendJson(res, 404, { ok: false, error: 'unknown_endpoint' });
+    }
+
+    const check = canSendTo(phone, false);
+    if (!check.ok) return sendJson(res, 429, { ok: false, error: check.reason, next_ready_in_ms: SAME_NUMBER_COOLDOWN_S * 1000 });
+
+    await delay(BROADCAST_DELAY_MS);
+    const result = await sock.sendMessage(jid, content);
+    markSent(phone);
+    logger.info({ jid, route }, '[OUT] terkirim');
+    return sendJson(res, 200, { ok: true, messageID: result?.key?.id || '' });
+  } catch (e) {
+    logger.warn({ err: String(e.message || e), jid, route }, '[OUT] gagal');
+    return sendJson(res, 502, { ok: false, error: String(e.message || e) });
+  }
+}
+
+function startHttpServer(getSock) {
+  const server = http.createServer(async (req, res) => {
+    try {
+      if (req.method === 'GET' && req.url === '/health') {
+        return sendJson(res, 200, { ok: true, service: 'dsbilling-baileys-bot', session: SESSION_NAME, connected: isConnected });
+      }
+      const statusMatch = req.url.match(/^\/client\/([^/]+)\/status$/);
+      if (req.method === 'GET' && statusMatch) {
+        if (statusMatch[1] !== SESSION_NAME) return sendJson(res, 404, { ok: false, error: 'session_not_found' });
+        return sendJson(res, 200, {
+          status: isConnected ? 'connected' : 'disconnected',
+          session: SESSION_NAME,
+          user: meInfo ? { id: meInfo.id, name: meInfo.name } : null,
+        });
+      }
+      const outMatch = req.url.match(/^\/client\/([^/]+)\/(send-text|send-image|send-document)/);
+      if (req.method === 'POST' && outMatch) {
+        return await handleOutgoing(getSock(), outMatch[1], req, res);
+      }
+      return sendJson(res, 404, { ok: false, error: 'not_found' });
+    } catch (e) {
+      logger.warn({ err: String(e.message || e) }, '[HTTP] handler error');
+      if (!res.headersSent) sendJson(res, 500, { ok: false, error: 'internal_error' });
+    }
+  });
+  server.listen(HTTP_PORT, HTTP_HOST, () => logger.info(`[HTTP] listen http://${HTTP_HOST}:${HTTP_PORT} (session=${SESSION_NAME})`));
+  return server;
 }
 
 // ----------------------------------------------------------------------------
@@ -195,7 +316,7 @@ function decodeJid(jid) {
 async function start() {
   const { state, saveCreds } = await useMultiFileAuthState(path.join(SESSION_FOLDER, `baileys-session-${SESSION_NAME}`));
   const { version, isLatest } = await fetchLatestBaileysVersion().catch(() => ({ version: [2, 3000, 1015901439], isLatest: false }));
-  logger.info({ version, isLatest }, `[WA] Starting Baileys MD session=${SESSION_NAME}`);
+  logger.info({ version, isLatest }, `[WA] starting session=${SESSION_NAME}`);
 
   const sock = makeWASocket({
     version,
@@ -205,17 +326,12 @@ async function start() {
     generateHighQualityLinkPreview: false,
     syncFullHistory: false,
     patchMessageBeforeSending: (msg) => msg,
-    getMessage: async (key) => {
-      const msg2 = await store.loadMessage(key.remoteJid, key.id);
-      return msg2?.message || undefined;
-    },
-    shouldSyncHistoryMessage: (msg) => true,
+    shouldSyncHistoryMessage: () => false,
   });
-  store.bind(sock.ev);
 
   sock.ev.on('creds.update', saveCreds);
 
-  // ---------------- CONNECTION MANAGER (auto reconnect + QR) ----------------
+  // ---------------- CONNECTION MANAGER ----------------
   sock.ev.on('connection.update', (update) => {
     const { connection, lastDisconnect, qr } = update || {};
     if (qr) {
@@ -225,19 +341,22 @@ async function start() {
       console.log('└─────────────────────────────────────────────────────┘');
     }
     if (connection === 'close') {
+      isConnected = false;
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
-      logger.warn({ statusCode, reason: lastDisconnect?.error?.message }, '[WA] Disconnected');
+      logger.warn({ statusCode, reason: lastDisconnect?.error?.message }, '[WA] disconnected');
       if (shouldReconnect) {
-        logger.info('[WA] Auto reconnect in 5s...');
+        logger.info('[WA] auto reconnect in 5s...');
         setTimeout(start, 5000);
       } else {
         logger.error('[WA] LOGGED OUT. Hapus folder auth_sessions & scan ulang.');
         process.exit(0);
       }
     } else if (connection === 'open') {
-      logger.info(`[WA] TERHUBUNG ✅  session=${SESSION_NAME}`);
-      logger.info(`[WA] dsBilling endpoint: ${DSBILLING_BASE_URL}/api/whatsapp/webhook/baileys/${'*'.repeat(8)}${DSBILLING_WEBHOOK_SIGTOKEN.slice(-4)}`);
+      isConnected = true;
+      meInfo = sock.user ? { id: sock.user.id, name: sock.user.name } : null;
+      logger.info(`[WA] TERHUBUNG session=${SESSION_NAME}`);
+      logger.info(`[WA] endpoint webhook: ${DSBILLING_BASE_URL}/api/whatsapp/webhook/baileys/${'*'.repeat(8)}${DSBILLING_WEBHOOK_SIGTOKEN.slice(-4)}`);
     }
   });
 
@@ -248,36 +367,36 @@ async function start() {
       try {
         if (msg.key?.fromMe) continue; // abaikan pesan dari akun bot sendiri
         const jid = msg.key?.remoteJid;
-        if (!jid || String(jid).endsWith('@g.us')) continue; // untuk saat ini: ABANDON GROUP CHAT (fokus private 1:1)
+        if (!jid || String(jid).endsWith('@g.us')) continue; // fokus private 1:1 (grup diabaikan)
         const type = getContentType(msg.message);
         if (type !== 'conversation' && type !== 'extendedTextMessage') continue;
-        let text = '';
-        if (type === 'conversation') text = String(msg.message?.conversation || '');
-        else if (type === 'extendedTextMessage') text = String(msg.message?.extendedTextMessage?.text || '');
+        const text = type === 'conversation'
+          ? String(msg.message?.conversation || '')
+          : String(msg.message?.extendedTextMessage?.text || '');
         if (!text.trim()) continue;
 
         const pushName = String(msg.pushName || '');
         logger.info({ jid, preview: text.slice(0, 80), pushName }, '[IN]');
 
-        // Kirim presence "sedang mengetik" supaya natural
+        // Presence "sedang mengetik" agar tampak natural seperti CS
         try { await sock.sendPresenceUpdate('composing', jid); } catch (_) {}
         await delay(300);
 
         // 1) Forward ke dsBilling Laravel (SSOT pemrosesan perintah)
-        forwardToBackend(jid, text, pushName, { msgId: msg.key?.id, raw: msg }).catch(() => {});
+        forwardToBackend(jid, text, pushName, msg.key?.id).catch(() => {});
 
-        // 2) Fallback LOKAL: jika command sederhana + backend unreachable, reply bantuan minimal
-        //    (TIDAK perlu untuk prod; backup ketika Laravel maintenance)
+        // 2) Fallback lokal: bila command + backend unreachable, balas bantuan minimal
         if (isLikelyCommand(text)) {
           try {
-            await axios.get(`${DSBILLING_BASE_URL}/up`, { timeout: 3000 }).catch(() => { throw new Error('offline'); });
+            await axios.get(`${DSBILLING_BASE_URL}/up`, { timeout: 3000 });
           } catch (_backendOffline) {
             const reply = /bantuan|help|menu|\?$/i.test(text) ? HELP_TEXT : 'ℹ️ Permintaan diterima. Sistem billing sedang maintenance, mohon coba beberapa saat lagi atau hubungi CS.';
             try {
-              const r = canSendTo(normalizePhone(decodeJid(jid)), true);
+              const p = normalizePhone(decodeJid(jid));
+              const r = canSendTo(p, true);
               if (r.ok) {
                 await sock.sendMessage(jid, { text: reply });
-                markSent(normalizePhone(decodeJid(jid)));
+                markSent(p);
               }
             } catch (e) { logger.warn({ err: String(e.message || e) }, '[LOCAL-FALLBACK] reply fail'); }
           }
@@ -289,62 +408,26 @@ async function start() {
     }
   });
 
-  // ---------------- GROUP / BROADCAST SENDER: listen HTTP untuk trigger dari Laravel ----------------
-  // Opsional: Bila Ingress gak mau expose 3000, disable fitur ini & gunakan BaileysRestWaDriver saja
-  // (BaileysRestWaDriver menembak endpoint Baileys REST server) — ini hanya fallback sederhana.
-  const http = require('http');
-  const PORT = Number(process.env.HTTP_PORT || 3001);
-  const server = http.createServer(async (req, res) => {
-    let body = '';
-    req.on('data', (c) => { body += c; });
-    req.on('end', async () => {
-      if (req.method !== 'POST' || !req.url.startsWith('/send-wa')) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ok: true, service: 'dsbilling-baileys-bot', session: SESSION_NAME }));
-      }
-      const tok = req.headers['x-out-token'];
-      if (!tok || !crypto.timingSafeEqual(Buffer.from(String(tok)), Buffer.from(DSBILLING_WEBHOOK_SIGTOKEN))) {
-        res.writeHead(403);
-        return res.end(JSON.stringify({ ok: false, error: 'invalid_out_token' }));
-      }
-      let payload;
-      try { payload = JSON.parse(body || '{}'); } catch (_) {
-        res.writeHead(400); return res.end(JSON.stringify({ ok: false, error: 'bad_json' }));
-      }
-      const phone = normalizePhone(payload.to_phone || payload.to || '');
-      const text = String(payload.text || '');
-      const priorityHigh = !!payload.priority_high;
-      if (!phone || !text) {
-        res.writeHead(422); return res.end(JSON.stringify({ ok: false, error: 'invalid_payload' }));
-      }
-      const jid = phone + '@s.whatsapp.net';
-      const check = canSendTo(phone, priorityHigh);
-      if (!check.ok) {
-        res.writeHead(429); return res.end(JSON.stringify({ ok: false, error: check.reason, next_ready_in_ms: SAME_NUMBER_COOLDOWN_S * 1000 }));
-      }
-      try {
-        await delay(BROADCAST_DELAY_MS);
-        await sock.sendMessage(jid, { text });
-        markSent(phone);
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, jid, sent_at: new Date().toISOString() }));
-      } catch (e) {
-        res.writeHead(502);
-        res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
-      }
-    });
-  });
-  server.listen(PORT, () => logger.info(`[HTTP] Outgoing sender listen on http://127.0.0.1:${PORT}/send-wa`));
-
-  // Graceful shutdown
-  ['SIGTERM', 'SIGINT'].forEach(sig => process.on(sig, () => {
-    logger.info({ sig }, '[SHUTDOWN] bye');
-    try { store.writeToFile(path.join(SESSION_FOLDER, `store-${SESSION_NAME}.json`)); } catch (_) {}
-    process.exit(0);
-  }));
+  return sock;
 }
 
-start().catch(err => {
-  console.error('[FATAL] start() gagal:', err);
-  process.exit(1);
-});
+// ----------------------------------------------------------------------------
+// BOOTSTRAP
+// ----------------------------------------------------------------------------
+let activeSock = null;
+loadRateState();
+setInterval(saveRateState, 15000);
+startHttpServer(() => activeSock);
+
+start()
+  .then((sock) => { activeSock = sock; })
+  .catch((err) => {
+    console.error('[FATAL] start() gagal:', err);
+    process.exit(1);
+  });
+
+['SIGTERM', 'SIGINT'].forEach(sig => process.on(sig, () => {
+  logger.info({ sig }, '[SHUTDOWN] bye');
+  saveRateState();
+  process.exit(0);
+}));
