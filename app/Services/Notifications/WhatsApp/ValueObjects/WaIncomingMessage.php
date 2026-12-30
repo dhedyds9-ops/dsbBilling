@@ -31,6 +31,14 @@ final readonly class WaIncomingMessage
         return trim((string)$parts[0]);
     }
 
+    /**
+     * Apakah pesan masuk berupa teks (bukan system event / media tanpa caption).
+     */
+    public function isTextMessage(): bool
+    {
+        return trim($this->rawText) !== '';
+    }
+
     public function commandArgs(): string
     {
         $t = trim(mb_strtolower($this->text));

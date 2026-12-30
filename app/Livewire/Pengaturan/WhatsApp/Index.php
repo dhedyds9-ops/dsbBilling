@@ -31,6 +31,7 @@ class Index extends AdminComponent
 
     public array $providers = [
         ['code' => 'fonnte', 'name' => 'Fonnte', 'type' => 'Device Gateway', 'default_base_url' => 'https://api.fonnte.com/send'],
+        ['code' => 'alijaya', 'name' => 'WA Gateway (Baileys Self-Hosted)', 'type' => 'Device Gateway', 'default_base_url' => 'https://wa.domainanda.com'],
         ['code' => 'wablas', 'name' => 'Wablas', 'type' => 'Device Gateway', 'default_base_url' => 'https://jogja.wablas.com/api/send-message'],
         ['code' => 'whacenter', 'name' => 'Whacenter', 'type' => 'Device Gateway', 'default_base_url' => 'https://app.whacenter.com/api/send'],
         ['code' => 'whatsapp_cloud', 'name' => 'WhatsApp Cloud API (Meta Official)', 'type' => 'Official', 'default_base_url' => 'https://graph.facebook.com/v18.0'],
@@ -208,6 +209,9 @@ class Index extends AdminComponent
                 'fonnte' => Http::timeout(8)
                     ->withHeaders(['Authorization' => $this->connection['api_token']])
                     ->get('https://api.fonnte.com/device'),
+                'alijaya' => Http::timeout(8)
+                    ->withHeaders(['x-api-key' => $this->connection['api_token']])
+                    ->get(rtrim((string)$this->connection['base_url'], '/') . '/api/devices'),
                 default => null,
             };
 
@@ -280,12 +284,22 @@ class Index extends AdminComponent
                 $target = $phone;
             }
 
+            $url = match ($this->connection['provider']) {
+                'alijaya' => rtrim((string)$this->connection['base_url'], '/') . '/api/send-message',
+                default => (string)$this->connection['base_url'],
+            };
+
             $payload = match ($this->connection['provider']) {
                 'fonnte' => [
                     'target' => $target,
                     'message' => $this->testMessage,
                     'url' => '',
                     'delay' => $this->connection['delay_per_message'],
+                ],
+                'alijaya' => [
+                    'sender' => $this->connection['sender_number'] ?? '',
+                    'number' => $target,
+                    'message' => $this->testMessage,
                 ],
                 'wablas' => [
                     'phone' => $phone,
@@ -303,15 +317,15 @@ class Index extends AdminComponent
 
             $headers = match ($this->connection['provider']) {
                     'fonnte' => ['Authorization' => $this->connection['api_token']],
+                    'alijaya' => ['x-api-key' => $this->connection['api_token']],
                     'wablas' => ['Wablas-Api-Key' => $this->connection['api_token']],
                     'whacenter' => [],
                     default => [],
                 };
 
-            $response = Http::timeout(15)
-                ->withHeaders($headers)
-                ->asForm()
-                ->post($this->connection['base_url'], $payload);
+            $request = Http::timeout(15)->withHeaders($headers);
+            $request = $this->connection['provider'] === 'alijaya' ? $request->asJson() : $request->asForm();
+            $response = $request->post($url, $payload);
 
             if ($response->successful()) {
                 $this->testResult = json_encode($response->json(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
