@@ -23,6 +23,20 @@ class CustomerService extends Model
     use \App\Traits\HasBranchScope;
     use HasFactory, SoftDeletes;
 
+    /**
+     * SSOT: kosakata status "terisolir/suspend" untuk CustomerService, PPPoEUser,
+     * HotspotUser, dan Customer.
+     *
+     * `suspended` adalah nilai kanonik yang ditulis engine isolir
+     * (ISPProvisioningService). `suspend`, `isolated`, dan `isolir` dipertahankan
+     * sebagai varian legacy agar data lama tetap terdeteksi. Semua modul WAJIB
+     * merujuk konstanta ini, jangan hardcode daftar status terisolir di tempat lain.
+     */
+    public const SUSPENDED_STATUSES = ['suspended', 'suspend', 'isolated', 'isolir'];
+
+    /** SSOT: status layanan aktif. */
+    public const ACTIVE_STATUS = 'active';
+
     protected $fillable = [
         'uuid',
         'customer_id',

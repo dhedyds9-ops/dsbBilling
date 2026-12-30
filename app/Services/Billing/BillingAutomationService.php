@@ -36,18 +36,23 @@ class BillingAutomationService
      */
     public function markOverdueInvoices(bool $dryRun = false): int
     {
-        $query = Invoice::where('status', 'unpaid')
-            ->where('due_date', '<', now()->startOfDay());
+        $candidates = Invoice::where('status', 'unpaid')
+            ->where('due_date', '<', now()->startOfDay())
+            ->get(['id', 'due_date', 'grace_period_until']);
 
-        $count = (clone $query)->count();
+        // Hormati grace / Janji Bayar: invoice yang masih dalam masa tenggang TIDAK
+        // ditandai overdue, selaras dengan engine isolir (suspendServicesForInvoice).
+        $ids = $candidates
+            ->reject(fn (Invoice $invoice) => $invoice->hasActiveGracePeriod())
+            ->pluck('id');
 
-        if ($dryRun || $count === 0) {
-            return $count;
+        if ($dryRun || $ids->isEmpty()) {
+            return $ids->count();
         }
 
-        $query->update(['status' => 'overdue', 'updated_at' => now()]);
+        Invoice::whereIn('id', $ids)->update(['status' => 'overdue', 'updated_at' => now()]);
 
-        return $count;
+        return $ids->count();
     }
 
     /**

@@ -65,16 +65,8 @@ final class InvoicePaidListener
         // agar layanan yang masih menunggak tidak ikut terbuka.
         $isFullyPaid = $invoice->status === 'paid';
 
-        $hasRemainingOverdue = false;
-        if ($isFullyPaid) {
-            $hasRemainingOverdue = Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
-                ->whereNull('deleted_at')
-                ->where('customer_id', $invoice->customer_id)
-                ->where('id', '!=', $invoice->id)
-                ->whereIn('status', ['unpaid', 'overdue'])
-                ->where('due_date', '<', now()->toDateString())
-                ->exists();
-        }
+        $hasRemainingOverdue = $isFullyPaid
+            && Invoice::customerHasBlockingOverdue((int) $invoice->customer_id, (int) $invoice->id);
 
         $shouldReactivate = $customer && $isFullyPaid && !$hasRemainingOverdue;
 
@@ -102,7 +94,7 @@ final class InvoicePaidListener
                         $q->whereKey($invoice->customer_service_id);
                     }
                 })
-                ->whereIn('status', ['suspended', 'isolated'])
+                ->whereIn('status', \App\Models\Customer\CustomerService::SUSPENDED_STATUSES)
                 ->get();
         }
 

@@ -322,13 +322,9 @@ class CustomerBillingDueDateService
             return false;
         }
 
-        $stillOverdue = Invoice::withoutGlobalScopes()
-            ->where('customer_id', $customerService->customer_id)
-            ->whereIn('status', Invoice::OUTSTANDING_STATUSES)
-            ->whereDate('due_date', '<', Carbon::today())
-            ->exists();
-
-        if ($stillOverdue) {
+        // SSOT: bila masih ada tagihan menunggak (grace/Janji Bayar dihormati),
+        // jangan buka isolir.
+        if (Invoice::customerHasBlockingOverdue((int) $customerService->customer_id)) {
             return false;
         }
 

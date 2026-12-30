@@ -3,6 +3,7 @@
 namespace App\Services\Pelanggan;
 
 use App\Enums\UserRole;
+use App\Models\Customer\CustomerService;
 use App\Models\ISP\HotspotUser;
 use App\Models\ISP\PPPoEUser;
 use App\Repositories\ISP\HotspotUserRepository;
@@ -34,9 +35,9 @@ class IsolirService
             ->leftJoin("{$customerTable} as m_p", 'cs_p.customer_id', '=', 'm_p.id')
             ->leftJoin('service_profiles as sp_p', 'pppoe_users.service_profile_id', '=', 'sp_p.id')
             ->where(function($q) {
-                $q->whereIn('pppoe_users.status', ['suspended', 'suspend'])
+                $q->whereIn('pppoe_users.status', CustomerService::SUSPENDED_STATUSES)
                   ->orWhereNotNull('pppoe_users.suspended_at')
-                  ->orWhereIn('cs_p.status', ['suspended', 'suspend'])
+                  ->orWhereIn('cs_p.status', CustomerService::SUSPENDED_STATUSES)
                   ->orWhereNotNull('cs_p.suspended_at');
             })
             ->select([
@@ -67,9 +68,9 @@ class IsolirService
             ->leftJoin("{$customerTable} as m_h", 'cs_h.customer_id', '=', 'm_h.id')
             ->leftJoin('service_profiles as sp_h', 'hotspot_users.service_profile_id', '=', 'sp_h.id')
             ->where(function($q) {
-                $q->whereIn('hotspot_users.status', ['suspended', 'suspend'])
+                $q->whereIn('hotspot_users.status', CustomerService::SUSPENDED_STATUSES)
                   ->orWhereNotNull('hotspot_users.suspended_at')
-                  ->orWhereIn('cs_h.status', ['suspended', 'suspend'])
+                  ->orWhereIn('cs_h.status', CustomerService::SUSPENDED_STATUSES)
                   ->orWhereNotNull('cs_h.suspended_at');
             })
             ->select([
@@ -186,14 +187,14 @@ class IsolirService
     public function summary(): array
     {
         $pppoeBase = PPPoEUser::withoutGlobalScopes()->where(function($q) {
-            $q->whereIn('pppoe_users.status', ['suspended', 'suspend'])
+            $q->whereIn('pppoe_users.status', CustomerService::SUSPENDED_STATUSES)
               ->orWhereNotNull('pppoe_users.suspended_at')
-              ->orWhereHas('customerService', fn($cs) => $cs->withoutGlobalScopes()->whereIn('status', ['suspended', 'suspend'])->orWhereNotNull('suspended_at'));
+              ->orWhereHas('customerService', fn($cs) => $cs->withoutGlobalScopes()->whereIn('status', CustomerService::SUSPENDED_STATUSES)->orWhereNotNull('suspended_at'));
         });
         $hotspotBase = HotspotUser::withoutGlobalScopes()->where(function($q) {
-            $q->whereIn('hotspot_users.status', ['suspended', 'suspend'])
+            $q->whereIn('hotspot_users.status', CustomerService::SUSPENDED_STATUSES)
               ->orWhereNotNull('hotspot_users.suspended_at')
-              ->orWhereHas('customerService', fn($cs) => $cs->withoutGlobalScopes()->whereIn('status', ['suspended', 'suspend'])->orWhereNotNull('suspended_at'));
+              ->orWhereHas('customerService', fn($cs) => $cs->withoutGlobalScopes()->whereIn('status', CustomerService::SUSPENDED_STATUSES)->orWhereNotNull('suspended_at'));
         });
 
         if (\Illuminate\Support\Facades\Auth::check() && \Illuminate\Support\Facades\Auth::user()->hasRole(UserRole::Reseller->value)) {
@@ -352,7 +353,7 @@ class IsolirService
 
         $stillSuspended = \App\Models\Customer\CustomerService::withoutGlobalScopes()
             ->where('customer_id', $customerId)
-            ->where('status', 'suspended')
+            ->whereIn('status', CustomerService::SUSPENDED_STATUSES)
             ->exists();
 
         if (!$stillSuspended) {

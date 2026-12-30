@@ -243,4 +243,34 @@ class Invoice extends Model
 
         return $this->due_date->copy()->addDays($graceDays)->endOfDay();
     }
+
+    /**
+     * SSOT: apakah pelanggan masih memiliki tagihan menunggak yang seharusnya
+     * menahan reaktivasi layanan (buka isolir).
+     *
+     * Definisi tunggal untuk semua jalur (pembayaran, ubah jatuh tempo):
+     *  - status termasuk tagihan terbuka (Invoice::OUTSTANDING_STATUSES)
+     *  - sudah lewat jatuh tempo (due_date < hari ini)
+     *  - BUKAN dalam masa grace / Janji Bayar — selaras dengan engine isolir
+     *    yang menghormati grace, sehingga pelanggan yang membayar tagihan lama
+     *    tidak "tertahan" oleh invoice yang masih dalam masa tenggang.
+     *
+     * @param  int       $customerId
+     * @param  int|null  $excludeInvoiceId  invoice yang baru saja dibayar (dikecualikan)
+     */
+    public static function customerHasBlockingOverdue(int $customerId, ?int $excludeInvoiceId = null): bool
+    {
+        $query = static::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
+            ->whereNull('deleted_at')
+            ->where('customer_id', $customerId)
+            ->whereIn('status', self::OUTSTANDING_STATUSES)
+            ->whereDate('due_date', '<', now()->toDateString());
+
+        if ($excludeInvoiceId) {
+            $query->where('id', '!=', $excludeInvoiceId);
+        }
+
+        return $query->get(['id', 'due_date', 'grace_period_until'])
+            ->contains(fn (self $invoice) => ! $invoice->hasActiveGracePeriod());
+    }
 }

@@ -116,12 +116,12 @@ class Index extends Component
                 $baseCust         = Customer::withoutGuests();
                 $totalCustomers   = (clone $baseCust)->count();
                 $suspendCustomers = (clone $baseCust)->where(function($q) {
-                    $q->whereIn('status', ['suspend', 'suspended'])
+                    $q->whereIn('status', \App\Models\Customer\CustomerService::SUSPENDED_STATUSES)
                       ->orWhereHas('customerServices', function($cs) {
-                          $cs->where('status', 'suspended')
+                          $cs->whereIn('status', \App\Models\Customer\CustomerService::SUSPENDED_STATUSES)
                              ->orWhereNotNull('suspended_at')
-                             ->orWhereHas('pppoeUser', fn($pu) => $pu->where('status', 'suspended'))
-                             ->orWhereHas('hotspotUser', fn($hu) => $hu->where('status', 'suspended'));
+                             ->orWhereHas('pppoeUser', fn($pu) => $pu->whereIn('status', \App\Models\Customer\CustomerService::SUSPENDED_STATUSES))
+                             ->orWhereHas('hotspotUser', fn($hu) => $hu->whereIn('status', \App\Models\Customer\CustomerService::SUSPENDED_STATUSES));
                       });
                 })->count();
                 $activeCustomers  = max(0, $totalCustomers - $suspendCustomers);
@@ -205,7 +205,7 @@ class Index extends Component
                 $paid = (float) Invoice::whereBetween('created_at', [$startDate, $endDate])->sum('paid_amount');
 
                 $unpaid = Invoice::whereBetween('created_at', [$startDate, $endDate])
-                    ->whereIn('status', ['unpaid', 'partially_paid'])
+                    ->whereIn('status', ['unpaid', 'partial', 'pending'])
                     ->sum($remainingExpr);
 
                 $overdue = Invoice::whereBetween('created_at', [$startDate, $endDate])
@@ -457,7 +457,7 @@ class Index extends Component
 
                     $wPaid = $this->sumCollectedRevenueBetween($bStart, $bEnd);
                     $wUnpaid = Invoice::whereBetween('created_at', [$bStart, $bEnd])
-                        ->whereIn('status', ['unpaid', 'partially_paid', 'overdue'])
+                        ->whereIn('status', ['unpaid', 'partial', 'pending', 'overdue'])
                         ->sum($remainingExpr);
                     $weeklyPaid[] = (int) $wPaid;
                     $weeklyUnpaid[] = (int) $wUnpaid;
@@ -471,7 +471,7 @@ class Index extends Component
 
                     $wPaid = $this->sumCollectedRevenueBetween($start, $end);
                     $wUnpaid = Invoice::whereBetween('created_at', [$start, $end])
-                        ->whereIn('status', ['unpaid', 'partially_paid', 'overdue'])
+                        ->whereIn('status', ['unpaid', 'partial', 'pending', 'overdue'])
                         ->sum($remainingExpr);
                     $weeklyPaid[] = (int) $wPaid;
                     $weeklyUnpaid[] = (int) $wUnpaid;

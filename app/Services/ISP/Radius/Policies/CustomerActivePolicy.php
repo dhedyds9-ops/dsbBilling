@@ -2,6 +2,7 @@
 
 namespace App\Services\ISP\Radius\Policies;
 
+use App\Models\Customer\CustomerService;
 use App\Models\ISP\SuspendPolicy;
 use App\Models\Setting;
 use App\Services\ISP\Radius\Policies\Contracts\RadiusAccessPolicy;
@@ -21,7 +22,7 @@ class CustomerActivePolicy implements RadiusAccessPolicy
         if ($ctx->hotspotUser !== null) {
             $huStatus = (string)($ctx->hotspotUser->status ?? 'active');
             if ($huStatus !== 'active') {
-                if (in_array($huStatus, ['suspended', 'suspend'])) {
+                if (in_array($huStatus, CustomerService::SUSPENDED_STATUSES)) {
                     $suspendMode = 'soft';
                     try {
                         $suspendMode = Setting::getValue('billing.suspend_mode', 'soft');
@@ -52,7 +53,7 @@ class CustomerActivePolicy implements RadiusAccessPolicy
         if ($ctx->pppoeUser !== null) {
             $puStatus = (string)($ctx->pppoeUser->status ?? 'active');
             if ($puStatus !== 'active') {
-                if (in_array($puStatus, ['suspended', 'suspend'])) {
+                if (in_array($puStatus, CustomerService::SUSPENDED_STATUSES)) {
                     $suspendMode = 'soft';
                     try {
                         $suspendMode = Setting::getValue('billing.suspend_mode', 'soft');
@@ -79,7 +80,7 @@ class CustomerActivePolicy implements RadiusAccessPolicy
         if (!$cs) return PolicyResult::reject('Customer service tidak ditemukan', self::ruleClass());
         $status = is_string($cs->status) ? $cs->status : (string)($cs->status?->value ?? $cs->status);
         if ($status !== 'active') {
-            if (in_array($status, ['suspended', 'suspend'])) {
+            if (in_array($status, CustomerService::SUSPENDED_STATUSES)) {
                 $suspendMode = 'soft';
                 try {
                     $suspendMode = Setting::getValue('billing.suspend_mode', 'soft');

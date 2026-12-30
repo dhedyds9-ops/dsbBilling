@@ -250,8 +250,8 @@ class Index extends AdminComponent
             
             'jml_hotspot' => (clone $hotspotBase)->count(),
             'jml_ppp' => (clone $pppoeBase)->count(),
-            'isolir_hotspot' => (clone $hotspotBase)->whereIn('status', ['isolated', 'suspended', 'isolir'])->count(),
-            'isolir_ppp' => (clone $pppoeBase)->whereIn('status', ['isolated', 'suspended', 'isolir'])->count(),
+            'isolir_hotspot' => (clone $hotspotBase)->whereIn('status', \App\Models\Customer\CustomerService::SUSPENDED_STATUSES)->count(),
+            'isolir_ppp' => (clone $pppoeBase)->whereIn('status', \App\Models\Customer\CustomerService::SUSPENDED_STATUSES)->count(),
             'hotspot_bulan_ini' => (clone $hotspotBase)->whereMonth('created_at', today()->month)->whereYear('created_at', today()->year)->count(),
             'ppp_bulan_ini' => (clone $pppoeBase)->whereMonth('created_at', today()->month)->whereYear('created_at', today()->year)->count(),
         ];

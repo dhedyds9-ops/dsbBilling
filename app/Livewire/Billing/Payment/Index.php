@@ -181,7 +181,7 @@ class Index extends BaseBillingComponent
             $invoice->paid_amount = max(0, $invoice->paid_amount - $payment->amount);
             $invoice->status = $invoice->paid_amount <= 0
                 ? 'unpaid'
-                : ($invoice->paid_amount < $invoice->total_amount ? 'partially_paid' : 'paid');
+                : ($invoice->paid_amount < $invoice->total_amount ? 'partial' : 'paid');
             $invoice->save();
         }
 

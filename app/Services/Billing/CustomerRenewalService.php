@@ -141,11 +141,11 @@ class CustomerRenewalService
             $suggestedNextDue = $this->advanceOneCycle($anchor, $billingCycle);
         }
 
-        $isSuspended = in_array((string) $cs->status, ['suspended', 'suspend'], true)
+        $isSuspended = in_array((string) $cs->status, CustomerService::SUSPENDED_STATUSES, true)
             || $cs->suspended_at !== null
-            || in_array((string) ($cs->customer?->status ?? ''), ['suspended', 'suspend'], true)
-            || in_array((string) ($cs->pppoeUser?->status ?? ''), ['suspended', 'suspend'], true)
-            || in_array((string) ($cs->hotspotUser?->status ?? ''), ['suspended', 'suspend'], true);
+            || in_array((string) ($cs->customer?->status ?? ''), CustomerService::SUSPENDED_STATUSES, true)
+            || in_array((string) ($cs->pppoeUser?->status ?? ''), CustomerService::SUSPENDED_STATUSES, true)
+            || in_array((string) ($cs->hotspotUser?->status ?? ''), CustomerService::SUSPENDED_STATUSES, true);
 
         return [
             'mode' => $mode,

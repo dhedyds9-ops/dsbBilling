@@ -3,7 +3,9 @@
 namespace App\Livewire\Crm\Customer;
 
 use App\Livewire\Crm\BaseCrmComponent;
+use App\Models\Billing\Invoice;
 use App\Models\CRM\Customer;
+use App\Models\Customer\CustomerService;
 use App\Services\ISP\ISPProvisioningService;
 use App\Traits\ManagesCashRenewalInList;
 use App\Traits\ManagesCustomerPortalInList;
@@ -65,7 +67,7 @@ class Index extends BaseCrmComponent
 
         $hasActiveInvoices = Customer::whereIn('id', $this->selectedCustomers)
             ->whereHas('invoices', function($q) {
-                $q->whereIn('status', ['unpaid', 'overdue', 'pending']);
+                $q->whereIn('status', Invoice::OUTSTANDING_STATUSES);
             })
             ->exists();
 
@@ -77,7 +79,7 @@ class Index extends BaseCrmComponent
         $customers = Customer::whereIn('id', $this->selectedCustomers)->get();
         foreach ($customers as $customer) {
             if ($force) {
-                $customer->invoices()->whereIn('status', ['unpaid', 'overdue', 'pending'])->update(['status' => 'cancelled']);
+                $customer->invoices()->whereIn('status', Invoice::OUTSTANDING_STATUSES)->update(['status' => 'cancelled']);
                 $customer->invoices()->whereIn('status', ['cancelled'])->delete();
             }
             $customer->delete(); // This triggers Eloquent deleted events
@@ -95,7 +97,7 @@ class Index extends BaseCrmComponent
 
         $activeInvoices = $customer->invoices()
             ->withoutGlobalScopes()
-            ->whereIn('status', ['unpaid', 'overdue', 'pending'])
+            ->whereIn('status', Invoice::OUTSTANDING_STATUSES)
             ->get();
 
         if ($activeInvoices->isNotEmpty()) {
@@ -219,21 +221,21 @@ class Index extends BaseCrmComponent
         if (!empty($this->statusFilter)) {
             if ($this->statusFilter === 'suspend' || $this->statusFilter === 'suspended') {
                 $query->where(function($q) {
-                    $q->whereIn('status', ['suspend', 'suspended'])
+                    $q->whereIn('status', CustomerService::SUSPENDED_STATUSES)
                       ->orWhereHas('customerServices', function($cs) {
-                          $cs->where('status', 'suspended')
+                          $cs->whereIn('status', CustomerService::SUSPENDED_STATUSES)
                              ->orWhereNotNull('suspended_at')
-                             ->orWhereHas('pppoeUser', fn($pu) => $pu->where('status', 'suspended'))
-                             ->orWhereHas('hotspotUser', fn($hu) => $hu->where('status', 'suspended'));
+                             ->orWhereHas('pppoeUser', fn($pu) => $pu->whereIn('status', CustomerService::SUSPENDED_STATUSES))
+                             ->orWhereHas('hotspotUser', fn($hu) => $hu->whereIn('status', CustomerService::SUSPENDED_STATUSES));
                       });
                 });
             } elseif ($this->statusFilter === 'active') {
                 $query->where('status', 'active')
                       ->whereDoesntHave('customerServices', function($cs) {
-                          $cs->where('status', 'suspended')
+                          $cs->whereIn('status', CustomerService::SUSPENDED_STATUSES)
                              ->orWhereNotNull('suspended_at')
-                             ->orWhereHas('pppoeUser', fn($pu) => $pu->where('status', 'suspended'))
-                             ->orWhereHas('hotspotUser', fn($hu) => $hu->where('status', 'suspended'));
+                             ->orWhereHas('pppoeUser', fn($pu) => $pu->whereIn('status', CustomerService::SUSPENDED_STATUSES))
+                             ->orWhereHas('hotspotUser', fn($hu) => $hu->whereIn('status', CustomerService::SUSPENDED_STATUSES));
                       });
             } else {
                 $query->where('status', $this->statusFilter);
@@ -283,12 +285,12 @@ class Index extends BaseCrmComponent
             $totalCustomers   = (clone $baseKpi)->count();
             
             $suspendCustomers = (clone $baseKpi)->where(function($q) {
-                $q->whereIn('status', ['suspend', 'suspended'])
+                $q->whereIn('status', CustomerService::SUSPENDED_STATUSES)
                   ->orWhereHas('customerServices', function($cs) {
-                      $cs->where('status', 'suspended')
+                      $cs->whereIn('status', CustomerService::SUSPENDED_STATUSES)
                          ->orWhereNotNull('suspended_at')
-                         ->orWhereHas('pppoeUser', fn($pu) => $pu->where('status', 'suspended'))
-                         ->orWhereHas('hotspotUser', fn($hu) => $hu->where('status', 'suspended'));
+                         ->orWhereHas('pppoeUser', fn($pu) => $pu->whereIn('status', CustomerService::SUSPENDED_STATUSES))
+                         ->orWhereHas('hotspotUser', fn($hu) => $hu->whereIn('status', CustomerService::SUSPENDED_STATUSES));
                   });
             })->count();
 

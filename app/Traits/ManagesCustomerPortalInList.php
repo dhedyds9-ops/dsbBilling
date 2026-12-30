@@ -382,7 +382,7 @@ trait ManagesCustomerPortalInList
 
             $userId = Auth::id() ?? 1;
             $targetId = (int) $networkUser->id;
-            $isSuspended = in_array(strtolower((string) $networkUser->status), ['suspended', 'suspend'], true);
+            $isSuspended = in_array(strtolower((string) $networkUser->status), \App\Models\Customer\CustomerService::SUSPENDED_STATUSES, true);
 
             app()->terminating(static function () use ($serviceType, $targetId, $isSuspended, $userId): void {
                 try {

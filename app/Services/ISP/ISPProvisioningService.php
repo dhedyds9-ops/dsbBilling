@@ -149,7 +149,12 @@ class ISPProvisioningService
         }
             }
 
-            $result['success'] = ($result['disabled'] > 0 || $result['kicked'] > 0) || count($result['errors']) === 0;
+            // Sukses hanya bila minimal satu router benar-benar terjangkau DAN aksi isolir
+            // diterapkan (atau idempoten: sudah terisolir tanpa error). Ini mencegah DB
+            // ditandai 'suspended' ketika seluruh router gagal connect (tidak diisolir nyata).
+            $reachable = $result['routers_checked'] > 0;
+            $result['success'] = $reachable
+                && (($result['disabled'] > 0 || $result['kicked'] > 0) || count($result['errors']) === 0);
 
             if ($result['success']) {
                 try {

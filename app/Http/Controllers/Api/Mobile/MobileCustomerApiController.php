@@ -59,8 +59,8 @@ class MobileCustomerApiController extends Controller
         }
 
         if ($status = $request->input('status')) {
-            if (in_array(strtolower($status), ['isolir', 'isolated', 'suspend', 'suspended'])) {
-                $query->whereIn('status', ['suspend', 'suspended', 'isolated']);
+            if (in_array(strtolower($status), \App\Models\Customer\CustomerService::SUSPENDED_STATUSES, true)) {
+                $query->whereIn('status', \App\Models\Customer\CustomerService::SUSPENDED_STATUSES);
             } else {
                 $query->where('status', $status);
             }

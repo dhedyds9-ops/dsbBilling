@@ -179,16 +179,9 @@ class PaymentService
             return;
         }
 
-        // Cek apakah masih ada invoice lain milik customer ini yang overdue & belum dibayar
-        $hasRemainingOverdue = Invoice::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])
-            ->whereNull('deleted_at')
-            ->where('customer_id', $customerId)
-            ->where('id', '!=', $invoice->id)
-            ->whereIn('status', ['unpaid', 'overdue'])
-            ->where('due_date', '<', now()->toDateString())
-            ->exists();
-
-        if ($hasRemainingOverdue) {
+        // Cek apakah masih ada tagihan menunggak lain milik customer ini (SSOT,
+        // grace/Janji Bayar dihormati) sebelum membuka isolir otomatis.
+        if (Invoice::customerHasBlockingOverdue($customerId, (int) $invoice->id)) {
             Log::info("PaymentService: Pelanggan #{$customerId} masih memiliki tagihan jatuh tempo lain yang belum lunas. Melewati buka isolir otomatis.", [
                 'paid_invoice_id' => $invoice->id,
             ]);

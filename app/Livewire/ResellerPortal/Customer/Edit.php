@@ -277,7 +277,7 @@ class Edit extends AdminComponent
         }
 
         // 3. Update / Create CustomerService
-        $isSuspend = in_array($this->status, ['suspended', 'suspend']);
+        $isSuspend = in_array($this->status, CustomerService::SUSPENDED_STATUSES);
         $actualStatus = $isSuspend ? 'suspended' : ($this->status === 'inactive' ? 'inactive' : 'active');
         $suspendedAt = $isSuspend ? ($this->suspended_at ? \Carbon\Carbon::parse($this->suspended_at) : now()) : null;
 
