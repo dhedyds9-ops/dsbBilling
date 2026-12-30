@@ -208,9 +208,19 @@
             </div>
         </div>
 
+        {{-- Banner Smart Skip: data sudah lengkap, langsung diarahkan ke Konfirmasi --}}
+        @if($smartSkipApplied)
+            <div class="mt-4 p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-start gap-2.5">
+                <span class="material-symbols-outlined notranslate text-emerald-600 dark:text-emerald-400 shrink-0" translate="no" style="font-size:20px">bolt</span>
+                <div class="min-w-0">
+                    <div class="text-xs font-bold text-emerald-900 dark:text-emerald-200">Data lengkap terdeteksi — langsung ke Konfirmasi</div>
+                    <div class="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">Pelanggan &amp; ONT sudah terdaftar. Data jaringan diisi otomatis dari perangkat. Periksa lalu tekan AKTIFKAN SEKARANG.</div>
+                </div>
+            </div>
+        @endif
+
         {{-- Main Wizard Card --}}
         <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-5">
-
             @if($currentStep === 1)
                 {{-- Banner Surat Tugas Aktif --}}
                 @if($activeWorkOrder)
@@ -1352,6 +1362,15 @@
                 </button>
             @endif
         </div>
+
+        {{-- Smart Skip: tombol pintas ke Konfirmasi saat data wajib sudah lengkap --}}
+        @if($currentStep < 6 && $this->isReadyForReview())
+            <button type="button" wire:click="skipToReview"
+                    class="mt-3 w-full py-3 rounded-xl border-2 border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold text-sm hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors flex items-center justify-center gap-2">
+                <span class="material-symbols-outlined notranslate shrink-0" translate="no" style="font-size:18px">forward</span>
+                Langsung ke Konfirmasi
+            </button>
+        @endif
         @endif
     </div>
     @endif

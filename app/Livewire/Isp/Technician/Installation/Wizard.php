@@ -95,6 +95,9 @@ class Wizard extends Component
     public $pendingInstallations = [];
     public $pendingRequisitions = [];
 
+    // Smart Skip: wizard melompat langsung ke langkah Konfirmasi (6) saat data lengkap
+    public bool $smartSkipApplied = false;
+
     public function mount()
     {
         $this->breadcrumbs = [
@@ -228,6 +231,12 @@ class Wizard extends Component
                 $this->pendingTickets = $tickets;
                 $this->pendingInstallations = $installations;
                 $this->pendingRequisitions = $requisitions;
+            }
+
+            // Smart Skip: saat masuk dari SPK/Tiket dan pelanggan + ONT sudah terdaftar,
+            // isi otomatis data jaringan lalu langsung arahkan ke langkah Konfirmasi.
+            if (!empty($this->activeWorkOrder)) {
+                $this->trySmartSkipToReview();
             }
         }
     }
@@ -551,6 +560,10 @@ class Wizard extends Component
     {
         $sn = strtoupper(trim($value ?? ''));
         if (strlen($sn) >= 4) {
+            // Bila ONT sudah terdaftar, ambil data jaringan & perangkat dari record ONU
+            // (sumber kebenaran) sebelum menebak dari prefix serial.
+            $this->hydrateNetworkFromRegisteredOnu();
+
             $prefix = substr($sn, 0, 4);
             $vendorMap = [
                 'ZTEG' => ['vendor' => 'ZTE', 'model' => 'F609'],
@@ -699,6 +712,123 @@ class Wizard extends Component
     {
         if ($step >= 1 && $step <= 6 && $this->currentStep < 7) {
             $this->currentStep = $step;
+        }
+    }
+
+    /**
+     * Smart Skip: lompat langsung ke langkah Konfirmasi (6) bila seluruh data
+     * wajib (langkah 1-5) sudah lengkap. Dipakai oleh tombol "Langsung ke Konfirmasi".
+     */
+    public function skipToReview(): void
+    {
+        if (!$this->isReadyForReview()) {
+            return;
+        }
+        $this->currentStep = 6;
+    }
+
+    /**
+     * Cek apakah seluruh data wajib langkah 1-5 sudah lengkap sehingga wizard
+     * bisa dipersingkat (langsung ke Konfirmasi). Tanpa query agar aman dipanggil per render.
+     */
+    public function isReadyForReview(): bool
+    {
+        // Langkah 1: surat tugas (khusus teknisi lapangan) & identitas pelanggan
+        if ($this->isRestrictedTechnician && !$this->activeWorkOrder) {
+            return false;
+        }
+        if ($this->is_new_customer) {
+            if (trim((string) $this->new_customer_name) === ''
+                || trim((string) $this->new_customer_phone) === ''
+                || trim((string) $this->new_customer_address) === '') {
+                return false;
+            }
+        } elseif (empty($this->customer_id)) {
+            return false;
+        }
+
+        // Langkah 2: paket layanan
+        if (empty($this->service_profile_id)) {
+            return false;
+        }
+
+        // Langkah 4 & 5: jaringan (OLT/PON) & perangkat ONT sudah diketahui
+        if (empty($this->olt_id) || empty($this->pon_port)) {
+            return false;
+        }
+        if (trim((string) $this->onu_sn) === '' || empty($this->onu_vendor_id) || trim((string) $this->onu_model) === '') {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Isi otomatis data jaringan (OLT/PON/ODP) & perangkat dari record ONU yang sudah
+     * terdaftar (ONT sudah di-setting). Sumber kebenaran: tabel onus.
+     */
+    protected function hydrateNetworkFromRegisteredOnu(): void
+    {
+        $onu = null;
+        $sn = strtoupper(trim((string) $this->onu_sn));
+
+        if ($sn !== '') {
+            $onu = \App\Models\ISP\Onu::withoutGlobalScopes()->where('serial_number', $sn)->first();
+        }
+
+        // Fallback: ambil ONT dari layanan pelanggan yang sudah terdaftar
+        if (!$onu && !empty($this->customer_id)) {
+            $cs = \App\Models\Customer\CustomerService::withoutGlobalScopes()
+                ->where('customer_id', $this->customer_id)
+                ->whereNotNull('onu_id')
+                ->latest('id')
+                ->first();
+            if ($cs) {
+                $onu = \App\Models\ISP\Onu::withoutGlobalScopes()->find($cs->onu_id);
+            }
+        }
+
+        if (!$onu) {
+            return;
+        }
+
+        if (trim((string) $this->onu_sn) === '' && !empty($onu->serial_number)) {
+            $this->onu_sn = $onu->serial_number;
+        }
+        if (empty($this->olt_id) && !empty($onu->olt_id)) {
+            $this->olt_id = (string) $onu->olt_id;
+        }
+        if (empty($this->pon_port) && !empty($onu->pon_port)) {
+            $this->pon_port = (string) $onu->pon_port;
+        }
+        if (empty($this->odp_id) && !empty($onu->odp_id)) {
+            $this->odp_id = (string) $onu->odp_id;
+        }
+        if (empty($this->onu_vendor_id) && !empty($onu->vendor_id)) {
+            $this->onu_vendor_id = (string) $onu->vendor_id;
+        }
+        if (trim((string) $this->onu_model) === '' && !empty($onu->model)) {
+            $this->onu_model = $onu->model;
+        }
+        if (trim((string) $this->wifi_ssid) === '' && !empty($onu->wifi_ssid)) {
+            $this->wifi_ssid = $onu->wifi_ssid;
+        }
+        if (trim((string) $this->wifi_password) === '' && !empty($onu->wifi_password)) {
+            $this->wifi_password = $onu->wifi_password;
+        }
+    }
+
+    /**
+     * Dipicu saat masuk dari SPK/Tiket: bila pelanggan & ONT sudah terdaftar,
+     * isi data jaringan lalu arahkan langsung ke langkah Konfirmasi (Smart Skip).
+     */
+    protected function trySmartSkipToReview(): void
+    {
+        $this->hydrateNetworkFromRegisteredOnu();
+
+        if ($this->isReadyForReview()) {
+            $this->currentStep = 6;
+            $this->smartSkipApplied = true;
         }
     }
 
