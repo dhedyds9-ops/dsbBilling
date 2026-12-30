@@ -667,6 +667,7 @@ Route::middleware(['auth'])->group(function () use ($cs) {
             Route::get('/', \App\Livewire\ResellerPortal\Customer\Index::class)->name('index');
             Route::get('/create', \App\Livewire\ResellerPortal\Customer\Create::class)->name('create');
             Route::get('/hotspot/create', \App\Livewire\ResellerPortal\Customer\CreateHotspot::class)->name('hotspot.create');
+            Route::get('/wizard', \App\Livewire\ResellerPortal\Customer\Wizard::class)->name('wizard');
             Route::get('/{id}/edit', \App\Livewire\ResellerPortal\Customer\Edit::class)->name('edit');
             Route::get('/{id}/detail', \App\Livewire\ResellerPortal\Customer\Customer360::class)->name('show');
             Route::get('/pppoe', \App\Livewire\ResellerPortal\Customer\Pppoe::class)->name('pppoe');

@@ -110,6 +110,10 @@
                 <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">add</span>
                 <span>Tambah PPPoE</span>
             </a>
+            <a href="{{ route('reseller-portal.customers.wizard', ['type' => 'pppoe']) }}" class="inline-flex items-center justify-center gap-1 px-3 py-1.5 sm:px-3.5 sm:py-2 bg-white dark:bg-slate-800 border border-indigo-300 dark:border-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 text-xs sm:text-sm font-semibold rounded-lg shadow-sm transition-all whitespace-nowrap">
+                <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">auto_awesome</span>
+                <span>Wizard</span>
+            </a>
         </div>
         
         <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto flex-1 lg:justify-end">
