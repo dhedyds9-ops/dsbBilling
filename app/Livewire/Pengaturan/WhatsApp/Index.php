@@ -104,6 +104,11 @@ class Index extends AdminComponent
     public ?string $deviceStatus = null;
     public string $savedStatus = '';
 
+    public bool $showQrPanel = false;
+    public ?string $qrImage = null;
+    public string $qrState = 'idle';
+    public ?string $qrMessage = null;
+
     public function mount(): void
     {
         parent::mount();
@@ -227,6 +232,52 @@ class Index extends AdminComponent
             }
         } catch (Throwable $e) {
             $this->deviceStatus = 'Error: ' . $e->getMessage();
+        }
+    }
+
+    public function toggleQrPanel(): void
+    {
+        $this->showQrPanel = ! $this->showQrPanel;
+        if ($this->showQrPanel) {
+            $this->loadQr();
+        }
+    }
+
+    /**
+     * Ambil QR pairing terkini dari bot Baileys (scripts/baileys-bot) untuk ditampilkan di UI.
+     */
+    public function loadQr(): void
+    {
+        if (($this->connection['provider'] ?? '') !== 'baileys') {
+            return;
+        }
+
+        $sessionId = $this->connection['device_id'] ?: 'dsbilling';
+        $url = rtrim((string) $this->connection['base_url'], '/') . '/client/' . $sessionId . '/qr';
+
+        try {
+            $resp = Http::timeout(8)->withToken((string) $this->connection['api_token'])->get($url);
+
+            if (! $resp->successful()) {
+                $this->qrState = 'error';
+                $this->qrImage = null;
+                $this->qrMessage = 'HTTP ' . $resp->status() . ': ' . $resp->body();
+                return;
+            }
+
+            $data = $resp->json() ?? [];
+            $this->qrState = (string) ($data['status'] ?? 'unknown');
+            $this->qrImage = $data['qr_image'] ?? null;
+            $this->qrMessage = match ($this->qrState) {
+                'connected' => 'Perangkat sudah tertaut. Bot aktif.',
+                'waiting' => 'Menunggu bot membuat QR baru (beberapa detik)...',
+                'disconnected' => 'Scan QR di bawah: WhatsApp → Perangkat Tertaut → Tautkan Perangkat.',
+                default => 'Status: ' . $this->qrState,
+            };
+        } catch (Throwable $e) {
+            $this->qrState = 'error';
+            $this->qrImage = null;
+            $this->qrMessage = 'Error: ' . $e->getMessage();
         }
     }
 

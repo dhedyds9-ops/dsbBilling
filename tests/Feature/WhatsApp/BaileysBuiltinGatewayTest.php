@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Feature\WhatsApp;
 
+use App\Livewire\Pengaturan\WhatsApp\Index as WhatsAppIndex;
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\Notifications\WhatsApp\Drivers\BaileysRestWaDriver;
 use App\Services\Notifications\WhatsApp\ValueObjects\WaOutgoingMessage;
 use App\Services\Pengaturan\WhatsAppGatewaySettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
@@ -109,5 +112,48 @@ class BaileysBuiltinGatewayTest extends TestCase
         $this->assertSame('isp-utama', $cfg['session_id']);
         $this->assertSame('http://127.0.0.1:3000', $cfg['api_base_url']);
         $this->assertSame('token-rahasia', $cfg['api_token']);
+    }
+
+    public function test_qr_panel_loads_image_from_bot_for_baileys_provider(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        Setting::setValue('whatsapp.connection', [
+            'provider' => 'baileys',
+            'api_token' => 'token-rahasia',
+            'base_url' => 'http://127.0.0.1:3005',
+            'device_id' => 'dsbilling',
+        ]);
+
+        Http::fake(['*' => Http::response(['status' => 'disconnected', 'qr_image' => 'data:image/png;base64,AAAA'], 200)]);
+
+        Livewire::test(WhatsAppIndex::class)
+            ->call('toggleQrPanel')
+            ->assertSet('showQrPanel', true)
+            ->assertSet('qrState', 'disconnected')
+            ->assertSet('qrImage', 'data:image/png;base64,AAAA');
+
+        Http::assertSent(fn ($request) => $request->url() === 'http://127.0.0.1:3005/client/dsbilling/qr'
+            && $request->hasHeader('Authorization', 'Bearer token-rahasia'));
+    }
+
+    public function test_qr_panel_does_not_call_bot_for_non_baileys_provider(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        Setting::setValue('whatsapp.connection', [
+            'provider' => 'fonnte',
+            'api_token' => 'token-rahasia',
+            'base_url' => 'https://api.fonnte.com/send',
+        ]);
+
+        Http::fake();
+
+        Livewire::test(WhatsAppIndex::class)
+            ->call('toggleQrPanel')
+            ->assertSet('showQrPanel', true)
+            ->assertSet('qrState', 'idle');
+
+        Http::assertNothingSent();
     }
 }

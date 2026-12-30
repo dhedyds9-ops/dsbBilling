@@ -107,6 +107,41 @@
         @endif
       </div>
 
+      @if(($connection['provider'] ?? '') === 'baileys')
+        <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden"
+             @if($showQrPanel && $qrState !== 'connected') wire:poll.3s="loadQr" @endif>
+          <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/30 font-semibold text-slate-900 dark:text-slate-100 flex items-center justify-between gap-2 flex-wrap">
+            <span>Tautkan Perangkat WhatsApp (QR Pairing)</span>
+            <button type="button" wire:click="toggleQrPanel" class="text-xs px-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 transition-colors">
+              <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">qr_code_2</span>
+              {{ $showQrPanel ? 'Sembunyikan' : 'Tampilkan QR' }}
+            </button>
+          </div>
+          @if($showQrPanel)
+            <div class="p-4 flex flex-col items-center gap-3 text-center">
+              @if($qrState === 'connected')
+                <div class="w-14 h-14 rounded-full bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <span class="material-symbols-outlined notranslate" translate="no" style="font-size:28px">check_circle</span>
+                </div>
+                <div class="text-sm font-semibold text-emerald-700 dark:text-emerald-300">Perangkat Terhubung</div>
+              @elseif($qrImage)
+                <img src="{{ $qrImage }}" alt="QR WhatsApp" class="w-64 h-64 rounded-lg border border-slate-200 dark:border-slate-700 bg-white p-1">
+              @else
+                <div class="w-64 h-64 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 flex items-center justify-center text-xs text-slate-400">
+                  {{ $qrState === 'waiting' ? 'Menunggu QR dari bot...' : 'Belum ada QR' }}
+                </div>
+              @endif
+              @if($qrMessage)
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 max-w-md break-words">{{ $qrMessage }}</p>
+              @endif
+              @if($qrState === 'disconnected')
+                <p class="text-[10px] text-slate-400">QR berlaku ±60 detik dan otomatis diperbarui selama panel ini terbuka.</p>
+              @endif
+            </div>
+          @endif
+        </div>
+      @endif
+
       <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden dark:bg-slate-900 dark:text-slate-100 dark:border-slate-700">
         <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/30 font-semibold text-slate-900 dark:text-slate-100">Template Pesan (8 Tipe Event)</div>
         <div class="divide-y divide-slate-100 dark:divide-slate-700/60">

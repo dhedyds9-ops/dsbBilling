@@ -47,6 +47,7 @@ const http = require('http');
 const axios = require('axios');
 const pino = require('pino');
 const qrcode = require('qrcode-terminal');
+const QRCode = require('qrcode');
 const {
   default: makeWASocket,
   useMultiFileAuthState,
@@ -168,6 +169,7 @@ function decodeJid(jid) {
 // ----------------------------------------------------------------------------
 let isConnected = false;
 let meInfo = null;
+let currentQr = null; // QR terakhir dari event connection.update (untuk pairing via UI)
 
 async function forwardToBackend(jid, msgText, pushName, msgId) {
   const phone = normalizePhone(decodeJid(jid));
@@ -214,6 +216,14 @@ function sendJson(res, code, obj) {
   res.end(bodyStr);
 }
 
+/** validasi header Bearer terhadap API_TOKEN (aktif hanya bila API_TOKEN di-set) */
+function isAuthorized(req) {
+  if (!API_TOKEN) return true;
+  const auth = String(req.headers['authorization'] || '');
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  return token === API_TOKEN;
+}
+
 function targetJid(to) {
   const raw = String(to || '').trim();
   if (!raw) return '';
@@ -226,11 +236,7 @@ async function handleOutgoing(sock, session, req, res) {
   if (session !== SESSION_NAME) return sendJson(res, 404, { ok: false, error: 'session_not_found' });
 
   // Auth Bearer (opsional: hanya bila API_TOKEN di-set)
-  if (API_TOKEN) {
-    const auth = String(req.headers['authorization'] || '');
-    const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-    if (token !== API_TOKEN) return sendJson(res, 401, { ok: false, error: 'unauthorized' });
-  }
+  if (!isAuthorized(req)) return sendJson(res, 401, { ok: false, error: 'unauthorized' });
 
   if (!isConnected || !sock) return sendJson(res, 503, { ok: false, error: 'not_connected' });
 
@@ -297,6 +303,17 @@ function startHttpServer(getSock) {
           user: meInfo ? { id: meInfo.id, name: meInfo.name } : null,
         });
       }
+      // QR pairing untuk ditampilkan di UI dsBilling (dikunci Bearer API_TOKEN)
+      const qrMatch = req.url.match(/^\/client\/([^/]+)\/qr$/);
+      if (req.method === 'GET' && qrMatch) {
+        if (qrMatch[1] !== SESSION_NAME) return sendJson(res, 404, { ok: false, error: 'session_not_found' });
+        if (!isAuthorized(req)) return sendJson(res, 401, { ok: false, error: 'unauthorized' });
+        if (isConnected) return sendJson(res, 200, { status: 'connected', session: SESSION_NAME });
+        if (!currentQr) return sendJson(res, 200, { status: 'waiting', session: SESSION_NAME });
+        let dataUrl = '';
+        try { dataUrl = await QRCode.toDataURL(currentQr, { width: 320, margin: 1 }); } catch (_) { dataUrl = ''; }
+        return sendJson(res, 200, { status: 'disconnected', session: SESSION_NAME, qr_image: dataUrl });
+      }
       const outMatch = req.url.match(/^\/client\/([^/]+)\/(send-text|send-image|send-document)/);
       if (req.method === 'POST' && outMatch) {
         return await handleOutgoing(getSock(), outMatch[1], req, res);
@@ -335,6 +352,7 @@ async function start() {
   sock.ev.on('connection.update', (update) => {
     const { connection, lastDisconnect, qr } = update || {};
     if (qr) {
+      currentQr = qr;
       console.log('\n┌─────────────────────────────────────────────────────┐');
       console.log('│      SCAN QR INI DENGAN HP WHATSAPP UTAMA ANDA       │');
       console.log('│  Setting → Perangkat Tertaut → Tautkan Perangkat     │');
@@ -356,6 +374,7 @@ async function start() {
       }
     } else if (connection === 'open') {
       isConnected = true;
+      currentQr = null;
       meInfo = sock.user ? { id: sock.user.id, name: sock.user.name } : null;
       logger.info(`[WA] TERHUBUNG session=${SESSION_NAME}`);
       logger.info(`[WA] endpoint webhook: ${DSBILLING_BASE_URL}/api/whatsapp/webhook/baileys/${'*'.repeat(8)}${DSBILLING_WEBHOOK_SIGTOKEN.slice(-4)}`);
