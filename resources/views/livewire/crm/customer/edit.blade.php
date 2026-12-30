@@ -116,6 +116,52 @@
                     <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
                 @enderror
             </div>
+            @if(!empty($pppoeAccounts) || !empty($hotspotAccounts))
+                <div class="border-t border-slate-200 dark:border-slate-700 pt-6">
+                    <h3 class="text-base font-semibold text-slate-900 dark:text-slate-100">Akun Layanan</h3>
+                    <p class="mt-1 mb-4 text-xs text-slate-500 dark:text-slate-400">Ubah username/password akun PPPoE &amp; Hotspot. Biarkan password kosong bila tidak ingin mengubahnya.</p>
+                    <div class="space-y-4">
+                        @foreach($pppoeAccounts as $acc)
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40">
+                                <div class="min-w-0">
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300">PPPoE</span>
+                                    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300 truncate">{{ $acc['package'] ?: 'Tanpa Paket' }}</p>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Username</label>
+                                    <input type="text" wire:model="pppoeAccounts.{{ $acc['id'] }}.username" class="w-full px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-slate-900 dark:text-slate-100">
+                                    @error('pppoeAccounts.'.$acc['id'].'.username')
+                                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Password</label>
+                                    <input type="text" wire:model="pppoeAccounts.{{ $acc['id'] }}.password" placeholder="Kosongkan bila tidak diubah" class="w-full px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-slate-900 dark:text-slate-100">
+                                </div>
+                            </div>
+                        @endforeach
+                        @foreach($hotspotAccounts as $acc)
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40">
+                                <div class="min-w-0">
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">HOTSPOT</span>
+                                    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300 truncate">{{ $acc['package'] ?: 'Tanpa Paket' }}</p>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Username</label>
+                                    <input type="text" wire:model="hotspotAccounts.{{ $acc['id'] }}.username" class="w-full px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-slate-900 dark:text-slate-100">
+                                    @error('hotspotAccounts.'.$acc['id'].'.username')
+                                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Password</label>
+                                    <input type="text" wire:model="hotspotAccounts.{{ $acc['id'] }}.password" placeholder="Kosongkan bila tidak diubah" class="w-full px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-slate-900 dark:text-slate-100">
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
             <div class="flex items-center gap-4">
                 <button type="submit" wire:loading.attr="disabled" class="inline-flex items-center gap-2 px-6 py-2.5 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-sm font-semibold transition-all">
                     <svg wire:loading wire:target="save" class="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">

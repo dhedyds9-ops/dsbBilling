@@ -20,14 +20,14 @@ class Edit extends AdminComponent
     public $longitude = '';
     public $status = '';
     public $onu_serial_number = '';
-    public $service_profile_id;
-    public $router_id;
-    public $pppoe_username = '';
-    public $pppoe_password = '';
     public $reseller_id = '';
     public $sales_id = '';
     public $branch_id = '';
     public $notes = '';
+
+    /** Akun layanan pelanggan (kredensial PPPoE/Hotspot) — dikelola via CustomerServiceAccountService. */
+    public array $pppoeAccounts = [];
+    public array $hotspotAccounts = [];
 
     public function mount($id = null)
     {
@@ -50,6 +50,35 @@ class Edit extends AdminComponent
         $this->sales_id = $this->customer->sales_id;
         $this->branch_id = $this->customer->branch_id;
         $this->notes = $this->customer->notes;
+
+        $this->loadServiceAccounts();
+    }
+
+    /**
+     * Muat akun PPPoE & Hotspot milik pelanggan ke bentuk array yang dapat di-bind form.
+     * Password sengaja dikosongkan agar tidak terkirim balik ke browser.
+     */
+    private function loadServiceAccounts(): void
+    {
+        $service = app(\App\Services\CRM\CustomerServiceAccountService::class);
+
+        $this->pppoeAccounts = $service->pppoeAccounts($this->customer)
+            ->mapWithKeys(fn ($acc) => [$acc->id => [
+                'id' => $acc->id,
+                'username' => $acc->username,
+                'password' => '',
+                'package' => $acc->serviceProfile?->name,
+            ]])
+            ->toArray();
+
+        $this->hotspotAccounts = $service->hotspotAccounts($this->customer)
+            ->mapWithKeys(fn ($acc) => [$acc->id => [
+                'id' => $acc->id,
+                'username' => $acc->username,
+                'password' => '',
+                'package' => $acc->serviceProfile?->name,
+            ]])
+            ->toArray();
     }
 
     public function save()
@@ -66,6 +95,10 @@ class Edit extends AdminComponent
             'sales_id' => 'nullable|exists:users,id',
             'onu_serial_number' => 'nullable|string|max:100',
             'notes' => 'nullable|string',
+            'pppoeAccounts.*.username' => 'nullable|string|max:255',
+            'pppoeAccounts.*.password' => 'nullable|string|max:255',
+            'hotspotAccounts.*.username' => 'nullable|string|max:255',
+            'hotspotAccounts.*.password' => 'nullable|string|max:255',
         ]);
 
         $customer = Customer::findOrFail($this->customerId);
@@ -161,8 +194,48 @@ class Edit extends AdminComponent
             });
         }
 
+        if (!$this->persistServiceAccounts($customer)) {
+            return;
+        }
+
         session()->flash('success', 'Customer berhasil diperbarui!');
         return redirect()->route('crm.customers.index');
+    }
+
+    /**
+     * Simpan perubahan kredensial akun PPPoE & Hotspot pelanggan.
+     * Mengembalikan false bila ada kesalahan validasi (form tetap terbuka).
+     */
+    private function persistServiceAccounts(Customer $customer): bool
+    {
+        $service = app(\App\Services\CRM\CustomerServiceAccountService::class);
+        $userId = auth()->id();
+        $hasError = false;
+
+        foreach ($this->pppoeAccounts as $accountId => $row) {
+            try {
+                $service->updatePppoeCredentials($customer, (int) $accountId, $row['username'] ?? null, $row['password'] ?? null, $userId);
+            } catch (\InvalidArgumentException $e) {
+                $this->addError("pppoeAccounts.{$accountId}.username", $e->getMessage());
+                $hasError = true;
+            }
+        }
+
+        foreach ($this->hotspotAccounts as $accountId => $row) {
+            try {
+                $service->updateHotspotCredentials($customer, (int) $accountId, $row['username'] ?? null, $row['password'] ?? null, $userId);
+            } catch (\InvalidArgumentException $e) {
+                $this->addError("hotspotAccounts.{$accountId}.username", $e->getMessage());
+                $hasError = true;
+            }
+        }
+
+        if ($hasError) {
+            session()->flash('error', 'Sebagian kredensial akun gagal disimpan. Periksa pesan kesalahan.');
+            return false;
+        }
+
+        return true;
     }
 
     public function render()
