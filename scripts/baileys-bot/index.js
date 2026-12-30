@@ -46,6 +46,7 @@ const fs = require('fs');
 const http = require('http');
 const axios = require('axios');
 const pino = require('pino');
+const qrcode = require('qrcode-terminal');
 const {
   default: makeWASocket,
   useMultiFileAuthState,
@@ -320,7 +321,6 @@ async function start() {
 
   const sock = makeWASocket({
     version,
-    printQRInTerminal: true,
     auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, logger) },
     logger,
     generateHighQualityLinkPreview: false,
@@ -339,6 +339,8 @@ async function start() {
       console.log('│      SCAN QR INI DENGAN HP WHATSAPP UTAMA ANDA       │');
       console.log('│  Setting → Perangkat Tertaut → Tautkan Perangkat     │');
       console.log('└─────────────────────────────────────────────────────┘');
+      qrcode.generate(qr, { small: true });
+      logger.info('[WA] QR baru dibuat — scan sebelum kedaluwarsa (~60 detik). Ketik Ctrl+C lalu `npm start` lagi untuk QR baru.');
     }
     if (connection === 'close') {
       isConnected = false;
