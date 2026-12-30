@@ -21,7 +21,7 @@ Laravel dsBilling (SSOT)                         Node.js (folder ini)
 
 ## Prasyarat
 
-- Node.js >= 18
+- Node.js >= 20 (Baileys 7.x bersifat ESM)
 - Nomor WhatsApp (disarankan nomor khusus bot)
 
 ## Instalasi

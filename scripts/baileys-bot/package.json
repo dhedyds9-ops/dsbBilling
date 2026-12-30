@@ -4,17 +4,16 @@
   "description": "Self-hosted WhatsApp bot interaktif untuk dsBilling ISP berdasarkan @whiskeysockets/baileys. Forward incoming message ke backend Laravel (dsBilling) dan kirim reply dari backend ke customer.",
   "private": true,
   "main": "index.js",
-  "type": "commonjs",
+  "type": "module",
   "scripts": {
     "start": "node index.js",
     "start:pm2": "pm2 start index.js --name dsbilling-wa-bot --time",
     "logs": "pm2 logs dsbilling-wa-bot"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "^6.7.8",
+    "@whiskeysockets/baileys": "^7.3.1",
     "axios": "^1.7.9",
     "dotenv": "^16.4.7",
-    "libsignal": "github:WhiskeySockets/libsignal-node",
     "pino": "^8.21.0",
     "pino-pretty": "^10.3.1",
     "qrcode": "^1.5.4",
@@ -22,6 +21,6 @@
     "sharp": "^0.33.5"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   }
 }

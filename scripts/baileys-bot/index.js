@@ -39,17 +39,17 @@
  *   Lihat README.md di folder ini untuk setup PM2 / systemd.
  * =============================================================================
  */
-require('dotenv').config();
+import 'dotenv/config';
 
-const path = require('path');
-const fs = require('fs');
-const http = require('http');
-const axios = require('axios');
-const pino = require('pino');
-const qrcode = require('qrcode-terminal');
-const QRCode = require('qrcode');
-const {
-  default: makeWASocket,
+import path from 'node:path';
+import fs from 'node:fs';
+import http from 'node:http';
+import { fileURLToPath } from 'node:url';
+import axios from 'axios';
+import pino from 'pino';
+import qrcode from 'qrcode-terminal';
+import QRCode from 'qrcode';
+import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
   fetchLatestBaileysVersion,
@@ -57,7 +57,10 @@ const {
   jidDecode,
   delay,
   getContentType,
-} = require('@whiskeysockets/baileys');
+} from '@whiskeysockets/baileys';
+
+// Baileys 7.x ESM-only: __dirname tidak tersedia, direkonstruksi dari import.meta.url.
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'info' });
 
