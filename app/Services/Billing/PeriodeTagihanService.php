@@ -346,6 +346,17 @@ class PeriodeTagihanService
             'updated_by' => $userId,
         ]);
 
+        // SSOT settlement pricing: sama seperti InvoiceService::buildInvoiceItemRows
+        // & GenerateInvoiceJob agar laporan komisi (fee_seller) tidak nol.
+        $commissionSvc = app(\App\Services\Keuangan\ResellerCommissionService::class);
+        $ownerSettlement = (float) ($profile?->owner_settlement_price ?: $profile?->owner_price ?? 0);
+        $branchSettlement = (float) ($profile?->branch_settlement_price ?? 0);
+        $rawResellerSettlement = (float) ($profile?->reseller_settlement_price ?: $profile?->reseller_price ?? 0);
+        $resellerUser = $invoice->reseller_id ? \App\Models\User::find($invoice->reseller_id) : null;
+        $resellerSettlement = $invoice->reseller_id
+            ? $commissionSvc->resolveResellerSettlementPrice($amount, $rawResellerSettlement, $resellerUser)
+            : $rawResellerSettlement;
+
         $this->invoiceItemRepository->create([
             'uuid' => (string) Str::uuid(),
             'invoice_id' => $invoice->id,
@@ -353,6 +364,9 @@ class PeriodeTagihanService
                 . ' - ' . ($profile?->name ?? 'Paket Langganan') . $notes,
             'quantity' => 1,
             'unit_price' => $amount,
+            'owner_settlement_price' => $ownerSettlement,
+            'branch_settlement_price' => $branchSettlement,
+            'reseller_settlement_price' => $resellerSettlement,
             'subtotal' => $amount,
             'package_id' => $profile?->id ?? null,
             'created_by' => $userId,

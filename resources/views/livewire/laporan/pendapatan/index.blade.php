@@ -16,7 +16,6 @@
                 ['key'=>'end_date','label'=>'Tgl Selesai','type'=>'date'],
                 ['key'=>'router_id','label'=>'Router','type'=>'select','options'=>$filterOptions['routers']],
                 ['key'=>'paket_id','label'=>'Paket','type'=>'select','options'=>$filterOptions['pakets']],
-                ['key'=>'sales_id','label'=>'Sales','type'=>'select','options'=>$filterOptions['sales']],
                 ['key'=>'reseller_id','label'=>'Reseller','type'=>'select','options'=>$filterOptions['resellers']],
             ]
         ])

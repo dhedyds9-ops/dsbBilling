@@ -146,7 +146,7 @@ class Index extends BaseNetworkComponent
         $profile = ServiceProfile::withoutGlobalScope('reseller_isolation')->find($this->service_profile_id);
         if ($profile) {
             $this->calc_unit_price = (float) ($profile->promo_price ?: ($profile->base_price ?: ($profile->price ?: 0)));
-            $explicitResellerPrice = (float) ($profile->reseller_price ?: ($profile->cost_price ?: 0));
+            $explicitResellerPrice = (float) ($profile->reseller_settlement_price ?: ($profile->reseller_price ?: ($profile->cost_price ?: 0)));
             $this->calc_cost_price = app(\App\Services\Keuangan\ResellerCommissionService::class)
                 ->resolveResellerSettlementPrice($this->calc_unit_price, $explicitResellerPrice, Auth::user());
             $this->calc_total_amount = $this->calc_cost_price * $this->quantity;

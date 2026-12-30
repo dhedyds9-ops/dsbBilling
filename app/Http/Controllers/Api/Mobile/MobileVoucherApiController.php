@@ -158,7 +158,7 @@ class MobileVoucherApiController extends Controller
             ->get()
             ->map(function (ServiceProfile $sp) {
                 $retailPrice = (float) ($sp->promo_price ?: ($sp->base_price ?: ($sp->price ?: 0)));
-                $costPrice = (float) ($sp->reseller_price ?: ($sp->cost_price ?: $retailPrice));
+                $costPrice = (float) ($sp->reseller_settlement_price ?: ($sp->reseller_price ?: ($sp->cost_price ?: $retailPrice)));
 
                 return [
                     'id' => $sp->id,

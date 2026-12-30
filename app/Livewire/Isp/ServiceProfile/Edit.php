@@ -88,8 +88,9 @@ class Edit extends AdminComponent
         $this->download_speed = $this->profile->download_speed;
         $this->upload_speed = $this->profile->upload_speed;
         $this->base_price = $this->profile->base_price;
-        $this->owner_price = $this->profile->owner_price ?? 0;
-        $this->reseller_price = $this->profile->reseller_price ?? 0;
+        // SSOT: baca kolom *_settlement_price lebih dulu (data hasil migrasi), legacy hanya fallback.
+        $this->owner_price = $this->profile->owner_settlement_price ?: ($this->profile->owner_price ?? 0);
+        $this->reseller_price = $this->profile->reseller_settlement_price ?: ($this->profile->reseller_price ?? 0);
         $this->is_free = $this->profile->is_free ?? false;
         $this->commission_percent = $this->is_free
             ? 0

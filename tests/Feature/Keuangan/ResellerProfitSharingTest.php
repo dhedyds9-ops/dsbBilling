@@ -101,6 +101,8 @@ class ResellerProfitSharingTest extends TestCase
             'rounding_mode' => 'largest_remainder',
             'participant_ids' => [$hendra->id, $aceng->id],
             'deduction_rules' => [],
+            // Isolate period/approved expense aggregation from the auto management burden.
+            'management_percent' => 0,
         ]);
 
         // Verify cut-off default range resolver for June 8 => May 26 - June 25
@@ -328,6 +330,8 @@ class ResellerProfitSharingTest extends TestCase
             'deduction_rules' => [
                 ['name' => 'Cadangan Kas', 'percent' => 10, 'active' => true],
             ],
+            // Isolate the explicit deduction rule from the auto management burden.
+            'management_percent' => 0,
         ]);
 
         $res = $service->calculate('2026-06-01', '2026-06-30');
@@ -503,6 +507,8 @@ class ResellerProfitSharingTest extends TestCase
             'office_include_unassigned' => true,
             'office_user_ids' => [$officeUser->id],
             'participant_ids' => [$hendra->id, $aceng->id],
+            // Isolate period/approved/payroll expense aggregation from the auto management burden.
+            'management_percent' => 0,
         ]);
 
         $service->addManualExpense('2026-10-26', '2026-11-25', [

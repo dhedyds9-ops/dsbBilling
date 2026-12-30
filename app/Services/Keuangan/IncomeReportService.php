@@ -3,7 +3,6 @@
 namespace App\Services\Keuangan;
 
 use App\Models\Billing\Invoice;
-use App\Models\CRM\Customer;
 use App\Models\ISP\Voucher;
 use App\Models\Payment\Payment;
 use App\Models\User;
@@ -238,7 +237,8 @@ class IncomeReportService
                 }
 
                 $basePrice = (float)($sp?->base_price ?: ($sp?->price ?: 0));
-                $resellerPrice = (float)($sp?->reseller_price ?: ($sp?->reseller_settlement_price ?: 0));
+                // SSOT: kolom *_settlement_price adalah acuan; legacy reseller_price hanya fallback.
+                $resellerPrice = (float)($sp?->reseller_settlement_price ?: ($sp?->reseller_price ?: 0));
 
                 $resellerUser = $voucher->reseller;
                 if (!$resellerUser && $voucher->createdBy) {
@@ -312,11 +312,6 @@ class IncomeReportService
             ->whereBetween('paid_at', [$startDate->startOfDay(), $endDate->endOfDay()])
             ->when(!empty($filters['method']), fn($q) => $q->where('method', $filters['method']))
             ->when(!empty($filters['gateway']), fn($q) => $q->where('gateway', $filters['gateway']))
-            ->when(!empty($filters['sales_id']), function ($q) use ($filters) {
-                $q->whereHas('customer', function ($sq) use ($filters) {
-                    $sq->where('sales_id', $filters['sales_id']);
-                });
-            })
             ->get();
 
         $daily = [];
@@ -461,31 +456,6 @@ class IncomeReportService
             'email' => $r->customer?->email ?? '-',
             'total_spent' => (float) $r->total_spent,
             'payment_count' => (int) $r->payment_count,
-        ])->toArray();
-    }
-
-    public function topSales(array $filters = [], int $limit = 10): array
-    {
-        $startDate = !empty($filters['start_date']) ? now()->parse($filters['start_date']) : now()->subDays(30);
-        $endDate = !empty($filters['end_date']) ? now()->parse($filters['end_date']) : now();
-
-        $customerIds = Payment::where('status', 'success')
-            ->whereBetween('paid_at', [$startDate->startOfDay(), $endDate->endOfDay()])
-            ->pluck('customer_id');
-
-        $sales = Customer::whereIn('id', $customerIds)
-            ->whereNotNull('sales_id')
-            ->select('sales_id', DB::raw('COUNT(*) as customer_count'))
-            ->with(['salesUser:id,name'])
-            ->groupBy('sales_id')
-            ->orderByDesc('customer_count')
-            ->limit($limit)
-            ->get();
-
-        return $sales->map(fn($r) => [
-            'id' => $r->sales_id,
-            'name' => $r->salesUser?->name ?? '-',
-            'customer_count' => (int) $r->customer_count,
         ])->toArray();
     }
 
@@ -945,13 +915,6 @@ class IncomeReportService
                 'label' => (string) $lockedInvoice->invoice_number,
             ];
         });
-    }
-
-    public function getSalesOptions(): array
-    {
-        return User::whereHas('roles', function ($q) {
-            $q->whereIn('name', ['sales', 'admin', 'owner']);
-        })->pluck('name', 'id')->toArray();
     }
 }
 

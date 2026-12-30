@@ -521,7 +521,8 @@ class ResellerProfitSharingService
 
             $sp = $voucher->serviceProfile;
             $basePrice = (float) ($sp?->base_price ?: ($sp?->price ?: 0));
-            $resellerPrice = (float) ($sp?->reseller_price ?: ($sp?->reseller_settlement_price ?: 0));
+            // SSOT: kolom *_settlement_price adalah acuan; legacy reseller_price hanya fallback.
+            $resellerPrice = (float) ($sp?->reseller_settlement_price ?: ($sp?->reseller_price ?: 0));
 
             $netAmount = $basePrice;
             if ($revenueBasis === 'net_setoran' && $resellerUser) {
