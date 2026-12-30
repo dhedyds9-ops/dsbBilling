@@ -235,6 +235,22 @@ function targetJid(to) {
   return p ? `${p}@s.whatsapp.net` : '';
 }
 
+/**
+ * Tunggu hingga websocket benar-benar terbuka sebelum mengirim.
+ * Mencegah error "Connection Closed" (statusCode 428) saat pesan dikirim
+ * tepat setelah connect / re-handshake (ws.isConnecting=true, ws.isOpen=false).
+ * Bila properti internal `ws` tidak tersedia, jangan blokir pengiriman.
+ */
+async function waitSockReady(sock, timeoutMs = 8000) {
+  if (!sock || !sock.ws || typeof sock.ws !== 'object') return true;
+  const deadline = Date.now() + timeoutMs;
+  do {
+    if (sock.ws.isOpen) return true;
+    await delay(200);
+  } while (Date.now() < deadline);
+  return !!sock.ws.isOpen;
+}
+
 async function handleOutgoing(sock, session, req, res) {
   if (session !== SESSION_NAME) return sendJson(res, 404, { ok: false, error: 'session_not_found' });
 
@@ -242,6 +258,10 @@ async function handleOutgoing(sock, session, req, res) {
   if (!isAuthorized(req)) return sendJson(res, 401, { ok: false, error: 'unauthorized' });
 
   if (!isConnected || !sock) return sendJson(res, 503, { ok: false, error: 'not_connected' });
+
+  // Pastikan socket siap; bila belum, tunggu singkat lalu balas 503 (bukan 502)
+  // agar Laravel menganggapnya "coba lagi", bukan kegagalan permanen.
+  if (!(await waitSockReady(sock))) return sendJson(res, 503, { ok: false, error: 'socket_not_ready' });
 
   const route = req.url.replace(/^\/client\/[^/]+/, '');
   let body = '';
@@ -349,6 +369,11 @@ async function start() {
     shouldSyncHistoryMessage: () => false,
   });
 
+  // PENTING: setiap kali socket dibuat (termasuk saat auto-reconnect), daftarkan
+  // sebagai socket aktif. Tanpa ini, setelah reconnect HTTP handler masih memakai
+  // socket lama yang sudah tertutup -> sendMessage gagal "Connection Closed".
+  activeSock = sock;
+
   sock.ev.on('creds.update', saveCreds);
 
   // ---------------- CONNECTION MANAGER ----------------
@@ -443,12 +468,11 @@ loadRateState();
 setInterval(saveRateState, 15000);
 startHttpServer(() => activeSock);
 
-start()
-  .then((sock) => { activeSock = sock; })
-  .catch((err) => {
-    console.error('[FATAL] start() gagal:', err);
-    process.exit(1);
-  });
+// activeSock didaftarkan di dalam start() agar ikut ter-update saat auto-reconnect.
+start().catch((err) => {
+  console.error('[FATAL] start() gagal:', err);
+  process.exit(1);
+});
 
 ['SIGTERM', 'SIGINT'].forEach(sig => process.on(sig, () => {
   logger.info({ sig }, '[SHUTDOWN] bye');
