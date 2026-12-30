@@ -74,6 +74,9 @@
         .tb-refresh:hover { background: #06b6d4; color: white; }
         .tb-full { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.5); }
         .tb-full:hover { background: #cbd5e1; color: #0f172a; }
+        .tb-edit { background: rgba(249, 115, 22, 0.2); color: #f97316; border-color: rgba(249, 115, 22, 0.5); }
+        .tb-edit:hover { background: #f97316; color: white; }
+        .tb-edit.is-active { background: #10b981; color: white; border-color: #34d399; box-shadow: 0 0 10px rgba(16, 185, 129, 0.6); }
         .connection-line { filter: drop-shadow(0 0 4px currentColor); }
         .connection-online { animation: dash 30s linear infinite; filter: drop-shadow(0 0 6px rgba(0, 242, 255, 0.8)); }
         @keyframes dash { to { stroke-dashoffset: -1000; } }
@@ -438,6 +441,7 @@
 
             {{-- Utilities --}}
             <div class="toolbar-group">
+                <button type="button" id="btnEditLinesReseller" class="tb-icon-btn tb-edit" title="Edit Garis"><i class="fa fa-pencil"></i></button>
                 <button type="button" onclick="document.getElementById('reseller-map').parentElement.requestFullscreen()" class="tb-icon-btn tb-full" title="Layar Penuh"><i class="fa fa-expand"></i></button>
                 <button type="button" onclick="location.reload()" class="tb-icon-btn tb-refresh" title="Segarkan Data"><i class="fa fa-refresh"></i></button>
             </div>
@@ -651,6 +655,8 @@
         <span id="toast-message">Data berhasil diperbarui!</span>
     </div>
 
+@include('partials.gis-map-lines')
+
 <script wire:ignore>
 (function() {
     window.mapData = {
@@ -664,6 +670,7 @@
     let mapInstance = null;
     let markersLayer = null;
     let linesLayer = null;
+    let editLayer = null;
 
     function showToast(message, isError = false) {
         const toast = document.getElementById('map-toast');
@@ -741,6 +748,17 @@
         return '/storage/' + url;
     }
 
+    // Tombol "Edit Garis" — sama perilakunya dengan portal NOC & Teknisi.
+    function bindResellerEditButton() {
+        const btn = document.getElementById('btnEditLinesReseller');
+        if (!btn || btn.dataset.bound === '1') return;
+        btn.dataset.bound = '1';
+        btn.addEventListener('click', function() {
+            const on = window.GisMapLines.toggleEditMode();
+            btn.classList.toggle('is-active', on);
+        });
+    }
+
     function initResellerMap() {
         const container = document.getElementById('reseller-map');
         if (!container) return;
@@ -785,6 +803,20 @@
         
         linesLayer = window.L.layerGroup().addTo(mapInstance);
         markersLayer = window.L.layerGroup().addTo(mapInstance);
+        editLayer = window.L.featureGroup().addTo(mapInstance);
+
+        // SSOT: garis (waypoint + edit + simpan) memakai modul bersama agar identik
+        // dengan portal NOC & Teknisi.
+        window.GisMapLines.configure({
+            map: mapInstance,
+            editLayer: editLayer,
+            routes: {
+                index: '{{ route("map.connections.index") }}',
+                save: '{{ route("map.connections.save") }}'
+            },
+            redraw: function () { renderResellerMarkers(false); }
+        });
+        bindResellerEditButton();
 
         // Map Click Listener for "Click to Add Node" mode (Alpine v3 safe)
         mapInstance.on('click', function(e) {
@@ -797,6 +829,7 @@
         });
 
         renderResellerMarkers(true);
+        window.GisMapLines.load();
 
         setTimeout(() => { if(mapInstance) mapInstance.invalidateSize(); }, 250);
         setTimeout(() => { if(mapInstance) mapInstance.invalidateSize(); }, 800);
@@ -953,12 +986,13 @@
                 if(i.olt_id) {
                     let olt = olts.find(o => o.id == i.olt_id);
                     if(olt && olt.latitude && olt.longitude) {
-                        let path = [[olt.latitude, olt.longitude], [i.latitude, i.longitude]];
-                        if (window.L.polyline && window.L.polyline.antPath) {
-                            window.L.polyline.antPath(path, { color: '#6f42c1', weight: 4, opacity: 0.9, pulseColor: '#ffffff', delay: 400, interactive: false }).addTo(linesLayer);
-                        } else {
-                            window.L.polyline(path, { color: '#6f42c1', weight: 3, opacity: 0.8, className: 'connection-line', interactive: false }).addTo(linesLayer);
-                        }
+                        window.GisMapLines.draw({
+                            layer: linesLayer,
+                            uplink: [olt.latitude, olt.longitude],
+                            node: [i.latitude, i.longitude],
+                            fromType: 'olt', fromId: olt.id, toType: 'odc', toId: i.id,
+                            style: window.GisMapLines.styleFor('olt_odc')
+                        });
                     }
                 }
             }
@@ -1020,12 +1054,13 @@
                 if(i.odc_id) {
                     let odc = odcs.find(o => o.id == i.odc_id);
                     if(odc && odc.latitude && odc.longitude) {
-                        let path = [[odc.latitude, odc.longitude], [i.latitude, i.longitude]];
-                        if (window.L.polyline && window.L.polyline.antPath) {
-                            window.L.polyline.antPath(path, { color: '#0d9488', weight: 3, opacity: 0.8, dashArray: [4, 8], pulseColor: '#ffffff', delay: 400, interactive: false }).addTo(linesLayer);
-                        } else {
-                            window.L.polyline(path, { color: '#0d9488', weight: 2.5, opacity: 0.8, className: 'connection-line', interactive: false }).addTo(linesLayer);
-                        }
+                        window.GisMapLines.draw({
+                            layer: linesLayer,
+                            uplink: [odc.latitude, odc.longitude],
+                            node: [i.latitude, i.longitude],
+                            fromType: 'odc', fromId: odc.id, toType: 'closure', toId: i.id,
+                            style: window.GisMapLines.styleFor('closure')
+                        });
                     }
                 }
             }
@@ -1106,12 +1141,13 @@
                 if(i.odc_id) {
                     let odc = odcs.find(o => o.id == i.odc_id);
                     if(odc && odc.latitude && odc.longitude) {
-                        let path = [[odc.latitude, odc.longitude], [i.latitude, i.longitude]];
-                        if (window.L.polyline && window.L.polyline.antPath) {
-                            window.L.polyline.antPath(path, { color: '#fd7e14', weight: 4, opacity: 0.8, pulseColor: '#ffffff', delay: 400, interactive: false }).addTo(linesLayer);
-                        } else {
-                            window.L.polyline(path, { color: '#fd7e14', weight: 3, opacity: 0.8, className: 'connection-line', interactive: false }).addTo(linesLayer);
-                        }
+                        window.GisMapLines.draw({
+                            layer: linesLayer,
+                            uplink: [odc.latitude, odc.longitude],
+                            node: [i.latitude, i.longitude],
+                            fromType: 'odc', fromId: odc.id, toType: 'odp', toId: i.id,
+                            style: window.GisMapLines.styleFor('odc_odp')
+                        });
                     }
                 }
             }
@@ -1172,13 +1208,13 @@
                 if(i.odp_id) {
                     let odp = odps.find(o => o.id == i.odp_id);
                     if(odp && odp.latitude && odp.longitude) {
-                        let path = [[odp.latitude, odp.longitude], [i.latitude, i.longitude]];
-                        if (i.is_online && window.L.polyline && window.L.polyline.antPath) {
-                            window.L.polyline.antPath(path, { color: '#00f2ff', weight: 3, opacity: 1.0, dashArray: [2, 10], pulseColor: '#ffffff', delay: 320, interactive: false }).addTo(linesLayer);
-                        } else {
-                            let opts = i.is_online ? { color: '#00f2fff3', weight: 3, opacity: 1.0, dashArray: '4, 8', className: 'connection-line connection-online', interactive: false } : { color: '#6b7280', weight: 2, opacity: 0.5, dashArray: '2, 6', interactive: false };
-                            window.L.polyline(path, opts).addTo(linesLayer);
-                        }
+                        window.GisMapLines.draw({
+                            layer: linesLayer,
+                            uplink: [odp.latitude, odp.longitude],
+                            node: [i.latitude, i.longitude],
+                            fromType: 'odp', fromId: odp.id, toType: 'cust', toId: i.id,
+                            style: window.GisMapLines.styleFor(i.is_online ? 'customer_online' : 'customer_offline')
+                        });
                     }
                 }
             }

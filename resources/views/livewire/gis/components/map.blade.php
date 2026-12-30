@@ -1715,6 +1715,10 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet-polylinedecorator@1.6.0/dist/leaflet.polylineDecorator.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet-ant-path@1.3.0/dist/leaflet-ant-path.min.js"></script>
+
+{{-- SSOT logika garis (waypoint + edit + simpan) yang dipakai bersama NOC/Reseller/Teknisi --}}
+@include('partials.gis-map-lines')
+
 <!-- Lucide Icons -->
 <script src="https://unpkg.com/lucide@latest"></script>
 <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
@@ -1893,6 +1897,19 @@
         window.arrowIntervals = []; // Track moving arrow intervals
         var editMode = false;
         var waypoints = {};
+
+        // SSOT: garis (waypoint + edit + simpan) memakai modul bersama agar identik
+        // dengan portal Reseller & Teknisi.
+        window.GisMapLines.configure({
+            map: map,
+            editLayer: editLayer,
+            routes: {
+                index: '{{ route("map.connections.index") }}',
+                save: '{{ route("map.connections.save") }}'
+            },
+            redraw: function (skipEdit) { drawLines(skipEdit); }
+        });
+        waypoints = window.GisMapLines.state.waypoints;
 
         // Helper for visibility
         function isVisible(item, type) {
@@ -2091,165 +2108,44 @@
             return '#10b981';
         }
 
+        // SSOT: helper garis didelegasikan ke modul bersama window.GisMapLines.
         function getConnectionKey(fromType, fromId, toType, toId) {
-            return `${fromType}_${fromId}__${toType}_${toId}`;
+            return window.GisMapLines.key(fromType, fromId, toType, toId);
         }
 
         function parseConnectionKey(key) {
-            var parts = key.split('__');
-            var fromParts = parts[0].split('_');
-            var toParts = parts[1].split('_');
-            return {
-                fromType: fromParts[0],
-                fromId: fromParts[1],
-                toType: toParts[0],
-                toId: toParts[1]
-            };
+            return window.GisMapLines.parseKey(key);
         }
 
         function saveConnectionByKey(key) {
-            var meta = parseConnectionKey(key);
-            // Fix type names if needed
-            var toType = meta.toType === 'cust' ? 'customer' : meta.toType;
-            
-            var points = (waypoints[key] || []).map(function(p) {
-                return { lat: p.lat, lng: p.lng };
-            });
-
-            fetch('{{ route("map.connections.save") }}', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                },
-                body: JSON.stringify({
-                    from_type: meta.fromType,
-                    from_id: meta.fromId,
-                    to_type: toType,
-                    to_id: meta.toId,
-                    waypoints: points
-                })
-            })
-            .then(res => res.json())
-            .then(data => {
-                if (!data.success) console.error('Failed to save waypoints', data);
-            })
-            .catch(err => console.error('Error saving waypoints', err));
+            window.GisMapLines.save(key);
         }
 
+        // SSOT: seluruh penanganan waypoint + edit + simpan didelegasikan ke
+        // window.GisMapLines agar identik dengan portal Reseller & Teknisi.
         function addWaypointMarker(key, latlng) {
-            if (!waypoints[key]) waypoints[key] = [];
-            
-            // Create marker first
-            var icon = L.divIcon({ html: "<span style='color:#00f2ff; font-size: 16px; text-shadow: 0 0 3px black;'>●</span>", className: 'bg-transparent border-0', iconSize: [16,16], iconAnchor: [8,8] });
-            var m = L.marker(latlng, { draggable: true, icon: icon }).addTo(editLayer);
-            
-            // Add to data structure
-            var pointData = { lat: latlng.lat, lng: latlng.lng, _m: m };
-            waypoints[key].push(pointData);
-
-            m.on('drag', function(e) {
-                pointData.lat = e.latlng.lat;
-                pointData.lng = e.latlng.lng;
-                // Redraw lines immediately for smooth drag
-                // But full redraw might be heavy. For now, it's fine.
-                drawLines(true); // pass true to skip clearing edit markers to avoid flickering? No, clearing is needed.
-            });
-            
-            m.on('dragend', function() { 
-                drawLines(); 
-                saveConnectionByKey(key);
-            });
-            
-            m.on('click', function(e) {
-                L.DomEvent.stopPropagation(e); // Prevent line click
-            });
-
-            m.on('dblclick', function(e){
-                L.DomEvent.stopPropagation(e);
-                waypoints[key] = (waypoints[key] || []).filter(function(p){ return p._m !== m; });
-                editLayer.removeLayer(m);
-                drawLines();
-                saveConnectionByKey(key);
-            });
-            
-            saveConnectionByKey(key);
+            window.GisMapLines.addWaypoint(key, latlng);
         }
 
         function clearEditMarkers() {
-            // We only clear markers if we are re-initializing. 
-            // If we are just dragging, we want to keep them.
-            // But drawLines calls this. 
-            // We need to re-add them if they exist in waypoints[key] but not on map?
-            // Actually, existing logic re-clears and we lose reference if we are not careful.
-            // The existing logic: `addWaypointMarker` adds to `editLayer`. `drawLines` clears `editLayer`.
-            // This means every `drawLines` call REMOVES all edit handles.
-            // This is bad for "drag" event.
-            // We should Separate drawing lines from drawing edit handles.
-            editLayer.clearLayers();
+            window.GisMapLines.clearEdit();
         }
 
-        // We need to restore edit markers after clear
+        // Dipanggil di akhir drawLines() karena editLayer dibersihkan saat redraw.
         function restoreEditMarkers() {
-            if (!editMode) return;
-            Object.keys(waypoints).forEach(function(key) {
-                (waypoints[key] || []).forEach(function(p) {
-                    var icon = L.divIcon({ html: "<span style='color:#00f2ff; font-size: 16px; text-shadow: 0 0 3px black;'>●</span>", className: 'bg-transparent border-0', iconSize: [16,16], iconAnchor: [8,8] });
-                    var m = L.marker([p.lat, p.lng], { draggable: true, icon: icon }).addTo(editLayer);
-                    p._m = m; // Update reference
-
-                    m.on('drag', function(e) {
-                        p.lat = e.latlng.lat;
-                        p.lng = e.latlng.lng;
-                        drawLines(true); // Pass flag to avoid clearing edit markers?
-                    });
-                    m.on('dragend', function() { 
-                        drawLines(); 
-                        saveConnectionByKey(key);
-                    });
-                    m.on('click', function(e) { L.DomEvent.stopPropagation(e); });
-                    m.on('dblclick', function(e){
-                        L.DomEvent.stopPropagation(e);
-                        waypoints[key] = waypoints[key].filter(function(wp){ return wp !== p; });
-                        editLayer.removeLayer(m);
-                        drawLines();
-                        saveConnectionByKey(key);
-                    });
-                });
-            });
+            window.GisMapLines.restoreEdit();
         }
 
         document.getElementById('btnEditLines').addEventListener('click', function() {
-            editMode = !editMode;
-            this.classList.toggle('btn-warning', !editMode);
-            this.classList.toggle('btn-success', editMode);
+            var on = window.GisMapLines.toggleEditMode();
+            editMode = on; // sinkronkan flag lokal yang dibaca drawLines()
+            this.classList.toggle('btn-warning', !on);
+            this.classList.toggle('btn-success', on);
             drawLines();
         });
 
         function loadConnections() {
-            fetch('{{ route("map.connections.index") }}')
-            .then(res => res.json())
-            .then(data => {
-                data.forEach(conn => {
-                    // Reconstruct key
-                    // conn.to_type might be 'customer' but key expects 'cust'? 
-                    // Let's standardize on 'cust' for customer in key if that was previous convention, 
-                    // OR switch to 'customer'. 
-                    // Previous code used 'odp_' + odpId + '__cust_' + customerId
-                    // Let's stick to 'cust' for customer to match existing pattern if we want minimal change, 
-                    // BUT 'customer' is cleaner.
-                    // Let's use 'customer' everywhere.
-                    
-                    var toType = conn.to_type === 'customer' ? 'cust' : conn.to_type;
-                    var key = getConnectionKey(conn.from_type, conn.from_id, toType, conn.to_id);
-                    
-                    if (conn.waypoints && Array.isArray(conn.waypoints)) {
-                        waypoints[key] = conn.waypoints.map(p => ({ lat: p.lat, lng: p.lng }));
-                    }
-                });
-                drawLines();
-            })
-            .catch(err => console.error('Error loading connections', err));
+            window.GisMapLines.load();
         }
 
         // Redraw lines function
@@ -2264,7 +2160,7 @@
             // But actually, we need to re-render lines. 
             // If we don't clear editLayer, we don't need to restore them.
             if (!skipClearEdit) {
-                editLayer.clearLayers();
+                clearEditMarkers();
             }
 
             // OLT -> ODC & Parent ODC -> Child ODC (Cascade)

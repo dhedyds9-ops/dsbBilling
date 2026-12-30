@@ -109,6 +109,14 @@
             <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden relative">
                 <div id="map" wire:ignore style="height: 520px; width: 100%; z-index: 10;"></div>
 
+                {{-- Tombol Edit Garis — paritas dengan portal NOC & Reseller --}}
+                <button type="button" id="btnEditLinesTech"
+                        class="absolute top-3 right-3 z-20 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white/90 dark:bg-slate-900/90 backdrop-blur-xs border border-slate-200 dark:border-slate-700 shadow-sm text-slate-700 dark:text-slate-200 hover:bg-amber-500 hover:text-white transition-colors"
+                        title="Edit Garis (klik garis untuk sisip titik, geser titik, klik-ganda titik untuk hapus)">
+                    <span class="material-symbols-outlined notranslate text-base" translate="no">edit</span>
+                    <span>Edit Garis</span>
+                </button>
+
                 {{-- Loading Overlay --}}
                 <div wire:loading wire:target="loadNearestOdps, search, radius, statusFilter, setLocation"
                      class="absolute inset-0 bg-slate-900/25 backdrop-blur-xs z-20 flex items-center justify-center">
@@ -554,6 +562,9 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.1/cropper.min.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.1/cropper.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/leaflet-ant-path@1.3.0/dist/leaflet-ant-path.min.js"></script>
+
+    @include('partials.gis-map-lines')
+
     <style>
         .map-tiles-dark { filter: invert(100%) hue-rotate(180deg) brightness(85%) contrast(90%) !important; }
         .modern-map-popup .leaflet-popup-content-wrapper {
@@ -613,6 +624,7 @@
         let odpMarkers = {};
         let odpLayerGroup = null;
         let backboneLayerGroup = null;
+        let editLayer = null;
         let techCropper = null;
 
         document.addEventListener('change', function(e) {
@@ -693,6 +705,7 @@
         });
 
         let currentAllNodes = @json($allNodes);
+        let currentOdps = @json($odps);
 
         document.addEventListener('livewire:initialized', () => {
             initMap();
@@ -703,6 +716,7 @@
                 const odps = payload.odps || [];
                 const center = payload.center || null;
                 const hasGps = payload.hasGps || false;
+                currentOdps = odps;
                 renderOdpsOnMap(odps, center, hasGps);
                 setTimeout(() => { if (map) map.invalidateSize(); }, 150);
             });
@@ -735,6 +749,19 @@
                 }
             });
         });
+
+        // Tombol "Edit Garis" — sama perilakunya dengan portal NOC & Reseller.
+        function bindTechEditButton() {
+            const btn = document.getElementById('btnEditLinesTech');
+            if (!btn || btn.dataset.bound === '1') return;
+            btn.dataset.bound = '1';
+            btn.addEventListener('click', function() {
+                const on = window.GisMapLines.toggleEditMode();
+                btn.style.background = on ? '#10b981' : '';
+                btn.style.color = on ? '#ffffff' : '';
+                btn.style.borderColor = on ? '#34d399' : '';
+            });
+        }
 
         function initMap() {
             if (map !== null) {
@@ -777,6 +804,23 @@
 
             backboneLayerGroup = L.layerGroup().addTo(map);
             odpLayerGroup = L.layerGroup().addTo(map);
+            editLayer = L.featureGroup().addTo(map);
+
+            // SSOT: garis (waypoint + edit + simpan) memakai modul bersama agar identik
+            // dengan portal NOC & Reseller.
+            window.GisMapLines.configure({
+                map: map,
+                editLayer: editLayer,
+                routes: {
+                    index: '{{ route("map.connections.index") }}',
+                    save: '{{ route("map.connections.save") }}'
+                },
+                redraw: function () {
+                    renderBackboneNodes();
+                    renderOdpsOnMap(currentOdps, null, false);
+                }
+            });
+            bindTechEditButton();
 
             // Render Backbone Nodes (OLT, ODC, Closures)
             renderBackboneNodes();
@@ -784,6 +828,9 @@
             // Render current initial ODPs
             const initialOdps = @json($odps);
             renderOdpsOnMap(initialOdps, { lat: initialLat, lng: initialLng }, false);
+
+            // Muat garis (waypoint) yang tersimpan dari server.
+            window.GisMapLines.load();
 
             // Map click listener: Set acuan & tawarkan tambah titik baru
             map.on('click', function(e) {
@@ -1024,57 +1071,52 @@
                 L.marker([jc.latitude, jc.longitude], { icon, interactive: true }).addTo(backboneLayerGroup).bindPopup(popupDiv, popupOpt);
             });
 
-            // Draw OLT -> ODC AntPath Lines
+            // Draw OLT -> ODC Lines (SSOT GisMapLines: waypoint + edit + simpan identik 3 portal)
             odcs.forEach(c => {
                 if (!c.latitude || !c.longitude || !c.olt_id) return;
                 const olt = olts.find(o => o.id == c.olt_id);
                 if (olt && olt.latitude && olt.longitude) {
-                    const path = [[olt.latitude, olt.longitude], [c.latitude, c.longitude]];
-                    if (L.polyline && L.polyline.antPath) {
-                        L.polyline.antPath(path, {
-                            color: '#6f42c1',
-                            weight: 5,
-                            opacity: 0.9,
-                            pulseColor: '#ffffff',
-                            delay: 400
-                        }).addTo(backboneLayerGroup);
-                    } else {
-                        L.polyline(path, { color: '#6f42c1', weight: 5, opacity: 0.9 }).addTo(backboneLayerGroup);
-                    }
+                    window.GisMapLines.draw({
+                        layer: backboneLayerGroup,
+                        uplink: [olt.latitude, olt.longitude],
+                        node: [c.latitude, c.longitude],
+                        fromType: 'olt', fromId: olt.id,
+                        toType: 'odc', toId: c.id,
+                        style: window.GisMapLines.styleFor('olt_odc')
+                    });
                 }
             });
 
-            // Draw Closure Uplink AntPath Lines (OLT -> Closure, Parent Closure -> Closure, or ODC -> Closure)
+            // Draw Closure Uplink Lines (SSOT GisMapLines): Parent Closure / ODC / OLT -> Closure
             closures.forEach(jc => {
                 if (!jc.latitude || !jc.longitude) return;
                 let uplinkNode = null;
-                let lineColor = '#0d9488';
+                let uplinkType = null;
+                let styleKind = 'closure';
 
                 if (jc.parent_closure_id) {
                     uplinkNode = closures.find(c => c.id == jc.parent_closure_id);
-                    lineColor = '#14b8a6';
+                    uplinkType = 'closure';
+                    styleKind = 'closure_parent';
                 } else if (jc.odc_id) {
                     uplinkNode = odcs.find(c => c.id == jc.odc_id);
-                    lineColor = '#0d9488';
+                    uplinkType = 'odc';
+                    styleKind = 'closure';
                 } else if (jc.olt_id) {
                     uplinkNode = olts.find(o => o.id == jc.olt_id);
-                    lineColor = '#0284c7';
+                    uplinkType = 'olt';
+                    styleKind = 'closure_olt';
                 }
 
                 if (uplinkNode && uplinkNode.latitude && uplinkNode.longitude) {
-                    const path = [[uplinkNode.latitude, uplinkNode.longitude], [jc.latitude, jc.longitude]];
-                    if (L.polyline && L.polyline.antPath) {
-                        L.polyline.antPath(path, {
-                            color: lineColor,
-                            weight: 3.5,
-                            opacity: 0.85,
-                            dashArray: [4, 8],
-                            pulseColor: '#ffffff',
-                            delay: 400
-                        }).addTo(backboneLayerGroup);
-                    } else {
-                        L.polyline(path, { color: lineColor, weight: 3.5, opacity: 0.85 }).addTo(backboneLayerGroup);
-                    }
+                    window.GisMapLines.draw({
+                        layer: backboneLayerGroup,
+                        uplink: [uplinkNode.latitude, uplinkNode.longitude],
+                        node: [jc.latitude, jc.longitude],
+                        fromType: uplinkType, fromId: uplinkNode.id,
+                        toType: 'closure', toId: jc.id,
+                        style: window.GisMapLines.styleFor(styleKind)
+                    });
                 }
             });
         }
@@ -1154,33 +1196,32 @@
                 odpMarkers[odp.id] = marker;
                 boundsGroup.push(marker);
 
-                // Connect Closure -> ODP or ODC -> ODP line
+                // Connect Closure -> ODP or ODC -> ODP line (SSOT GisMapLines)
                 const allNodesData = currentAllNodes || {};
                 let uplinkNode = null;
-                let lineColor = '#fd7e14';
+                let uplinkType = null;
+                let styleKind = 'odc_odp';
 
                 if (odp.joint_closure_id) {
                     uplinkNode = ((allNodesData.closures || [])).find(c => c.id == odp.joint_closure_id);
-                    lineColor = '#10b981';
+                    uplinkType = 'closure';
+                    styleKind = 'closure_odp';
                 }
                 if (!uplinkNode && odp.odc_id) {
                     uplinkNode = ((allNodesData.odcs || [])).find(c => c.id == odp.odc_id);
-                    lineColor = '#fd7e14';
+                    uplinkType = 'odc';
+                    styleKind = 'odc_odp';
                 }
 
                 if (uplinkNode && uplinkNode.latitude && uplinkNode.longitude) {
-                    const path = [[uplinkNode.latitude, uplinkNode.longitude], [odp.latitude, odp.longitude]];
-                    if (L.polyline && L.polyline.antPath) {
-                        L.polyline.antPath(path, {
-                            color: lineColor,
-                            weight: 4,
-                            opacity: 0.8,
-                            pulseColor: '#ffffff',
-                            delay: 400
-                        }).addTo(odpLayerGroup);
-                    } else {
-                        L.polyline(path, { color: lineColor, weight: 4, opacity: 0.8 }).addTo(odpLayerGroup);
-                    }
+                    window.GisMapLines.draw({
+                        layer: odpLayerGroup,
+                        uplink: [uplinkNode.latitude, uplinkNode.longitude],
+                        node: [odp.latitude, odp.longitude],
+                        fromType: uplinkType, fromId: uplinkNode.id,
+                        toType: 'odp', toId: odp.id,
+                        style: window.GisMapLines.styleFor(styleKind)
+                    });
                 }
 
                 const distanceText = odp.distance !== null ? (odp.distance + ' km') : '-';
