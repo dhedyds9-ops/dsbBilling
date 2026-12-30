@@ -422,6 +422,8 @@ Route::middleware(['auth'])->group(function () use ($cs) {
             Route::get('/bhp-uso', \App\Livewire\Keuangan\BhpUso\Index::class)->name('bhp-uso');
             // Bagi Hasil & Konsolidasi Reseller (opsional toggleable via Setting)
             Route::get('/bagi-hasil-reseller', \App\Livewire\Keuangan\BagiHasilReseller\Index::class)->name('bagi-hasil-reseller');
+            // Buku & Pencairan Komisi Sales
+            Route::get('/buku-komisi-sales', \App\Livewire\Keuangan\BukuKomisiSales\Index::class)->name('buku-komisi-sales');
         });
 
         // ==================== 6. JARINGAN ====================

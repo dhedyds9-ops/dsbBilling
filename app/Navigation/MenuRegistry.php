@@ -198,6 +198,7 @@ class MenuRegistry
                             ['label' => 'Pengeluaran', 'route' => 'keuangan.pengeluaran', 'active' => 'keuangan.pengeluaran', 'permission' => 'finance.view'],
                             ['label' => 'Deposit Reseller', 'route' => 'keuangan.topup-reseller', 'active' => 'keuangan.topup-reseller', 'permission' => 'finance.settlement'],
                             ['label' => 'Laporan BHP & USO', 'route' => 'keuangan.bhp-uso', 'active' => 'keuangan.bhp-uso', 'permission' => 'finance.report'],
+                            ['label' => 'Buku Komisi Sales', 'route' => 'keuangan.buku-komisi-sales', 'active' => 'keuangan.buku-komisi-sales', 'permission' => 'finance.report'],
                             \App\Models\Setting::getValue('reseller_profit_sharing.enabled', false)
                                 ? ['label' => 'Bagi Hasil Reseller', 'route' => 'keuangan.bagi-hasil-reseller', 'active' => 'keuangan.bagi-hasil-reseller', 'permission' => 'finance.report']
                                 : null,

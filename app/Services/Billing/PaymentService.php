@@ -162,6 +162,7 @@ class PaymentService
 
             if ($newStatus === 'paid') {
                 $this->handleInvoicePaid($invoice, $userId);
+                $this->accrueSalesCommission($invoice, $userId);
             }
         }
 
@@ -170,6 +171,20 @@ class PaymentService
             $payment->customer_id,
             $payment->amount,
         ));
+    }
+
+    /**
+     * Akrual komisi sales untuk invoice yang baru lunas (SSOT: SalesCommissionLedgerService).
+     * Kegagalan akrual TIDAK boleh membatalkan pembayaran — cukup dicatat pada log.
+     */
+    protected function accrueSalesCommission(Invoice $invoice, int $userId): void
+    {
+        try {
+            app(\App\Services\Keuangan\SalesCommissionLedgerService::class)
+                ->accrueForInvoice($invoice, $userId, now()->toDateString());
+        } catch (\Throwable $e) {
+            Log::warning('PaymentService: gagal akrual komisi sales untuk invoice #' . $invoice->id . ': ' . $e->getMessage());
+        }
     }
 
     public function handleInvoicePaid(Invoice $invoice, int $userId = 1): void
