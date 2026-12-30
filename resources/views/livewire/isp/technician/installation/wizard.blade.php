@@ -143,31 +143,6 @@
                         </div>
                     @endforeach
                 @endif
-
-                @if(count($pendingRequisitions) > 0)
-                    @foreach($pendingRequisitions as $req)
-                        <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xs hover:border-indigo-500 transition-all space-y-3">
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center gap-2">
-                                    <span class="px-2.5 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold text-xs">SPK Material Gudang</span>
-                                    <span class="font-mono text-xs text-slate-500">{{ $req->requisition_number }}</span>
-                                </div>
-                                <span class="text-[11px] text-slate-400">{{ $req->created_at->format('d/m/Y') }}</span>
-                            </div>
-                            <div>
-                                <div class="font-bold text-slate-900 dark:text-slate-100 text-sm">{{ $req->customer?->name ?? 'Pelanggan #' . $req->customer_id }}</div>
-                                <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1">
-                                    <span class="material-symbols-outlined text-xs notranslate" translate="no">location_on</span>
-                                    <span>{{ $req->customer?->address ?? $req->notes ?? 'Alamat sesuai SPK' }}</span>
-                                </div>
-                            </div>
-                            <button wire:click="selectWorkOrder('requisition', {{ $req->id }})" class="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-xs">
-                                <span class="material-symbols-outlined text-sm notranslate" translate="no">play_arrow</span>
-                                <span>Pilih & Mulai Pemasangan</span>
-                            </button>
-                        </div>
-                    @endforeach
-                @endif
             </div>
         </div>
     @else

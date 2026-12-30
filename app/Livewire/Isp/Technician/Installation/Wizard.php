@@ -86,14 +86,12 @@ class Wizard extends Component
     // Work Order & Security Enforcement
     public $ticket_id = null;
     public $installation_id = null;
-    public $requisition_id = null;
     public $activeWorkOrder = null;
     public $isRestrictedTechnician = false;
     public $hasAccess = true;
     public $requireWorkOrderSelection = false;
     public $pendingTickets = [];
     public $pendingInstallations = [];
-    public $pendingRequisitions = [];
 
     // Smart Skip: wizard melompat langsung ke langkah Konfirmasi (6) saat data lengkap
     public bool $smartSkipApplied = false;
@@ -120,7 +118,6 @@ class Wizard extends Component
         $customerId = request()->query('customer_id');
         $ticketId = request()->query('ticket');
         $installationId = request()->query('installation_id');
-        $requisitionId = request()->query('requisition_id');
 
         if ($user) {
             // Cek seluruh tugas PSB aktif (Untuk teknisi: tugas dirinya. Untuk admin penguji: tugas sistem atau dirinya)
@@ -143,15 +140,6 @@ class Wizard extends Component
                     'survey.prospect',
                 ]);
 
-            $hasRequisitionsTable = \Illuminate\Support\Facades\Schema::hasTable('inventory_requisitions');
-            $requisitions = collect();
-            if ($hasRequisitionsTable) {
-                $requisitionQuery = \App\Models\Inventory\InventoryRequisition::withoutGlobalScopes()
-                    ->where('work_order_type', 'psb')
-                    ->whereIn('status', ['approved', 'dispatched'])
-                    ->with(['customer' => fn($q) => $q->withoutGlobalScopes()]);
-            }
-
             $hasTicketTechIds = \Illuminate\Support\Facades\Schema::hasColumn('tickets', 'technician_ids');
             $hasInstTechIds = \Illuminate\Support\Facades\Schema::hasColumn('installations', 'technician_ids');
 
@@ -171,21 +159,15 @@ class Wizard extends Component
                         $q->orWhereJsonContains('technician_ids', $user->id);
                     }
                 });
-                if ($hasRequisitionsTable) {
-                    $requisitionQuery->where('designated_technician_id', $user->id);
-                }
             }
 
             $tickets = $ticketQuery->latest()->get();
             $installations = $installationQuery->latest()->get();
-            if ($hasRequisitionsTable) {
-                $requisitions = $requisitionQuery->latest()->get();
-            }
 
-            $totalWorkOrders = $tickets->count() + $installations->count() + $requisitions->count();
+            $totalWorkOrders = $tickets->count() + $installations->count();
 
             // 1. KUNCI TOTAL: Jika tidak ada Surat Tugas / SPK PSB apapun di sistem / untuk teknisi:
-            if ($totalWorkOrders === 0 && empty($ticketId) && empty($installationId) && empty($requisitionId)) {
+            if ($totalWorkOrders === 0 && empty($ticketId) && empty($installationId)) {
                 if ($isAdmin) {
                     $this->hasAccess = true;
                     $this->requireWorkOrderSelection = false;
@@ -217,20 +199,11 @@ class Wizard extends Component
                     return;
                 }
                 $this->selectWorkOrder('installation', $validInst->id);
-            } elseif ($requisitionId) {
-                $validReq = $requisitions->firstWhere('id', (int) $requisitionId);
-                if (!$validReq) {
-                    $this->hasAccess = false;
-                    session()->flash('error', 'Permintaan Barang / SPK ini tidak ditemukan atau tidak valid.');
-                    return;
-                }
-                $this->selectWorkOrder('requisition', $validReq->id);
             } else {
                 // Ada tugas aktif: Wajibkan teknisi memilih tugas terlebih dahulu sebelum mulai
                 $this->requireWorkOrderSelection = true;
                 $this->pendingTickets = $tickets;
                 $this->pendingInstallations = $installations;
-                $this->pendingRequisitions = $requisitions;
             }
 
             // Smart Skip: saat masuk dari SPK/Tiket dan pelanggan + ONT sudah terdaftar,
@@ -425,27 +398,6 @@ class Wizard extends Component
                 $packageToDetect = $inst->package_name ?: ($notesPackage ?: $inst->notes);
                 $this->tryAutoDetectPackage($packageToDetect, $inst->customer_id);
             }
-        } elseif ($type === 'requisition' && \Illuminate\Support\Facades\Schema::hasTable('inventory_requisitions')) {
-            $req = \App\Models\Inventory\InventoryRequisition::withoutGlobalScopes()->with(['customer'])->find($id);
-            if ($req) {
-                $this->requisition_id = $req->id;
-                if ($req->customer_id) {
-                    $this->customer_id = (string) $req->customer_id;
-                    $this->is_new_customer = false;
-                    $this->loadExistingCredentials((int) $req->customer_id);
-                }
-                $this->activeWorkOrder = [
-                    'type' => 'requisition',
-                    'id' => $req->id,
-                    'number' => $req->requisition_number,
-                    'customer_name' => $req->customer?->name ?? 'Pelanggan #' . $req->customer_id,
-                    'customer_phone' => $req->customer?->phone ?? '-',
-                    'address' => $req->customer?->address ?? $req->notes,
-                    'notes' => $req->notes,
-                ];
-                $this->requireWorkOrderSelection = false;
-                $this->hasAccess = true;
-            }
         }
     }
 
@@ -456,14 +408,12 @@ class Wizard extends Component
             $this->activeWorkOrder = null;
             $this->ticket_id = null;
             $this->installation_id = null;
-            $this->requisition_id = null;
             $this->customer_id = null;
             $this->resetExistingCredentialState();
         } else {
             $this->activeWorkOrder = null;
             $this->ticket_id = null;
             $this->installation_id = null;
-            $this->requisition_id = null;
         }
     }
 
@@ -1450,7 +1400,6 @@ class Wizard extends Component
                     opticalPower: $this->optical_power ?: null,
                     installationId: $this->installation_id ?: null,
                     ticketId: $this->ticket_id ?: null,
-                    requisitionId: $this->requisition_id ?: null,
                     resellerId: $customer->reseller_id ?: ($this->new_customer_reseller_id ?: null),
                     transactionId: $txId
                 );
@@ -2104,7 +2053,6 @@ class Wizard extends Component
             'activeWorkOrder' => $this->activeWorkOrder,
             'pendingTickets' => $this->pendingTickets,
             'pendingInstallations' => $this->pendingInstallations,
-            'pendingRequisitions' => $this->pendingRequisitions,
         ]);
     }
 
