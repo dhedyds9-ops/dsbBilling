@@ -6,6 +6,7 @@ use App\Models\CRM\Customer;
 use App\Models\CRM\Contract;
 use App\Models\Customer\CustomerService;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -61,5 +62,41 @@ class Subscription extends Model
     public function updatedBy()
     {
         return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    /**
+     * SSOT: majukan satu tanggal sebesar tepat satu siklus tagihan.
+     *
+     * Siklus tak dikenal (null / 'monthly' / 'prepaid' / 'postpaid') diperlakukan
+     * sebagai bulanan. Dipakai seluruh jalur (generate invoice, periode tagihan,
+     * perpanjangan, resolusi jatuh tempo) agar perhitungan siklus tidak terduplikasi.
+     */
+    public static function advanceCycleDate(\DateTimeInterface $base, ?string $billingCycle): Carbon
+    {
+        $date = Carbon::parse($base);
+
+        return match (strtolower((string) $billingCycle)) {
+            'weekly' => $date->addWeek(),
+            'biweekly' => $date->addWeeks(2),
+            'quarterly' => $date->addMonthsNoOverflow(3),
+            'yearly' => $date->addYearNoOverflow(),
+            default => $date->addMonthNoOverflow(),
+        };
+    }
+
+    /**
+     * SSOT: majukan tanggal berulang mengikuti siklus sampai melewati $notBefore
+     * (default: sekarang). Selalu memajukan minimal satu siklus lebih dulu.
+     */
+    public static function nextCycleAfter(\DateTimeInterface $base, ?string $billingCycle, ?\DateTimeInterface $notBefore = null): Carbon
+    {
+        $limit = $notBefore ? Carbon::parse($notBefore) : Carbon::now();
+        $date = static::advanceCycleDate($base, $billingCycle);
+
+        while ($date->lessThanOrEqualTo($limit)) {
+            $date = static::advanceCycleDate($date, $billingCycle);
+        }
+
+        return $date;
     }
 }

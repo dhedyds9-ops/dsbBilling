@@ -132,13 +132,13 @@ class CustomerRenewalService
 
             $suggestedNextDue = $anchor->greaterThan(Carbon::today())
                 ? $anchor->copy()
-                : $this->advanceToFutureCycle($anchor, $billingCycle);
+                : Subscription::nextCycleAfter($anchor, $billingCycle, Carbon::today());
         } else {
             $mode = 'new_cycle';
             $defaultAmount = round($packagePrice, 2);
             $baseDate = $currentDueDate ? Carbon::parse($currentDueDate) : ($subscription?->next_billing_date?->copy() ?? Carbon::today());
             $anchor = $baseDate->greaterThanOrEqualTo(Carbon::today()) ? $baseDate : Carbon::today();
-            $suggestedNextDue = $this->advanceOneCycle($anchor, $billingCycle);
+            $suggestedNextDue = Subscription::advanceCycleDate($anchor, $billingCycle);
         }
 
         $isSuspended = in_array((string) $cs->status, CustomerService::SUSPENDED_STATUSES, true)
@@ -502,30 +502,5 @@ class CustomerRenewalService
             'attributes' => $attrs,
             'updated_by' => $actorId,
         ])->saveQuietly();
-    }
-
-    protected function advanceOneCycle(Carbon $base, string $billingCycle): Carbon
-    {
-        $next = $base->copy();
-
-        return match ($billingCycle) {
-            'weekly' => $next->addWeek(),
-            'biweekly' => $next->addWeeks(2),
-            'quarterly' => $next->addMonthsNoOverflow(3),
-            'yearly' => $next->addYearNoOverflow(),
-            default => $next->addMonthNoOverflow(),
-        };
-    }
-
-    protected function advanceToFutureCycle(Carbon $base, string $billingCycle): Carbon
-    {
-        $next = $base->copy();
-        $today = Carbon::today();
-
-        do {
-            $next = $this->advanceOneCycle($next, $billingCycle);
-        } while ($next->lessThanOrEqualTo($today));
-
-        return $next;
     }
 }

@@ -45,7 +45,7 @@ class SubscriptionService
                 'start_date' => $startDate ?? now(),
                 'billing_cycle' => $billingCycle,
                 'recurring_price' => $recurringPrice,
-                'next_billing_date' => $this->calculateNextBillingDate($startDate ?? now(), $billingCycle),
+                'next_billing_date' => Subscription::advanceCycleDate($startDate ?? now(), $billingCycle),
                 'created_by' => $userId,
                 'updated_by' => $userId,
             ]);
@@ -78,26 +78,5 @@ class SubscriptionService
 
             return $subscription;
         });
-    }
-
-    protected function calculateNextBillingDate(\DateTimeInterface $startDate, string $billingCycle): \DateTimeInterface
-    {
-        $nextDate = \Illuminate\Support\Carbon::instance($startDate)->copy();
-
-        switch ($billingCycle) {
-            case 'monthly':
-            case 'prepaid':   // Prabayar: siklus tetap bulanan, ditagih di awal periode.
-            case 'postpaid':  // Pascabayar: siklus tetap bulanan, invoice terbit di akhir periode.
-                $nextDate->addMonthNoOverflow();
-                break;
-            case 'quarterly':
-                $nextDate->addMonthsNoOverflow(3);
-                break;
-            case 'yearly':
-                $nextDate->addYearNoOverflow();
-                break;
-        }
-
-        return $nextDate;
     }
 }

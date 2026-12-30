@@ -47,16 +47,6 @@ class InvoiceList extends AdminComponent
         ];
     }
 
-    public function markAsPaid(int $invoiceId): void
-    {
-        // Logic to mark invoice as paid
-    }
-
-    public function sendReminder(int $invoiceId): void
-    {
-        // Logic to send reminder
-    }
-
     public function payWithMidtrans(int $invoiceId, PaymentOrchestrationService $orchestration)
     {
         $invoice = Invoice::with('customer')->findOrFail($invoiceId);

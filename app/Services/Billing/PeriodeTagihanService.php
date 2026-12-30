@@ -362,13 +362,7 @@ class PeriodeTagihanService
         // Sinkronkan anchor penagihan Subscription agar GenerateInvoiceJob tidak menerbitkan tagihan ulang
         $nextBilling = $sub->next_billing_date ? $sub->next_billing_date->copy() : $issueDate->copy();
         if (!$sub->next_billing_date || $nextBilling->lessThanOrEqualTo($issueDate)) {
-            $nextBilling = match ($sub->billing_cycle) {
-                'weekly' => $issueDate->copy()->addWeek(),
-                'biweekly' => $issueDate->copy()->addWeeks(2),
-                'quarterly' => $issueDate->copy()->addMonthsNoOverflow(3),
-                'yearly' => $issueDate->copy()->addYearNoOverflow(),
-                default => $issueDate->copy()->addMonthNoOverflow(),
-            };
+            $nextBilling = Subscription::advanceCycleDate($issueDate, $sub->billing_cycle);
         }
 
         $subUpdates = ['next_billing_date' => $nextBilling];

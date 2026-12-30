@@ -112,7 +112,7 @@ final class WaTemplateEngine
                 . "Tagihan Anda (No. Invoice: *{$invNo}*) sudah memasuki *HARI KE-1 SETELAH JATUH TEMPO*.\n\n"
                 . "💵 Tagihan  : *{$total}*\n"
                 . "📅 Jatuh Tempo: {$due} (1 hari lalu)\n\n"
-                . "⚠️ *AKSI DIBUTUHKAN:* Jika tidak segera dibayar hari ini, akses Internet Anda akan otomatis dibatasi (isolir) pada pukul 18:00 WIB.\n\n"
+                . "⚠️ *AKSI DIBUTUHKAN:* Layanan Anda otomatis dibatasi (isolir) mulai pukul 00:00 WIB sejak jatuh tempo terlewat. Segera lunasi agar akses kembali *normal otomatis* (maks. 3 menit).\n\n"
                 . $payLink
                 . "Ketik *\"bayar\"* untuk info pembayaran.\n\n"
                 . "Mohon maaf atas ketidaknyamanannya.\nTerima kasih.\n— " . $this->brand();

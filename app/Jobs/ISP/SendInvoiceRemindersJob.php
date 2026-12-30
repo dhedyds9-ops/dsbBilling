@@ -16,9 +16,12 @@ use Illuminate\Support\Facades\Log;
 /**
  * SSOT: Scheduler Job — scan invoice untuk reminder tagihan H-3 / H-1 / H+1.
  *
- * Dijalankan daily oleh Laravel Scheduler (app/Console/Kernel.php).
- * Contoh:
+ * Dijalankan daily oleh Laravel Scheduler (routes/console.php).
  *   $schedule->job(new SendInvoiceRemindersJob())->dailyAt('08:00');
+ *
+ * Definisi invoice yang diingatkan mengikuti SSOT Invoice::OUTSTANDING_STATUSES
+ * dan menghormati masa tenggang / Janji Bayar (Invoice::hasActiveGracePeriod),
+ * selaras dengan engine isolir (BillingAutomationService).
  */
 final class SendInvoiceRemindersJob implements ShouldQueue
 {
@@ -33,43 +36,38 @@ final class SendInvoiceRemindersJob implements ShouldQueue
     {
         $today = now()->startOfDay();
 
-        // H+1 (sudah lewat jatuh tempo 1 hari, tapi belum disuspend)
-        $overdueH1 = Invoice::query()
-            ->whereRaw('(total_amount - paid_amount) > 0')
-            ->whereDate('due_date', $today->copy()->subDay()->toDateString())
-            ->whereIn('status', ['unpaid', 'partial', 'sent'])
-            ->limit(2000)
-            ->get();
-        foreach ($overdueH1 as $inv) {
-            try { $wa->notifyInvoiceReminder($inv, 'h+1'); } catch (\Throwable $e) { Log::warning('[WA-R-H+1] err '.$inv->id.': '.$e->getMessage()); }
+        // stage => tanggal jatuh tempo target (H+1 = sudah lewat 1 hari,
+        // H-1 = besok, H-3 = 3 hari lagi).
+        $stages = [
+            'h+1' => $today->copy()->subDay()->toDateString(),
+            'h-1' => $today->copy()->addDay()->toDateString(),
+            'h-3' => $today->copy()->addDays(3)->toDateString(),
+        ];
+
+        $counts = [];
+
+        foreach ($stages as $stage => $targetDueDate) {
+            $invoices = Invoice::query()
+                ->whereRaw('(total_amount - paid_amount) > 0')
+                ->whereDate('due_date', $targetDueDate)
+                ->whereIn('status', Invoice::OUTSTANDING_STATUSES)
+                ->limit(2000)
+                ->get()
+                // Hormati masa tenggang / Janji Bayar: jangan ingatkan (apalagi mengancam isolir)
+                // invoice yang masih dalam grace period.
+                ->reject(fn (Invoice $invoice) => $invoice->hasActiveGracePeriod());
+
+            foreach ($invoices as $invoice) {
+                try {
+                    $wa->notifyInvoiceReminder($invoice, $stage);
+                } catch (\Throwable $e) {
+                    Log::warning("[WA-R-{$stage}] err invoice#{$invoice->id}: " . $e->getMessage());
+                }
+            }
+
+            $counts[$stage] = $invoices->count();
         }
 
-        // H-1 (besok jatuh tempo)
-        $remH1 = Invoice::query()
-            ->whereRaw('(total_amount - paid_amount) > 0')
-            ->whereDate('due_date', $today->copy()->addDay()->toDateString())
-            ->whereIn('status', ['unpaid', 'partial', 'sent'])
-            ->limit(2000)
-            ->get();
-        foreach ($remH1 as $inv) {
-            try { $wa->notifyInvoiceReminder($inv, 'h-1'); } catch (\Throwable $e) { Log::warning('[WA-R-H-1] err '.$inv->id.': '.$e->getMessage()); }
-        }
-
-        // H-3 (3 hari lagi jatuh tempo)
-        $remH3 = Invoice::query()
-            ->whereRaw('(total_amount - paid_amount) > 0')
-            ->whereDate('due_date', $today->copy()->addDays(3)->toDateString())
-            ->whereIn('status', ['unpaid', 'partial', 'sent'])
-            ->limit(2000)
-            ->get();
-        foreach ($remH3 as $inv) {
-            try { $wa->notifyInvoiceReminder($inv, 'h-3'); } catch (\Throwable $e) { Log::warning('[WA-R-H-3] err '.$inv->id.': '.$e->getMessage()); }
-        }
-
-        Log::info('[WA-REMINDER] Scan reminder selesai.', [
-            'h3_count' => $remH3->count(),
-            'h1_count' => $remH1->count(),
-            'h_overdue_1' => $overdueH1->count(),
-        ]);
+        Log::info('[WA-REMINDER] Scan reminder selesai.', $counts);
     }
 }

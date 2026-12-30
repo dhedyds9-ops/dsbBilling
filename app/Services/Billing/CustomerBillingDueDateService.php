@@ -86,26 +86,12 @@ class CustomerBillingDueDateService
             $base = $lastPaidInvoice->due_date ?? $lastPaidInvoice->issue_date;
             if ($base) {
                 $cycle = $subscription?->billing_cycle ?: 'monthly';
-                $next = Carbon::parse($base)->copy();
-                do {
-                    switch ($cycle) {
-                        case 'weekly':
-                            $next->addWeek();
-                            break;
-                        case 'biweekly':
-                            $next->addWeeks(2);
-                            break;
-                        case 'quarterly':
-                            $next->addMonthsNoOverflow(3);
-                            break;
-                        case 'yearly':
-                            $next->addYearNoOverflow();
-                            break;
-                        default:
-                            $next->addMonthNoOverflow();
-                            break;
-                    }
-                } while ($next->lessThan(Carbon::today()));
+
+                // SSOT: majukan siklus (advance-first) sampai mencapai tanggal hari ini / masa depan.
+                $next = Subscription::advanceCycleDate(Carbon::parse($base), $cycle);
+                while ($next->lessThan(Carbon::today())) {
+                    $next = Subscription::advanceCycleDate($next, $cycle);
+                }
 
                 return $next->format('Y-m-d');
             }

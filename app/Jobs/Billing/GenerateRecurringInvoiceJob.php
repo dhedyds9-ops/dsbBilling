@@ -104,7 +104,7 @@ class GenerateRecurringInvoiceJob implements ShouldQueue, ShouldBeUnique
 
             $subscription->update([
                 'last_billing_date' => $now,
-                'next_billing_date' => $this->calculateNextBillingDate($subscription),
+                'next_billing_date' => Subscription::nextCycleAfter($subscription->next_billing_date ?? now(), $subscription->billing_cycle),
             ]);
 
             // SSOT: sinkronkan due_date di CustomerService agar getDueDate() tidak stale
@@ -116,30 +116,5 @@ class GenerateRecurringInvoiceJob implements ShouldQueue, ShouldBeUnique
                 $customerService->forceFill(['attributes' => $attrs])->saveQuietly();
             }
         });
-    }
-
-    protected function calculateNextBillingDate(?Subscription $sub = null): \DateTimeInterface
-    {
-        $sub = $sub ?? $this->subscription;
-        $nextDate = ($sub->next_billing_date ?? now())->copy();
-
-        do {
-            switch ($sub->billing_cycle) {
-                case 'quarterly':
-                    $nextDate->addMonthsNoOverflow(3);
-                    break;
-                case 'yearly':
-                    $nextDate->addYearNoOverflow();
-                    break;
-                case 'monthly':
-                case 'prepaid':
-                case 'postpaid':
-                default:
-                    $nextDate->addMonthNoOverflow();
-                    break;
-            }
-        } while ($nextDate->lessThanOrEqualTo(now()));
-
-        return $nextDate;
     }
 }

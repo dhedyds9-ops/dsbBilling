@@ -60,7 +60,7 @@ class GenerateInvoiceJob implements ShouldQueue, ShouldBeUnique
             );
 
             if ($alreadyBilledThisMonth || $existingInvoice) {
-                $nextDate = $this->calculateNextFutureBillingDate($subscription);
+                $nextDate = Subscription::nextCycleAfter($subscription->next_billing_date ?? now(), $subscription->billing_cycle);
                 $subscription->update([
                     'last_billing_date' => $subscription->last_billing_date ?? $existingInvoice?->issue_date ?? $now,
                     'next_billing_date' => $nextDate,
@@ -124,7 +124,7 @@ class GenerateInvoiceJob implements ShouldQueue, ShouldBeUnique
 
             $subscription->update([
                 'last_billing_date' => $now,
-                'next_billing_date' => $this->calculateNextFutureBillingDate($subscription),
+                'next_billing_date' => Subscription::nextCycleAfter($subscription->next_billing_date ?? now(), $subscription->billing_cycle),
             ]);
 
             // SSOT: sinkronkan due_date di CustomerService agar getDueDate() tidak stale
@@ -142,36 +142,5 @@ class GenerateInvoiceJob implements ShouldQueue, ShouldBeUnique
                 $invoice->contract_id ?? 0
             ));
         });
-    }
-
-    private function calculateNextFutureBillingDate(?Subscription $sub = null): \Illuminate\Support\Carbon
-    {
-        $sub = $sub ?? $this->subscription;
-        $next = ($sub->next_billing_date ?? now())->copy();
-
-        do {
-            switch ($sub->billing_cycle) {
-                case 'weekly':
-                    $next->addWeek();
-                    break;
-                case 'biweekly':
-                    $next->addWeeks(2);
-                    break;
-                case 'quarterly':
-                    $next->addMonthsNoOverflow(3);
-                    break;
-                case 'yearly':
-                    $next->addYearNoOverflow();
-                    break;
-                case 'monthly':
-                case 'prepaid':
-                case 'postpaid':
-                default:
-                    $next->addMonthNoOverflow();
-                    break;
-            }
-        } while ($next->lessThanOrEqualTo(now()));
-
-        return $next;
     }
 }

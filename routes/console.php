@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\ISP\SendInvoiceRemindersJob;
 use App\Jobs\Monitoring\RunCollectorJob;
 use App\Services\ISP\FiberLinkStatusService;
 use App\Services\ISP\OdpOccupancyService;
@@ -28,6 +29,12 @@ Schedule::command('billing:auto-suspend')
     ->dailyAt('00:01')
     ->timezone('Asia/Jakarta')
     ->name('Engine Isolir Otomatis - Janji Bayar Check');
+
+Schedule::job(new SendInvoiceRemindersJob())
+    ->dailyAt('08:00')
+    ->timezone('Asia/Jakarta')
+    ->withoutOverlapping(60)
+    ->name('Invoice Due Reminder H-3 / H-1 / H+1');
 
 Schedule::command('radius:reap-dead-sessions --timeout=600')
     ->everyFiveMinutes()

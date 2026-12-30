@@ -289,7 +289,7 @@ final class WhatsAppNotificationService
         $invoices = Invoice::query()
             ->where('customer_id', $customerId)
             ->whereRaw('(total_amount - paid_amount) > ?', [0])
-            ->whereIn('status', ['unpaid', 'partial', 'sent'])
+            ->whereIn('status', Invoice::OUTSTANDING_STATUSES)
             ->orderBy('due_date', 'asc')
             ->limit(5)
             ->get(['id', 'invoice_number', 'period_month', 'period_year', 'total_amount', 'paid_amount', 'due_date'])
@@ -361,6 +361,7 @@ final class WhatsAppNotificationService
         $customerId = (int)($customer->id ?? 0);
         $total = Invoice::query()
             ->where('customer_id', $customerId)
+            ->whereIn('status', Invoice::OUTSTANDING_STATUSES)
             ->whereRaw('(total_amount - paid_amount) > 0')
             ->sum(DB::raw('total_amount - paid_amount'));
         $link = $this->customerPortalLinkOf($customer);
