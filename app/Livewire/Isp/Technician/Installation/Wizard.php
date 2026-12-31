@@ -34,7 +34,6 @@ class Wizard extends Component
     public $longitude = null;
 
     public $customer_id;
-    public string $customer_search = '';
     public $service_profile_id;
     public $service_type = 'pppoe'; // Default to PPPoE
     public string $package_filter_type = 'all'; // all, pppoe, hotspot
@@ -1985,59 +1984,11 @@ class Wizard extends Component
             }
         }
 
-        $customersQuery = Customer::withoutGlobalScopes()
-            ->whereRaw('LOWER(name) NOT LIKE ?', ['guest%'])
-            ->whereRaw('LOWER(code) NOT LIKE ?', ['gst-%'])
-            ->whereRaw('LOWER(name) NOT LIKE ?', ['tamu%'])
-            ->whereRaw('LOWER(name) NOT LIKE ?', ['voucher%']);
-        $customerSearchTerm = trim((string) $this->customer_search);
-        if ($customerSearchTerm !== '') {
-            $like = '%' . $customerSearchTerm . '%';
-            $customersQuery->where(function ($q) use ($like) {
-                $q->where('name', 'like', $like)
-                    ->orWhere('phone', 'like', $like)
-                    ->orWhere('code', 'like', $like)
-                    ->orWhere('address', 'like', $like);
-            });
-        }
-
-        $customersOptions = $customersQuery
-            ->latest('id')
-            ->take(150)
-            ->get(['id', 'name', 'phone', 'code', 'address'])
-            ->map(function ($c) {
-                $name = !empty(trim($c->name)) ? $c->name : 'Pelanggan #' . $c->id;
-                $details = array_filter([$c->phone, $c->code, $c->address ? \Illuminate\Support\Str::limit($c->address, 30) : null]);
-                return [
-                    'value' => (string) $c->id,
-                    'label' => $name,
-                    'sublabel' => implode(' • ', $details),
-                ];
-            })
-            ->toArray();
-
-        if ($this->customer_id) {
-            $exists = collect($customersOptions)->firstWhere('value', (string) $this->customer_id);
-            if (!$exists) {
-                $c = Customer::withoutGlobalScopes()->find($this->customer_id);
-                if ($c) {
-                    $name = !empty(trim($c->name)) ? $c->name : 'Pelanggan #' . $c->id;
-                    $details = array_filter([$c->phone, $c->code, $c->address ? \Illuminate\Support\Str::limit($c->address, 30) : null]);
-                    array_unshift($customersOptions, [
-                        'value' => (string) $c->id,
-                        'label' => $name,
-                        'sublabel' => implode(' • ', $details),
-                    ]);
-                }
-            }
-        }
-
         $olts = Olt::withoutGlobalScope('branch_isolation')->where('status', '!=', 'inactive')->orderBy('name')->get();
         $vendors = \App\Models\ISP\Vendor::withoutGlobalScopes()->get();
         $allOdps = Odp::withoutGlobalScopes()->orderBy('name')->get();
 
         return view('livewire.isp.technician.installation.wizard', [
-            'customersOptions' => $customersOptions,
             'servicesOptions' => $servicesOptions,
             'serviceRecords' => $filteredRecords,
             'allServiceRecords' => $serviceRecords,

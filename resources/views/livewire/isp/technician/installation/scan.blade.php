@@ -10,52 +10,30 @@
 
     <div class="flex flex-col gap-3.5">
         <!-- Area Scan Kamera -->
-        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-4">
-            
-            <div id="camera-container" class="hidden mb-4" wire:ignore>
-                <div class="rounded-xl overflow-hidden border-2 border-indigo-500 relative">
-                    <div id="qr-reader" class="w-full"></div>
-                    <button type="button" onclick="stopScanner()" class="absolute top-2 right-2 bg-red-600 text-white rounded-full p-2 shadow-lg hover:bg-red-700 z-50 flex items-center justify-center">
-                        <span class="material-symbols-outlined notranslate text-sm" translate="no">close</span>
-                    </button>
-                </div>
-            </div>
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-4 space-y-4">
 
-            <div id="scanner-placeholder" class="text-center mb-5" wire:ignore>
-                <div class="w-24 h-24 mx-auto bg-slate-100 dark:bg-slate-900 rounded-2xl border-2 border-dashed border-indigo-300 dark:border-indigo-700 flex items-center justify-center mb-3">
-                    <span class="material-symbols-outlined notranslate text-4xl text-indigo-400" translate="no">barcode</span>
-                </div>
-                <button type="button" onclick="startScanner()" class="bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-xs font-bold py-2 px-4 rounded-full transition-colors flex items-center gap-1 mx-auto">
-                    <span class="material-symbols-outlined notranslate text-[16px]" translate="no">photo_camera</span>
-                    Buka Kamera Scanner
+            {{-- Pemindai Barcode / Serial Number (SSOT: ds-barcode-scanner) --}}
+            <x-ds-barcode-scanner
+                wire:model="serialNumber"
+                action="scanBarcode"
+                label="Serial Number / MAC Address"
+                placeholder="ZTEGC1234567 / HWTC..."
+                hint="Ketik manual bila kamera tidak dapat diakses."
+                :error="$errors->first('serialNumber')"
+            />
+
+            <div class="flex gap-2">
+                <button type="button" wire:click="scanBarcode" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-4 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1 text-sm active:scale-95">
+                    <span wire:loading.remove wire:target="scanBarcode" class="material-symbols-outlined notranslate text-[18px]" translate="no">search</span>
+                    <span wire:loading wire:target="scanBarcode" class="material-symbols-outlined notranslate animate-spin text-[18px]" translate="no">autorenew</span>
+                    Proses Scan
                 </button>
-            </div>
-
-            <form wire:submit="scanBarcode">
-                <div class="mb-4">
-                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Ketik Manual (Jika Kamera Gagal)</label>
-                    <div class="relative">
-                        <input id="sn-input" wire:model="serialNumber" type="text" class="bg-slate-50 border border-slate-300 text-slate-900 text-base font-mono font-bold rounded-xl focus:ring-indigo-500 focus:border-indigo-500 block w-full p-3 pl-10 dark:bg-slate-900 dark:border-slate-600 dark:placeholder-slate-400 dark:text-white uppercase tracking-wider" placeholder="ZTEGC1234567 / HWTC..." autofocus>
-                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                            <span class="material-symbols-outlined notranslate text-slate-400 text-sm" translate="no">keyboard</span>
-                        </div>
-                    </div>
-                    @error('serialNumber') <span class="text-red-500 text-xs mt-1">{{ $message }}</span> @enderror
-                </div>
-
-                <div class="flex gap-2">
-                    <button type="submit" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-4 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1 text-sm">
-                        <span wire:loading.remove wire:target="scanBarcode" class="material-symbols-outlined notranslate text-[18px]" translate="no">search</span>
-                        <span wire:loading wire:target="scanBarcode" class="material-symbols-outlined notranslate animate-spin text-[18px]" translate="no">autorenew</span>
-                        Proses Scan
+                @if($scanResult)
+                    <button type="button" wire:click="resetScan" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-white rounded-xl font-medium transition-colors">
+                        <span class="material-symbols-outlined notranslate text-[18px]" translate="no">refresh</span>
                     </button>
-                    @if($scanResult)
-                        <button type="button" wire:click="resetScan" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-white rounded-xl font-medium transition-colors">
-                            <span class="material-symbols-outlined notranslate text-[18px]" translate="no">refresh</span>
-                        </button>
-                    @endif
-                </div>
-            </form>
+                @endif
+            </div>
         </div>
 
         <!-- Hasil Scan -->
@@ -184,58 +162,5 @@
             @endif
         </div>
     </div>
-    
-    <!-- Script untuk HTML5 Barcode/QR Scanner -->
-    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
-    <script>
-        let html5QrcodeScanner = null;
-
-        function startScanner() {
-            document.getElementById('scanner-placeholder').classList.add('hidden');
-            document.getElementById('camera-container').classList.remove('hidden');
-
-            if(!html5QrcodeScanner) {
-                html5QrcodeScanner = new Html5Qrcode("qr-reader");
-            }
-
-            html5QrcodeScanner.start(
-                { facingMode: "environment" }, 
-                {
-                    fps: 10,
-                    qrbox: { width: 250, height: 100 }
-                },
-                (decodedText) => {
-                    stopScanner();
-                    let input = document.getElementById('sn-input');
-                    if (input) {
-                        input.value = decodedText.trim();
-                        input.dispatchEvent(new Event('input'));
-                    }
-                    @this.set('serialNumber', decodedText.trim());
-                    @this.scanBarcode();
-                },
-                (errorMessage) => {
-                    // Ignore parse error on scanning frames
-                }
-            ).catch(err => {
-                alert("Gagal mengakses kamera. Pastikan izin kamera telah diberikan.");
-                stopScanner();
-            });
-        }
-
-        function stopScanner() {
-            if (html5QrcodeScanner) {
-                html5QrcodeScanner.stop().then(() => {
-                    document.getElementById('camera-container').classList.add('hidden');
-                    document.getElementById('scanner-placeholder').classList.remove('hidden');
-                }).catch(err => {
-                    document.getElementById('camera-container').classList.add('hidden');
-                    document.getElementById('scanner-placeholder').classList.remove('hidden');
-                });
-            } else {
-                document.getElementById('camera-container').classList.add('hidden');
-                document.getElementById('scanner-placeholder').classList.remove('hidden');
-            }
-        }
-    </script>
 </div>
+

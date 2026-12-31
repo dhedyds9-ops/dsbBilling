@@ -253,15 +253,13 @@
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase">Owner / Reseller (Opsional)</label>
-                            <div class="relative">
-                                <select wire:model.live="new_customer_reseller_id" class="w-full pl-10 pr-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none transition-colors">
-                                    <option value="">-- Kantor Pusat (HQ / Direct) --</option>
-                                    @foreach($resellersOptions as $r)
-                                        <option value="{{ $r['value'] }}">{{ $r['label'] }} ({{ $r['sublabel'] }})</option>
-                                    @endforeach
-                                </select>
-                                <span class="material-symbols-outlined absolute left-3 top-3 text-slate-400 text-lg pointer-events-none notranslate" translate="no">storefront</span>
-                            </div>
+                            <x-ds-searchable-select
+                                wire:model.live="new_customer_reseller_id"
+                                strategy="local"
+                                :options="$resellersOptions"
+                                placeholder="-- Kantor Pusat (HQ / Direct) --"
+                                search-placeholder="Cari reseller / mitra..."
+                            />
                             <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
                                 Pilih Mitra / Reseller jika pemasangan ini untuk pelanggan mitra, atau kosongkan jika milik Kantor Pusat (HQ).
                             </p>
@@ -303,33 +301,17 @@
                             </div>
                         @else
                             <div class="space-y-3">
-                                {{-- Input Pencarian Livewire Pelanggan --}}
-                                <div class="relative">
-                                    <input type="text"
-                                           wire:model.live.debounce.300ms="customer_search"
-                                           placeholder="Ketik nama, no HP/WA, kode pelanggan, atau alamat..."
-                                           class="w-full pl-10 pr-10 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none transition-colors placeholder:text-slate-400"
-                                           autocomplete="off">
-                                    <span class="material-symbols-outlined absolute left-3 top-3 text-slate-400 text-lg pointer-events-none notranslate" translate="no">search</span>
-                                    @if(!empty($customer_search))
-                                        <button type="button" wire:click="$set('customer_search', '')" class="absolute right-3 top-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
-                                            <span class="material-symbols-outlined text-lg notranslate" translate="no">close</span>
-                                        </button>
-                                    @endif
-                                </div>
-
-                                {{-- Dropdown Pilih Pelanggan --}}
-                                <div class="relative">
-                                    <select wire:model.live="customer_id"
-                                            class="w-full pl-10 pr-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none transition-colors">
-                                        <option value="">-- Pilih Pelanggan Terdaftar ({{ count($customersOptions) }} Ditemukan) --</option>
-                                        @foreach($customersOptions as $c)
-                                            <option value="{{ $c['value'] }}">{{ $c['label'] }} • {{ $c['sublabel'] }}</option>
-                                        @endforeach
-                                    </select>
-                                    <span class="material-symbols-outlined absolute left-3 top-3 text-slate-400 text-lg pointer-events-none notranslate" translate="no">person</span>
-                                </div>
-                                @error('customer_id') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                                {{-- Dropdown Pilih Pelanggan (SSOT: ds-searchable-select, pencarian sisi server) --}}
+                                <x-ds-searchable-select
+                                    wire:model.live="customer_id"
+                                    strategy="remote"
+                                    search-action="searchCustomers"
+                                    placeholder="-- Pilih Pelanggan Terdaftar --"
+                                    search-placeholder="Cari nama, no HP, kode, atau alamat..."
+                                    :selected-label="$this->selectedCustomerLabel"
+                                    :selected-sublabel="$this->selectedCustomerSublabel"
+                                    :error="$errors->first('customer_id')"
+                                />
                             </div>
 
                             {{-- Detail Pelanggan Terpilih --}}
@@ -374,15 +356,13 @@
                                 @if(empty($this->selectedCustomer->reseller_id))
                                     <div class="mt-2.5">
                                         <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1 uppercase">Tautkan ke Owner / Reseller (Opsional)</label>
-                                        <div class="relative">
-                                            <select wire:model.live="new_customer_reseller_id" class="w-full pl-10 pr-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none transition-colors">
-                                                <option value="">-- Kantor Pusat (HQ / Direct) --</option>
-                                                @foreach($resellersOptions as $r)
-                                                    <option value="{{ $r['value'] }}">{{ $r['label'] }} ({{ $r['sublabel'] }})</option>
-                                                @endforeach
-                                            </select>
-                                            <span class="material-symbols-outlined absolute left-3 top-3 text-slate-400 text-lg pointer-events-none notranslate" translate="no">storefront</span>
-                                        </div>
+                                        <x-ds-searchable-select
+                                            wire:model.live="new_customer_reseller_id"
+                                            strategy="local"
+                                            :options="$resellersOptions"
+                                            placeholder="-- Kantor Pusat (HQ / Direct) --"
+                                            search-placeholder="Cari reseller / mitra..."
+                                        />
                                     </div>
                                 @endif
                             @endif
@@ -527,28 +507,20 @@
                     </div>
                 @endif
 
-                {{-- Fallback Dropdown Select Standar (Untuk kemudahan akses) --}}
+                {{-- Pilihan cepat: daftar lengkap paket layanan --}}
                 <div class="pt-2">
                     <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                        Atau pilih langsung lewat dropdown:
+                        Atau pilih cepat dari daftar lengkap paket:
                     </label>
-                    <select wire:model.live="service_profile_id"
-                            class="w-full px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 font-medium text-slate-900 dark:text-slate-100 shadow-xs">
-                        <option value="">-- Pilih Paket Layanan --</option>
-                        @foreach($allServiceRecords ?? $serviceRecords as $opt)
-                            @php
-                                $optPrice = $opt->base_price ?? $opt->price ?? 0;
-                                $optType = strtoupper($opt->service_type ?: 'PPPOE');
-                                $optSpeed = $opt->download_speed ? " • {$opt->download_speed} Mbps" : '';
-                            @endphp
-                            <option value="{{ $opt->id }}">
-                                {{ $opt->name }} [{{ $optType }}] - Rp{{ number_format($optPrice, 0, ',', '.') }}{{ $optSpeed }}
-                            </option>
-                        @endforeach
-                    </select>
-                    @error('service_profile_id')
-                        <p class="text-xs text-red-500 mt-1 font-bold">{{ $message }}</p>
-                    @enderror
+                    <x-ds-searchable-select
+                        wire:model.live="service_profile_id"
+                        strategy="local"
+                        :options="$servicesOptions"
+                        :max-results="200"
+                        placeholder="-- Pilih Paket Layanan --"
+                        search-placeholder="Cari paket layanan..."
+                        :error="$errors->first('service_profile_id')"
+                    />
                 </div>
 
                 {{-- Detail Paket Terpilih --}}
@@ -672,20 +644,27 @@
                     </div>
 
                     <div>
-                        <select wire:model.live="odp_id" class="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none">
-                            <option value="">-- Lewati / Tanpa ODP (Langsung ke OLT) --</option>
-                            @foreach($allOdps as $odpItem)
-                                @php
-                                    $avail = $odpItem->availablePortCount ?? $odpItem->available_ports ?? 0;
-                                    $total = $odpItem->port_count ?? 8;
-                                    $isFull = $avail <= 0;
-                                @endphp
-                                <option value="{{ $odpItem->id }}" {{ $isFull ? 'disabled' : '' }}>
-                                    {{ $odpItem->name }} {{ $odpItem->code ? "({$odpItem->code})" : '' }} • Sisa: {{ $avail }}/{{ $total }} port {{ $isFull ? '[PENUH]' : '' }}
-                                </option>
-                            @endforeach
-                        </select>
-                        @error('odp_id') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                        @php
+                            $odpOptions = $allOdps->map(function ($odpItem) {
+                                $avail = $odpItem->availablePortCount ?? $odpItem->available_ports ?? 0;
+                                $total = $odpItem->port_count ?? 8;
+                                $isFull = $avail <= 0;
+                                return [
+                                    'value' => (string) $odpItem->id,
+                                    'label' => $odpItem->name . ($odpItem->code ? " ({$odpItem->code})" : '') . ($isFull ? ' [PENUH]' : ''),
+                                    'sublabel' => "Sisa: {$avail}/{$total} port" . ($odpItem->address ? ' • ' . \Illuminate\Support\Str::limit($odpItem->address, 40) : ''),
+                                ];
+                            })->values()->all();
+                        @endphp
+                        <x-ds-searchable-select
+                            wire:model.live="odp_id"
+                            strategy="local"
+                            :options="$odpOptions"
+                            :max-results="200"
+                            placeholder="-- Lewati / Tanpa ODP (Langsung ke OLT) --"
+                            search-placeholder="Cari nama, kode, atau alamat ODP..."
+                            :error="$errors->first('odp_id')"
+                        />
                     </div>
 
                     @if(!$this->odp_id)
@@ -742,16 +721,15 @@
             <div class="space-y-4">
                 <div>
                     <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase">OLT Server</label>
-                    <div class="relative">
-                        <select wire:model.live="olt_id" class="w-full pl-10 pr-4 py-3 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium focus:ring-2 focus:ring-indigo-500 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 outline-none transition-colors">
-                            <option value="">-- Pilih OLT --</option>
-                            @foreach($olts as $olt)
-                                <option value="{{ $olt->id }}">{{ $olt->name }} ({{ $olt->ip_address }})</option>
-                            @endforeach
-                        </select>
-                        <span class="material-symbols-outlined absolute left-3 top-3 text-slate-400 text-lg pointer-events-none notranslate" translate="no">dns</span>
-                    </div>
-                    @error('olt_id') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                    <x-ds-searchable-select
+                        wire:model.live="olt_id"
+                        strategy="local"
+                        :options="$olts->map(fn ($olt) => ['value' => (string) $olt->id, 'label' => $olt->name, 'sublabel' => $olt->ip_address])->values()->all()"
+                        :max-results="100"
+                        placeholder="-- Pilih OLT --"
+                        search-placeholder="Cari nama atau IP OLT..."
+                        :error="$errors->first('olt_id')"
+                    />
                 </div>
 
                 <div>
@@ -856,72 +834,23 @@
                 </div>
             @endif
 
-            <div class="space-y-4" x-data="{
-                scannerOpen: false,
-                html5QrcodeScanner: null,
-                startScanner() {
-                    this.scannerOpen = true;
-                    // Load script if not loaded
-                    if (typeof Html5QrcodeScanner === 'undefined') {
-                        let script = document.createElement('script');
-                        script.src = 'https://unpkg.com/html5-qrcode';
-                        script.onload = () => this.initScanner();
-                        document.head.appendChild(script);
-                    } else {
-                        this.initScanner();
-                    }
-                },
-                initScanner() {
-                    this.$nextTick(() => {
-                        this.html5QrcodeScanner = new Html5QrcodeScanner(
-                            'reader', { fps: 10, qrbox: {width: 250, height: 100}, formatsToSupport: [ Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.CODE_39, Html5QrcodeSupportedFormats.QR_CODE ] }, false);
-                        this.html5QrcodeScanner.render(this.onScanSuccess.bind(this), this.onScanFailure.bind(this));
-                    });
-                },
-                onScanSuccess(decodedText, decodedResult) {
-                    @this.set('onu_sn', decodedText);
-                    this.closeScanner();
-                },
-                onScanFailure(error) {
-                    // ignore
-                },
-                closeScanner() {
-                    if (this.html5QrcodeScanner) {
-                        this.html5QrcodeScanner.clear();
-                    }
-                    this.scannerOpen = false;
-                }
-            }">
-                
-                <!-- Scanner UI (Hidden by default) -->
-                <div x-show="scannerOpen" style="display: none;" class="bg-black rounded-2xl overflow-hidden relative">
-                    <button type="button" @click="closeScanner" class="absolute top-2 right-2 z-50 bg-red-500 text-white p-2 rounded-full flex shadow-lg">
-                        <span class="material-symbols-outlined" style="font-size:20px">close</span>
-                    </button>
-                    <div id="reader" class="w-full bg-black min-h-[250px]"></div>
-                </div>
-
-                <!-- Input Area -->
-                <div class="relative flex gap-2" x-show="!scannerOpen">
-                    <div class="relative flex-1">
-                        <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" style="font-size:22px">barcode</span>
-                        <input type="text" wire:model.live.debounce.300ms="onu_sn" class="w-full pl-12 pr-4 py-4 font-mono text-xl font-black tracking-widest border-2 border-slate-200 dark:border-slate-700 rounded-2xl focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 uppercase" placeholder="ZTEG1234..." autofocus>
-                    </div>
-                    <button type="button" @click="startScanner" class="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl px-4 flex flex-col items-center justify-center transition-colors shadow-md">
-                        <span class="material-symbols-outlined" style="font-size:24px">photo_camera</span>
-                        <span class="text-[10px] font-bold mt-0.5">SCAN</span>
-                    </button>
-                </div>
-                @error('onu_sn') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+            <div class="space-y-4">
+                {{-- Pemindai Barcode / Serial Number (SSOT: ds-barcode-scanner) --}}
+                <x-ds-barcode-scanner
+                    wire:model.live.debounce.300ms="onu_sn"
+                    placeholder="ZTEG1234..."
+                    :error="$errors->first('onu_sn')"
+                />
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase">Vendor</label>
-                        <select wire:model="onu_vendor_id" class="w-full px-4 py-3 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100">
-                            <option value="">-- Vendor --</option>
-                            @foreach($vendors as $vendor)
-                                <option value="{{ $vendor->id }}">{{ $vendor->name }}</option>
-                            @endforeach
-                        </select>
+                        <x-ds-searchable-select
+                            wire:model="onu_vendor_id"
+                            strategy="local"
+                            :options="$vendors->map(fn ($v) => ['value' => (string) $v->id, 'label' => $v->name])->values()->all()"
+                            placeholder="-- Vendor --"
+                            search-placeholder="Cari vendor..."
+                        />
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase">Model</label>

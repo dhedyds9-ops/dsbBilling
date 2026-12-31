@@ -23,21 +23,31 @@
             
             <div>
                 <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Status Ketersediaan</label>
-                <select wire:model.live="availability" class="bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white text-sm rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block w-full p-2.5">
-                    <option value="">Semua Kapasitas</option>
-                    <option value="available">Port Tersedia</option>
-                    <option value="full">Penuh (Full)</option>
-                </select>
+                <x-ds-searchable-select
+                    wire:model.live="availability"
+                    strategy="local"
+                    :searchable="false"
+                    placeholder="Semua Kapasitas"
+                    :options="[
+                        ['value' => 'available', 'label' => 'Port Tersedia'],
+                        ['value' => 'full', 'label' => 'Penuh (Full)'],
+                    ]"
+                />
             </div>
             
             <div>
                 <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Status Perangkat</label>
-                <select wire:model.live="status" class="bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white text-sm rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block w-full p-2.5">
-                    <option value="">Semua Status</option>
-                    <option value="active">Active / Normal</option>
-                    <option value="maintenance">Maintenance</option>
-                    <option value="inactive">Inactive</option>
-                </select>
+                <x-ds-searchable-select
+                    wire:model.live="status"
+                    strategy="local"
+                    :searchable="false"
+                    placeholder="Semua Status"
+                    :options="[
+                        ['value' => 'active', 'label' => 'Active / Normal'],
+                        ['value' => 'maintenance', 'label' => 'Maintenance'],
+                        ['value' => 'inactive', 'label' => 'Inactive'],
+                    ]"
+                />
             </div>
         </div>
     </div>

@@ -205,15 +205,14 @@
                 <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Ambil dari Stok Saya (Potong Inventory)
                 </label>
-                <select wire:model="selectedMaterialId"
-                        class="w-full px-3 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-xs bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-medium">
-                    <option value="">-- Pilih dari Stok Teknisi (Opsional) --</option>
-                    @foreach($ontMaterials as $ontMat)
-                        <option value="{{ $ontMat->id }}">
-                            {{ $ontMat->name }} (Sisa: {{ $ontMat->stock }} {{ $ontMat->unit }})
-                        </option>
-                    @endforeach
-                </select>
+                <x-ds-searchable-select
+                    wire:model.live="selectedMaterialId"
+                    strategy="local"
+                    :options="$ontMaterials->map(fn ($ontMat) => ['value' => (string) $ontMat->id, 'label' => $ontMat->name, 'sublabel' => 'Sisa: ' . $ontMat->stock . ' ' . $ontMat->unit])->values()->all()"
+                    :max-results="200"
+                    placeholder="-- Pilih dari Stok Teknisi (Opsional) --"
+                    search-placeholder="Cari material ONT..."
+                />
                 <p class="text-[10px] text-slate-400 mt-1">Stok ONT teknisi akan otomatis terpotong 1 unit saat swap berhasil.</p>
             </div>
 
@@ -264,16 +263,18 @@
             <div class="space-y-2">
                 <div>
                     <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Alasan Penggantian ONT</label>
-                    <select wire:model="replacementReason"
-                            class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-                        <option value="Modem Tersambar Petir / Korsleting Listrik">Modem Tersambar Petir / Korsleting Listrik</option>
-                        <option value="Mati Total (Power IC Terbakar)">Mati Total (Power IC Terbakar)</option>
-                        <option value="Port LAN / WLAN Rusak / Tidak Konek">Port LAN / WLAN Rusak / Tidak Konek</option>
-                        <option value="Sinyal Wi-Fi Drop / Sangat Lemah">Sinyal Wi-Fi Drop / Sangat Lemah</option>
-                        <option value="Port Optik / BOSA Rusak (LOS Merah)">Port Optik / BOSA Rusak (LOS Merah)</option>
-                        <option value="Upgrade Perangkat ONT (Gigabit/Dual-Band)">Upgrade Perangkat ONT (Gigabit/Dual-Band)</option>
-                        <option value="Lainnya">Lainnya</option>
-                    </select>
+                    @php
+                        $replacementReasonOptions = [
+                            ['value' => 'Modem Tersambar Petir / Korsleting Listrik', 'label' => 'Modem Tersambar Petir / Korsleting Listrik'],
+                            ['value' => 'Mati Total (Power IC Terbakar)', 'label' => 'Mati Total (Power IC Terbakar)'],
+                            ['value' => 'Port LAN / WLAN Rusak / Tidak Konek', 'label' => 'Port LAN / WLAN Rusak / Tidak Konek'],
+                            ['value' => 'Sinyal Wi-Fi Drop / Sangat Lemah', 'label' => 'Sinyal Wi-Fi Drop / Sangat Lemah'],
+                            ['value' => 'Port Optik / BOSA Rusak (LOS Merah)', 'label' => 'Port Optik / BOSA Rusak (LOS Merah)'],
+                            ['value' => 'Upgrade Perangkat ONT (Gigabit/Dual-Band)', 'label' => 'Upgrade Perangkat ONT (Gigabit/Dual-Band)'],
+                            ['value' => 'Lainnya', 'label' => 'Lainnya'],
+                        ];
+                    @endphp
+                    <x-ds-searchable-select wire:model="replacementReason" strategy="local" :searchable="false" :clearable="false" :options="$replacementReasonOptions" />
                 </div>
 
                 <div>
@@ -415,8 +416,7 @@
         </div>
     </div>
 
-    {{-- Script HTML5 QR Code & Signature Pad --}}
-    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    {{-- Script HTML5 QR Code & Signature Pad (pustaka sudah dimuat dari layout technician-app) --}}
     <script>
         function swapOntManager() {
             return {

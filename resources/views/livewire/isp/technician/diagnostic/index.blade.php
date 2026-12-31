@@ -47,13 +47,14 @@
 
             <div class="flex items-center gap-2">
                 <div class="relative flex-1 min-w-0">
-                    <select wire:model.live="selectedOltId"
-                            class="w-full h-11 pl-3.5 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-sky-500 shadow-2xs">
-                        <option value="">-- Pilih OLT Wilayah --</option>
-                        @foreach($olts as $o)
-                            <option value="{{ $o->id }}">{{ $o->name }} ({{ $o->code ?: $o->ip_address }})</option>
-                        @endforeach
-                    </select>
+                    <x-ds-searchable-select
+                        wire:model.live="selectedOltId"
+                        strategy="local"
+                        :options="$olts->map(fn ($o) => ['value' => (string) $o->id, 'label' => $o->name, 'sublabel' => $o->code ?: $o->ip_address])->values()->all()"
+                        :max-results="100"
+                        placeholder="-- Pilih OLT Wilayah --"
+                        search-placeholder="Cari OLT..."
+                    />
                 </div>
                 <button wire:click="syncSelectedOlt" type="button" wire:loading.attr="disabled"
                         class="h-11 px-4 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-1.5 shrink-0 active:scale-95 disabled:opacity-60 cursor-pointer">
@@ -701,8 +702,7 @@
         </div>
     </div>
 
-    {{-- Script HTML5 QR Code Scanner --}}
-    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    {{-- Script HTML5 QR Code Scanner (pustaka html5-qrcode sudah dimuat dari layout technician-app) --}}
     <script>
         function diagnosticManager() {
             return {

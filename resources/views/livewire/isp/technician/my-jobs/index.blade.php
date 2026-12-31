@@ -558,13 +558,15 @@
             </h4>
             <div>
                 <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5 uppercase">ODP Terdekat</label>
-                <select wire:model="input_odp_id" class="w-full px-4 py-3 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100">
-                    <option value="">-- Pilih ODP --</option>
-                    @foreach($odps as $odp)
-                        <option value="{{ $odp->id }}">{{ $odp->name }}</option>
-                    @endforeach
-                </select>
-                @error('input_odp_id') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
+                <x-ds-searchable-select
+                    wire:model.live="input_odp_id"
+                    strategy="local"
+                    :options="$odps->map(fn ($odp) => ['value' => (string) $odp->id, 'label' => $odp->name, 'sublabel' => $odp->code])->values()->all()"
+                    :max-results="200"
+                    placeholder="-- Pilih ODP --"
+                    search-placeholder="Cari ODP..."
+                    :error="$errors->first('input_odp_id')"
+                />
             </div>
             <div>
                 <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5 uppercase">Port</label>
@@ -720,12 +722,14 @@
                 </label>
                 <div class="grid grid-cols-3 gap-2">
                     <div class="col-span-2">
-                        <select wire:model="ticket_material_id" class="w-full px-2.5 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100">
-                            <option value="">-- Tanpa Material --</option>
-                            @foreach($availableMaterials as $mat)
-                                <option value="{{ $mat->id }}">{{ $mat->name }} (Sisa: {{ $mat->stock }} {{ $mat->unit }})</option>
-                            @endforeach
-                        </select>
+                        <x-ds-searchable-select
+                            wire:model.live="ticket_material_id"
+                            strategy="local"
+                            :options="$availableMaterials->map(fn ($mat) => ['value' => (string) $mat->id, 'label' => $mat->name, 'sublabel' => 'Sisa: ' . $mat->stock . ' ' . $mat->unit])->values()->all()"
+                            :max-results="200"
+                            placeholder="-- Tanpa Material --"
+                            search-placeholder="Cari material..."
+                        />
                     </div>
                     <div>
                         <input type="number" wire:model="ticket_material_qty" min="0" placeholder="Qty"
@@ -947,11 +951,16 @@
 
             <div>
                 <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">Status Tiket</label>
-                <select wire:model="ticket_edit_status"
-                        class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-slate-800 dark:text-slate-100">
-                    <option value="resolved">Tetap Selesai (Perbarui Catatan)</option>
-                    <option value="in_progress">Buka Kembali ke Tugas Aktif</option>
-                </select>
+                <x-ds-searchable-select
+                    wire:model="ticket_edit_status"
+                    strategy="local"
+                    :searchable="false"
+                    :clearable="false"
+                    :options="[
+                        ['value' => 'resolved', 'label' => 'Tetap Selesai (Perbarui Catatan)'],
+                        ['value' => 'in_progress', 'label' => 'Buka Kembali ke Tugas Aktif'],
+                    ]"
+                />
             </div>
             <div>
                 <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">Catatan Perbaikan</label>
@@ -1018,13 +1027,18 @@
 
             <div>
                 <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">Status Pengerjaan</label>
-                <select wire:model="progress_status"
-                        class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-amber-500 bg-white dark:bg-slate-800 dark:text-slate-100">
-                    <option value="in_progress">Sedang Diproses (In Progress)</option>
-                    <option value="pending_material">Menunggu Material / Splicer (Pending Material)</option>
-                    <option value="pending_customer">Menunggu Konfirmasi Pelanggan (Pending Customer)</option>
-                    <option value="open">Masih Terbuka (Open)</option>
-                </select>
+                <x-ds-searchable-select
+                    wire:model="progress_status"
+                    strategy="local"
+                    :searchable="false"
+                    :clearable="false"
+                    :options="[
+                        ['value' => 'in_progress', 'label' => 'Sedang Diproses (In Progress)'],
+                        ['value' => 'pending_material', 'label' => 'Menunggu Material / Splicer (Pending Material)'],
+                        ['value' => 'pending_customer', 'label' => 'Menunggu Konfirmasi Pelanggan (Pending Customer)'],
+                        ['value' => 'open', 'label' => 'Masih Terbuka (Open)'],
+                    ]"
+                />
             </div>
 
             <div>
@@ -1154,11 +1168,16 @@
             @if($isEditingMaintResolution)
                 <div>
                     <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">Status Maintenance</label>
-                    <select wire:model="maint_edit_status"
-                            class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-sky-500 bg-white dark:bg-slate-800 dark:text-slate-100">
-                        <option value="completed">Tetap Selesai (Perbarui Laporan)</option>
-                        <option value="in_progress">Buka Kembali ke Tugas Aktif</option>
-                    </select>
+                    <x-ds-searchable-select
+                        wire:model="maint_edit_status"
+                        strategy="local"
+                        :searchable="false"
+                        :clearable="false"
+                        :options="[
+                            ['value' => 'completed', 'label' => 'Tetap Selesai (Perbarui Laporan)'],
+                            ['value' => 'in_progress', 'label' => 'Buka Kembali ke Tugas Aktif'],
+                        ]"
+                    />
                 </div>
             @endif
             <div>

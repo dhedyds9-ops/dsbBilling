@@ -69,25 +69,35 @@
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
             {{-- Radius Filter --}}
             <div class="sm:col-span-4">
-                <select wire:model.live="radius"
-                        class="w-full py-2 px-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-500">
-                    <option value="1">Radius 1 KM</option>
-                    <option value="2">Radius 2 KM</option>
-                    <option value="5">Radius 5 KM (Standar)</option>
-                    <option value="10">Radius 10 KM</option>
-                    <option value="25">Radius 25 KM</option>
-                    <option value="0">Semua Radius (Tanpa Batas)</option>
-                </select>
+                <x-ds-searchable-select
+                    wire:model.live="radius"
+                    strategy="local"
+                    :searchable="false"
+                    :clearable="false"
+                    :options="[
+                        ['value' => '1', 'label' => 'Radius 1 KM'],
+                        ['value' => '2', 'label' => 'Radius 2 KM'],
+                        ['value' => '5', 'label' => 'Radius 5 KM (Standar)'],
+                        ['value' => '10', 'label' => 'Radius 10 KM'],
+                        ['value' => '25', 'label' => 'Radius 25 KM'],
+                        ['value' => '0', 'label' => 'Semua Radius (Tanpa Batas)'],
+                    ]"
+                />
             </div>
 
             {{-- Status Port Filter --}}
             <div class="sm:col-span-4">
-                <select wire:model.live="statusFilter"
-                        class="w-full py-2 px-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-500">
-                    <option value="all">Semua Status Port</option>
-                    <option value="available">Port Tersedia (Ready)</option>
-                    <option value="full">Port Penuh (Full)</option>
-                </select>
+                <x-ds-searchable-select
+                    wire:model.live="statusFilter"
+                    strategy="local"
+                    :searchable="false"
+                    :clearable="false"
+                    :options="[
+                        ['value' => 'all', 'label' => 'Semua Status Port'],
+                        ['value' => 'available', 'label' => 'Port Tersedia (Ready)'],
+                        ['value' => 'full', 'label' => 'Port Penuh (Full)'],
+                    ]"
+                />
             </div>
 
             {{-- GPS Button --}}
@@ -284,23 +294,25 @@
                 </div>
 
                 {{-- T3: Penautan induk opsional (OLT untuk ODC, ODC untuk ODP/Closure) --}}
+                @php
+                    $newNodeParentOptions = [];
+                    $newNodeParentList = $newNodeType === 'odc' ? ($allNodes['olts'] ?? []) : ($allNodes['odcs'] ?? []);
+                    foreach ($newNodeParentList as $parentNode) {
+                        $newNodeParentOptions[] = ['value' => (string) $parentNode['id'], 'label' => $parentNode['name'] . ' (' . $parentNode['code'] . ')'];
+                    }
+                @endphp
                 <div>
                     <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                         {{ $newNodeType === 'odc' ? 'Induk OLT (Opsional)' : 'Induk ODC (Opsional)' }}
                     </label>
-                    <select wire:model="newNodeParentId" class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl">
-                        <option value="">— Tidak ditautkan (titik survei) —</option>
-                        @if($newNodeType === 'odc')
-                            @foreach($allNodes['olts'] as $olt)
-                                <option value="{{ $olt['id'] }}">{{ $olt['name'] }} ({{ $olt['code'] }})</option>
-                            @endforeach
-                        @else
-                            @foreach($allNodes['odcs'] as $odc)
-                                <option value="{{ $odc['id'] }}">{{ $odc['name'] }} ({{ $odc['code'] }})</option>
-                            @endforeach
-                        @endif
-                    </select>
-                    @error('newNodeParentId') <span class="text-rose-500 text-[11px] mt-1 block">{{ $message }}</span> @enderror
+                    <x-ds-searchable-select
+                        wire:model="newNodeParentId"
+                        strategy="local"
+                        placeholder="— Tidak ditautkan (titik survei) —"
+                        :max-results="100"
+                        :options="$newNodeParentOptions"
+                        :error="$errors->first('newNodeParentId')"
+                    />
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -334,11 +346,17 @@
                     @if($newNodeType === 'closure')
                     <div>
                         <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Model Closure</label>
-                        <select wire:model="newNodeClosureType" class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl">
-                            <option value="Dome">Dome (Kubah Tiang)</option>
-                            <option value="Inline">Inline (Horizontal)</option>
-                            <option value="Wall Mount">Wall Mount (Dinding)</option>
-                        </select>
+                        <x-ds-searchable-select
+                            wire:model="newNodeClosureType"
+                            strategy="local"
+                            :searchable="false"
+                            :clearable="false"
+                            :options="[
+                                ['value' => 'Dome', 'label' => 'Dome (Kubah Tiang)'],
+                                ['value' => 'Inline', 'label' => 'Inline (Horizontal)'],
+                                ['value' => 'Wall Mount', 'label' => 'Wall Mount (Dinding)'],
+                            ]"
+                        />
                     </div>
                     @endif
                 </div>
@@ -411,23 +429,25 @@
                 </div>
 
                 {{-- Penautan induk (OLT untuk ODC, ODC untuk ODP/Closure) --}}
+                @php
+                    $editParentOptions = [];
+                    $editParentList = $editType === 'odc' ? ($allNodes['olts'] ?? []) : ($allNodes['odcs'] ?? []);
+                    foreach ($editParentList as $parentNode) {
+                        $editParentOptions[] = ['value' => (string) $parentNode['id'], 'label' => $parentNode['name'] . ' (' . $parentNode['code'] . ')'];
+                    }
+                @endphp
                 <div>
                     <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                         {{ $editType === 'odc' ? 'Induk OLT (Opsional)' : 'Induk ODC (Opsional)' }}
                     </label>
-                    <select wire:model="editParentId" class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl">
-                        <option value="">— Tidak ditautkan (titik survei) —</option>
-                        @if($editType === 'odc')
-                            @foreach($allNodes['olts'] as $olt)
-                                <option value="{{ $olt['id'] }}">{{ $olt['name'] }} ({{ $olt['code'] }})</option>
-                            @endforeach
-                        @else
-                            @foreach($allNodes['odcs'] as $odc)
-                                <option value="{{ $odc['id'] }}">{{ $odc['name'] }} ({{ $odc['code'] }})</option>
-                            @endforeach
-                        @endif
-                    </select>
-                    @error('editParentId') <span class="text-rose-500 text-[11px] mt-1 block">{{ $message }}</span> @enderror
+                    <x-ds-searchable-select
+                        wire:model="editParentId"
+                        strategy="local"
+                        placeholder="— Tidak ditautkan (titik survei) —"
+                        :max-results="100"
+                        :options="$editParentOptions"
+                        :error="$errors->first('editParentId')"
+                    />
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -440,21 +460,33 @@
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Status</label>
-                        <select wire:model="editStatus" class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl">
-                            <option value="active">Aktif</option>
-                            <option value="inactive">Non-aktif</option>
-                        </select>
+                        <x-ds-searchable-select
+                            wire:model="editStatus"
+                            strategy="local"
+                            :searchable="false"
+                            :clearable="false"
+                            :options="[
+                                ['value' => 'active', 'label' => 'Aktif'],
+                                ['value' => 'inactive', 'label' => 'Non-aktif'],
+                            ]"
+                        />
                     </div>
                 </div>
 
                 @if($editType === 'closure')
                 <div>
                     <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Model Closure</label>
-                    <select wire:model="editClosureType" class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl">
-                        <option value="Dome">Dome (Kubah Tiang)</option>
-                        <option value="Inline">Inline (Horizontal)</option>
-                        <option value="Wall Mount">Wall Mount (Dinding)</option>
-                    </select>
+                    <x-ds-searchable-select
+                        wire:model="editClosureType"
+                        strategy="local"
+                        :searchable="false"
+                        :clearable="false"
+                        :options="[
+                            ['value' => 'Dome', 'label' => 'Dome (Kubah Tiang)'],
+                            ['value' => 'Inline', 'label' => 'Inline (Horizontal)'],
+                            ['value' => 'Wall Mount', 'label' => 'Wall Mount (Dinding)'],
+                        ]"
+                    />
                 </div>
                 @endif
 

@@ -707,11 +707,16 @@
             @if($isEditing)
                 <div>
                     <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">Status Tugas</label>
-                    <select wire:model="edit_status"
-                            class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-sky-500 bg-white dark:bg-slate-800 dark:text-slate-100">
-                        <option value="completed">Tetap Selesai (Perbarui Laporan)</option>
-                        <option value="in_progress">Buka Kembali ke Tugas Aktif</option>
-                    </select>
+                    <x-ds-searchable-select
+                        wire:model="edit_status"
+                        strategy="local"
+                        :searchable="false"
+                        :clearable="false"
+                        :options="[
+                            ['value' => 'completed', 'label' => 'Tetap Selesai (Perbarui Laporan)'],
+                            ['value' => 'in_progress', 'label' => 'Buka Kembali ke Tugas Aktif'],
+                        ]"
+                    />
                 </div>
             @endif
             <div>

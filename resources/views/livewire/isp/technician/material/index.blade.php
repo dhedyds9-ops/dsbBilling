@@ -403,14 +403,15 @@
                 <div class="space-y-3.5">
                     <div>
                         <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Pilih Barang dari Katalog Gudang *</label>
-                        <select wire:model.live="reqItemId" required
-                                class="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-bold focus:ring-2 focus:ring-emerald-500">
-                            <option value="">-- Pilih Barang Katalog --</option>
-                            @foreach($warehouseMaterials as $w)
-                                <option value="{{ $w->id }}">{{ $w->name }} (Stok Tersedia: {{ (float)$w->stock }} {{ $w->unit }})</option>
-                            @endforeach
-                        </select>
-                        @error('reqItemId') <span class="text-rose-500 text-[10px] mt-1 block font-semibold">{{ $message }}</span> @enderror
+                        <x-ds-searchable-select
+                            wire:model.live="reqItemId"
+                            strategy="local"
+                            :options="$warehouseMaterials->map(fn ($w) => ['value' => (string) $w->id, 'label' => $w->name, 'sublabel' => 'Stok Tersedia: ' . (float) $w->stock . ' ' . $w->unit])->values()->all()"
+                            :max-results="200"
+                            placeholder="-- Pilih Barang Katalog --"
+                            search-placeholder="Cari nama barang..."
+                            :error="$errors->first('reqItemId')"
+                        />
                     </div>
 
                     <div class="grid grid-cols-2 gap-3">
@@ -423,11 +424,17 @@
 
                         <div>
                             <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Keperluan / Kategori *</label>
-                            <select wire:model="reqWorkOrderType" class="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 font-bold">
-                                <option value="stock_topup">Stok Cadangan Bagasi</option>
-                                <option value="psb">Pemasangan Baru (PSB)</option>
-                                <option value="maintenance">Perbaikan / Gangguan</option>
-                            </select>
+                            <x-ds-searchable-select
+                                wire:model="reqWorkOrderType"
+                                strategy="local"
+                                :searchable="false"
+                                :clearable="false"
+                                :options="[
+                                    ['value' => 'stock_topup', 'label' => 'Stok Cadangan Bagasi'],
+                                    ['value' => 'psb', 'label' => 'Pemasangan Baru (PSB)'],
+                                    ['value' => 'maintenance', 'label' => 'Perbaikan / Gangguan'],
+                                ]"
+                            />
                         </div>
                     </div>
 
@@ -490,12 +497,14 @@
 
                     <div>
                         <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Kaitkan ke Tiket / Pelanggan (Opsional)</label>
-                        <select wire:model="usageTicketId" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100">
-                            <option value="">-- Pemakaian Umum (Tanpa Tiket) --</option>
-                            @foreach($activeTickets as $t)
-                                <option value="{{ $t->id }}">#{{ $t->id }} - {{ $t->title }} ({{ $t->customer->name ?? 'Pelanggan' }})</option>
-                            @endforeach
-                        </select>
+                        <x-ds-searchable-select
+                            wire:model.live="usageTicketId"
+                            strategy="local"
+                            :options="$activeTickets->map(fn ($t) => ['value' => (string) $t->id, 'label' => '#' . $t->id . ' - ' . $t->title, 'sublabel' => $t->customer->name ?? 'Pelanggan'])->values()->all()"
+                            :max-results="200"
+                            placeholder="-- Pemakaian Umum (Tanpa Tiket) --"
+                            search-placeholder="Cari tiket / pelanggan..."
+                        />
                     </div>
 
                     <div>

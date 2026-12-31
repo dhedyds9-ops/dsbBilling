@@ -101,56 +101,14 @@
             </div>
         </div>
 
-        {{-- Scan ONU / Serial Number --}}
+        {{-- Scan ONU / Serial Number (SSOT: ds-barcode-scanner) --}}
         <div>
-            <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase">Scan Barcode / Ketik SN ONT (*)</label>
-            <div x-data="{
-                scannerOpen: false,
-                html5QrcodeScanner: null,
-                startScanner() {
-                    this.scannerOpen = true;
-                    if (typeof Html5QrcodeScanner === 'undefined') {
-                        let script = document.createElement('script');
-                        script.src = 'https://unpkg.com/html5-qrcode';
-                        script.onload = () => this.initScanner();
-                        document.head.appendChild(script);
-                    } else {
-                        this.initScanner();
-                    }
-                },
-                initScanner() {
-                    this.$nextTick(() => {
-                        this.html5QrcodeScanner = new Html5QrcodeScanner(
-                            'reader-audit', { fps: 10, qrbox: {width: 250, height: 100} }, false);
-                        this.html5QrcodeScanner.render(
-                            (t) => { @this.set('onu_sn', t); this.closeScanner(); },
-                            (e) => {}
-                        );
-                    });
-                },
-                closeScanner() {
-                    if (this.html5QrcodeScanner) this.html5QrcodeScanner.clear();
-                    this.scannerOpen = false;
-                }
-            }">
-                <div x-show="scannerOpen" style="display: none;" class="bg-black rounded-2xl overflow-hidden relative mb-2">
-                    <button type="button" @click="closeScanner" class="absolute top-2 right-2 z-50 bg-red-500 text-white p-2 rounded-full flex shadow-lg">
-                        <span class="material-symbols-outlined" style="font-size:20px">close</span>
-                    </button>
-                    <div id="reader-audit" class="w-full bg-black min-h-[220px]"></div>
-                </div>
-
-                <div class="relative flex gap-2" x-show="!scannerOpen">
-                    <div class="relative flex-1 min-w-0">
-                        <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" style="font-size:20px">barcode</span>
-                        <input type="text" wire:model="onu_sn" class="w-full pl-9 pr-3 py-2.5 font-mono text-xs sm:text-sm font-bold tracking-wider border border-slate-200 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 uppercase" placeholder="ZTEG... / HWTC...">
-                    </div>
-                    <button type="button" @click="startScanner" class="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-3.5 flex items-center justify-center shadow-xs" title="Scan Barcode">
-                        <span class="material-symbols-outlined" style="font-size:20px">photo_camera</span>
-                    </button>
-                </div>
-                @error("onu_sn") <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
-            </div>
+            <x-ds-barcode-scanner
+                wire:model.live.debounce.300ms="onu_sn"
+                label="Scan Barcode / Ketik SN ONT (*)"
+                placeholder="ZTEG... / HWTC..."
+                :error="$errors->first('onu_sn')"
+            />
         </div>
 
         {{-- GPS Koordinat --}}

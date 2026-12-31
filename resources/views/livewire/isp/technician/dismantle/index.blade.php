@@ -147,16 +147,18 @@
             </span>
 
             {{-- Alasan Pembongkaran --}}
+            @php
+                $dismantleReasonOptions = [
+                    ['value' => 'Berhenti Berlangganan (Permintaan Pelanggan)', 'label' => 'Berhenti Berlangganan (Permintaan Pelanggan / Churn)'],
+                    ['value' => 'Menunggak / Isolir Permanen', 'label' => 'Menunggak / Isolir Permanen'],
+                    ['value' => 'Pindah Alamat / Relokasi', 'label' => 'Pindah Alamat / Relokasi'],
+                    ['value' => 'Perangkat Rusak Permanen', 'label' => 'Perangkat Rusak Permanen'],
+                    ['value' => 'Lainnya', 'label' => 'Lainnya'],
+                ];
+            @endphp
             <div>
                 <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Alasan Penarikan / Pembongkaran</label>
-                <select wire:model="dismantleReason"
-                        class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-                    <option value="Berhenti Berlangganan (Permintaan Pelanggan)">Berhenti Berlangganan (Permintaan Pelanggan / Churn)</option>
-                    <option value="Menunggak / Isolir Permanen">Menunggak / Isolir Permanen</option>
-                    <option value="Pindah Alamat / Relokasi">Pindah Alamat / Relokasi</option>
-                    <option value="Perangkat Rusak Permanen">Perangkat Rusak Permanen</option>
-                    <option value="Lainnya">Lainnya</option>
-                </select>
+                <x-ds-searchable-select wire:model="dismantleReason" strategy="local" :searchable="false" :clearable="false" :options="$dismantleReasonOptions" />
             </div>
 
             {{-- Kondisi Fisik Perangkat --}}
