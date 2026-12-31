@@ -118,6 +118,18 @@ class MonitoringService
             return ['cached' => true, 'synced' => 0, 'online' => 0, 'offline' => 0];
         }
 
+        // GenieACS NBI dapat mengembalikan hingga 5000 perangkat dalam satu tarikan.
+        // Beri ruang memori agar worker PHP-FPM tidak mati di tengah respons
+        // (gejala di Cloudflare: origin mengembalikan respons tidak valid -> error 520).
+        @ini_set('memory_limit', '512M');
+
+        // Cegah tumpang tindih (thundering herd) ketika banyak tab menjalankan wire:poll
+        // pada saat cache kedaluwarsa — hanya satu worker yang boleh menyentuh NBI.
+        $inflightKey = $cacheKey . '_inflight';
+        if (!$force && !Cache::add($inflightKey, 1, 120)) {
+            return ['cached' => true, 'synced' => 0, 'online' => 0, 'offline' => 0, 'skipped' => 'concurrent'];
+        }
+
         $synced = 0;
         $onlineCount = 0;
         $offlineCount = 0;
@@ -261,6 +273,10 @@ class MonitoringService
             }
         } catch (\Throwable $e) {
             Log::debug("MonitoringService::syncLiveDeviceStatuses NBI skipped: {$e->getMessage()}");
+        } finally {
+            if (!$force) {
+                Cache::forget($inflightKey);
+            }
         }
 
         // Fallback offline cleanup jika NBI unreachable agar device benar-benar stale tetap turun

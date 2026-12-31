@@ -21,13 +21,19 @@ class Dashboard extends BaseACSComponent
         ];
     }
 
+    /**
+     * Sinkronisasi status live dari GenieACS NBI dijalankan SETELAH render lewat
+     * wire:init (lihat dashboard.blade.php). Tidak boleh dipanggil di render()/mount()
+     * karena panggilan NBI bersifat blocking dan dapat membuat origin mengembalikan
+     * respons kosong -> Cloudflare 520.
+     */
+    public function pollLiveStatus(): void
+    {
+        app(\App\Services\ACS\MonitoringService::class)->syncLiveDeviceStatuses(force: false, cacheSeconds: 30);
+    }
+
     public function render()
     {
-        try {
-            app(\App\Services\ACS\MonitoringService::class)->syncLiveDeviceStatuses(force: false, cacheSeconds: 30);
-        } catch (\Throwable) {
-        }
-
         $stats = [
             'online_devices' => ACSDevice::online()->count(),
             'offline_devices' => ACSDevice::offline()->count(),

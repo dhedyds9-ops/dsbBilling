@@ -75,13 +75,39 @@ class AcsOnlineStatusSyncTest extends TestCase
             '*/devices*' => Http::response($geniePayload, 200),
         ]);
 
+        // Render awal harus sukses tanpa menyentuh NBI; sinkronisasi live dipicu
+        // setelah render oleh wire:init="pollLiveStatus" (di test dipanggil manual).
         Livewire::actingAs($this->admin)
             ->test(AcsDashboard::class)
             ->assertStatus(200)
+            ->call('pollLiveStatus')
             ->assertViewHas('stats', function ($stats) {
                 return ($stats['online_devices'] ?? -1) === 5
                     && ($stats['offline_devices'] ?? -1) === 0;
             });
+    }
+
+    public function test_acs_device_index_and_dashboard_render_without_blocking_on_genieacs_nbi(): void
+    {
+        ACSDevice::create([
+            'uuid' => (string) Str::uuid(),
+            'serial_number' => 'FHTTC165E3AC',
+            'status' => 'offline',
+            'last_inform' => now()->subHours(3),
+        ]);
+
+        Http::fake();
+
+        Livewire::actingAs($this->admin)
+            ->test(AcsDeviceIndex::class)
+            ->assertStatus(200);
+
+        Livewire::actingAs($this->admin)
+            ->test(AcsDashboard::class)
+            ->assertStatus(200);
+
+        // Render awal tidak boleh menyentuh GenieACS NBI (penyebab origin hang/520).
+        Http::assertNothingSent();
     }
 
     public function test_poll_live_status_matches_serial_number_and_ignores_stale_inactive_onu_when_tr069_inform_is_fresh(): void

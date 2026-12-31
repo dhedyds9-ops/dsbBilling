@@ -10,7 +10,7 @@
         this.quickModalOpen = false;
         this.activeItem = {};
     }
-}" class="space-y-5 pb-10 min-w-0 max-w-full overflow-x-hidden">
+}" wire:init="pollLiveStatus" class="space-y-5 pb-10 min-w-0 max-w-full overflow-x-hidden">
     @if (session()->has('success'))
         <div class="p-4 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 rounded-xl flex items-center gap-3">
             <span class="material-symbols-outlined notranslate text-emerald-600 dark:text-emerald-400" translate="no">check_circle</span>

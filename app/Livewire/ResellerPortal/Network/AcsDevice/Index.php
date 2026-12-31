@@ -39,11 +39,17 @@ class Index extends AdminComponent
         if (request()->query('search')) {
             $this->search = (string) request()->query('search');
         }
+    }
 
-        try {
-            app(\App\Services\ACS\MonitoringService::class)->syncLiveDeviceStatuses(force: false, cacheSeconds: 30);
-        } catch (\Throwable) {
-        }
+    /**
+     * Sinkronisasi status live dari GenieACS NBI dijalankan SETELAH render lewat
+     * wire:init (lihat index.blade.php). Tidak boleh dipanggil di mount() karena
+     * panggilan NBI bersifat blocking -> origin dapat mengembalikan respons kosong
+     * (Cloudflare 520).
+     */
+    public function pollLiveStatus(): void
+    {
+        app(\App\Services\ACS\MonitoringService::class)->syncLiveDeviceStatuses(force: false, cacheSeconds: 30);
     }
 
     public function updatingSearch(): void

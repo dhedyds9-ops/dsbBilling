@@ -19,8 +19,11 @@ class Index extends BaseACSComponent
             ['label' => 'Devices'],
         ];
 
-        // Otomatis sinkronkan status live saat halaman dimuat
-        $this->pollLiveStatus();
+        // CATATAN: sinkronisasi GenieACS NBI sengaja TIDAK dipanggil di mount().
+        // Panggilan NBI bersifat blocking (timeout >= 15s dan payload besar), sehingga
+        // bila NBI lambat/mati worker PHP-FPM menggantung lalu origin mengembalikan
+        // respons kosong -> Cloudflare 520. Sinkronisasi kini dijalankan setelah render
+        // lewat wire:init + wire:poll (lihat index.blade.php).
     }
 
     /**

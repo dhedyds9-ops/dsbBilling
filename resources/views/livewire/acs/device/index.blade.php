@@ -5,7 +5,7 @@
         this.quickModalOpen = false;
         this.activeItem = {};
     }
-}" class="{{ $isNocLayout ? 'noc-bg noc-text h-full flex flex-col w-full min-w-0 max-w-full overflow-x-hidden' : 'min-w-0 max-w-full overflow-x-hidden' }}" style="{{ $isNocLayout ? 'background-color: #0a0e1a !important; min-height: 100vh;' : '' }}">
+}" wire:init="pollLiveStatus" class="{{ $isNocLayout ? 'noc-bg noc-text h-full flex flex-col w-full min-w-0 max-w-full overflow-x-hidden' : 'min-w-0 max-w-full overflow-x-hidden' }}" style="{{ $isNocLayout ? 'background-color: #0a0e1a !important; min-height: 100vh;' : '' }}">
     <!-- Flash Messages -->
     <div class="mb-4 px-4 sm:px-0">
         @if(session()->has('success'))
