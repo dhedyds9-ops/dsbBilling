@@ -154,6 +154,8 @@ Route::middleware(['auth'])->group(function () use ($cs) {
         Route::get('/technician-portal/attendance', \App\Livewire\Isp\Technician\Attendance\Index::class)->name('technician.attendance');
         Route::get('/technician-portal/payroll', \App\Livewire\Isp\Technician\Payroll\Index::class)->name('technician.payroll.index');
         Route::get('/technician-portal/payroll/{id}', \App\Livewire\Isp\Technician\Payroll\Show::class)->name('technician.payroll.show');
+        Route::get('/technician-portal/advances', \App\Livewire\Isp\Technician\Advance\Index::class)->name('technician.advances.index');
+        Route::get('/technician-portal/advances/{id}', \App\Livewire\Isp\Technician\Advance\Show::class)->name('technician.advances.show');
 
         Route::middleware(['workforce.checked_in'])->group(function () {
             Route::get('/technician-portal/my-jobs', \App\Livewire\Isp\Technician\MyJobs\Index::class)->name('technician.my-jobs.index');
@@ -619,6 +621,12 @@ Route::middleware(['auth'])->group(function () use ($cs) {
             Route::get('/payroll/generate', \App\Livewire\Admin\Payroll\Generate::class)->name('payroll.generate');
             Route::get('/payroll/{id}', \App\Livewire\Admin\Payroll\Show::class)->name('payroll.show');
             Route::get('/payroll/{id}/edit', \App\Livewire\Admin\Payroll\Edit::class)->name('payroll.edit');
+
+            // Kasbon Karyawan (Employee Advance)
+            Route::get('/advances', \App\Livewire\Admin\Advance\Index::class)->name('advances.index');
+            Route::get('/advances/create', \App\Livewire\Admin\Advance\Form::class)->name('advances.create');
+            Route::get('/advances/{id}', \App\Livewire\Admin\Advance\Show::class)->name('advances.show');
+            Route::get('/advances/{id}/edit', \App\Livewire\Admin\Advance\Form::class)->name('advances.edit');
         });
     });
 

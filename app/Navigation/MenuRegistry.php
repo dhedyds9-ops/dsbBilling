@@ -243,6 +243,7 @@ class MenuRegistry
                             ['label' => 'Pegawai', 'route' => 'admin.employee.index', 'active' => 'admin.employee.*', 'permission' => 'user.view'],
                             ['label' => 'Absensi', 'route' => 'admin.attendance.index', 'active' => 'admin.attendance.*', 'permission' => 'workforce.attendance.execute'],
                             ['label' => 'Gaji / Payroll', 'route' => 'admin.payroll.index', 'active' => 'admin.payroll.*', 'permission' => 'finance.view'],
+                            ['label' => 'Kasbon Karyawan', 'route' => 'admin.advances.index', 'active' => 'admin.advances.*', 'permission' => 'workforce.advance.view'],
                         ]
                     ],
                     [
@@ -446,6 +447,7 @@ class MenuRegistry
                         'items' => [
                             ['label' => 'Sensus Area', 'route' => 'technician.audit.form', 'active' => 'technician.audit.*'],
                             ['label' => 'Slip Gaji', 'route' => 'technician.payroll.index', 'active' => 'technician.payroll.*'],
+                            ['label' => 'Kasbon Saya', 'route' => 'technician.advances.index', 'active' => 'technician.advances.*'],
                         ]
                     ],
                     [

@@ -13,7 +13,8 @@ class Employee extends Model
     protected $fillable = [
         'nik', 'name', 'position', 'department', 
         'phone', 'email', 'join_date', 'base_salary', 
-        'bank_name', 'bank_account', 'status', 'user_id'
+        'bank_name', 'bank_account', 'status', 'user_id',
+        'branch_id', 'reseller_id'
     ];
 
     protected $casts = [
@@ -29,6 +30,14 @@ class Employee extends Model
     public function payrolls()
     {
         return $this->hasMany(Payroll::class);
+    }
+
+    /**
+     * Riwayat kasbon / pinjaman pegawai.
+     */
+    public function advances()
+    {
+        return $this->hasMany(\App\Models\Workforce\EmployeeAdvance::class);
     }
 
     /**

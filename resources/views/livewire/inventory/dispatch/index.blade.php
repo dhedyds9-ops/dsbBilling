@@ -308,6 +308,13 @@
                         </div>
 
                         <div>
+                            <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Tanggal Pengeluaran *</label>
+                            <input type="date" wire:model="dispatch_date" required
+                                   class="w-full py-2.5 px-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-200">
+                            @error('dispatch_date') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                        </div>
+
+                        <div>
                             <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Penerima Fisik Barang *</label>
                             <x-ds-searchable-select
                                 wire:model="recipient_id"
@@ -333,7 +340,7 @@
                             />
                         </div>
 
-                        <div class="sm:col-span-2">
+                        <div>
                             <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Catatan Pengeluaran</label>
                             <input wire:model="notes" type="text" placeholder="Contoh: Dispatch untuk PSB Budi..."
                                    class="w-full py-2.5 px-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-200">

@@ -6,6 +6,7 @@ use App\Livewire\AdminComponent;
 use App\Models\Employee;
 use App\Models\Payroll;
 use App\Models\Workforce\Attendance;
+use App\Services\Workforce\EmployeeAdvanceService;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Facades\DB;
@@ -103,6 +104,7 @@ class Generate extends AdminComponent
 
         $employees     = Employee::where('status', 'active')->get();
         $generatedCount = 0;
+        $advanceService = app(EmployeeAdvanceService::class);
 
         $latePenalty   = 0; // Keterlambatan tidak memotong gaji
         $absentPenalty = (float) \App\Models\Setting::getValue('payroll.absent_penalty', 100000);
@@ -119,7 +121,6 @@ class Generate extends AdminComponent
 
                 // === Rekap Absensi Otomatis ===
                 $attSummary  = ['present' => 0, 'late' => 0, 'sick' => 0, 'permission' => 0, 'absent' => 0];
-                $deductions  = 0;
                 $attNotes    = [];
 
                 if ($employee->user_id && $this->period_start && $this->period_end) {
@@ -133,25 +134,39 @@ class Generate extends AdminComponent
                     // Sesuai kebijakan perusahaan: TIDAK ADA POTONGAN DARI ABSENSI (potongan hanya jika ada kasbon)
                 }
 
+                // === Potongan Kasbon (cicilan) ===
+                // SSOT: EmployeeAdvanceService. Ambil kasbon aktif (maks 1 per pegawai).
+                $kasbonDeduction = 0.0;
+                $advance = $advanceService->activeAdvancesForEmployee($employee->id)->first();
+                if ($advance) {
+                    $kasbonDeduction = $advanceService->suggestedInstallment($advance);
+                    // Lantai net: gaji bersih tidak boleh negatif.
+                    $kasbonDeduction = max(0, min($kasbonDeduction, (float) $employee->base_salary));
+                }
+
+                $deductions = $kasbonDeduction;
+
                 $fullNotes = trim($this->notes ?? '');
-                $netSalary = $employee->base_salary;
+                $netSalary = (float) $employee->base_salary - $kasbonDeduction;
 
                 $payloadBase = [
-                    'period_start'    => $this->period_start ?: null,
-                    'period_end'      => $this->period_end   ?: null,
-                    'base_salary'     => $employee->base_salary,
-                    'allowances'      => 0,
-                    'deductions'      => $deductions,
-                    'net_salary'      => $netSalary,
-                    'status'          => 'draft',
-                    'notes'           => $fullNotes ?: null,
+                    'period_start'      => $this->period_start ?: null,
+                    'period_end'        => $this->period_end   ?: null,
+                    'base_salary'       => $employee->base_salary,
+                    'allowances'        => 0,
+                    // `deductions` = TOTAL potongan (termasuk porsi kasbon) — kompatibilitas slip & WA.
+                    'deductions'        => $deductions,
+                    'advance_deduction' => $kasbonDeduction,
+                    'net_salary'        => $netSalary,
+                    'status'            => 'draft',
+                    'notes'             => $fullNotes ?: null,
                     // Kolom rekap absensi
-                    'work_days'       => $workDays,
-                    'present_days'    => $attSummary['present'],
-                    'late_days'       => $attSummary['late'],
-                    'sick_days'       => $attSummary['sick'],
-                    'permission_days' => $attSummary['permission'],
-                    'absent_days'     => $attSummary['absent'],
+                    'work_days'         => $workDays,
+                    'present_days'      => $attSummary['present'],
+                    'late_days'         => $attSummary['late'],
+                    'sick_days'         => $attSummary['sick'],
+                    'permission_days'   => $attSummary['permission'],
+                    'absent_days'       => $attSummary['absent'],
                 ];
 
                 $payroll = Payroll::withTrashed()
@@ -164,6 +179,12 @@ class Generate extends AdminComponent
                     if ($payroll->trashed()) {
                         $payroll->restore();
                     }
+
+                    // Anti-overwrite: slip yang sudah dibayar / kasbonnya sudah dipotong tidak ditimpa.
+                    if ($payroll->status === 'paid' || $payroll->advancePayments()->exists()) {
+                        continue;
+                    }
+
                     $payroll->update($payloadBase);
                     $generatedCount++;
                 } else {

@@ -57,15 +57,11 @@
         <div class="p-4 sm:p-5 space-y-4 min-h-0 flex-1 overflow-y-auto">
             {{ $slot }}
 
-            <!-- 3. Utility & Destructive Row -->
+            <!-- 3. Utility & Destructive Row (2 kolom sejajar, tanpa gap/overflow) -->
             @if(isset($utility) || isset($destructive))
-                <div class="pt-3 border-t border-slate-100 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                    <div class="flex flex-wrap items-center gap-2">
-                        {{ $utility ?? '' }}
-                    </div>
-                    <div>
-                        {{ $destructive ?? '' }}
-                    </div>
+                <div class="pt-3 border-t border-slate-100 dark:border-slate-700 flex flex-wrap items-stretch gap-2 text-xs [&>*]:flex-1 [&>*]:basis-[calc(50%_-_0.5rem)] [&>*]:min-w-0">
+                    {{ $utility ?? '' }}
+                    {{ $destructive ?? '' }}
                 </div>
             @endif
         </div>

@@ -24,6 +24,7 @@ class InventoryRequisition extends Model
     protected $fillable = [
         'uuid',
         'requisition_number',
+        'request_date',
         'requisition_type',
         'urgency',
         'requester_id',
@@ -46,6 +47,7 @@ class InventoryRequisition extends Model
     ];
 
     protected $casts = [
+        'request_date' => 'date',
         'approved_at' => 'datetime',
     ];
 

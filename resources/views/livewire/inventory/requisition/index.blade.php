@@ -205,7 +205,7 @@
                                         {{ $req->requisition_number }}
                                     </div>
                                     <div class="text-[11px] text-slate-400">
-                                        {{ $req->created_at->format('d/m/Y H:i') }}
+                                        {{ ($req->request_date ?? $req->created_at)->format('d/m/Y') }}
                                     </div>
                                     @if($req->isProcurementRequest())
                                         <span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-800 mt-1">
@@ -510,8 +510,15 @@
                         </div>
                     </div>
 
-                    {{-- Urgency & Distribution Method --}}
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {{-- Tanggal Permohonan, Urgency & Distribution Method --}}
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Tanggal Permohonan *</label>
+                            <input type="date" wire:model="request_date" required
+                                   class="w-full py-2 px-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:ring-2 focus:ring-emerald-500 text-slate-800 dark:text-slate-200">
+                            @error('request_date') <span class="text-xs text-rose-500 font-semibold">{{ $message }}</span> @enderror
+                        </div>
+
                         <div>
                             <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Tingkat Urgensi *</label>
                             <select wire:model.live="urgency" required

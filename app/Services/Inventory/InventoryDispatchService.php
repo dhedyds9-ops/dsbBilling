@@ -28,7 +28,7 @@ final class InventoryDispatchService
      * custody tracking dalam satu transaksi atomik.
      *
      * @param  array<string, mixed>  $header  Kolom header InventoryDispatch
-     *                                         (tanpa status / dispatched_by / dispatched_at).
+     *                                         (tanpa status / dispatched_by; dispatched_at opsional — default now()).
      * @param  array<int, array{item_id:int, quantity:float, serials:array<int,string>, notes?:string|null}>  $itemsPayload
      */
     public function createDispatch(array $header, array $itemsPayload, ?int $actorId = null): InventoryDispatch
@@ -39,7 +39,7 @@ final class InventoryDispatchService
             $dispatch = InventoryDispatch::create(array_merge($header, [
                 'status' => 'dispatched',
                 'dispatched_by' => $actorId,
-                'dispatched_at' => now(),
+                'dispatched_at' => $header['dispatched_at'] ?? now(),
             ]));
 
             $this->mutations->recordDispatch($dispatch, $itemsPayload, $actorId);

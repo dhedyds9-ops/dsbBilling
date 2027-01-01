@@ -4,6 +4,8 @@ namespace App\Livewire\Admin\Payroll;
 
 use App\Livewire\Admin\BaseAdminComponent;
 use App\Models\Payroll;
+use App\Services\Workforce\EmployeeAdvanceService;
+use Illuminate\Support\Facades\DB;
 
 class Index extends BaseAdminComponent
 {
@@ -51,11 +53,25 @@ class Index extends BaseAdminComponent
 
     public function markAsPaid($id)
     {
-        $payroll = Payroll::findOrFail($id);
-        $payroll->update([
-            'status' => 'paid',
-            'payment_date' => now()
-        ]);
+        $payroll = Payroll::with('employee')->findOrFail($id);
+
+        DB::transaction(function () use ($payroll) {
+            $payroll->update([
+                'status'       => 'paid',
+                'payment_date' => now(),
+            ]);
+
+            // Realisasi potongan kasbon: cairkan cicilan saat slip dibayar (idempotent via unique payroll_id).
+            $advanceDeduction = (float) $payroll->advance_deduction;
+            if ($advanceDeduction > 0 && $payroll->employee_id) {
+                $service = app(EmployeeAdvanceService::class);
+                $advance = $service->activeAdvancesForEmployee($payroll->employee_id)->first();
+                if ($advance) {
+                    $service->recordPayrollDeduction($advance, $payroll, $advanceDeduction, auth()->user());
+                }
+            }
+        });
+
         $this->dispatch('toast', ['type' => 'success', 'message' => 'Slip gaji ditandai sudah dibayar.']);
     }
 

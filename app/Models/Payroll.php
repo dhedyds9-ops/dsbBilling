@@ -13,7 +13,7 @@ class Payroll extends Model
     protected $fillable = [
         'employee_id', 'period_month', 'period_year',
         'period_start', 'period_end',
-        'base_salary', 'allowances', 'deductions',
+        'base_salary', 'allowances', 'deductions', 'advance_deduction',
         'net_salary', 'status', 'payment_date', 'notes',
         'work_days', 'present_days', 'late_days',
         'sick_days', 'permission_days', 'absent_days',
@@ -27,6 +27,7 @@ class Payroll extends Model
         'base_salary' => 'decimal:2',
         'allowances' => 'decimal:2',
         'deductions' => 'decimal:2',
+        'advance_deduction' => 'decimal:2',
         'net_salary' => 'decimal:2',
         'payment_date' => 'date',
     ];
@@ -34,5 +35,13 @@ class Payroll extends Model
     public function employee()
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    /**
+     * Baris pelunasan kasbon yang ditarik dari slip gaji ini.
+     */
+    public function advancePayments()
+    {
+        return $this->hasMany(\App\Models\Workforce\EmployeeAdvancePayment::class, 'payroll_id');
     }
 }

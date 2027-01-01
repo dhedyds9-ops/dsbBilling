@@ -11,6 +11,7 @@ class Edit extends AdminComponent
     public $base_salary;
     public $allowances;
     public $deductions;
+    public $advance_deduction;
     public $net_salary;
     public $notes;
     public $status;
@@ -31,6 +32,7 @@ class Edit extends AdminComponent
         $this->base_salary = $this->payroll->base_salary;
         $this->allowances = $this->payroll->allowances;
         $this->deductions = $this->payroll->deductions;
+        $this->advance_deduction = $this->payroll->advance_deduction ?? 0;
         $this->net_salary = $this->payroll->net_salary;
         $this->notes = $this->payroll->notes;
         $this->status = $this->payroll->status;

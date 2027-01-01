@@ -6,6 +6,7 @@ use App\Livewire\AdminComponent;
 use App\Models\Payroll;
 use App\Models\Setting;
 use App\Services\WhatsApp\WhatsAppService;
+use App\Services\Workforce\EmployeeAdvanceService;
 use Carbon\Carbon;
 
 class Show extends AdminComponent
@@ -89,7 +90,10 @@ class Show extends AdminComponent
             $message .= "   Tunjangan   : Rp {$allow}\n\n";
 
             $hasOldPenaltyNotes = !empty($this->payroll->notes) && (str_contains($this->payroll->notes, 'Terlambat') || str_contains($this->payroll->notes, 'Alpa')) && !str_contains(strtolower($this->payroll->notes), 'kasbon');
-            $kasbonDeduct = $hasOldPenaltyNotes ? 0 : (float)$this->payroll->deductions;
+            // Sumber potongan kasbon: kolom advance_deduction (SSOT service); fallback ke deductions (legacy).
+            $kasbonDeduct = $hasOldPenaltyNotes
+                ? 0
+                : (float) ($this->payroll->advance_deduction > 0 ? $this->payroll->advance_deduction : $this->payroll->deductions);
             $netVal = max(0, (float)$this->payroll->base_salary + (float)$this->payroll->allowances - $kasbonDeduct);
             $net = number_format($netVal, 0, ',', '.');
             $deduct = number_format($kasbonDeduct, 0, ',', '.');
@@ -103,7 +107,18 @@ class Show extends AdminComponent
             } else {
                 $message .= "   Tidak ada potongan kasbon (Rp 0)\n";
             }
-            $message .= "   Total Potongan : -Rp {$deduct}\n\n";
+            $message .= "   Total Potongan : -Rp {$deduct}\n";
+
+            // Sisa kasbon setelah potongan ini (bila ada kasbon aktif).
+            $activeAdvance = $this->payroll->employee_id
+                ? app(EmployeeAdvanceService::class)->activeAdvancesForEmployee($this->payroll->employee_id)->first()
+                : null;
+            if ($activeAdvance) {
+                $service      = app(EmployeeAdvanceService::class);
+                $sisaKasbon   = $service->outstanding($activeAdvance) - ($this->payroll->status === 'paid' ? 0 : $kasbonDeduct);
+                $message .= "   Sisa Kasbon : Rp " . number_format(max(0, $sisaKasbon), 0, ',', '.') . "\n";
+            }
+            $message .= "\n";
 
             $message .= "====================\n";
             $message .= "*TOTAL DITERIMA: Rp {$net}*\n";

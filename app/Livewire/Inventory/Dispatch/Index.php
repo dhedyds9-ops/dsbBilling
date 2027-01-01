@@ -31,6 +31,7 @@ class Index extends Component
     public string $recipient_type = 'reseller'; // reseller, technician
     public ?int $customer_id = null;
     public ?int $selected_requisition_id = null;
+    public ?string $dispatch_date = null; // Tanggal pengeluaran barang (bisa diubah / backdate)
     public string $notes = '';
     public array $dispatchItems = [];
 
@@ -178,6 +179,7 @@ class Index extends Component
         $this->recipient_type = 'reseller';
         $this->customer_id = null;
         $this->selected_requisition_id = null;
+        $this->dispatch_date = now()->toDateString();
         $this->notes = '';
         $this->dispatchItems = [];
         $this->pickup_photo = null;
@@ -424,6 +426,7 @@ class Index extends Component
             'recipient_id' => 'required|exists:users,id',
             'recipient_type' => 'required|in:reseller,technician,internal',
             'distribution_method' => 'required|in:pickup_reseller,direct_technician',
+            'dispatch_date' => 'required|date',
             'customer_id' => 'nullable|exists:customers,id',
             'dispatchItems' => 'required|array|min:1',
             'dispatchItems.*.item_id' => 'required|exists:items,id',
@@ -432,6 +435,8 @@ class Index extends Component
         ], [
             'warehouse_id.required' => 'Gudang asal barang wajib dipilih.',
             'recipient_id.required' => 'Penerima barang wajib dipilih.',
+            'dispatch_date.required' => 'Tanggal pengeluaran wajib diisi.',
+            'dispatch_date.date' => 'Tanggal pengeluaran tidak valid.',
             'dispatchItems.required' => 'Minimal 1 item barang harus dikeluarkan.',
             'dispatchItems.*.item_id.required' => 'Barang wajib dipilih.',
             'dispatchItems.*.quantity.min' => 'Jumlah barang harus lebih besar dari 0.',
@@ -520,6 +525,7 @@ class Index extends Component
                 'customer_id' => $this->customer_id,
                 'notes' => $this->notes ?: null,
                 'pickup_photo_path' => $pickupPhotoPath,
+                'dispatched_at' => $this->dispatch_date,
             ], $itemsPayload, auth()->id());
 
             session()->flash('success', 'Barang berhasil dikeluarkan dari gudang dan dicatat dalam kepemilikan sementara (Custody Tracking).');

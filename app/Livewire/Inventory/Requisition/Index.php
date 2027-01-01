@@ -35,6 +35,7 @@ class Index extends Component
     public string $editingRequisitionNumber = '';
     public string $requisition_type = 'dispatch_request'; // dispatch_request (Ready Stock) or procurement_request (Restock/Pengadaan)
     public string $urgency = 'normal'; // normal, urgent
+    public ?string $request_date = null; // Tanggal permohonan (bisa diubah / backdate)
     public ?int $warehouse_id = null;
     public string $distribution_method = 'pickup_reseller'; // pickup_reseller (Metode A), direct_technician (Metode B)
     public ?int $customer_id = null;
@@ -158,6 +159,7 @@ class Index extends Component
         $this->editingRequisitionId = $req->id;
         $this->editingRequisitionNumber = (string) $req->requisition_number;
         $this->warehouse_id = $req->warehouse_id ? (int) $req->warehouse_id : null;
+        $this->request_date = ($req->request_date ?? $req->created_at)?->format('Y-m-d') ?? now()->toDateString();
         $this->requisition_type = (string) ($req->requisition_type ?: 'dispatch_request');
         $this->urgency = (string) ($req->urgency ?: 'normal');
         $this->distribution_method = (string) ($req->distribution_method ?: 'pickup_reseller');
@@ -264,6 +266,7 @@ class Index extends Component
         $this->warehouse_id = null;
         $this->requisition_type = 'dispatch_request';
         $this->urgency = 'normal';
+        $this->request_date = now()->toDateString();
         $this->distribution_method = 'pickup_reseller';
         $this->customer_id = null;
         $this->work_order_type = auth()->user()?->isReseller() ? 'stock_topup' : 'psb';
@@ -356,6 +359,7 @@ class Index extends Component
         $this->validate([
             'warehouse_id' => 'required|exists:warehouses,id',
             'requisition_type' => 'required|in:dispatch_request,procurement_request',
+            'request_date' => 'required|date',
             'urgency' => 'required|in:normal,urgent',
             'distribution_method' => 'required|in:pickup_reseller,direct_technician',
             'work_order_type' => 'required|in:stock_topup,psb,maintenance,other',
@@ -368,6 +372,8 @@ class Index extends Component
         ], [
             'warehouse_id.required' => 'Gudang asal wajib dipilih.',
             'requisition_type.required' => 'Jenis pengajuan wajib dipilih.',
+            'request_date.required' => 'Tanggal permohonan wajib diisi.',
+            'request_date.date' => 'Tanggal permohonan tidak valid.',
             'work_order_type.required' => 'Jenis peruntukan wajib dipilih.',
             'requisitionItems.required' => 'Minimal harus ada 1 barang yang diminta.',
             'requisitionItems.*.item_id.required' => 'Barang pada setiap baris wajib dipilih.',
@@ -421,6 +427,7 @@ class Index extends Component
                     $existingReq->update([
                         'requisition_type' => $this->requisition_type,
                         'urgency' => $this->urgency,
+                        'request_date' => $this->request_date,
                         'warehouse_id' => $warehouse->id,
                         'branch_id' => $warehouse->branch_id,
                         'distribution_method' => $this->distribution_method,
@@ -451,6 +458,7 @@ class Index extends Component
                         'requester_type' => $requesterType,
                         'requisition_type' => $this->requisition_type,
                         'urgency' => $this->urgency,
+                        'request_date' => $this->request_date,
                         'warehouse_id' => $warehouse->id,
                         'branch_id' => $warehouse->branch_id,
                         'distribution_method' => $this->distribution_method,

@@ -256,6 +256,13 @@ enum UserPermission: string
     case WorkforceMaterialExecute = 'workforce.material.execute';
     case WorkforceAttendanceExecute = 'workforce.attendance.execute';
 
+    // ===== KASBON / EMPLOYEE ADVANCE =====
+    case WorkforceAdvanceView     = 'workforce.advance.view';
+    case WorkforceAdvanceCreate   = 'workforce.advance.create';
+    case WorkforceAdvanceApprove  = 'workforce.advance.approve';
+    case WorkforceAdvanceDisburse = 'workforce.advance.disburse';
+    case WorkforceAdvanceManage   = 'workforce.advance.manage';
+
     // =============================================
     // ONU REMEDIATION & CONFIGURATION (Phase 7.5.4)
     // =============================================
@@ -391,6 +398,13 @@ enum UserPermission: string
             // GenieACS Parameter Config
             self::AcsParameterConfigView->value,
             self::AcsParameterConfigManage->value,
+
+            // ===== Kasbon / Employee Advance =====
+            self::WorkforceAdvanceView->value,
+            self::WorkforceAdvanceCreate->value,
+            self::WorkforceAdvanceApprove->value,
+            self::WorkforceAdvanceDisburse->value,
+            self::WorkforceAdvanceManage->value,
         ];
     }
 
@@ -584,6 +598,11 @@ enum UserPermission: string
             'olt.view',
             'odc.view',
             'odp.view',
+            // ===== Kasbon / Employee Advance (tanpa approve — approval internal NOC/Admin) =====
+            self::WorkforceAdvanceView->value,
+            self::WorkforceAdvanceCreate->value,
+            self::WorkforceAdvanceDisburse->value,
+            self::WorkforceAdvanceManage->value,
             // ROLE.manage dan NOC.* DILARANG untuk reseller
             // High-risk (factory_reset, firmware, superadmin credential, parameter_config.manage) tetap admin/manager
         ];
