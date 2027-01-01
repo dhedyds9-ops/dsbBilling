@@ -14,6 +14,9 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Idempotent: tabel bisa sudah tercipta bila percobaan sebelumnya gagal di tahap ALTER INDEX.
+        Schema::dropIfExists('employee_advance_payments');
+
         Schema::create('employee_advance_payments', function (Blueprint $table) {
             $table->id();
             $table->foreignId('employee_advance_id')->constrained('employee_advances')->cascadeOnDelete();
@@ -27,8 +30,9 @@ return new class extends Migration
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
 
-            $table->unique(['employee_advance_id', 'installment_no']);
-            $table->unique(['payroll_id']);
+            // Nama index eksplisit (nama auto > 64 karakter → error 1059 di MySQL).
+            $table->unique(['employee_advance_id', 'installment_no'], 'emp_adv_pay_adv_inst_unique');
+            $table->unique(['payroll_id'], 'emp_adv_pay_payroll_unique');
         });
     }
 
