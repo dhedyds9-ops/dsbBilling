@@ -511,7 +511,7 @@
                     </div>
 
                     {{-- Tanggal Permohonan, Urgency & Distribution Method --}}
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Tanggal Permohonan *</label>
                             <input type="date" wire:model="request_date" required
@@ -528,7 +528,7 @@
                             </select>
                         </div>
 
-                        <div>
+                        <div class="sm:col-span-2">
                             <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Metode Distribusi *</label>
                             <select wire:model.live="distribution_method" required
                                     class="w-full py-2 px-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:ring-2 focus:ring-emerald-500 text-slate-800 dark:text-slate-200">
