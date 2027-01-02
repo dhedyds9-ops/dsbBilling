@@ -77,15 +77,25 @@ class VoucherTemplateTest extends TestCase
     public function test_system_template_protection()
     {
         $template = $this->createTemplate(['name' => 'System Template', 'is_system' => true]);
-        
+
+        // Editor tidak mengalihkan saat membuka template sistem (mode baca-saja),
+        // namun upaya menyimpan perubahan harus ditolak tanpa mengubah data.
         Livewire::actingAs($this->user)
             ->test(Editor::class, ['id' => $template->id])
-            ->assertRedirect(route('isp.voucher-templates.index'));
-            
+            ->assertSet('is_system', true)
+            ->set('name', 'Attempted Change')
+            ->call('save')
+            ->assertNoRedirect();
+
+        $this->assertDatabaseHas('voucher_templates', [
+            'id' => $template->id,
+            'name' => 'System Template',
+        ]);
+
         Livewire::actingAs($this->user)
             ->test(Index::class)
             ->call('delete', $template->id);
-            
+
         $this->assertDatabaseHas('voucher_templates', ['id' => $template->id]);
     }
 

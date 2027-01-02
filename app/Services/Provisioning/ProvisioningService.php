@@ -147,15 +147,12 @@ class ProvisioningService
                 }
             }
 
-            // Step 4: Find or Create CustomerService (Idempotent)
+            // Step 4: Find or Create CustomerService (Idempotent per baris layanan/username).
+            // Identitas satu baris layanan adalah username (bukan service_profile_id),
+            // agar pelanggan yang sama dapat memiliki beberapa layanan pada paket yang sama.
             $customerService = CustomerService::withoutGlobalScopes()
                 ->where('customer_id', $customer->id)
-                ->where(function ($q) use ($data) {
-                    $q->where('username', $data['username']);
-                    if (!empty($data['service_profile_id'])) {
-                        $q->orWhere('service_profile_id', $data['service_profile_id']);
-                    }
-                })
+                ->where('username', $data['username'])
                 ->first();
 
             if ($customerService) {
@@ -638,15 +635,12 @@ class ProvisioningService
                 }
             }
 
-            // Step 4: Find or Create CustomerService (Idempotent)
+            // Step 4: Find or Create CustomerService (Idempotent per baris layanan/username).
+            // Identitas satu baris layanan adalah username (bukan service_profile_id),
+            // agar pelanggan yang sama dapat memiliki beberapa layanan pada paket yang sama.
             $customerService = CustomerService::withoutGlobalScopes()
                 ->where('customer_id', $customer->id)
-                ->where(function ($q) use ($data) {
-                    $q->where('username', $data['username']);
-                    if (!empty($data['service_profile_id'])) {
-                        $q->orWhere('service_profile_id', $data['service_profile_id']);
-                    }
-                })
+                ->where('username', $data['username'])
                 ->first();
 
             if ($customerService) {

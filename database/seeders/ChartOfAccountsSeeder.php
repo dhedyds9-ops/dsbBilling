@@ -17,9 +17,9 @@ class ChartOfAccountsSeeder extends Seeder
         $accounts = [
             // Assets
             ['code' => '1000', 'name' => 'Kas Operasional', 'account_type' => 'asset', 'normal_balance' => 'debit', 'level' => 1, 'is_active' => true],
-            ['code' => '1010', 'name' => 'Kas Bersama', 'account_type' => 'asset', 'normal_balance' => 'debit', 'parent_id' => 1, 'level' => 2, 'is_active' => true],
-            ['code' => '1020', 'name' => 'Bank BCA', 'account_type' => 'asset', 'normal_balance' => 'debit', 'parent_id' => 1, 'level' => 2, 'is_active' => true],
-            ['code' => '1030', 'name' => 'Bank BRI', 'account_type' => 'asset', 'normal_balance' => 'debit', 'parent_id' => 1, 'level' => 2, 'is_active' => true],
+            ['code' => '1010', 'name' => 'Kas Bersama', 'account_type' => 'asset', 'normal_balance' => 'debit', 'parent_code' => '1000', 'level' => 2, 'is_active' => true],
+            ['code' => '1020', 'name' => 'Bank BCA', 'account_type' => 'asset', 'normal_balance' => 'debit', 'parent_code' => '1000', 'level' => 2, 'is_active' => true],
+            ['code' => '1030', 'name' => 'Bank BRI', 'account_type' => 'asset', 'normal_balance' => 'debit', 'parent_code' => '1000', 'level' => 2, 'is_active' => true],
             ['code' => '1100', 'name' => 'Piutang', 'account_type' => 'asset', 'normal_balance' => 'debit', 'level' => 1, 'is_active' => true],
             ['code' => '1200', 'name' => 'Persediaan', 'account_type' => 'asset', 'normal_balance' => 'debit', 'level' => 1, 'is_active' => true],
             ['code' => '1300', 'name' => 'Aset Tetap', 'account_type' => 'asset', 'normal_balance' => 'debit', 'level' => 1, 'is_active' => true],
@@ -43,8 +43,19 @@ class ChartOfAccountsSeeder extends Seeder
             ['code' => '5100', 'name' => 'Beban Revenue Sharing', 'account_type' => 'expense', 'normal_balance' => 'debit', 'level' => 1, 'is_active' => true],
         ];
 
+        // Resolusi parent_id berdasarkan kode akun (bukan ID hard-code), karena
+        // auto-increment tidak direset oleh DELETE sehingga ID baris tidak dijamin mulai dari 1.
+        $createdByCode = [];
         foreach ($accounts as $account) {
-            ChartOfAccount::create($account);
+            $parentCode = $account['parent_code'] ?? null;
+            unset($account['parent_code']);
+
+            if ($parentCode !== null) {
+                $account['parent_id'] = $createdByCode[$parentCode]->id
+                    ?? ChartOfAccount::where('code', $parentCode)->value('id');
+            }
+
+            $createdByCode[$account['code']] = ChartOfAccount::create($account);
         }
     }
 }

@@ -14,12 +14,12 @@ return new class extends Migration
         Schema::disableForeignKeyConstraints();
 
         $tables = [
-            // 'members', // Still in use by Customer model
-            'member_incomes',
-            'income_categories',
-            'expense_categories',
-            'cash_accounts',
-            'cash_transactions',
+            // 'members', // Renamed to 'customers' (2026_10_05_190852), still in use
+            // 'member_incomes',       // Still in use by App\Models\Finance\MemberIncome
+            // 'income_categories',    // Still in use by App\Models\Master\IncomeCategory
+            // 'expense_categories',   // Still in use by App\Models\Master\ExpenseCategory
+            // 'cash_accounts',        // Still in use by App\Models\Finance\CashAccount
+            // 'cash_transactions',    // Still in use by App\Models\Finance\CashTransaction
             'expense_sharings',
             'revenue_sharings',
             // 'internet_packages', // Still in use by InternetPackage model

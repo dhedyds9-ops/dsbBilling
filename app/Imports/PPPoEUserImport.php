@@ -33,6 +33,11 @@ class PPPoEUserImport implements ToCollection, WithHeadingRow
         $updatedCount = 0;
         $errorMessages = [];
 
+        // Nama pelanggan yang BARU dibuat pada batch impor ini (lowercase, trimmed).
+        // Dipakai untuk menolak baris duplikat nama pelanggan di dalam satu berkas impor,
+        // tanpa mengganggu penambahan layanan multi-service untuk pelanggan yang sudah ada.
+        $batchCreatedCustomerNames = [];
+
         $enforcedResellerId = $this->getEffectiveResellerIdFromUser();
         $operatorUserId = $this->getOperatorUserId();
         $operatorBranchId = $this->getOperatorBranchId();
@@ -235,10 +240,22 @@ class PPPoEUserImport implements ToCollection, WithHeadingRow
                     }
                 } else {
                     // Jika no HP kosong di Excel tetapi nama pelanggan sudah ada, tautkan ke pelanggan tsb (multi-layanan)
+                    $nameKey = mb_strtolower(trim((string) $namaPelanggan));
+
+                    // Tolak duplikat nama pelanggan yang BARU dibuat pada batch impor yang sama.
+                    // Satu nama hanya boleh untuk satu pelanggan sehingga baris kedua (berbeda username)
+                    // tidak boleh menempel/menduplikasi pelanggan yang baru dibuat di berkas yang sama.
+                    if (in_array($nameKey, $batchCreatedCustomerNames, true)) {
+                        throw new \InvalidArgumentException(
+                            "Nama pelanggan '{$namaPelanggan}' duplikat di dalam berkas impor. " .
+                            "Satu nama hanya boleh untuk satu pelanggan."
+                        );
+                    }
+
                     $existingCustomer = Customer::withoutGlobalScopes()
                         ->whereNull('deleted_at')
                         ->when($resellerId, fn ($q) => $q->where('reseller_id', $resellerId))
-                        ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $namaPelanggan))])
+                        ->whereRaw('LOWER(TRIM(name)) = ?', [$nameKey])
                         ->first();
                 }
 
@@ -275,7 +292,14 @@ class PPPoEUserImport implements ToCollection, WithHeadingRow
                     $data['customer_id'] = $existingCustomer->id;
                 }
 
+                $isNewCustomerRow = ($existingCustomer === null);
+
                 $this->provisioningService->activatePPPoEService($data, (int) ($operatorUserId ?? 1));
+
+                if ($isNewCustomerRow) {
+                    $batchCreatedCustomerNames[] = mb_strtolower(trim((string) $namaPelanggan));
+                }
+
                 $successCount++;
             } catch (\Throwable $e) {
                 $this->safeLogError('PPPoE Import failed for row', [

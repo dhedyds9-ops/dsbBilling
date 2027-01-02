@@ -380,7 +380,7 @@ class ResellerPortalActionColumnStandardizationTest extends TestCase
     public function test_reseller_sales_voucher_renders_standardized_action_column(): void
     {
         $this->assertStandardizedQuickActionRendered(ResellerVoucherIndex::class, [
-            'Cetak Voucher & Batch',
+            'Cetak Voucher Ini',
             'Hapus Voucher',
         ]);
     }

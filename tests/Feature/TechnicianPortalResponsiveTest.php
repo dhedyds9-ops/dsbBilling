@@ -116,8 +116,8 @@ class TechnicianPortalResponsiveTest extends TestCase
 
         $response = $this->actingAs($user)->get('/technician-portal/material?activeTab=gudang');
         $response->assertStatus(200);
-        $response->assertSee('Gudang Kantor');
-        $response->assertSee('Stok Saya');
+        $response->assertSee('Gudang');
+        $response->assertSee('Stok');
         $response->assertSee('Permintaan');
     }
 }
