@@ -20,15 +20,16 @@ class RouterCollector extends BaseCollector
     /** Cooldown (detik) untuk mencegah spam transisi PPPoE UP/DOWN yang berulang cepat. */
     private const PPPOE_TRANSITION_COOLDOWN_SECONDS = 300;
 
+    /** Cooldown (detik) untuk mencegah spam transisi sesi Hotspot UP/DOWN yang berulang cepat. */
+    private const HOTSPOT_TRANSITION_COOLDOWN_SECONDS = 300;
+
     public function __construct(
         private MikroTikDriver $driver,
         private AlertEngine $alertEngine,
         private OnlineSessionStore $onlineSessionStore,
         private ?\App\Services\Telegram\TelegramService $telegram = null,
-        private ?\App\Services\Monitoring\HotspotTr069MonitorService $hotspotTr069Monitor = null,
     ) {
         $this->telegram = $telegram ?? app(\App\Services\Telegram\TelegramService::class);
-        $this->hotspotTr069Monitor = $hotspotTr069Monitor ?? app(\App\Services\Monitoring\HotspotTr069MonitorService::class);
     }
     
     public function collect(): void
@@ -193,13 +194,14 @@ class RouterCollector extends BaseCollector
             
             $this->updatePppSessions($router, $pppSessions, $hasPppBaseline);
             Cache::put($baselineCacheKey, true, now()->addDays(7));
-            $this->updateHotspotSessions($router, $hotspotSessions);
 
-            try {
-                $this->hotspotTr069Monitor?->probeRouterHotspotDevices($router, $this->driver);
-            } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning('[RouterCollector] Hotspot TR-069 probe non-fatal: ' . $e->getMessage());
-            }
+            // Sesi Hotspot pelanggan juga bersumber dari MikroTik (/ip/hotspot/active),
+            // bukan dari ping/Inform TR-069. Baseline mencegah spam UP saat deploy awal.
+            $hotspotBaselineKey = "hotspot_baseline_ready_{$router->id}";
+            $hasHotspotBaseline = Cache::has($hotspotBaselineKey)
+                || HotspotActiveSession::query()->where('router_id', $router->id)->exists();
+            $this->updateHotspotSessions($router, $hotspotSessions, $hasHotspotBaseline);
+            Cache::put($hotspotBaselineKey, true, now()->addDays(7));
 
             $this->updateQueueStats($router, $queueStats);
             
@@ -456,12 +458,17 @@ class RouterCollector extends BaseCollector
         return true;
     }
     
-    private function updateHotspotSessions(Router $router, array $sessions): void
+    private function updateHotspotSessions(Router $router, array $sessions, bool $emitAlerts = false): void
     {
         $compositeKeys = [];
         $now = now();
+        $previousSessions = collect();
 
-        DB::transaction(function () use ($router, $sessions, &$compositeKeys, $now) {
+        DB::transaction(function () use ($router, $sessions, &$compositeKeys, $now, &$previousSessions) {
+            $previousSessions = HotspotActiveSession::query()
+                ->where('router_id', $router->id)
+                ->get(['id', 'router_id', 'user', 'mac_address', 'address', 'server']);
+
             foreach ($sessions as $session) {
                 $user = (string)($session['user'] ?? '');
                 $mac = (string)($session['mac_address'] ?? '');
@@ -515,6 +522,133 @@ class RouterCollector extends BaseCollector
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('OnlineSession Hotspot sync non-fatal', ['router' => $router->name, 'err' => $e->getMessage()]);
         }
+
+        if ($emitAlerts && (bool) \App\Models\Setting::getValue('telegram.notify_hotspot_sessions', true)) {
+            $this->notifyHotspotSessionTransitions($router, $previousSessions, $sessions);
+        }
+    }
+
+    private function notifyHotspotSessionTransitions(Router $router, $previousSessions, array $currentSessions): void
+    {
+        $prevByKey = [];
+        foreach ($previousSessions as $row) {
+            $user = trim((string) ($row->user ?? ''));
+            if ($user === '') {
+                continue;
+            }
+            $mac = trim((string) ($row->mac_address ?? ''));
+            $address = trim((string) ($row->address ?? ''));
+            $prevByKey["{$user}|{$mac}|{$address}"] = [
+                'user' => $user,
+                'mac' => $mac,
+                'address' => $address,
+            ];
+        }
+
+        $currByKey = [];
+        foreach ($currentSessions as $session) {
+            $user = trim((string) ($session['user'] ?? ''));
+            if ($user === '') {
+                continue;
+            }
+            $mac = trim((string) ($session['mac_address'] ?? ''));
+            $address = trim((string) ($session['address'] ?? ''));
+            $currByKey["{$user}|{$mac}|{$address}"] = [
+                'user' => $user,
+                'mac' => $mac,
+                'address' => $address,
+            ];
+        }
+
+        $downSessions = array_diff_key($prevByKey, $currByKey);
+        $upSessions = array_diff_key($currByKey, $prevByKey);
+
+        if (empty($downSessions) && empty($upSessions)) {
+            return;
+        }
+
+        $usernames = collect($downSessions)
+            ->merge($upSessions)
+            ->pluck('user')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $customerNames = [];
+        if (!empty($usernames)) {
+            try {
+                $customerNames = \App\Models\ISP\HotspotUser::query()
+                    ->withoutGlobalScopes()
+                    ->with('customerService.customer')
+                    ->whereIn('username', $usernames)
+                    ->get()
+                    ->mapWithKeys(fn ($u) => [$u->username => $u->customerService?->customer?->name])
+                    ->all();
+            } catch (\Throwable) {
+                $customerNames = [];
+            }
+        }
+
+        $routerLabel = $router->name ?? 'MikroTik ' . $router->code;
+
+        foreach ($downSessions as $item) {
+            if (!$this->shouldPublishHotspotTransition($item['user'], 'DOWN')) {
+                continue;
+            }
+            try {
+                $this->telegram?->sendHotspotSessionAlert(
+                    $item['user'],
+                    $item['address'] !== '' ? $item['address'] : '-',
+                    'DOWN',
+                    $routerLabel,
+                    $customerNames[$item['user']] ?? null,
+                    $item['mac'] !== '' ? $item['mac'] : null
+                );
+            } catch (\Throwable $te) {
+                \Illuminate\Support\Facades\Log::warning('[RouterCollector] Telegram Hotspot DOWN alert failed: ' . $te->getMessage());
+            }
+        }
+
+        foreach ($upSessions as $item) {
+            if (!$this->shouldPublishHotspotTransition($item['user'], 'UP')) {
+                continue;
+            }
+            try {
+                $this->telegram?->sendHotspotSessionAlert(
+                    $item['user'],
+                    $item['address'] !== '' ? $item['address'] : '-',
+                    'UP',
+                    $routerLabel,
+                    $customerNames[$item['user']] ?? null,
+                    $item['mac'] !== '' ? $item['mac'] : null
+                );
+            } catch (\Throwable $te) {
+                \Illuminate\Support\Facades\Log::warning('[RouterCollector] Telegram Hotspot UP alert failed: ' . $te->getMessage());
+            }
+        }
+    }
+
+    /**
+     * Dedup + cooldown transisi sesi Hotspot per-tenant/per-username.
+     * Mencegah spam saat sesi flapping (UP/DOWN berulang) dalam jendela cooldown.
+     */
+    private function shouldPublishHotspotTransition(string $username, string $status): bool
+    {
+        $tenant = (string) ($_SERVER['TENANT_NAME'] ?? $_SERVER['TENANT_MODE'] ?? 'central');
+        $key = 'telegram:hotspot:last:' . $tenant . ':' . md5($username);
+
+        $published = Cache::get($key);
+        if (is_array($published)
+            && ($published['status'] ?? null) === $status
+            && (now()->timestamp - (int) ($published['at'] ?? 0)) < self::HOTSPOT_TRANSITION_COOLDOWN_SECONDS
+        ) {
+            return false;
+        }
+
+        Cache::put($key, ['status' => $status, 'at' => now()->timestamp], now()->addHour());
+
+        return true;
     }
     
     private function updateQueueStats(Router $router, array $queues): void

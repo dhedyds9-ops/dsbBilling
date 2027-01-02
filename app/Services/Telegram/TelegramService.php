@@ -629,18 +629,20 @@ class TelegramService
     }
 
     /**
-     * Notifikasi Pelanggan Hotspot berbasis IP TR-069 (UP / DOWN) ke Bot Telegram
+     * Notifikasi Pelanggan Hotspot berbasis SESI MikroTik (UP / DOWN) ke Bot Telegram.
+     *
+     * Ini adalah SSOT notifikasi Hotspot — dipicu dari transisi sesi aktif
+     * (/ip/hotspot/active) oleh RouterCollector, bukan dari ping/Inform TR-069.
      */
-    public function sendHotspotTr069Alert(
+    public function sendHotspotSessionAlert(
         string $username,
-        string $tr069Ip,
+        string $ipAddress,
         string $status, // 'UP' | 'DOWN'
-        string $deviceSerial = '-',
+        string $routerName = '-',
         ?string $customerName = null,
-        ?string $routerName = null,
-        ?string $details = null
+        ?string $macAddress = null
     ): void {
-        if (!(bool) Setting::getValue('telegram.notify_hotspot_tr069', true)) {
+        if (!(bool) Setting::getValue('telegram.notify_hotspot_sessions', true)) {
             return;
         }
 
@@ -651,10 +653,10 @@ class TelegramService
         $now = now()->format('d M Y - H:i:s') . ' WIB';
 
         $safeUsername = htmlspecialchars($username !== '' ? $username : '-', ENT_QUOTES, 'UTF-8');
-        $safeIp = htmlspecialchars($tr069Ip !== '' ? $tr069Ip : '-', ENT_QUOTES, 'UTF-8');
-        $safeSn = htmlspecialchars($deviceSerial !== '' ? $deviceSerial : '-', ENT_QUOTES, 'UTF-8');
+        $safeIp = htmlspecialchars($ipAddress !== '' ? $ipAddress : '-', ENT_QUOTES, 'UTF-8');
+        $safeRouter = htmlspecialchars($routerName !== '' ? $routerName : '-', ENT_QUOTES, 'UTF-8');
 
-        $msg = "{$icon} <b>STATUS IP TR-069 PELANGGAN HOTSPOT</b>\n\n";
+        $msg = "{$icon} <b>STATUS SESI HOTSPOT PELANGGAN</b>\n\n";
 
         if (!empty($customerName)) {
             $safeCustomer = htmlspecialchars($customerName, ENT_QUOTES, 'UTF-8');
@@ -662,33 +664,27 @@ class TelegramService
         }
 
         $msg .= "👤 <b>Akun Hotspot:</b> <code>{$safeUsername}</code>\n"
-            . "🌐 <b>IP TR-069:</b> <code>{$safeIp}</code>\n"
-            . "📠 <b>Modem / SN:</b> <code>{$safeSn}</code>\n";
+            . "🌐 <b>IP Address:</b> <code>{$safeIp}</code>\n";
 
-        if (!empty($routerName)) {
-            $safeRouter = htmlspecialchars($routerName, ENT_QUOTES, 'UTF-8');
-            $msg .= "📡 <b>Router:</b> {$safeRouter}\n";
+        if (!empty($macAddress)) {
+            $safeMac = htmlspecialchars($macAddress, ENT_QUOTES, 'UTF-8');
+            $msg .= "🔌 <b>MAC Address:</b> <code>{$safeMac}</code>\n";
         }
 
-        $msg .= "📊 <b>Status:</b> <b>{$statusBadge}</b>\n"
-            . "⏰ <b>Waktu:</b> {$now}\n";
-
-        if (!empty($details)) {
-            $msg .= "📝 <b>Detail:</b> " . htmlspecialchars($details, ENT_QUOTES, 'UTF-8') . "\n";
-        }
-
-        $msg .= "\n🚀 <i>dsBilling NOC System</i>";
+        $msg .= "📡 <b>Router:</b> {$safeRouter}\n"
+            . "📊 <b>Status:</b> <b>{$statusBadge}</b>\n"
+            . "⏰ <b>Waktu:</b> {$now}\n\n"
+            . "🚀 <i>dsBilling NOC System</i>";
 
         // Override teks dari Template Pesan bila admin mengaktifkannya.
-        $rendered = TelegramTemplateService::render('HOTSPOT_TR069', [
+        $rendered = TelegramTemplateService::render('HOTSPOT_SESSION', [
             'icon'          => $icon,
             'customer_name' => !empty($customerName) ? htmlspecialchars($customerName, ENT_QUOTES, 'UTF-8') : '-',
             'username'      => $safeUsername,
-            'tr069_ip'      => $safeIp,
-            'device_serial' => $safeSn,
-            'router_name'   => !empty($routerName) ? htmlspecialchars($routerName, ENT_QUOTES, 'UTF-8') : '-',
+            'ip_address'    => $safeIp,
+            'mac_address'   => !empty($macAddress) ? htmlspecialchars($macAddress, ENT_QUOTES, 'UTF-8') : '-',
+            'router_name'   => $safeRouter,
             'status'        => $statusBadge,
-            'details'       => !empty($details) ? htmlspecialchars($details, ENT_QUOTES, 'UTF-8') : '-',
             'time'          => $now,
         ]);
         if ($rendered !== null) $msg = $rendered;

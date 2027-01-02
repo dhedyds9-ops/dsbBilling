@@ -120,7 +120,7 @@
         </div>
         <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/40 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-2">
           <span class="material-symbols-outlined text-sm text-indigo-500 shrink-0">info</span>
-          <span><b>Filter Events per chat:</b> kosongkan (atau isi <code>all</code>) untuk menerima <b>semua</b> notifikasi. Isi satu/lebih keyword dipisah koma agar chat ini hanya menerima jenis tertentu: <code>olt</code> (Server OLT), <code>router</code> (Router MikroTik), <code>onu</code> (Status ONU Pelanggan), <code>alarm</code> (Perangkat ACS &amp; aktivasi gagal), <code>outage</code> (perangkat jaringan lain/cadangan), <code>pppoe</code> (Sesi PPPoE), <code>hotspot</code> (IP TR-069 Hotspot), <code>attendance</code> (Absensi), <code>ticket</code> (Tiket), <code>installation</code> (Pemasangan), <code>workorder</code> (SPK selesai), <code>sla_warning</code> (Peringatan SLA), <code>sla_breached</code> (Eskalasi SLA).</span>
+          <span><b>Filter Events per chat:</b> kosongkan (atau isi <code>all</code>) untuk menerima <b>semua</b> notifikasi. Isi satu/lebih keyword dipisah koma agar chat ini hanya menerima jenis tertentu: <code>olt</code> (Server OLT), <code>router</code> (Router MikroTik), <code>onu</code> (Status ONU Pelanggan), <code>alarm</code> (Perangkat ACS &amp; aktivasi gagal), <code>outage</code> (perangkat jaringan lain/cadangan), <code>pppoe</code> (Sesi PPPoE), <code>hotspot</code> (Sesi Hotspot), <code>attendance</code> (Absensi), <code>ticket</code> (Tiket), <code>installation</code> (Pemasangan), <code>workorder</code> (SPK selesai), <code>sla_warning</code> (Peringatan SLA), <code>sla_breached</code> (Eskalasi SLA).</span>
         </div>
       </div>
 
@@ -134,7 +134,7 @@
             $notifyOptions = [
               'notify_olt' => ['Server OLT', 'Status Online/Offline & gangguan host OLT.'],
               'notify_onu' => ['Status ONU Pelanggan', 'ONU/LOS berubah status (jalur OLT & ACS/TR-069).'],
-              'notify_hotspot_tr069' => ['IP TR-069 Hotspot', 'Reachability IP TR-069 pelanggan Hotspot via ping.'],
+              'notify_hotspot_sessions' => ['Sesi Hotspot', 'Sesi Hotspot pelanggan terhubung/terputus (sumber: sesi MikroTik).'],
               'notify_acs_alarms' => ['Alarm Perangkat ACS', 'Perangkat ACS masuk kondisi offline/alarm.'],
               'notify_acs_online' => ['Recovery ACS', 'Notifikasi saat perangkat ACS kembali online. Default nonaktif agar tidak bising (opsional).'],
               'notify_pppoe_sessions' => ['Sesi PPPoE', 'Sesi PPPoE pelanggan terhubung/terputus.'],
@@ -166,7 +166,7 @@
                 <tr><td class="px-3 py-1.5">Status ONU Pelanggan</td><td class="px-3 py-1.5"><code>onu</code></td></tr>
                 <tr><td class="px-3 py-1.5">Alarm Perangkat ACS</td><td class="px-3 py-1.5"><code>alarm</code></td></tr>
                 <tr><td class="px-3 py-1.5">Recovery ACS</td><td class="px-3 py-1.5"><code>alarm</code></td></tr>
-                <tr><td class="px-3 py-1.5">IP TR-069 Hotspot</td><td class="px-3 py-1.5"><code>hotspot</code></td></tr>
+                <tr><td class="px-3 py-1.5">Sesi Hotspot</td><td class="px-3 py-1.5"><code>hotspot</code></td></tr>
                 <tr><td class="px-3 py-1.5">Sesi PPPoE</td><td class="px-3 py-1.5"><code>pppoe</code></td></tr>
               </tbody>
             </table>

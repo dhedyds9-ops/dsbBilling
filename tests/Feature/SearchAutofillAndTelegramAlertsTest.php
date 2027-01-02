@@ -476,13 +476,13 @@ class SearchAutofillAndTelegramAlertsTest extends TestCase
         ]);
         Setting::setValue('telegram.templates', [
             [
-                'code' => 'HOTSPOT_TR069',
+                'code' => 'HOTSPOT_SESSION',
                 'enabled' => true,
-                'content' => 'KUSTOM HOTSPOT: {{username}} {{tr069_ip}} {{status}}',
+                'content' => 'KUSTOM HOTSPOT: {{username}} {{ip_address}} {{status}}',
             ],
         ]);
 
-        (new TelegramService())->sendHotspotTr069Alert('nana', '192.168.200.9', 'DOWN', 'HWTC123', 'Nana');
+        (new TelegramService())->sendHotspotSessionAlert('nana', '192.168.200.9', 'DOWN', 'HWTC123', 'Nana');
 
         Http::assertSent(fn ($request) => $request->data()['text'] === 'KUSTOM HOTSPOT: nana 192.168.200.9 DOWN (TERPUTUS)');
     }
@@ -555,7 +555,7 @@ class SearchAutofillAndTelegramAlertsTest extends TestCase
 
         // PPPoE & Hotspot tidak didaftarkan di grup mana pun -> tidak boleh terkirim.
         $telegram->sendPppoeSessionAlert('user2', '10.0.0.1', 'DOWN', 'RTR-1');
-        $telegram->sendHotspotTr069Alert('user1', '192.168.200.1', 'DOWN', 'SN-1');
+        $telegram->sendHotspotSessionAlert('user1', '192.168.200.1', 'DOWN', 'SN-1');
 
         // Kirim tiga jenis perangkat yang berbeda.
         $telegram->sendNetworkDeviceAlert('Router-1', '10.0.0.9', 'OFFLINE', 'ping timeout', 'Router MikroTik');
@@ -601,7 +601,7 @@ class SearchAutofillAndTelegramAlertsTest extends TestCase
 
         // PPPoE & Hotspot tidak dikirim sama sekali (tak ada grup yang mendaftarkannya).
         Http::assertNotSent(fn ($r) => str_contains($r->data()['text'], 'STATUS IP PPPoE CLIENT'));
-        Http::assertNotSent(fn ($r) => str_contains($r->data()['text'], 'STATUS IP TR-069 PELANGGAN HOTSPOT'));
+        Http::assertNotSent(fn ($r) => str_contains($r->data()['text'], 'STATUS SESI HOTSPOT PELANGGAN'));
     }
 
     public function test_template_service_renders_all_defined_templates_with_interpolation(): void

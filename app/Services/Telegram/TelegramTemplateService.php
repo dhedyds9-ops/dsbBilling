@@ -91,17 +91,16 @@ class TelegramTemplateService
                     . "🔎 <b>Sumber:</b> {{source}}\n"
                     . "⏰ <b>Waktu:</b> {{time}}",
             ],
-            'HOTSPOT_TR069' => [
-                'name' => 'IP TR-069 Hotspot Pelanggan',
-                'variables' => ['icon', 'customer_name', 'username', 'tr069_ip', 'device_serial', 'router_name', 'status', 'details', 'time'],
-                'content' => "{{icon}} <b>STATUS IP TR-069 PELANGGAN HOTSPOT</b>\n\n"
+            'HOTSPOT_SESSION' => [
+                'name' => 'Sesi Hotspot Pelanggan',
+                'variables' => ['icon', 'customer_name', 'username', 'ip_address', 'mac_address', 'router_name', 'status', 'time'],
+                'content' => "{{icon}} <b>STATUS SESI HOTSPOT PELANGGAN</b>\n\n"
                     . "🏷️ <b>Pelanggan:</b> {{customer_name}}\n"
                     . "👤 <b>Akun Hotspot:</b> <code>{{username}}</code>\n"
-                    . "🌐 <b>IP TR-069:</b> <code>{{tr069_ip}}</code>\n"
-                    . "📠 <b>Modem / SN:</b> <code>{{device_serial}}</code>\n"
+                    . "🌐 <b>IP Address:</b> <code>{{ip_address}}</code>\n"
+                    . "🔌 <b>MAC Address:</b> <code>{{mac_address}}</code>\n"
                     . "📡 <b>Router:</b> {{router_name}}\n"
                     . "📊 <b>Status:</b> <b>{{status}}</b>\n"
-                    . "📝 <b>Detail:</b> {{details}}\n"
                     . "⏰ <b>Waktu:</b> {{time}}",
             ],
             'PPPOE_SESSION' => [

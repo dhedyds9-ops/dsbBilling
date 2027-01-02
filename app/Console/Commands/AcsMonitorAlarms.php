@@ -182,33 +182,28 @@ class AcsMonitorAlarms extends Command
             // Check Offline Alarm (with Mass Outage Suppression)
             $notifyAcsAlarms = (bool) \App\Models\Setting::getValue('telegram.notify_acs_alarms', true);
             $notifyAcsOnline = (bool) \App\Models\Setting::getValue('telegram.notify_acs_online', false);
-            $hotspotMonitor = app(\App\Services\Monitoring\HotspotTr069MonitorService::class);
-            $isHotspotDev = $hotspotMonitor->isHotspotDevice($device);
+
+            // Modem khusus pelanggan Hotspot TANPA ONU: konektivitas pelanggan dipantau lewat
+            // sesi MikroTik (kanal 'hotspot'), sehingga alarm Telegram ACS-nya ditahan agar tidak
+            // dobel/nyasar. Perangkat dengan ONU tetap dikirim ke kanal 'onu' (sumber OLT/GenieACS).
+            $suppressHotspotModemTelegram = ! $device->onu
+                && app(\App\Services\Monitoring\HotspotTr069MonitorService::class)->isHotspotDevice($device);
 
             if (in_array($device->status, ['online', 'stale']) && $newStatus === 'offline') {
-                if ($isHotspotDev) {
-                    $this->triggerAlarm($device, 'critical', 'Perangkat Offline', "Modem tidak menghubungi server ACS melampaui batas toleransi (Inform Interval).", $telegram, suppressIfIncident: true, sendTelegram: false);
-                    try {
-                        $hotspotMonitor->notifyStateTransition($device, 'DOWN', 'acs_alarm', 'Modem TR-069 pelanggan Hotspot tidak menghubungi server GenieACS.');
-                    } catch (\Throwable) {}
-                } elseif ($notifyAcsAlarms) {
-                    $this->triggerAlarm($device, 'critical', 'Perangkat Offline', "Modem tidak menghubungi server ACS melampaui batas toleransi (Inform Interval).", $telegram, suppressIfIncident: true);
+                if ($notifyAcsAlarms) {
+                    $this->triggerAlarm($device, 'critical', 'Perangkat Offline', "Modem tidak menghubungi server ACS melampaui batas toleransi (Inform Interval).", $telegram, suppressIfIncident: true, sendTelegram: ! $suppressHotspotModemTelegram);
                 } else {
                     $this->triggerLog($device, 'critical', 'Perangkat Offline', "Modem tidak menghubungi server ACS.");
                 }
                 $deviceChanged = true;
             } elseif ($device->status === 'offline' && in_array($newStatus, ['online', 'stale'])) {
                 $this->triggerLog($device, 'info', 'Perangkat Online Kembali', 'Modem kembali terhubung ke server ACS.');
-                
-                if ($isHotspotDev) {
-                    try {
-                        $hotspotMonitor->notifyStateTransition($device, 'UP', 'acs_alarm', 'Modem TR-069 pelanggan Hotspot kembali terhubung ke server GenieACS.');
-                    } catch (\Throwable) {}
-                } elseif ($device->onu) {
+
+                if ($device->onu) {
                     // SSOT notifikasi ONU online kembali (jalur ACS/TR-069).
                     // Pengaturan telegram.notify_onu & dedup lintas-jalur ditangani di service.
                     $telegram->sendOnuStatusAlert($device->onu, 'ONLINE', $device->onu->rx_power_dbm, 'ACS / TR-069');
-                } elseif ($notifyAcsAlarms && $notifyAcsOnline) {
+                } elseif ($notifyAcsAlarms && $notifyAcsOnline && ! $suppressHotspotModemTelegram) {
                     // Hanya kirim notifikasi Telegram ONLINE jika diaktifkan eksplisit di pengaturan
                     $telegram->sendAlarmNotification($device->serial_number, 'ONLINE', 'Perangkat kembali terhubung.');
                 }
@@ -220,8 +215,6 @@ class AcsMonitorAlarms extends Command
                     ->update(['status' => 'resolved', 'acknowledged_at' => now(), 'updated_at' => now()]);
                 
                 $deviceChanged = true;
-            } elseif ($isHotspotDev && $device->status === 'online' && $newStatus === 'online') {
-                $hotspotMonitor->seedBaselineIfUnset($device, 'UP');
             }
 
             // Check RX Power Alarm (Only if online to avoid false alarms)

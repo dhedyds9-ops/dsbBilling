@@ -168,7 +168,6 @@ class AcsEvaluateStaleDevices extends Command
                                     ->where('id', $device->onu_id)
                                     ->update(['last_seen_at' => $informTime]);
                             }
-                            app(\App\Services\Monitoring\HotspotTr069MonitorService::class)->seedBaselineIfUnset($device, 'UP');
                         }
                     } elseif ($elapsedSeconds > $effectiveOfflineThreshold) {
                         // Passed offline threshold -> Mark offline
@@ -219,19 +218,7 @@ class AcsEvaluateStaleDevices extends Command
         // 1. Dispatch TR-069 Status Changed Event
         event(new Tr069StatusChanged($device->uuid, $oldStatus, $newStatus, $time));
 
-        // 2. Kirim notifikasi Telegram IP TR-069 jika perangkat milik pelanggan Hotspot
-        try {
-            $hotspotMonitor = app(\App\Services\Monitoring\HotspotTr069MonitorService::class);
-            if ($newStatus === 'offline' && in_array($oldStatus, ['online', 'stale'], true)) {
-                $hotspotMonitor->notifyStateTransition($device, 'DOWN', 'acs_inform', 'Modem TR-069 pelanggan Hotspot tidak menghubungi GenieACS melebihi batas toleransi.');
-            } elseif ($newStatus === 'online' && $oldStatus === 'offline') {
-                $hotspotMonitor->notifyStateTransition($device, 'UP', 'acs_inform', 'Modem TR-069 pelanggan Hotspot kembali terhubung (Inform) ke GenieACS.');
-            }
-        } catch (\Throwable $e) {
-            Log::warning("AcsEvaluateStaleDevices: Hotspot TR-069 alert failed for device {$device->id}: {$e->getMessage()}");
-        }
-
-        // 3. Trigger UnifiedDeviceStateEngine if linked to CustomerService
+        // 2. Trigger UnifiedDeviceStateEngine if linked to CustomerService
         $cs = $device->customerService
             ?? ($device->onu_id ? CustomerService::withoutGlobalScopes(['branch_isolation', 'reseller_isolation'])->where('onu_id', $device->onu_id)->first() : null);
 

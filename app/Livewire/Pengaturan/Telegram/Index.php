@@ -30,7 +30,7 @@ class Index extends AdminComponent
     public array $notifications = [
         'notify_olt' => true,
         'notify_onu' => true,
-        'notify_hotspot_tr069' => true,
+        'notify_hotspot_sessions' => true,
         'notify_acs_alarms' => true,
         'notify_acs_online' => false,
         'notify_pppoe_sessions' => true,
