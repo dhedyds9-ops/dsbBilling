@@ -28,7 +28,7 @@ class RouterMonitoringAlertTest extends TestCase
             'bot_token' => '123456:TEST_TOKEN_FOR_ALERT',
         ]);
         Setting::setValue('telegram.chatIds', [
-            ['id' => '-100999888777', 'name' => 'NOC Alert Group', 'enabled' => true, 'events' => 'alarm,outage'],
+            ['id' => '-100999888777', 'name' => 'NOC Alert Group', 'enabled' => true, 'events' => 'alarm,outage,router'],
         ]);
     }
 

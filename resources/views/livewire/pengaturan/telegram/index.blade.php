@@ -97,11 +97,18 @@
           </button>
         </div>
         <div class="p-4 space-y-2">
+          {{-- Judul kolom: tanpanya input hanya bersandar pada placeholder yang hilang saat terisi. --}}
+          <div class="grid grid-cols-12 gap-2 px-2 pb-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            <div class="col-span-4">Chat ID</div>
+            <div class="col-span-4">Label / Nama Group</div>
+            <div class="col-span-3">Events (kategori notifikasi)</div>
+            <div class="col-span-1 text-right">Aktif</div>
+          </div>
           @foreach($chatIds as $i => $c)
             <div class="grid grid-cols-12 gap-2 items-center p-2 rounded bg-slate-50 dark:bg-slate-700/40 border border-slate-100 dark:border-slate-700">
               <div class="col-span-4"><input type="text" wire:model="chatIds.{{$i}}.id" placeholder="-100xxxxxx (Group) / id pribadi" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono dark:bg-slate-900 dark:text-slate-100"></div>
               <div class="col-span-4"><input type="text" wire:model="chatIds.{{$i}}.name" placeholder="Label (Nama Group)" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100"></div>
-              <div class="col-span-3"><input type="text" wire:model="chatIds.{{$i}}.events" placeholder="ticket,attendance,alarm" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100"></div>
+              <div class="col-span-3"><input type="text" wire:model="chatIds.{{$i}}.events" placeholder="olt,router,onu,ticket" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100"></div>
               <div class="col-span-1 flex items-center gap-1 justify-end">
                 <label class="inline-flex text-xs" title="Aktif/nonaktifkan tujuan ini"><input type="checkbox" wire:model="chatIds.{{$i}}.enabled" class="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"></label>
                 <button type="button" wire:click="removeChatId({{$i}})" class="p-1 text-slate-400 hover:text-red-600 transition-colors">
@@ -113,7 +120,7 @@
         </div>
         <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/40 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-2">
           <span class="material-symbols-outlined text-sm text-indigo-500 shrink-0">info</span>
-          <span><b>Filter Events per chat:</b> kosongkan (atau isi <code>all</code>) untuk menerima <b>semua</b> notifikasi. Isi satu/lebih keyword dipisah koma agar chat ini hanya menerima jenis tertentu: <code>outage</code> (Router/OLT), <code>pppoe</code> (Sesi PPPoE), <code>hotspot</code> (IP TR-069 Hotspot), <code>alarm</code> (ONU, perangkat ACS &amp; aktivasi gagal), <code>attendance</code> (Absensi), <code>ticket</code> (Tiket), <code>installation</code> (Pemasangan), <code>workorder</code> (SPK selesai), <code>sla_warning</code> (Peringatan SLA), <code>sla_breached</code> (Eskalasi SLA).</span>
+          <span><b>Filter Events per chat:</b> kosongkan (atau isi <code>all</code>) untuk menerima <b>semua</b> notifikasi. Isi satu/lebih keyword dipisah koma agar chat ini hanya menerima jenis tertentu: <code>olt</code> (Server OLT), <code>router</code> (Router MikroTik), <code>onu</code> (Status ONU Pelanggan), <code>alarm</code> (Perangkat ACS &amp; aktivasi gagal), <code>outage</code> (perangkat jaringan lain/cadangan), <code>pppoe</code> (Sesi PPPoE), <code>hotspot</code> (IP TR-069 Hotspot), <code>attendance</code> (Absensi), <code>ticket</code> (Tiket), <code>installation</code> (Pemasangan), <code>workorder</code> (SPK selesai), <code>sla_warning</code> (Peringatan SLA), <code>sla_breached</code> (Eskalasi SLA).</span>
         </div>
       </div>
 
@@ -154,8 +161,9 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100 dark:divide-slate-700/60 text-slate-600 dark:text-slate-300">
-                <tr><td class="px-3 py-1.5">Server OLT</td><td class="px-3 py-1.5"><code>outage</code></td></tr>
-                <tr><td class="px-3 py-1.5">Status ONU Pelanggan</td><td class="px-3 py-1.5"><code>alarm</code></td></tr>
+                <tr><td class="px-3 py-1.5">Server OLT</td><td class="px-3 py-1.5"><code>olt</code></td></tr>
+                <tr><td class="px-3 py-1.5">Router MikroTik</td><td class="px-3 py-1.5"><code>router</code></td></tr>
+                <tr><td class="px-3 py-1.5">Status ONU Pelanggan</td><td class="px-3 py-1.5"><code>onu</code></td></tr>
                 <tr><td class="px-3 py-1.5">Alarm Perangkat ACS</td><td class="px-3 py-1.5"><code>alarm</code></td></tr>
                 <tr><td class="px-3 py-1.5">Recovery ACS</td><td class="px-3 py-1.5"><code>alarm</code></td></tr>
                 <tr><td class="px-3 py-1.5">IP TR-069 Hotspot</td><td class="px-3 py-1.5"><code>hotspot</code></td></tr>
@@ -164,7 +172,7 @@
             </table>
           </div>
           <p class="text-[11px] text-slate-500 dark:text-slate-400">
-            <b>Catatan:</b> tiga kategori (Status ONU, Alarm Perangkat ACS, Recovery ACS) memakai keyword <code>alarm</code> yang sama, sehingga ketiganya <b>tidak dapat dipisah</b> ke grup berbeda — satu Chat ID dengan Events <code>alarm</code> akan menerima semuanya.
+            <b>Catatan:</b> notifikasi <b>Server OLT</b>, <b>Router MikroTik</b>, dan <b>Status ONU</b> kini memakai keyword <b>terpisah</b> (<code>olt</code> / <code>router</code> / <code>onu</code>) sehingga bisa diarahkan ke grup berbeda. Hanya <b>Alarm Perangkat ACS</b> dan <b>Recovery ACS</b> yang masih berbagi keyword <code>alarm</code>.
           </p>
         </div>
       </div>

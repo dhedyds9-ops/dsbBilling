@@ -170,24 +170,28 @@ class TelegramService
 
         $eventLower = strtolower(trim($eventType));
 
+        // Sinonim keyword yang dianggap setara dengan event internal — hanya sejenis,
+        // tidak menyeberang ke jenis lain (mis. 'outage' TIDAK menarik 'alarm').
+        $accepted = match ($eventLower) {
+            'attendance' => ['attendance', 'absen', 'workforce'],
+            default      => [$eventLower],
+        };
+
         foreach ($this->chatIds as $chat) {
             if (empty($chat['enabled']) || empty($chat['id'])) continue;
 
             $events = strtolower((string)($chat['events'] ?? ''));
-            // Tokenkan daftar event agar kata kunci 'all' tidak salah cocok dengan substring
-            // lain (mis. "small", "install"). Hanya token utuh 'all' yang berarti semua event.
+            // Tokenkan daftar event (pisah koma / pipa) dan cocokkan persis per kata,
+            // bukan substring — agar tiap chat hanya menerima jenis yang benar-benar dipilih.
             $eventTokens = array_values(array_filter(array_map('trim', preg_split('/[,|]+/', $events))));
-            $hasAll = in_array('all', $eventTokens, true);
 
-            // Cocokkan eventType atau jika chat mengaktifkan semua event
-            if (
-                $events === '' 
-                || $hasAll
-                || str_contains($events, $eventLower) 
-                || ($eventLower === 'installation' && str_contains($events, 'ticket'))
-                || (in_array($eventLower, ['alarm', 'outage', 'pppoe', 'hotspot', 'tr069'], true) && (str_contains($events, 'alarm') || str_contains($events, 'outage') || str_contains($events, 'noc') || str_contains($events, 'pppoe') || str_contains($events, 'hotspot') || str_contains($events, 'tr069')))
-                || ($eventLower === 'attendance' && (str_contains($events, 'absen') || str_contains($events, 'workforce') || count($this->chatIds) === 1))
-            ) {
+            // Events kosong = menerima semua; token 'all' = menerima semua; selain itu
+            // harus ada token yang persis sama dengan jenis event yang dikirim.
+            $matches = $events === ''
+                || in_array('all', $eventTokens, true)
+                || (bool) array_intersect($accepted, $eventTokens);
+
+            if ($matches) {
                 $this->sendDirectOrQueue($message, (string)$chat['id'], $parseMode);
             }
         }
@@ -550,7 +554,17 @@ class TelegramService
         ]);
         if ($rendered !== null) $msg = $rendered;
 
-        $this->broadcastEvent('outage', $msg, 'HTML');
+        // Event dipisah per jenis perangkat agar OLT dan Router dapat dirutekan
+        // ke grup berbeda. 'outage' hanya dipakai sebagai cadangan jenis tak dikenal.
+        $deviceTypeLower = strtolower($deviceType);
+        $event = match (true) {
+            str_contains($deviceTypeLower, 'olt')            => 'olt',
+            str_contains($deviceTypeLower, 'router'),
+            str_contains($deviceTypeLower, 'mikrotik')       => 'router',
+            default                                          => 'outage',
+        };
+
+        $this->broadcastEvent($event, $msg, 'HTML');
     }
 
     /**
@@ -802,7 +816,9 @@ class TelegramService
         ]);
         if ($rendered !== null) $msg = $rendered;
 
-        $this->broadcastEvent('alarm', $msg, 'HTML');
+        // Event ONU terpisah dari 'alarm' (ACS) agar status ONU pelanggan dapat
+        // dirutekan ke grup berbeda dari alarm perangkat ACS.
+        $this->broadcastEvent('onu', $msg, 'HTML');
 
         // Simpan penanda state.
         if (!$isOnline) {

@@ -43,7 +43,7 @@ class SearchAutofillAndTelegramAlertsTest extends TestCase
             'bot_token' => '999999:TEST_BOT_TOKEN',
         ]);
         Setting::setValue('telegram.chatIds', [
-            ['id' => '-100111222333', 'name' => 'NOC Group', 'enabled' => true, 'events' => 'outage,pppoe,alarm'],
+            ['id' => '-100111222333', 'name' => 'NOC Group', 'enabled' => true, 'events' => 'outage,pppoe,alarm,olt,router,onu'],
         ]);
     }
 
@@ -536,6 +536,72 @@ class SearchAutofillAndTelegramAlertsTest extends TestCase
         ]);
 
         Http::assertSent(fn ($request) => $request->data()['text'] === 'KUSTOM PASANG: 123 Budi Teknisi A HIGH');
+    }
+
+    public function test_event_matching_is_exact_per_keyword_without_cross_type_leak(): void
+    {
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 7001]], 200),
+        ]);
+
+        // Tiga grup terpisah: masing-masing HANYA mendaftarkan satu jenis perangkat.
+        Setting::setValue('telegram.chatIds', [
+            ['id' => '-100777000001', 'name' => 'Hanya Router', 'enabled' => true, 'events' => 'router'],
+            ['id' => '-100777000002', 'name' => 'Hanya OLT', 'enabled' => true, 'events' => 'olt'],
+            ['id' => '-100777000003', 'name' => 'Hanya ONU', 'enabled' => true, 'events' => 'onu'],
+        ]);
+
+        $telegram = new TelegramService();
+
+        // PPPoE & Hotspot tidak didaftarkan di grup mana pun -> tidak boleh terkirim.
+        $telegram->sendPppoeSessionAlert('user2', '10.0.0.1', 'DOWN', 'RTR-1');
+        $telegram->sendHotspotTr069Alert('user1', '192.168.200.1', 'DOWN', 'SN-1');
+
+        // Kirim tiga jenis perangkat yang berbeda.
+        $telegram->sendNetworkDeviceAlert('Router-1', '10.0.0.9', 'OFFLINE', 'ping timeout', 'Router MikroTik');
+        $telegram->sendNetworkDeviceAlert('OLT-1', '10.0.0.10', 'OFFLINE', 'ping timeout', 'OLT Fiber Optic');
+
+        $olt = Olt::create([
+            'name' => 'OLT-SPLIT-01',
+            'code' => 'OLT-SPL-01',
+            'ip_address' => '10.96.0.1',
+            'status' => 'active',
+        ]);
+        $onu = Onu::create([
+            'olt_id' => $olt->id,
+            'name' => 'ONU Split',
+            'serial_number' => 'SPLIT0001',
+            'status' => 'active',
+        ]);
+        // Debounce OFFLINE butuh 2 evaluasi gagal berturut-turut.
+        $telegram->sendOnuStatusAlert($onu, 'OFFLINE');
+        $telegram->sendOnuStatusAlert($onu, 'OFFLINE');
+
+        // Setiap grup HANYA menerima jenisnya sendiri.
+        Http::assertSent(fn ($r) => $r->data()['chat_id'] === '-100777000001'
+            && str_contains($r->data()['text'], 'STATUS PERANGKAT JARINGAN')
+            && str_contains($r->data()['text'], 'Router-1'));
+        Http::assertSent(fn ($r) => $r->data()['chat_id'] === '-100777000002'
+            && str_contains($r->data()['text'], 'STATUS PERANGKAT JARINGAN')
+            && str_contains($r->data()['text'], 'OLT-1'));
+        Http::assertSent(fn ($r) => $r->data()['chat_id'] === '-100777000003'
+            && str_contains($r->data()['text'], 'STATUS ONU PELANGGAN'));
+
+        // Tidak ada kebocoran lintas jenis.
+        Http::assertNotSent(fn ($r) => $r->data()['chat_id'] === '-100777000001'
+            && str_contains($r->data()['text'], 'OLT-1'));
+        Http::assertNotSent(fn ($r) => $r->data()['chat_id'] === '-100777000002'
+            && str_contains($r->data()['text'], 'Router-1'));
+        Http::assertNotSent(fn ($r) => $r->data()['chat_id'] === '-100777000001'
+            && str_contains($r->data()['text'], 'STATUS ONU PELANGGAN'));
+        Http::assertNotSent(fn ($r) => $r->data()['chat_id'] === '-100777000002'
+            && str_contains($r->data()['text'], 'STATUS ONU PELANGGAN'));
+        Http::assertNotSent(fn ($r) => $r->data()['chat_id'] === '-100777000003'
+            && str_contains($r->data()['text'], 'STATUS PERANGKAT JARINGAN'));
+
+        // PPPoE & Hotspot tidak dikirim sama sekali (tak ada grup yang mendaftarkannya).
+        Http::assertNotSent(fn ($r) => str_contains($r->data()['text'], 'STATUS IP PPPoE CLIENT'));
+        Http::assertNotSent(fn ($r) => str_contains($r->data()['text'], 'STATUS IP TR-069 PELANGGAN HOTSPOT'));
     }
 
     public function test_template_service_renders_all_defined_templates_with_interpolation(): void
