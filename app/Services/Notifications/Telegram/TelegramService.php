@@ -60,9 +60,6 @@ class TelegramService
     {
         $chatIds = Setting::getValue('telegram.chatIds', []);
         if (empty($chatIds) || !is_array($chatIds)) {
-            $chatIds = Setting::getValue('telegram.chat_ids', []);
-        }
-        if (empty($chatIds) || !is_array($chatIds)) {
             return 0;
         }
 

@@ -31,24 +31,12 @@ class TelegramService
     public function reloadConfig(): void
     {
         $botConfig = Setting::getValue('telegram.bot', []);
-        $this->botToken = !empty($botConfig['bot_token']) ? $botConfig['bot_token'] : Setting::getValue('telegram.bot_token', null);
+        $this->botToken = !empty($botConfig['bot_token']) ? $botConfig['bot_token'] : null;
 
+        // SSOT: hanya membaca kunci yang dikelola halaman Pengaturan Telegram.
+        // Tidak ada fallback tersembunyi (mis. grup default) yang tidak terlihat di UI.
         $savedChats = Setting::getValue('telegram.chatIds', []);
-        if (empty($savedChats)) {
-            $savedChats = Setting::getValue('telegram.chat_ids', []);
-        }
-        if (!empty($savedChats)) {
-            $this->chatIds = $savedChats;
-        } else {
-            $defaultChat = Setting::getValue('telegram.default_chat_id', '');
-            if (!empty($defaultChat)) {
-                $this->chatIds = [
-                    ['id' => $defaultChat, 'name' => 'Default Group', 'enabled' => true, 'events' => 'alarm,ticket,installation']
-                ];
-            } else {
-                $this->chatIds = [];
-            }
-        }
+        $this->chatIds = is_array($savedChats) ? $savedChats : [];
     }
 
     public function isEnabled(): bool
@@ -288,6 +276,18 @@ class TelegramService
                 . $mapsLine . "\n\n"
                 . "🔗 <b>Detail:</b> {$url}\n\n"
                 . "🚀 <i>Sistem</i>";
+
+            // Override teks dari Template Pesan bila admin mengaktifkannya.
+            $rendered = TelegramTemplateService::render('TICKET_OPENED', [
+                'ticket_code'     => $code,
+                'ticket_id'       => $id,
+                'ticket_title'    => $title,
+                'customer_name'   => $cust,
+                'technician_name' => $tech,
+                'ticket_priority' => $prio,
+                'ticket_url'      => $url,
+            ]);
+            if ($rendered !== null) $msg = $rendered;
         } elseif ($action === 'updated') {
             $status = strtoupper(htmlspecialchars((string)($data['status'] ?? '-')));
             $msg = "✏️ <b>TIKET DIPERBARUI: {$code}</b>\n\n"
@@ -409,6 +409,20 @@ class TelegramService
                 . ($notes ? "💬 <b>Catatan:</b> {$notes}\n" : "")
                 . ($gpsLink ? "\n{$gpsLink}" : "\n")
                 . "🚀 <i>dsBilling Workforce Bot</i>";
+
+            $templateCode = 'ATTENDANCE_CHECKOUT';
+            $templateVars = [
+                'employee_name' => $name,
+                'role'          => $role,
+                'branch'        => $branchName,
+                'date'          => $dateFormatted,
+                'time'          => $timeOut,
+                'status'        => 'CHECKED-OUT',
+                'notes'         => $notes,
+                'gps_url'       => ($attendance->check_out_latitude && $attendance->check_out_longitude)
+                    ? "https://www.google.com/maps?q={$attendance->check_out_latitude},{$attendance->check_out_longitude}"
+                    : '-',
+            ];
         } else {
             $timeIn = $attendance->checked_in_at ? \Carbon\Carbon::parse($attendance->checked_in_at)->format('H:i:s') . ' WIB' : now()->format('H:i:s') . ' WIB';
 
@@ -427,7 +441,25 @@ class TelegramService
                 . ($notes ? "💬 <b>Catatan:</b> {$notes}\n" : "")
                 . ($gpsLink ? "\n{$gpsLink}" : "\n")
                 . "🚀 <i>dsBilling Workforce Bot</i>";
+
+            $templateCode = 'ATTENDANCE_CHECKIN';
+            $templateVars = [
+                'employee_name' => $name,
+                'role'          => $role,
+                'branch'        => $branchName,
+                'date'          => $dateFormatted,
+                'time'          => $timeIn,
+                'status'        => $statusLabel,
+                'notes'         => $notes,
+                'gps_url'       => ($attendance->check_in_latitude && $attendance->check_in_longitude)
+                    ? "https://www.google.com/maps?q={$attendance->check_in_latitude},{$attendance->check_in_longitude}"
+                    : '-',
+            ];
         }
+
+        // Override teks dari Template Pesan bila admin mengaktifkannya.
+        $rendered = TelegramTemplateService::render($templateCode, $templateVars);
+        if ($rendered !== null) $msg = $rendered;
 
         $this->broadcastEvent('attendance', $msg, 'HTML');
     }
@@ -444,6 +476,15 @@ class TelegramService
         $message .= "Status: <b>{$esc($status)}</b>\n";
         $message .= "Detail: {$esc($details)}\n";
         $message .= "Waktu: " . now()->format('Y-m-d H:i:s');
+
+        // Override teks dari Template Pesan bila admin mengaktifkannya.
+        $rendered = TelegramTemplateService::render('NOC_ALARM_CRITICAL', [
+            'device_name'   => $esc($deviceSN),
+            'status'        => $esc($status),
+            'alarm_message' => $esc($details),
+            'alarm_time'    => now()->format('Y-m-d H:i:s'),
+        ]);
+        if ($rendered !== null) $message = $rendered;
 
         $this->broadcastEvent('alarm', $message, 'HTML');
     }
@@ -481,6 +522,17 @@ class TelegramService
         }
 
         $msg .= "\n🚀 <i>dsBilling NOC System</i>";
+
+        // Override teks dari Template Pesan bila admin mengaktifkannya.
+        $rendered = TelegramTemplateService::render('OUTAGE_ALERT', [
+            'device_name' => $safeDeviceName,
+            'device_type' => $safeDeviceType,
+            'ip_address'  => $safeIpAddress,
+            'status'      => $statusBadge,
+            'details'     => htmlspecialchars($details, ENT_QUOTES, 'UTF-8'),
+            'time'        => $now,
+        ]);
+        if ($rendered !== null) $msg = $rendered;
 
         $this->broadcastEvent('outage', $msg, 'HTML');
     }

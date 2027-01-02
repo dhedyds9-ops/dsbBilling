@@ -14,7 +14,6 @@ class Index extends AdminComponent
 
     public array $bot = [
         'bot_token' => '',
-        'bot_username' => '',
         'webhook_url' => '',
         'webhook_secret' => '',
         'parse_mode' => 'HTML',
@@ -24,56 +23,9 @@ class Index extends AdminComponent
     // Tidak ada ID dummy yang ikut tersimpan agar notifikasi tidak salah kirim.
     public array $chatIds = [];
 
-    public array $templates = [
-        [
-            'code' => 'INVOICE_UNPAID',
-            'name' => 'Reminder Tagihan Belum Lunas',
-            'content' => "Halo {{member_name}}, tagihan Anda periode {{invoice_period}} senilai Rp {{invoice_total}} (Jatuh Tempo: {{due_date}}) belum dibayar. Silakan lakukan pembayaran agar layanan tidak terisolir. Terima kasih.",
-            'enabled' => true,
-        ],
-        [
-            'code' => 'PAYMENT_RECEIVED',
-            'name' => 'Pembayaran Berhasil',
-            'content' => "Halo {{member_name}}, kami terima pembayaran tagihan #{{invoice_number}} senilai Rp {{amount}} pada {{payment_time}}. Terima kasih atas kepercayaannya bersama {{company_name}}.",
-            'enabled' => true,
-        ],
-        [
-            'code' => 'OUTAGE_ALERT',
-            'name' => 'Notifikasi Gangguan Jaringan',
-            'content' => "Peringatan Gangguan: {{router_name}} status DOWN sejak {{down_time}}. Impact: {{customer_affected}} pelanggan. Cek segera NOC.",
-            'enabled' => true,
-        ],
-        [
-            'code' => 'NOC_ALARM_CRITICAL',
-            'name' => 'Alarm NOC Critical',
-            'content' => "ALARM CRITICAL - {{alarm_time}}: {{alarm_message}}. Device: {{device_name}} ({{device_ip}}). {{additional_info}}",
-            'enabled' => true,
-        ],
-        [
-            'code' => 'TICKET_OPENED',
-            'name' => 'Tiket Support Dibuat',
-            'content' => "Tiket baru #{{ticket_id}} ({{ticket_priority}}): {{ticket_title}} untuk {{customer_name}}. Segera ditindaklanjuti.",
-            'enabled' => true,
-        ],
-        [
-            'code' => 'DAILY_FINANCE',
-            'name' => 'Laporan Keuangan Harian',
-            'content' => "Rekap Harian {{date}}: Income Rp {{daily_income}}, Expense Rp {{daily_expense}}, Net Rp {{daily_net}}. Tickets Open: {{tickets_open}}. User Online: {{online_users}}.",
-            'enabled' => true,
-        ],
-        [
-            'code' => 'ATTENDANCE_CHECKIN',
-            'name' => 'Notifikasi Absensi Masuk (Check-In)',
-            'content' => "📍 <b>ABSENSI MASUK</b>\n👤 <b>Nama:</b> {{employee_name}}\n💼 <b>Jabatan:</b> {{role}}\n⏰ <b>Waktu:</b> {{time}}\n📊 <b>Status:</b> {{status}}\n💬 <b>Catatan:</b> {{notes}}",
-            'enabled' => true,
-        ],
-        [
-            'code' => 'ATTENDANCE_CHECKOUT',
-            'name' => 'Notifikasi Absensi Keluar (Check-Out)',
-            'content' => "🚪 <b>ABSENSI KELUAR</b>\n👤 <b>Nama:</b> {{employee_name}}\n💼 <b>Jabatan:</b> {{role}}\n⏰ <b>Waktu:</b> {{time}}\n📊 <b>Status:</b> {{status}}\n💬 <b>Catatan:</b> {{notes}}",
-            'enabled' => true,
-        ],
-    ];
+    // Template Pesan (SSOT ada di TelegramTemplateService). Diisi saat mount().
+    // Bersifat opt-in: hanya dipakai bila admin mengaktifkan template terkait.
+    public array $templates = [];
 
     public array $notifications = [
         'notify_olt' => true,
@@ -104,21 +56,31 @@ class Index extends AdminComponent
 
         // Buang kunci konfigurasi lama yang sudah tidak dipakai (mode webhook adalah satu-satunya
         // mode yang didukung), agar tidak tersimpan kembali saat Save.
-        unset($this->bot['use_webhook'], $this->bot['polling_interval']);
+        unset(
+            $this->bot['use_webhook'],
+            $this->bot['polling_interval'],
+            $this->bot['bot_username']
+        );
 
         if (empty($this->bot['webhook_url'])) {
             $this->bot['webhook_url'] = url('/api/telegram/webhook');
         }
 
         $savedChatIds = \App\Models\Setting::getValue('telegram.chatIds', []);
-        if (!empty($savedChatIds)) {
-            $this->chatIds = $savedChatIds;
+        if (is_array($savedChatIds) && !empty($savedChatIds)) {
+            // Normalisasi: hanya field yang dipakai (id, name, enabled, events).
+            $this->chatIds = array_values(array_map(fn ($c) => [
+                'id' => (string) ($c['id'] ?? ''),
+                'name' => (string) ($c['name'] ?? ''),
+                'enabled' => (bool) ($c['enabled'] ?? false),
+                'events' => (string) ($c['events'] ?? ''),
+            ], $savedChatIds));
         }
 
         $savedTemplates = \App\Models\Setting::getValue('telegram.templates', []);
-        if (!empty($savedTemplates)) {
-            $this->templates = $savedTemplates;
-        }
+        $this->templates = \App\Services\Telegram\TelegramTemplateService::editorState(
+            is_array($savedTemplates) ? $savedTemplates : []
+        );
 
         foreach (array_keys($this->notifications) as $notifyKey) {
             $this->notifications[$notifyKey] = (bool) \App\Models\Setting::getValue(
@@ -142,7 +104,6 @@ class Index extends AdminComponent
     {
         return [
             'bot.bot_token' => ['required', 'string', 'max:120'],
-            'bot.bot_username' => ['nullable', 'string', 'max:60'],
             'bot.webhook_url' => ['nullable', 'url', 'max:255'],
             'chatIds' => ['array'],
             'chatIds.*.id' => ['nullable', 'string', 'max:64', 'regex:/^(?:-?\d{5,20}|@[A-Za-z0-9_]{4,64})$/'],
@@ -163,14 +124,24 @@ class Index extends AdminComponent
             $valid = $this->validate();
 
             // Buang baris Chat ID yang kosong sebelum disimpan agar tidak ada entri invalid.
-            $chatIds = array_values(array_filter(
-                $this->chatIds,
-                fn ($c) => trim((string) ($c['id'] ?? '')) !== ''
-            ));
+            // Hanya simpan field yang benar-benar dipakai mesin notifikasi (id, name, enabled, events).
+            $chatIds = array_values(array_filter(array_map(fn ($c) => [
+                'id' => trim((string) ($c['id'] ?? '')),
+                'name' => (string) ($c['name'] ?? ''),
+                'enabled' => (bool) ($c['enabled'] ?? false),
+                'events' => (string) ($c['events'] ?? ''),
+            ], is_array($this->chatIds) ? $this->chatIds : []), fn ($c) => $c['id'] !== ''));
 
             \App\Models\Setting::setValue('telegram.bot', $this->bot);
             \App\Models\Setting::setValue('telegram.chatIds', $chatIds);
-            \App\Models\Setting::setValue('telegram.templates', $this->templates);
+
+            // Simpan hanya field yang relevan (buang metadata tampilan seperti 'variables').
+            $templates = array_map(fn ($t) => [
+                'code' => (string) ($t['code'] ?? ''),
+                'content' => (string) ($t['content'] ?? ''),
+                'enabled' => (bool) ($t['enabled'] ?? false),
+            ], $this->templates);
+            \App\Models\Setting::setValue('telegram.templates', $templates);
 
             foreach ($this->notifications as $notifyKey => $enabled) {
                 \App\Models\Setting::setValue('telegram.' . $notifyKey, (bool) $enabled);
@@ -195,7 +166,6 @@ class Index extends AdminComponent
             if ($resp->successful() && ($resp->json('ok') ?? false)) {
                 $u = $resp->json('result') ?? [];
                 $this->botInfo = "Bot Aktif: @" . ($u['username'] ?? '?') . " (ID: " . ($u['id'] ?? '?') . ") - " . ($u['first_name'] ?? '');
-                if (empty($this->bot['bot_username'])) $this->bot['bot_username'] = (string)($u['username'] ?? '');
             } else {
                 $this->botInfo = 'Gagal ambil info bot: ' . substr($resp->body(), 0, 200);
             }
@@ -429,7 +399,7 @@ class Index extends AdminComponent
 
     public function addChatId(): void
     {
-        $this->chatIds[] = ['id' => '', 'name' => 'Baru', 'type' => 'private', 'enabled' => true, 'events' => ''];
+        $this->chatIds[] = ['id' => '', 'name' => '', 'enabled' => true, 'events' => ''];
     }
 
     public function removeChatId(int $i): void

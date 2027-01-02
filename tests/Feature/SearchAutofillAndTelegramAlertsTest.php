@@ -378,6 +378,50 @@ class SearchAutofillAndTelegramAlertsTest extends TestCase
         Http::assertSent(fn ($request) => str_contains($request->data()['text'], 'Halo burst'));
     }
 
+    public function test_telegram_uses_template_content_when_template_enabled(): void
+    {
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 6001]], 200),
+        ]);
+
+        Setting::setValue('telegram.templates', [
+            [
+                'code' => 'OUTAGE_ALERT',
+                'enabled' => true,
+                'content' => 'KUSTOM GANGGUAN: {{device_name}} ({{ip_address}}) status {{status}}',
+            ],
+        ]);
+
+        (new TelegramService())->sendNetworkDeviceAlert('Router-Test-01', '10.0.0.1', 'OFFLINE', 'ping timeout');
+
+        // Pesan memakai template kustom (bukan format baku) dengan variabel ter-render.
+        Http::assertSent(fn ($request) => $request->data()['text'] === 'KUSTOM GANGGUAN: Router-Test-01 (10.0.0.1) status GANGGUAN (OFFLINE / DOWN)');
+    }
+
+    public function test_telegram_uses_builtin_message_when_template_disabled(): void
+    {
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 6002]], 200),
+        ]);
+
+        Setting::setValue('telegram.templates', [
+            [
+                'code' => 'OUTAGE_ALERT',
+                'enabled' => false,
+                'content' => 'KUSTOM GANGGUAN: {{device_name}}',
+            ],
+        ]);
+
+        (new TelegramService())->sendNetworkDeviceAlert('Router-Test-02', '10.0.0.2', 'OFFLINE', 'ping timeout');
+
+        // Template nonaktif -> kembali ke format baku (perilaku lama tetap terjaga).
+        Http::assertSent(function ($request) {
+            $text = $request->data()['text'];
+            return str_contains($text, 'STATUS PERANGKAT JARINGAN')
+                && !str_contains($text, 'KUSTOM GANGGUAN');
+        });
+    }
+
     public function test_notification_telegram_service_reads_camel_case_chat_ids_setting(): void
     {
         Http::fake([

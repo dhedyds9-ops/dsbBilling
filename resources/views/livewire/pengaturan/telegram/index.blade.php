@@ -6,7 +6,7 @@
       </div>
       <div>
         <h1 class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">Pengaturan Telegram</h1>
-        <div class="text-xs text-slate-500 dark:text-slate-400">Bot Telegram untuk notifikasi billing, alarm NOC, dan laporan harian</div>
+        <div class="text-xs text-slate-500 dark:text-slate-400">Bot Telegram untuk notifikasi alarm NOC, gangguan jaringan, absensi, dan tiket</div>
       </div>
     </div>
     <div class="flex items-center gap-2 flex-wrap">
@@ -53,8 +53,7 @@
         </button>
     </div>
 </div>
-          <div><label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Bot Username</label><input type="text" wire:model="bot.bot_username" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100" placeholder="@nama_bot_bot"></div>
-          <div><label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Parse Mode</label><select wire:model="bot.parse_mode" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm dark:bg-slate-900 dark:text-slate-100"><option value="HTML">HTML</option><option value="Markdown">Markdown v1</option><option value="MarkdownV2">Markdown v2</option></select></div>
+          <div><label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Parse Mode <span class="font-normal text-slate-400">(hanya untuk tombol "Kirim Test")</span></label><select wire:model="bot.parse_mode" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm dark:bg-slate-900 dark:text-slate-100"><option value="HTML">HTML</option><option value="Markdown">Markdown v1</option><option value="MarkdownV2">Markdown v2</option></select></div>
           <div x-data="{ copied: false }">
     <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Webhook Callback URL</label>
     <div class="relative">
@@ -101,11 +100,10 @@
           @foreach($chatIds as $i => $c)
             <div class="grid grid-cols-12 gap-2 items-center p-2 rounded bg-slate-50 dark:bg-slate-700/40 border border-slate-100 dark:border-slate-700">
               <div class="col-span-4"><input type="text" wire:model="chatIds.{{$i}}.id" placeholder="-100xxxxxx (Group) / id pribadi" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono dark:bg-slate-900 dark:text-slate-100"></div>
-              <div class="col-span-3"><input type="text" wire:model="chatIds.{{$i}}.name" placeholder="Label (Nama Group)" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100"></div>
-              <div class="col-span-2"><select wire:model="chatIds.{{$i}}.type" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100"><option value="supergroup">Supergroup</option><option value="group">Group</option><option value="private">Private</option><option value="channel">Channel</option></select></div>
-              <div class="col-span-2"><input type="text" wire:model="chatIds.{{$i}}.events" placeholder="ticket,attendance,alarm" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100"></div>
+              <div class="col-span-4"><input type="text" wire:model="chatIds.{{$i}}.name" placeholder="Label (Nama Group)" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100"></div>
+              <div class="col-span-3"><input type="text" wire:model="chatIds.{{$i}}.events" placeholder="ticket,attendance,alarm" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100"></div>
               <div class="col-span-1 flex items-center gap-1 justify-end">
-                <label class="inline-flex text-xs"><input type="checkbox" wire:model="chatIds.{{$i}}.enabled" class="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"></label>
+                <label class="inline-flex text-xs" title="Aktif/nonaktifkan tujuan ini"><input type="checkbox" wire:model="chatIds.{{$i}}.enabled" class="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"></label>
                 <button type="button" wire:click="removeChatId({{$i}})" class="p-1 text-slate-400 hover:text-red-600 transition-colors">
                   <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">close</span>
                 </button>
@@ -113,43 +111,76 @@
             </div>
           @endforeach
         </div>
-        <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/40 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
-          <span class="material-symbols-outlined text-sm text-indigo-500">info</span>
-          <span><b>Format Events:</b> <code>all</code> (semua), <code>outage</code> (router/OLT), <code>pppoe</code> (IP PPPoE), <code>hotspot</code> (IP TR-069 hotspot), <code>attendance</code>, <code>ticket</code>, <code>installation</code>, <code>alarm</code>, <code>billing</code>. Kosongkan untuk menerima seluruh notifikasi.</span>
+        <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/40 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-2">
+          <span class="material-symbols-outlined text-sm text-indigo-500 shrink-0">info</span>
+          <span><b>Filter Events per chat:</b> kosongkan (atau isi <code>all</code>) untuk menerima <b>semua</b> notifikasi. Isi satu/lebih keyword dipisah koma agar chat ini hanya menerima jenis tertentu: <code>outage</code> (Router/OLT), <code>pppoe</code> (Sesi PPPoE), <code>hotspot</code> (IP TR-069 Hotspot), <code>alarm</code> (ONU &amp; perangkat ACS), <code>attendance</code> (Absensi), <code>ticket</code> (Tiket), <code>installation</code> (Pemasangan).</span>
         </div>
       </div>
 
       <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
         <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/30 font-semibold text-slate-900 dark:text-slate-100">Kategori Notifikasi</div>
-        <div class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+        <div class="p-4 space-y-3">
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">
+            Saklar global <b>per jenis notifikasi</b>. Sebuah notifikasi hanya terkirim jika saklar di sini <b>Aktif</b> <span class="font-semibold">DAN</span> ada Chat ID dengan keyword <b>Events</b> yang cocok (lihat tabel di bawah).
+          </p>
           @php
             $notifyOptions = [
               'notify_olt' => ['Server OLT', 'Status Online/Offline & gangguan host OLT.'],
               'notify_onu' => ['Status ONU Pelanggan', 'ONU/LOS berubah status (jalur OLT & ACS/TR-069).'],
               'notify_hotspot_tr069' => ['IP TR-069 Hotspot', 'Reachability IP TR-069 pelanggan Hotspot via ping.'],
               'notify_acs_alarms' => ['Alarm Perangkat ACS', 'Perangkat ACS masuk kondisi offline/alarm.'],
-              'notify_acs_online' => ['Recovery ACS', 'Notifikasi saat perangkat ACS kembali online.'],
+              'notify_acs_online' => ['Recovery ACS', 'Notifikasi saat perangkat ACS kembali online. Default nonaktif agar tidak bising (opsional).'],
               'notify_pppoe_sessions' => ['Sesi PPPoE', 'Sesi PPPoE pelanggan terhubung/terputus.'],
             ];
           @endphp
-          @foreach($notifyOptions as $key => [$label, $desc])
-            <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-700/30 cursor-pointer">
-              <input type="checkbox" wire:model="notifications.{{ $key }}" class="mt-0.5 rounded border-slate-300 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
-              <span class="min-w-0">
-                <span class="block text-xs font-semibold text-slate-800 dark:text-slate-100">{{ $label }}</span>
-                <span class="block text-[11px] text-slate-500 dark:text-slate-400">{{ $desc }}</span>
-              </span>
-            </label>
-          @endforeach
-        </div>
-        <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/40 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
-          <span class="material-symbols-outlined text-sm text-indigo-500">info</span>
-          <span>Kategori ini adalah saklar global per jenis notifikasi. Pengaturan <b>Events</b> per Chat ID di atas menentukan ke grup mana notifikasi dikirim.</span>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+            @foreach($notifyOptions as $key => [$label, $desc])
+              <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-700/30 cursor-pointer">
+                <input type="checkbox" wire:model="notifications.{{ $key }}" class="mt-0.5 rounded border-slate-300 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+                <span class="min-w-0">
+                  <span class="block text-xs font-semibold text-slate-800 dark:text-slate-100">{{ $label }}</span>
+                  <span class="block text-[11px] text-slate-500 dark:text-slate-400">{{ $desc }}</span>
+                </span>
+              </label>
+            @endforeach
+          </div>
+
+          <div class="overflow-hidden rounded-md border border-slate-200 dark:border-slate-700">
+            <table class="w-full text-[11px]">
+              <thead class="bg-slate-50 dark:bg-slate-900/40 text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th class="text-left px-3 py-1.5 font-medium">Kategori di atas</th>
+                  <th class="text-left px-3 py-1.5 font-medium">Keyword <code>Events</code> pada Chat ID</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-700/60 text-slate-600 dark:text-slate-300">
+                <tr><td class="px-3 py-1.5">Server OLT</td><td class="px-3 py-1.5"><code>outage</code></td></tr>
+                <tr><td class="px-3 py-1.5">Status ONU Pelanggan</td><td class="px-3 py-1.5"><code>alarm</code></td></tr>
+                <tr><td class="px-3 py-1.5">Alarm Perangkat ACS</td><td class="px-3 py-1.5"><code>alarm</code></td></tr>
+                <tr><td class="px-3 py-1.5">Recovery ACS</td><td class="px-3 py-1.5"><code>alarm</code></td></tr>
+                <tr><td class="px-3 py-1.5">IP TR-069 Hotspot</td><td class="px-3 py-1.5"><code>hotspot</code></td></tr>
+                <tr><td class="px-3 py-1.5">Sesi PPPoE</td><td class="px-3 py-1.5"><code>pppoe</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">
+            <b>Catatan:</b> tiga kategori (Status ONU, Alarm Perangkat ACS, Recovery ACS) memakai keyword <code>alarm</code> yang sama, sehingga ketiganya <b>tidak dapat dipisah</b> ke grup berbeda — satu Chat ID dengan Events <code>alarm</code> akan menerima semuanya.
+          </p>
         </div>
       </div>
 
       <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
-        <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/30 font-semibold text-slate-900 dark:text-slate-100">Template Pesan</div>
+        <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/30 flex items-center justify-between gap-2 flex-wrap">
+          <div class="font-semibold text-slate-900 dark:text-slate-100">Template Pesan</div>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300 text-[11px] font-medium">
+            <span class="material-symbols-outlined notranslate" translate="no" style="font-size:13px">tune</span>
+            Opsional
+          </span>
+        </div>
+        <div class="px-4 py-2.5 bg-sky-50 dark:bg-sky-900/20 border-b border-sky-200 dark:border-sky-800 text-[11px] text-sky-800 dark:text-sky-300 flex items-start gap-2">
+          <span class="material-symbols-outlined text-sm shrink-0">info</span>
+          <span>Centang <b>Aktif</b> untuk memakai template ini <b>menggantikan format baku</b> pesan notifikasi tersebut. Jika tidak dicentang, sistem memakai format bawaan. Token seperti <code>&#123;&#123;device_name&#125;&#125;</code> otomatis diganti dengan nilai sebenarnya saat pesan dikirim. Mendukung format <b>HTML</b>.</span>
+        </div>
         <div class="divide-y divide-slate-100 dark:divide-slate-700/60">
           @foreach($templates as $i => $t)
             <div class="p-4">
@@ -161,7 +192,14 @@
                 </div>
               </div>
               <textarea wire:model="templates.{{$i}}.content" rows="4" class="w-full px-3 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono leading-relaxed dark:bg-slate-900 dark:text-slate-100"></textarea>
-              <div class="mt-1 text-[10px] text-slate-500 dark:text-slate-400 font-mono">Mendukung variabel: @{{member_name}} · @{{invoice_total}} · @{{due_date}} · @{{company_name}} · @{{customer_portal_url}}</div>
+              <div class="mt-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                Variabel tersedia:
+                <span class="inline-flex flex-wrap gap-1 align-middle ml-1">
+                  @foreach(($t['variables'] ?? []) as $var)
+                    <code class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-mono">&#123;&#123;{{ $var }}&#125;&#125;</code>
+                  @endforeach
+                </span>
+              </div>
             </div>
           @endforeach
         </div>
@@ -184,10 +222,14 @@
               Test Absensi
             </button>
           </div>
-          <div>
+          <div class="grid grid-cols-2 gap-2">
             <button wire:click="sendTestNetworkAlert" type="button" class="w-full px-3 py-1.5 text-xs bg-rose-600 hover:bg-rose-700 text-white rounded-md inline-flex items-center justify-center gap-1.5 transition-colors" title="Uji coba format notifikasi Router/Server Offline & Online ke Telegram">
               <span class="material-symbols-outlined notranslate" translate="no" style="font-size:14px">router</span>
-              Test Alert Router / Server
+              Test Alert Router
+            </button>
+            <button wire:click="sendTestRedaman" type="button" class="w-full px-3 py-1.5 text-xs bg-amber-600 hover:bg-amber-700 text-white rounded-md inline-flex items-center justify-center gap-1.5 transition-colors" title="Uji coba format notifikasi Redaman Tinggi (daya RX ONU) ke Telegram">
+              <span class="material-symbols-outlined notranslate" translate="no" style="font-size:14px">network_check</span>
+              Test Redaman
             </button>
           </div>
           @if($testResult)
@@ -216,8 +258,8 @@
           <li>Buat bot via <span class="font-mono">@BotFather</span> Telegram</li>
           <li>Chat ID grup: tambahkan bot ke grup, kirim <span class="font-mono">/getidsbot</span> di grup</li>
           <li>Webhook wajib HTTPS port 443/80/88/8443 untuk Telegram API</li>
-          <li>Long Polling cocok untuk dev/staging lokal (tanpa HTTPS)</li>
-          <li>Format parse mode MarkdownV2 perlu escape untuk <span class="font-mono">_ * [] () ~ ></span> ` etc.</li>
+          <li>Koneksi hanya mendukung mode <b>Webhook</b> (tanpa Long Polling)</li>
+          <li>Notifikasi sistem dikirim dengan format <span class="font-mono">HTML</span>; pilihan <b>Parse Mode</b> hanya berlaku untuk tombol "Kirim Test"</li>
         </ol>
       </div>
     </aside>
