@@ -35,8 +35,17 @@ class UnifiedStateUpdater implements ShouldQueue
         $onu = Onu::find($event->onuId);
         if (!$onu) return;
 
+        // Find customer service
+        $cs = CustomerService::where('onu_id', $onu->id)->first();
+
+        // Idempotency / Ordering Check — event usang tidak boleh memicu notifikasi.
+        if ($cs && $cs->last_state_change_at && $event->occurredAt->lt($cs->last_state_change_at)) {
+            Log::info("UnifiedStateUpdater: Ignored stale OnuStatusChanged event {$event->eventId} for CS {$cs->id}");
+            return;
+        }
+
         // SSOT notifikasi status ONU (jalur optik/OLT) ke grup Telegram.
-        // Dedup lintas-jalur & proteksi mass-outage ditangani di dalam TelegramService.
+        // Dedup lintas-jalur, debounce, hold-down & proteksi mass-outage ditangani di dalam TelegramService.
         try {
             app(\App\Services\Telegram\TelegramService::class)->sendOnuStatusAlert(
                 $onu,
@@ -48,15 +57,7 @@ class UnifiedStateUpdater implements ShouldQueue
             Log::warning('UnifiedStateUpdater: ONU Telegram alert failed: ' . $e->getMessage());
         }
 
-        // Find customer service
-        $cs = CustomerService::where('onu_id', $onu->id)->first();
         if (!$cs) return;
-
-        // Idempotency / Ordering Check
-        if ($cs->last_state_change_at && $event->occurredAt->lt($cs->last_state_change_at)) {
-            Log::info("UnifiedStateUpdater: Ignored stale OnuStatusChanged event {$event->eventId} for CS {$cs->id}");
-            return;
-        }
 
         app(UnifiedDeviceStateEngine::class)->evaluateAndSave($cs);
     }

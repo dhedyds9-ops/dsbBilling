@@ -83,10 +83,8 @@
         </button>
     </div>
 </div>
-          <div><label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Polling Interval (detik)</label><input type="number" wire:model="bot.polling_interval" class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono dark:bg-slate-900 dark:text-slate-100"></div>
-          <div class="md:col-span-2 flex items-center gap-6">
-            <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-300"><input type="radio" wire:model="bot.use_webhook" value="1"> Webhook (Direkomendasikan untuk Production)</label>
-            <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-300"><input type="radio" wire:model="bot.use_webhook" value="0"> Long Polling (getUpdates loop via Queue)</label>
+          <div class="md:col-span-2 p-3 bg-slate-50 dark:bg-slate-900/30 border border-slate-200 dark:border-slate-700 rounded-md text-[11px] text-slate-600 dark:text-slate-400">
+            Mode koneksi: <strong>Webhook</strong> (satu-satunya mode yang didukung). Klik <strong>"Set Webhook"</strong> di bagian atas untuk mendaftarkan URL ke Telegram.
           </div>
         </div>
       </div>

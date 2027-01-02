@@ -8,6 +8,18 @@ use App\Models\Setting;
 
 class TelegramService
 {
+    /** Jumlah evaluasi gagal berturut-turut sebelum status OFFLINE ONU dipublikasikan (debounce). */
+    private const ONU_OFFLINE_FAILURE_THRESHOLD = 2;
+
+    /** Durasi minimum (detik) ONU harus DOWN sebelum pemulihan ONLINE dipublikasikan (hold-down). */
+    private const ONU_ONLINE_HOLD_SECONDS = 60;
+
+    /** Ambang jumlah pesan terkirim langsung dalam jendela waktu sebelum beralih ke queue (anti-burst). */
+    private const BURST_THRESHOLD = 20;
+
+    /** Jendela waktu (detik) penghitungan burst. */
+    private const BURST_WINDOW_SECONDS = 60;
+
     protected ?string $botToken = null;
     protected array $chatIds = [];
 
@@ -64,13 +76,57 @@ class TelegramService
             return false;
         }
 
+        // Anti-burst: saat volume notifikasi melonjak (mis. mass outage / banyak ONU DOWN),
+        // jangan blokir proses polling dengan pengiriman sinkron — langsung alihkan ke queue
+        // agar diproses worker secara terpisah (dengan retry & backoff).
+        if ($this->isBursting()) {
+            return $this->queueMessage($message, $chatId, $parseMode);
+        }
+
         try {
             $ok = $this->sendDirectMessage($message, $chatId, $parseMode);
-            if ($ok) return true;
+            if ($ok) {
+                $this->recordDirectSend();
+                return true;
+            }
         } catch (\Throwable $e) {
             Log::warning('[TelegramService] Direct send failed, fallback queue: ' . $e->getMessage());
         }
 
+        return $this->queueMessage($message, $chatId, $parseMode);
+    }
+
+    /**
+     * Apakah volume notifikasi sedang melonjak melebihi ambang dalam jendela waktu singkat?
+     */
+    private function isBursting(): bool
+    {
+        try {
+            return (int) \Illuminate\Support\Facades\Cache::get('telegram:burst-count', 0) >= self::BURST_THRESHOLD;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Catat satu pengiriman langsung untuk penghitungan ambang burst.
+     */
+    private function recordDirectSend(): void
+    {
+        try {
+            $key = 'telegram:burst-count';
+            $count = (int) \Illuminate\Support\Facades\Cache::get($key, 0) + 1;
+            \Illuminate\Support\Facades\Cache::put($key, $count, now()->addSeconds(self::BURST_WINDOW_SECONDS));
+        } catch (\Throwable) {
+            // Cache tidak tersedia → abaikan, tidak mengganggu pengiriman.
+        }
+    }
+
+    /**
+     * Dispatch notifikasi ke queue worker.
+     */
+    private function queueMessage(string $message, string $chatId, string $parseMode): bool
+    {
         try {
             \App\Jobs\Notifications\TelegramNotificationJob::dispatch($message, $chatId, $parseMode, $this->botToken);
             return true;
@@ -130,10 +186,15 @@ class TelegramService
             if (empty($chat['enabled']) || empty($chat['id'])) continue;
 
             $events = strtolower((string)($chat['events'] ?? ''));
+            // Tokenkan daftar event agar kata kunci 'all' tidak salah cocok dengan substring
+            // lain (mis. "small", "install"). Hanya token utuh 'all' yang berarti semua event.
+            $eventTokens = array_values(array_filter(array_map('trim', preg_split('/[,|]+/', $events))));
+            $hasAll = in_array('all', $eventTokens, true);
+
             // Cocokkan eventType atau jika chat mengaktifkan semua event
             if (
                 $events === '' 
-                || str_contains($events, 'all') 
+                || $hasAll
                 || str_contains($events, $eventLower) 
                 || ($eventLower === 'installation' && str_contains($events, 'ticket'))
                 || (in_array($eventLower, ['alarm', 'outage', 'pppoe', 'hotspot', 'tr069'], true) && (str_contains($events, 'alarm') || str_contains($events, 'outage') || str_contains($events, 'noc') || str_contains($events, 'pppoe') || str_contains($events, 'hotspot') || str_contains($events, 'tr069')))
@@ -374,14 +435,17 @@ class TelegramService
     public function sendAlarmNotification(string $deviceSN, string $status, string $details): void
     {
         $icon = $status === 'OFFLINE' ? '🔴' : ($status === 'WARNING' ? '⚠️' : 'ℹ️');
-        
-        $message = "{$icon} *ACS ALARM* {$icon}\n\n";
-        $message .= "SN: `{$deviceSN}`\n";
-        $message .= "Status: *{$status}*\n";
-        $message .= "Detail: {$details}\n";
+        $esc = fn ($value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+
+        // Gunakan HTML agar konsisten dengan seluruh notifikasi lain pada event 'alarm'.
+        // Semua nilai dinamis di-escape untuk mencegah parse error pada HTML mode Telegram.
+        $message = "{$icon} <b>ACS ALARM</b> {$icon}\n\n";
+        $message .= "SN: <code>{$esc($deviceSN)}</code>\n";
+        $message .= "Status: <b>{$esc($status)}</b>\n";
+        $message .= "Detail: {$esc($details)}\n";
         $message .= "Waktu: " . now()->format('Y-m-d H:i:s');
 
-        $this->broadcastEvent('alarm', $message, 'Markdown');
+        $this->broadcastEvent('alarm', $message, 'HTML');
     }
 
     /**
@@ -529,6 +593,12 @@ class TelegramService
      * Ini adalah SSOT notifikasi status ONU — dipanggil baik oleh jalur SNMP/OLT
      * (via UnifiedStateUpdater) maupun jalur ACS/TR-069 (via AcsMonitorAlarms),
      * sehingga tidak ada format/pemicu ganda yang berbeda.
+     *
+     * Ketat tidaknya notifikasi diatur di sini:
+     *  - Debounce OFFLINE : butuh beberapa evaluasi gagal berturut-turut sebelum dipublikasikan.
+     *  - Hold-down ONLINE : pemulihan hanya dipublikasikan bila durasi DOWN sudah melewati ambang.
+     *  - Dedup per-tenant : key cache menyertakan tenant agar tidak bocor lintas-DB.
+     *  - Suppression      : redam OFFLINE individual hanya bila insiden aktif ada di ruas yang SAMA.
      */
     public function sendOnuStatusAlert(
         \App\Models\ISP\Onu $onu,
@@ -544,20 +614,50 @@ class TelegramService
         $isOnline = in_array($statusUpper, ['ONLINE', 'UP', 'ACTIVE', 'RECOVERED'], true);
         $publishedStatus = $isOnline ? 'ONLINE' : 'OFFLINE';
 
-        // Anti-duplikasi lintas jalur (OLT & ACS): hanya kirim bila status berbeda
-        // dari notifikasi terakhir ONU ini dalam 24 jam terakhir.
-        $dedupKey = "telegram:onu:last-status:{$onu->id}";
-        if (\Illuminate\Support\Facades\Cache::get($dedupKey) === $publishedStatus) {
+        // Key state terisolasi per-tenant: perpindahan koneksi DB (runAcrossTenants) tidak
+        // mengalihkan Cache store, sehingga tanpa prefix tenant ONU ber-id sama di tenant
+        // berbeda akan saling menelan notifikasi.
+        $tenant = (string) ($_SERVER['TENANT_NAME'] ?? $_SERVER['TENANT_MODE'] ?? 'central');
+        $ref = (string) $onu->getKey();
+        $dedupKey     = "telegram:onu:last-status:{$tenant}:{$ref}";
+        $failKey      = "telegram:onu:fail-count:{$tenant}:{$ref}";
+        $downSinceKey = "telegram:onu:down-since:{$tenant}:{$ref}";
+
+        $lastPublished = \Illuminate\Support\Facades\Cache::get($dedupKey);
+
+        // Status sama dengan notifikasi terakhir → jangan kirim ulang.
+        if ($lastPublished === $publishedStatus) {
+            if ($isOnline) {
+                \Illuminate\Support\Facades\Cache::forget($failKey);
+                \Illuminate\Support\Facades\Cache::forget($downSinceKey);
+            }
             return;
         }
 
-        // Proteksi mass-outage: jangan banjiri grup dengan notifikasi OFFLINE individual
-        // bila sedang ada insiden jaringan aktif (sudah ditangani alarm agregat RCA).
         if (!$isOnline) {
-            $hasActiveIncident = \App\Models\ISP\NetworkIncident::where('status', 'active')->exists();
-            if ($hasActiveIncident) {
+            // Debounce: butuh beberapa evaluasi gagal berturut-turut sebelum mempublikasikan OFFLINE.
+            $failCount = (int) \Illuminate\Support\Facades\Cache::get($failKey, 0) + 1;
+            \Illuminate\Support\Facades\Cache::put($failKey, $failCount, now()->addHours(6));
+
+            if ($failCount < self::ONU_OFFLINE_FAILURE_THRESHOLD) {
+                Log::info("[TelegramService] ONU {$ref} OFFLINE ditahan (debounce {$failCount}/" . self::ONU_OFFLINE_FAILURE_THRESHOLD . ')');
                 return;
             }
+        } else {
+            // Hold-down: jangan publikasikan pemulihan bila durasi DOWN masih di bawah ambang
+            // (mencegah spam flapping dari gangguan sesaat).
+            $downSince = \Illuminate\Support\Facades\Cache::get($downSinceKey);
+            if ($lastPublished === 'OFFLINE' && $downSince !== null
+                && (now()->timestamp - (int) $downSince) < self::ONU_ONLINE_HOLD_SECONDS) {
+                Log::info("[TelegramService] ONU {$ref} ONLINE ditahan (hold-down < " . self::ONU_ONLINE_HOLD_SECONDS . 's)');
+                return;
+            }
+        }
+
+        // Proteksi mass-outage per-ruas: sedam notifikasi OFFLINE individual HANYA bila ada
+        // insiden aktif pada ruas ONU ini (PON/ODP/OLT), bukan insiden global mana pun.
+        if (!$isOnline && $this->hasActiveIncidentForOnu($onu)) {
+            return;
         }
 
         $onu->loadMissing(['customerService.customer', 'odp', 'olt', 'ponPort']);
@@ -593,7 +693,43 @@ class TelegramService
 
         $this->broadcastEvent('alarm', $msg, 'HTML');
 
+        // Simpan penanda state.
+        if (!$isOnline) {
+            if (\Illuminate\Support\Facades\Cache::get($downSinceKey) === null) {
+                \Illuminate\Support\Facades\Cache::put($downSinceKey, now()->timestamp, now()->addDay());
+            }
+        } else {
+            \Illuminate\Support\Facades\Cache::forget($downSinceKey);
+        }
         \Illuminate\Support\Facades\Cache::put($dedupKey, $publishedStatus, now()->addDay());
+        \Illuminate\Support\Facades\Cache::forget($failKey);
+    }
+
+    /**
+     * Apakah ada insiden jaringan aktif pada ruas ONU ini (PON / ODP / OLT)?
+     * Digunakan untuk meredam notifikasi OFFLINE individual saat terjadi mass-outage.
+     */
+    private function hasActiveIncidentForOnu(\App\Models\ISP\Onu $onu): bool
+    {
+        $refs = [];
+        if (!empty($onu->olt_id) && $onu->pon_port !== null) {
+            $refs[] = "OLT-{$onu->olt_id}-PON-{$onu->pon_port}";
+        }
+        if (!empty($onu->odp_id)) {
+            $refs[] = "ODP-{$onu->odp_id}";
+        }
+        if (!empty($onu->olt_id)) {
+            $refs[] = "OLT-{$onu->olt_id}";
+        }
+
+        if (empty($refs)) {
+            return false;
+        }
+
+        return \App\Models\ISP\NetworkIncident::query()
+            ->where('status', 'active')
+            ->whereIn('reference_id', $refs)
+            ->exists();
     }
 
     private function ticketUrl(mixed $id): string

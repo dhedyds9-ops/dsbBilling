@@ -17,16 +17,12 @@ class Index extends AdminComponent
         'bot_username' => '',
         'webhook_url' => '',
         'webhook_secret' => '',
-        'use_webhook' => false,
-        'polling_interval' => 5,
         'parse_mode' => 'HTML',
     ];
 
-    public array $chatIds = [
-        ['id' => '-1001234567890', 'name' => 'Group Billing', 'type' => 'supergroup', 'enabled' => true, 'events' => 'billing,outage,alarm'],
-        ['id' => '6281234567890', 'name' => 'Owner (WhatsApp mapped via bridge)', 'type' => 'private', 'enabled' => true, 'events' => 'daily_report'],
-        ['id' => '123456789', 'name' => 'NOC Admin', 'type' => 'private', 'enabled' => true, 'events' => 'alarm,ticket'],
-    ];
+    // Daftar Chat ID tujuan. Default KOSONG — admin mengisi ID asli (mis. -100xxxxxxxxxx).
+    // Tidak ada ID dummy yang ikut tersimpan agar notifikasi tidak salah kirim.
+    public array $chatIds = [];
 
     public array $templates = [
         [
@@ -106,6 +102,10 @@ class Index extends AdminComponent
             $this->bot = array_merge($this->bot, $savedBot);
         }
 
+        // Buang kunci konfigurasi lama yang sudah tidak dipakai (mode webhook adalah satu-satunya
+        // mode yang didukung), agar tidak tersimpan kembali saat Save.
+        unset($this->bot['use_webhook'], $this->bot['polling_interval']);
+
         if (empty($this->bot['webhook_url'])) {
             $this->bot['webhook_url'] = url('/api/telegram/webhook');
         }
@@ -144,7 +144,16 @@ class Index extends AdminComponent
             'bot.bot_token' => ['required', 'string', 'max:120'],
             'bot.bot_username' => ['nullable', 'string', 'max:60'],
             'bot.webhook_url' => ['nullable', 'url', 'max:255'],
-            'bot.polling_interval' => ['required', 'integer', 'min:1', 'max:60'],
+            'chatIds' => ['array'],
+            'chatIds.*.id' => ['nullable', 'string', 'max:64', 'regex:/^(?:-?\d{5,20}|@[A-Za-z0-9_]{4,64})$/'],
+            'chatIds.*.events' => ['nullable', 'string', 'max:255'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'chatIds.*.id.regex' => 'Chat ID harus berupa angka (contoh: -1001234567890 atau 123456789) atau @username.',
         ];
     }
 
@@ -152,9 +161,15 @@ class Index extends AdminComponent
     {
         try {
             $valid = $this->validate();
-            
+
+            // Buang baris Chat ID yang kosong sebelum disimpan agar tidak ada entri invalid.
+            $chatIds = array_values(array_filter(
+                $this->chatIds,
+                fn ($c) => trim((string) ($c['id'] ?? '')) !== ''
+            ));
+
             \App\Models\Setting::setValue('telegram.bot', $this->bot);
-            \App\Models\Setting::setValue('telegram.chatIds', $this->chatIds);
+            \App\Models\Setting::setValue('telegram.chatIds', $chatIds);
             \App\Models\Setting::setValue('telegram.templates', $this->templates);
 
             foreach ($this->notifications as $notifyKey => $enabled) {

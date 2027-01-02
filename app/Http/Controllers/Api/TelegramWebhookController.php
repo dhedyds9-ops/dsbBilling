@@ -20,6 +20,17 @@ class TelegramWebhookController extends Controller
 
     public function handle(Request $request)
     {
+        // Verifikasi secret token webhook (bila dikonfigurasi di Pengaturan > Telegram).
+        // Mencegah pihak tak berwenang memicu aksi bot lewat endpoint publik ini.
+        $configuredSecret = (string) (\App\Models\Setting::getValue('telegram.bot', [])['webhook_secret'] ?? '');
+        if ($configuredSecret !== '') {
+            $provided = (string) $request->header('X-Telegram-Bot-Api-Secret-Token', '');
+            if (!hash_equals($configuredSecret, $provided)) {
+                Log::warning('Telegram webhook rejected: invalid secret token');
+                return response()->json(['status' => 'unauthorized'], 401);
+            }
+        }
+
         $data = $request->all();
 
         // Check if this is a message

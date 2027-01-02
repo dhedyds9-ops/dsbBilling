@@ -6,6 +6,8 @@ use App\Jobs\Notifications\TelegramNotificationJob;
 use App\Models\CRM\Customer;
 use App\Models\Customer\CustomerService;
 use App\Models\ISP\Olt;
+use App\Models\ISP\Onu;
+use App\Models\ISP\NetworkIncident;
 use App\Models\ISP\PPPoEUser;
 use App\Models\ISP\Router;
 use App\Models\ISP\ServiceProfile;
@@ -22,6 +24,7 @@ use App\Services\Notifications\Telegram\TelegramService as NotificationTelegramS
 use App\Services\Telegram\TelegramService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Mockery;
@@ -266,6 +269,113 @@ class SearchAutofillAndTelegramAlertsTest extends TestCase
             return str_contains($body['text'], 'PULIH (ONLINE / UP)')
                 && str_contains($body['text'], 'OLT-POP-UTAMA');
         });
+    }
+
+    public function test_onu_status_alert_debounces_offline_then_holds_down_recovery(): void
+    {
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 5001]], 200),
+        ]);
+
+        $olt = Olt::create([
+            'name' => 'OLT-DEBOUNCE-01',
+            'code' => 'OLT-DBG-01',
+            'ip_address' => '10.98.0.1',
+            'status' => 'active',
+        ]);
+
+        $onu = Onu::create([
+            'olt_id' => $olt->id,
+            'name' => 'ONU Debounce',
+            'serial_number' => 'DEBOUNCE0001',
+            'status' => 'active',
+        ]);
+
+        $telegram = new TelegramService();
+        $sentOnline = fn () => collect(Http::recorded())
+            ->contains(fn ($pair) => str_contains($pair[0]->data()['text'] ?? '', 'ONLINE (AKTIF)'));
+
+        // 1) Satu kegagalan belum memicu OFFLINE (debounce 2x).
+        $telegram->sendOnuStatusAlert($onu, 'OFFLINE');
+        Http::assertNothingSent();
+
+        // 2) Kegagalan kedua -> OFFLINE dipublikasikan.
+        $telegram->sendOnuStatusAlert($onu, 'OFFLINE');
+        Http::assertSent(fn ($request) => str_contains($request->data()['text'], 'OFFLINE (TERPUTUS)'));
+
+        // 3) Pemulihan terlalu cepat (< 60 detik) ditahan oleh hold-down.
+        $telegram->sendOnuStatusAlert($onu, 'ONLINE');
+        $this->assertFalse($sentOnline(), 'ONLINE tidak boleh dikirim sebelum ambang hold-down terlewati.');
+
+        // 4) Setelah ambang hold-down terlewati -> ONLINE dipublikasikan.
+        $this->travel(61)->seconds();
+        $telegram->sendOnuStatusAlert($onu, 'ONLINE');
+        $this->assertTrue($sentOnline());
+    }
+
+    public function test_onu_offline_alert_is_suppressed_only_for_active_incident_on_same_pon_segment(): void
+    {
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 5002]], 200),
+        ]);
+
+        $olt = Olt::create([
+            'name' => 'OLT-SEGMENT-01',
+            'code' => 'OLT-SEG-01',
+            'ip_address' => '10.97.0.1',
+            'status' => 'active',
+        ]);
+
+        $onu = Onu::create([
+            'olt_id' => $olt->id,
+            'pon_port' => 5,
+            'name' => 'ONU Segment',
+            'serial_number' => 'SEGMENT0001',
+            'status' => 'active',
+        ]);
+
+        $telegram = new TelegramService();
+
+        // Insiden aktif pada PON yang SAMA dengan ONU -> OFFLINE individual diredam.
+        NetworkIncident::create([
+            'type' => 'pon_down',
+            'reference_id' => "OLT-{$olt->id}-PON-5",
+            'impacted_customers_count' => 12,
+            'status' => 'active',
+            'description' => 'Mass outage PON 5',
+            'started_at' => now(),
+        ]);
+
+        $telegram->sendOnuStatusAlert($onu, 'OFFLINE');
+        $telegram->sendOnuStatusAlert($onu, 'OFFLINE');
+        Http::assertNothingSent();
+
+        // Insiden diselesaikan -> OFFLINE individual kembali dikirim.
+        NetworkIncident::query()->update(['status' => 'resolved', 'resolved_at' => now()]);
+
+        $telegram->sendOnuStatusAlert($onu, 'OFFLINE');
+        Http::assertSent(fn ($request) => str_contains($request->data()['text'], 'OFFLINE (TERPUTUS)'));
+    }
+
+    public function test_telegram_service_diverts_to_queue_when_burst_threshold_exceeded(): void
+    {
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 5003]], 200),
+        ]);
+
+        $telegram = new TelegramService();
+
+        // Kondisi normal: pengiriman langsung menaikkan penghitung burst.
+        $telegram->sendMessage('Halo normal', '-100111222333');
+        $this->assertSame(1, (int) Cache::get('telegram:burst-count'));
+
+        // Simulasi burst: penghitung sudah melewati ambang.
+        Cache::put('telegram:burst-count', 20, now()->addMinute());
+        $telegram->sendMessage('Halo burst', '-100111222333');
+
+        // Jalur queue diambil → penghitung TIDAK ikut bertambah, namun pesan tetap terkirim.
+        $this->assertSame(20, (int) Cache::get('telegram:burst-count'));
+        Http::assertSent(fn ($request) => str_contains($request->data()['text'], 'Halo burst'));
     }
 
     public function test_notification_telegram_service_reads_camel_case_chat_ids_setting(): void

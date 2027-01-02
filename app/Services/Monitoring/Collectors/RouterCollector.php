@@ -17,6 +17,9 @@ use Illuminate\Support\Facades\DB;
 
 class RouterCollector extends BaseCollector
 {
+    /** Cooldown (detik) untuk mencegah spam transisi PPPoE UP/DOWN yang berulang cepat. */
+    private const PPPOE_TRANSITION_COOLDOWN_SECONDS = 300;
+
     public function __construct(
         private MikroTikDriver $driver,
         private AlertEngine $alertEngine,
@@ -395,6 +398,9 @@ class RouterCollector extends BaseCollector
         $routerLabel = $router->name ?? 'MikroTik ' . $router->code;
 
         foreach ($downSessions as $item) {
+            if (!$this->shouldPublishPppoeTransition($item['name'], 'DOWN')) {
+                continue;
+            }
             try {
                 $this->telegram?->sendPppoeSessionAlert(
                     $item['name'],
@@ -410,6 +416,9 @@ class RouterCollector extends BaseCollector
         }
 
         foreach ($upSessions as $item) {
+            if (!$this->shouldPublishPppoeTransition($item['name'], 'UP')) {
+                continue;
+            }
             try {
                 $this->telegram?->sendPppoeSessionAlert(
                     $item['name'],
@@ -423,6 +432,28 @@ class RouterCollector extends BaseCollector
                 \Illuminate\Support\Facades\Log::warning('[RouterCollector] Telegram PPPoE UP alert failed: ' . $te->getMessage());
             }
         }
+    }
+
+    /**
+     * Dedup + cooldown transisi sesi PPPoE per-tenant/per-username.
+     * Mencegah spam saat sesi flapping (UP/DOWN berulang) dalam jendela cooldown.
+     */
+    private function shouldPublishPppoeTransition(string $username, string $status): bool
+    {
+        $tenant = (string) ($_SERVER['TENANT_NAME'] ?? $_SERVER['TENANT_MODE'] ?? 'central');
+        $key = 'telegram:pppoe:last:' . $tenant . ':' . md5($username);
+
+        $published = Cache::get($key);
+        if (is_array($published)
+            && ($published['status'] ?? null) === $status
+            && (now()->timestamp - (int) ($published['at'] ?? 0)) < self::PPPOE_TRANSITION_COOLDOWN_SECONDS
+        ) {
+            return false;
+        }
+
+        Cache::put($key, ['status' => $status, 'at' => now()->timestamp], now()->addHour());
+
+        return true;
     }
     
     private function updateHotspotSessions(Router $router, array $sessions): void
