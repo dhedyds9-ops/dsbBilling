@@ -63,11 +63,14 @@ class SearchAutofillAndTelegramAlertsTest extends TestCase
             $this->assertStringContainsString('data-lpignore="true"', $content, "Expected data-lpignore=\"true\" in {$path}");
         }
 
+        // Partial modal kredensial sengaja memakai type="text" + autocomplete="off" dan atribut
+        // anti-password-manager (data-lpignore / data-1p-ignore / data-form-type="other") agar
+        // Chrome tidak memunculkan popup "Save Password" (lihat commit 75f89eb9).
         $portalActions = file_get_contents(resource_path('views/livewire/isp/partials/quick-modal-portal-actions.blade.php'));
         $this->assertNotFalse($portalActions);
-        $this->assertStringContainsString('autocomplete="new-password"', $portalActions);
+        $this->assertStringContainsString('autocomplete="off"', $portalActions);
         $this->assertStringContainsString('name="portal_pw_no_autofill"', $portalActions);
-        $this->assertStringContainsString("quickModalOpen !== 'undefined' ? quickModalOpen : true", $portalActions);
+        $this->assertStringContainsString('data-form-type="other"', $portalActions);
     }
 
     public function test_setting_cache_key_isolates_cli_tenants(): void

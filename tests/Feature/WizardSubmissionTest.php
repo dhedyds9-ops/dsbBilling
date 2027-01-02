@@ -10,6 +10,7 @@ use App\Models\ISP\ServiceProfile;
 use App\Models\ISP\ServiceProfileType;
 use App\Models\CRM\Customer;
 use App\Models\Customer\CustomerService;
+use App\Services\Support\CustomerFieldSanitizer;
 use App\Livewire\Isp\Technician\Installation\Wizard;
 use App\Livewire\Crm\Customer\Index as CustomerIndex;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -147,7 +148,8 @@ class WizardSubmissionTest extends TestCase
         $component->assertHasNoErrors();
 
         // 1. Assert Customer exists and has reseller_id and branch_id
-        $customer = Customer::where('phone', '625325232555')->first();
+        // Nomor tersimpan dalam format ternormalisasi (lihat CustomerFieldSanitizer::cleanPhone)
+        $customer = Customer::where('phone', CustomerFieldSanitizer::cleanPhone('625325232555'))->first();
         $this->assertNotNull($customer, 'Customer Sarminah should be created');
         $this->assertEquals('Sarminah', $customer->name);
         $this->assertEquals($this->reseller->id, $customer->reseller_id);
@@ -205,7 +207,7 @@ class WizardSubmissionTest extends TestCase
 
         $component->assertHasNoErrors();
 
-        $customer = Customer::where('phone', '628999888777')->first();
+        $customer = Customer::where('phone', CustomerFieldSanitizer::cleanPhone('628999888777'))->first();
         $this->assertNotNull($customer);
         $svc = $customer->customerServices->first();
         $this->assertNotNull($svc);
@@ -238,7 +240,7 @@ class WizardSubmissionTest extends TestCase
 
         $component->assertHasNoErrors();
 
-        $customer = Customer::where('phone', '628111222333')->first();
+        $customer = Customer::where('phone', CustomerFieldSanitizer::cleanPhone('628111222333'))->first();
         $this->assertNotNull($customer);
         $this->assertNull($customer->reseller_id, 'Direct HQ customer must have null reseller_id');
         $this->assertEquals($this->branch->id, $customer->branch_id);
