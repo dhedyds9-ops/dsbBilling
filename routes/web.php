@@ -665,7 +665,7 @@ Route::middleware(['auth'])->group(function () use ($cs) {
     });
 
     // ==================== RESELLER PORTAL ====================
-    Route::middleware(['role:reseller,administrator,manager'])->prefix('reseller-portal')->name('reseller-portal.')->group(function () {
+    Route::middleware(['role:reseller,administrator'])->prefix('reseller-portal')->name('reseller-portal.')->group(function () {
         Route::get('/', function () {
             return redirect()->route('reseller-portal.dashboard');
         });
@@ -676,9 +676,9 @@ Route::middleware(['auth'])->group(function () use ($cs) {
         
         Route::prefix('customers')->name('customers.')->group(function() use ($comingSoon) {
             Route::get('/', \App\Livewire\ResellerPortal\Customer\Index::class)->name('index');
-            Route::get('/create', \App\Livewire\ResellerPortal\Customer\Create::class)->name('create');
-            Route::get('/hotspot/create', \App\Livewire\ResellerPortal\Customer\CreateHotspot::class)->name('hotspot.create');
-            Route::get('/wizard', \App\Livewire\ResellerPortal\Customer\Wizard::class)->name('wizard');
+            Route::get('/create', \App\Livewire\ResellerPortal\Customer\Create::class)->middleware('can:customer.create')->name('create');
+            Route::get('/hotspot/create', \App\Livewire\ResellerPortal\Customer\CreateHotspot::class)->middleware('can:customer.create')->name('hotspot.create');
+            Route::get('/wizard', \App\Livewire\ResellerPortal\Customer\Wizard::class)->middleware('can:customer.create')->name('wizard');
             Route::get('/{id}/edit', \App\Livewire\ResellerPortal\Customer\Edit::class)->name('edit');
             Route::get('/{id}/detail', \App\Livewire\ResellerPortal\Customer\Customer360::class)->name('show');
             Route::get('/pppoe', \App\Livewire\ResellerPortal\Customer\Pppoe::class)->name('pppoe');

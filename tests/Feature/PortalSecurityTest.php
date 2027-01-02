@@ -122,7 +122,11 @@ class PortalSecurityTest extends TestCase
     public function test_sales_without_permission_cannot_access_customer_create()
     {
         $sales = $this->createUserWithRole(UserRole::Reseller->value, JobFunction::SALES->value);
-        // No permissions granted
+        // Sub-staf reseller dibatasi lewat direct permission (mode STRICT di PermissionResolver):
+        // diberi izin 'customer.view' saja — TANPA 'customer.create'.
+        $view = \App\Models\Permission::firstOrCreate(['name' => 'customer.view'], ['display_name' => 'View (Customer)']);
+        $sales->directPermissions()->attach($view->id);
+
         $this->actingAs($sales)->get('/reseller-portal/customers/create')->assertStatus(403);
     }
 
