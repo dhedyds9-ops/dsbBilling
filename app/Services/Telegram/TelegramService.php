@@ -357,6 +357,22 @@ class TelegramService
             . ($notes ? "\n<b>Catatan:</b>\n{$notes}\n" : "\n")
             . "<i>Mohon tim teknisi mempersiapkan perangkat & material.</i>";
 
+        // Override teks dari Template Pesan bila admin mengaktifkannya.
+        $rendered = TelegramTemplateService::render('INSTALLATION', [
+            'wo_number'        => $no,
+            'customer_name'    => $cust,
+            'customer_phone'   => $phone,
+            'customer_address' => $addr,
+            'maps_url'         => $mapsUrl ? '<a href="' . htmlspecialchars($mapsUrl, ENT_QUOTES, 'UTF-8') . '">Buka Google Maps</a>' : '-',
+            'schedule_date'    => $date,
+            'schedule_time'    => $time,
+            'priority'         => $prio,
+            'priority_icon'    => $prioEmoji,
+            'technician_name'  => $tech,
+            'notes'            => $notes !== '' ? $notes : '-',
+        ]);
+        if ($rendered !== null) $msg = $rendered;
+
         $this->broadcastEvent('installation', $msg, 'HTML');
     }
 
@@ -582,6 +598,19 @@ class TelegramService
             . "⏰ <b>Waktu:</b> {$now}\n\n"
             . "🚀 <i>dsBilling NOC System</i>";
 
+        // Override teks dari Template Pesan bila admin mengaktifkannya.
+        $rendered = TelegramTemplateService::render('PPPOE_SESSION', [
+            'icon'          => $icon,
+            'username'      => $safeUsername,
+            'customer_name' => !empty($customerName) ? htmlspecialchars($customerName, ENT_QUOTES, 'UTF-8') : '-',
+            'ip_address'    => $safeIp,
+            'router_name'   => $safeRouter,
+            'caller_id'     => !empty($callerId) ? htmlspecialchars($callerId, ENT_QUOTES, 'UTF-8') : '-',
+            'status'        => $statusBadge,
+            'time'          => $now,
+        ]);
+        if ($rendered !== null) $msg = $rendered;
+
         $this->broadcastEvent('pppoe', $msg, 'HTML');
     }
 
@@ -635,6 +664,20 @@ class TelegramService
         }
 
         $msg .= "\n🚀 <i>dsBilling NOC System</i>";
+
+        // Override teks dari Template Pesan bila admin mengaktifkannya.
+        $rendered = TelegramTemplateService::render('HOTSPOT_TR069', [
+            'icon'          => $icon,
+            'customer_name' => !empty($customerName) ? htmlspecialchars($customerName, ENT_QUOTES, 'UTF-8') : '-',
+            'username'      => $safeUsername,
+            'tr069_ip'      => $safeIp,
+            'device_serial' => $safeSn,
+            'router_name'   => !empty($routerName) ? htmlspecialchars($routerName, ENT_QUOTES, 'UTF-8') : '-',
+            'status'        => $statusBadge,
+            'details'       => !empty($details) ? htmlspecialchars($details, ENT_QUOTES, 'UTF-8') : '-',
+            'time'          => $now,
+        ]);
+        if ($rendered !== null) $msg = $rendered;
 
         $this->broadcastEvent('hotspot', $msg, 'HTML');
     }
@@ -742,6 +785,22 @@ class TelegramService
             . "🔎 <b>Sumber:</b> {$esc($source)}\n"
             . "⏰ <b>Waktu:</b> {$now}\n\n"
             . "🚀 <i>dsBilling NOC System</i>";
+
+        // Override teks dari Template Pesan bila admin mengaktifkannya.
+        $rendered = TelegramTemplateService::render('ONU_STATUS', [
+            'icon'          => $icon,
+            'customer_name' => $esc($customer?->name),
+            'customer_code' => $esc($customer?->code),
+            'odp'           => $esc($onu->odp?->name),
+            'olt_name'      => $esc($onu->olt?->name),
+            'pon_port'      => $esc($onu->formatted_pon_port),
+            'serial_number' => $esc($onu->serial_number),
+            'rx_power'      => $rxPower !== null ? htmlspecialchars((string) round($rxPower, 2), ENT_QUOTES, 'UTF-8') . ' dBm' : '-',
+            'status'        => $statusBadge,
+            'source'        => $esc($source),
+            'time'          => $now,
+        ]);
+        if ($rendered !== null) $msg = $rendered;
 
         $this->broadcastEvent('alarm', $msg, 'HTML');
 

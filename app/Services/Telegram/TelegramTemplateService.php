@@ -77,6 +77,115 @@ class TelegramTemplateService
                     . "💬 <b>Catatan:</b> {{notes}}\n"
                     . "📍 <b>Lokasi:</b> {{gps_url}}",
             ],
+            'ONU_STATUS' => [
+                'name' => 'Status ONU Pelanggan',
+                'variables' => ['icon', 'customer_name', 'customer_code', 'odp', 'olt_name', 'pon_port', 'serial_number', 'rx_power', 'status', 'source', 'time'],
+                'content' => "{{icon}} <b>STATUS ONU PELANGGAN</b>\n\n"
+                    . "👤 <b>Pelanggan:</b> {{customer_name}}\n"
+                    . "🆔 <b>ID Pelanggan:</b> <code>{{customer_code}}</code>\n"
+                    . "📦 <b>ODP:</b> {{odp}}\n"
+                    . "📡 <b>OLT / Port:</b> {{olt_name}} / <code>{{pon_port}}</code>\n"
+                    . "🔌 <b>Serial Number:</b> <code>{{serial_number}}</code>\n"
+                    . "📶 <b>RX Power:</b> {{rx_power}}\n"
+                    . "📊 <b>Status:</b> <b>{{status}}</b>\n"
+                    . "🔎 <b>Sumber:</b> {{source}}\n"
+                    . "⏰ <b>Waktu:</b> {{time}}",
+            ],
+            'HOTSPOT_TR069' => [
+                'name' => 'IP TR-069 Hotspot Pelanggan',
+                'variables' => ['icon', 'customer_name', 'username', 'tr069_ip', 'device_serial', 'router_name', 'status', 'details', 'time'],
+                'content' => "{{icon}} <b>STATUS IP TR-069 PELANGGAN HOTSPOT</b>\n\n"
+                    . "🏷️ <b>Pelanggan:</b> {{customer_name}}\n"
+                    . "👤 <b>Akun Hotspot:</b> <code>{{username}}</code>\n"
+                    . "🌐 <b>IP TR-069:</b> <code>{{tr069_ip}}</code>\n"
+                    . "📠 <b>Modem / SN:</b> <code>{{device_serial}}</code>\n"
+                    . "📡 <b>Router:</b> {{router_name}}\n"
+                    . "📊 <b>Status:</b> <b>{{status}}</b>\n"
+                    . "📝 <b>Detail:</b> {{details}}\n"
+                    . "⏰ <b>Waktu:</b> {{time}}",
+            ],
+            'PPPOE_SESSION' => [
+                'name' => 'Sesi PPPoE Pelanggan',
+                'variables' => ['icon', 'username', 'customer_name', 'ip_address', 'router_name', 'caller_id', 'status', 'time'],
+                'content' => "{{icon}} <b>STATUS IP PPPoE CLIENT</b>\n\n"
+                    . "👤 <b>Username PPPoE:</b> <code>{{username}}</code>\n"
+                    . "🏷️ <b>Pelanggan:</b> {{customer_name}}\n"
+                    . "🌐 <b>IP PPPoE:</b> <code>{{ip_address}}</code>\n"
+                    . "📡 <b>Router:</b> {{router_name}}\n"
+                    . "🔌 <b>MAC / Caller ID:</b> <code>{{caller_id}}</code>\n"
+                    . "📊 <b>Status:</b> <b>{{status}}</b>\n"
+                    . "⏰ <b>Waktu:</b> {{time}}",
+            ],
+            'INSTALLATION' => [
+                'name' => 'Work Order Instalasi Baru',
+                'variables' => ['wo_number', 'customer_name', 'customer_phone', 'customer_address', 'maps_url', 'schedule_date', 'schedule_time', 'priority', 'priority_icon', 'technician_name', 'notes'],
+                'content' => "📦 <b>WORK ORDER INSTALASI BARU</b>\n\n"
+                    . "📋 <b>No. WO:</b> #{{wo_number}}\n"
+                    . "👤 <b>Pelanggan:</b> {{customer_name}}\n"
+                    . "📱 <b>No. HP:</b> {{customer_phone}}\n"
+                    . "🏠 <b>Alamat:</b> {{customer_address}}\n"
+                    . "🗺️ <b>Lokasi:</b> {{maps_url}}\n"
+                    . "🗓️ <b>Jadwal:</b> {{schedule_date}} pk {{schedule_time}}\n"
+                    . "⚡ <b>Prioritas:</b> {{priority_icon}} <b>{{priority}}</b>\n"
+                    . "👨‍🔧 <b>Teknisi:</b> <b>{{technician_name}}</b>\n"
+                    . "📝 <b>Catatan:</b> {{notes}}",
+            ],
+            'FS_TICKET' => [
+                'name' => 'Tiket Support (Field Service)',
+                'variables' => ['ticket_id', 'customer_name', 'ticket_title', 'priority', 'branch', 'time'],
+                'content' => "🎫 <b>TIKET SUPPORT BARU #{{ticket_id}}</b>\n\n"
+                    . "👤 <b>Pelapor:</b> {{customer_name}}\n"
+                    . "📌 <b>Judul:</b> {{ticket_title}}\n"
+                    . "⚡ <b>Prioritas:</b> {{priority}}\n"
+                    . "🏢 <b>Cabang:</b> {{branch}}\n"
+                    . "⏰ <b>Waktu:</b> {{time}}",
+            ],
+            'FS_WORKORDER' => [
+                'name' => 'SPK Selesai Menunggu Verifikasi',
+                'variables' => ['wo_number', 'customer_name', 'technician_name', 'rx_power', 'time'],
+                'content' => "✅ <b>SPK SELESAI — MENUNGGU VERIFIKASI</b>\n\n"
+                    . "📋 <b>SPK:</b> #{{wo_number}}\n"
+                    . "👤 <b>Pelanggan:</b> {{customer_name}}\n"
+                    . "🛠️ <b>Teknisi:</b> {{technician_name}}\n"
+                    . "📶 <b>Redaman:</b> {{rx_power}}\n"
+                    . "⏰ <b>Waktu Selesai:</b> {{time}}",
+            ],
+            'FS_ACTIVATION_FAILED' => [
+                'name' => 'Aktivasi PSB Gagal',
+                'variables' => ['installation_id', 'customer_name', 'error_message', 'time'],
+                'content' => "🚨 <b>PERINGATAN: AKTIVASI PSB GAGAL</b>\n\n"
+                    . "📋 <b>Instalasi:</b> #{{installation_id}}\n"
+                    . "👤 <b>Pelanggan:</b> {{customer_name}}\n"
+                    . "❌ <b>Penyebab Kegagalan:</b> {{error_message}}\n"
+                    . "⏰ <b>Waktu:</b> {{time}}",
+            ],
+            'FS_SLA_WARNING' => [
+                'name' => 'Peringatan SLA Operasional (80%)',
+                'variables' => ['job_code', 'customer_name', 'title', 'priority', 'branch', 'technician_name', 'remaining_time', 'percent', 'sla_target'],
+                'content' => "⚠️ <b>PERINGATAN SLA OPERASIONAL (80%)</b>\n\n"
+                    . "📋 <b>No Pekerjaan:</b> {{job_code}}\n"
+                    . "👤 <b>Pelanggan:</b> {{customer_name}}\n"
+                    . "📌 <b>Perihal:</b> {{title}}\n"
+                    . "⚡ <b>Prioritas:</b> {{priority}}\n"
+                    . "🏢 <b>Cabang:</b> {{branch}}\n"
+                    . "👷 <b>Teknisi:</b> {{technician_name}}\n"
+                    . "⏳ <b>Sisa Waktu:</b> {{remaining_time}} ({{percent}}% terpakai)\n"
+                    . "⏰ <b>Target SLA:</b> {{sla_target}}",
+            ],
+            'FS_SLA_BREACHED' => [
+                'name' => 'Eskalasi SLA Operasional (Breached)',
+                'variables' => ['job_code', 'customer_name', 'title', 'priority', 'branch', 'technician_name', 'overdue_status', 'sla_target', 'detail_url'],
+                'content' => "🚨 <b>ESKALASI SLA OPERASIONAL (BREACHED)</b>\n\n"
+                    . "📋 <b>No Pekerjaan:</b> {{job_code}}\n"
+                    . "👤 <b>Pelanggan:</b> {{customer_name}}\n"
+                    . "📌 <b>Perihal:</b> {{title}}\n"
+                    . "⚡ <b>Prioritas:</b> {{priority}}\n"
+                    . "🏢 <b>Cabang:</b> {{branch}}\n"
+                    . "👷 <b>Teknisi:</b> {{technician_name}}\n"
+                    . "⚠️ <b>Status:</b> <b>{{overdue_status}}</b>\n"
+                    . "⏰ <b>Target SLA:</b> {{sla_target}}\n\n"
+                    . "🔗 <a href=\"{{detail_url}}\">Lihat Detail Pekerjaan</a>",
+            ],
         ];
     }
 

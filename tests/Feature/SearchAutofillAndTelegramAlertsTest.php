@@ -22,6 +22,7 @@ use App\Services\Monitoring\AlertEngine;
 use App\Services\Monitoring\Collectors\RouterCollector;
 use App\Services\Notifications\Telegram\TelegramService as NotificationTelegramService;
 use App\Services\Telegram\TelegramService;
+use App\Services\Telegram\TelegramTemplateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
@@ -420,6 +421,142 @@ class SearchAutofillAndTelegramAlertsTest extends TestCase
             return str_contains($text, 'STATUS PERANGKAT JARINGAN')
                 && !str_contains($text, 'KUSTOM GANGGUAN');
         });
+    }
+
+    public function test_telegram_uses_onu_template_when_enabled(): void
+    {
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 6101]], 200),
+        ]);
+
+        Setting::setValue('telegram.templates', [
+            [
+                'code' => 'ONU_STATUS',
+                'enabled' => true,
+                'content' => 'KUSTOM ONU: {{customer_name}} status {{status}} SN {{serial_number}}',
+            ],
+        ]);
+
+        $olt = Olt::create([
+            'name' => 'OLT-TPL-01',
+            'code' => 'OLT-TPL-01',
+            'ip_address' => '10.90.0.1',
+            'status' => 'active',
+        ]);
+
+        $onu = Onu::create([
+            'olt_id' => $olt->id,
+            'pon_port' => 1,
+            'name' => 'ONU Template',
+            'serial_number' => 'ZTEGTPL0001',
+            'status' => 'active',
+        ]);
+
+        $telegram = new TelegramService();
+        // Debounce mewajibkan dua kegagalan berturut-turut sebelum OFFLINE dipublikasikan.
+        $telegram->sendOnuStatusAlert($onu, 'OFFLINE');
+        $telegram->sendOnuStatusAlert($onu, 'OFFLINE');
+
+        Http::assertSent(function ($request) {
+            $text = $request->data()['text'];
+            return str_contains($text, 'KUSTOM ONU:')
+                && str_contains($text, 'OFFLINE (TERPUTUS)')
+                && str_contains($text, 'ZTEGTPL0001');
+        });
+    }
+
+    public function test_telegram_uses_hotspot_template_when_enabled(): void
+    {
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 6102]], 200),
+        ]);
+
+        Setting::setValue('telegram.chatIds', [
+            ['id' => '-100111222333', 'name' => 'NOC Group', 'enabled' => true, 'events' => 'hotspot'],
+        ]);
+        Setting::setValue('telegram.templates', [
+            [
+                'code' => 'HOTSPOT_TR069',
+                'enabled' => true,
+                'content' => 'KUSTOM HOTSPOT: {{username}} {{tr069_ip}} {{status}}',
+            ],
+        ]);
+
+        (new TelegramService())->sendHotspotTr069Alert('nana', '192.168.200.9', 'DOWN', 'HWTC123', 'Nana');
+
+        Http::assertSent(fn ($request) => $request->data()['text'] === 'KUSTOM HOTSPOT: nana 192.168.200.9 DOWN (TERPUTUS)');
+    }
+
+    public function test_telegram_uses_pppoe_template_when_enabled(): void
+    {
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 6103]], 200),
+        ]);
+
+        Setting::setValue('telegram.templates', [
+            [
+                'code' => 'PPPOE_SESSION',
+                'enabled' => true,
+                'content' => 'KUSTOM PPPOE: {{username}} {{ip_address}} {{status}}',
+            ],
+        ]);
+
+        (new TelegramService())->sendPppoeSessionAlert('budi@isp', '10.10.10.99', 'DOWN', 'CCR-01');
+
+        Http::assertSent(fn ($request) => $request->data()['text'] === 'KUSTOM PPPOE: budi@isp 10.10.10.99 DOWN (TERPUTUS)');
+    }
+
+    public function test_telegram_uses_installation_template_when_enabled(): void
+    {
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 6104]], 200),
+        ]);
+
+        Setting::setValue('telegram.chatIds', [
+            ['id' => '-100111222333', 'name' => 'NOC Group', 'enabled' => true, 'events' => 'installation'],
+        ]);
+        Setting::setValue('telegram.templates', [
+            [
+                'code' => 'INSTALLATION',
+                'enabled' => true,
+                'content' => 'KUSTOM PASANG: {{wo_number}} {{customer_name}} {{technician_name}} {{priority}}',
+            ],
+        ]);
+
+        (new TelegramService())->sendInstallationNotification([
+            'wo_id' => 123,
+            'customer_name' => 'Budi',
+            'customer_phone' => '0812',
+            'customer_address' => 'Jl. Test',
+            'scheduled_date' => '2027-01-05',
+            'scheduled_time' => '10:00',
+            'technician_name' => 'Teknisi A',
+            'priority' => 'high',
+            'notes' => 'Bawa kabel',
+        ]);
+
+        Http::assertSent(fn ($request) => $request->data()['text'] === 'KUSTOM PASANG: 123 Budi Teknisi A HIGH');
+    }
+
+    public function test_template_service_renders_all_defined_templates_with_interpolation(): void
+    {
+        // Setiap kode template kanonik harus bisa di-render dengan token-nya terisi.
+        foreach (array_keys(TelegramTemplateService::definitions()) as $code) {
+            $variables = [];
+            foreach (TelegramTemplateService::definitions()[$code]['variables'] as $var) {
+                $variables[$var] = "v{$var}";
+            }
+
+            Setting::setValue('telegram.templates', [
+                ['code' => $code, 'enabled' => true, 'content' => 'X ' . implode(' ', array_map(fn ($v) => "{{{$v}}}", array_keys($variables)))],
+            ]);
+
+            $this->assertSame(
+                'X ' . implode(' ', array_values($variables)),
+                TelegramTemplateService::render($code, $variables),
+                "Template {$code} gagal di-render"
+            );
+        }
     }
 
     public function test_notification_telegram_service_reads_camel_case_chat_ids_setting(): void

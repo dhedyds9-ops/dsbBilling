@@ -113,7 +113,7 @@
         </div>
         <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/40 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-2">
           <span class="material-symbols-outlined text-sm text-indigo-500 shrink-0">info</span>
-          <span><b>Filter Events per chat:</b> kosongkan (atau isi <code>all</code>) untuk menerima <b>semua</b> notifikasi. Isi satu/lebih keyword dipisah koma agar chat ini hanya menerima jenis tertentu: <code>outage</code> (Router/OLT), <code>pppoe</code> (Sesi PPPoE), <code>hotspot</code> (IP TR-069 Hotspot), <code>alarm</code> (ONU &amp; perangkat ACS), <code>attendance</code> (Absensi), <code>ticket</code> (Tiket), <code>installation</code> (Pemasangan).</span>
+          <span><b>Filter Events per chat:</b> kosongkan (atau isi <code>all</code>) untuk menerima <b>semua</b> notifikasi. Isi satu/lebih keyword dipisah koma agar chat ini hanya menerima jenis tertentu: <code>outage</code> (Router/OLT), <code>pppoe</code> (Sesi PPPoE), <code>hotspot</code> (IP TR-069 Hotspot), <code>alarm</code> (ONU, perangkat ACS &amp; aktivasi gagal), <code>attendance</code> (Absensi), <code>ticket</code> (Tiket), <code>installation</code> (Pemasangan), <code>workorder</code> (SPK selesai), <code>sla_warning</code> (Peringatan SLA), <code>sla_breached</code> (Eskalasi SLA).</span>
         </div>
       </div>
 

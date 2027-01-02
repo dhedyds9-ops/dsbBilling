@@ -15,6 +15,7 @@ use App\Models\Notification\Notification;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\Notifications\Telegram\TelegramService;
+use App\Services\Telegram\TelegramTemplateService;
 use App\Services\Notifications\WhatsApp\ValueObjects\WaOutgoingMessage;
 use App\Services\Notifications\WhatsApp\WaTemplateEngine;
 use Illuminate\Support\Collection;
@@ -234,6 +235,17 @@ class FieldServiceNotificationService
             . "⚡ <b>Prioritas:</b> " . strtoupper($ticket->priority ?? 'Normal') . "\n"
             . "🏢 <b>Cabang:</b> " . htmlspecialchars($ticket->branch?->name ?? 'Pusat') . "\n"
             . "⏰ <b>Waktu:</b> " . now()->format('d/m/Y H:i') . " WIB";
+
+        // Override teks dari Template Pesan bila admin mengaktifkannya.
+        $rendered = TelegramTemplateService::render('FS_TICKET', [
+            'ticket_id'     => (string) $ticket->id,
+            'customer_name' => htmlspecialchars($custName),
+            'ticket_title'  => htmlspecialchars($ticket->title),
+            'priority'      => strtoupper($ticket->priority ?? 'Normal'),
+            'branch'        => htmlspecialchars($ticket->branch?->name ?? 'Pusat'),
+            'time'          => now()->format('d/m/Y H:i') . ' WIB',
+        ]);
+        if ($rendered !== null) $tgText = $rendered;
 
         $this->sendTelegramBroadcast('ticket', $tgText, "tg_ticket_created_{$ticket->id}");
     }
@@ -482,6 +494,16 @@ class FieldServiceNotificationService
             . "📶 <b>Redaman:</b> " . ($wo->optical_rx_power ? $wo->optical_rx_power . ' dBm' : '-') . "\n"
             . "⏰ <b>Waktu Selesai:</b> " . now()->format('d/m/Y H:i') . " WIB";
 
+        // Override teks dari Template Pesan bila admin mengaktifkannya.
+        $rendered = TelegramTemplateService::render('FS_WORKORDER', [
+            'wo_number'       => (string) ($wo->uuid ?? $wo->id),
+            'customer_name'   => htmlspecialchars($wo->customer?->name ?? '-'),
+            'technician_name' => htmlspecialchars($techName),
+            'rx_power'        => $wo->optical_rx_power ? $wo->optical_rx_power . ' dBm' : '-',
+            'time'            => now()->format('d/m/Y H:i') . ' WIB',
+        ]);
+        if ($rendered !== null) $tgText = $rendered;
+
         $this->sendTelegramBroadcast('workorder', $tgText, "tg_wo_completed_{$wo->id}");
     }
 
@@ -719,6 +741,15 @@ class FieldServiceNotificationService
             . "👤 <b>Pelanggan:</b> " . htmlspecialchars($custName) . "\n"
             . "❌ <b>Penyebab Kegagalan:</b> " . htmlspecialchars($errorMessage) . "\n"
             . "⏰ <b>Waktu:</b> " . now()->format('d/m/Y H:i') . " WIB";
+
+        // Override teks dari Template Pesan bila admin mengaktifkannya.
+        $rendered = TelegramTemplateService::render('FS_ACTIVATION_FAILED', [
+            'installation_id' => (string) $inst->id,
+            'customer_name'   => htmlspecialchars($custName),
+            'error_message'   => htmlspecialchars($errorMessage),
+            'time'            => now()->format('d/m/Y H:i') . ' WIB',
+        ]);
+        if ($rendered !== null) $tgText = $rendered;
 
         $this->sendTelegramBroadcast('alarm', $tgText, "tg_act_failed_{$inst->id}");
     }
@@ -1240,6 +1271,20 @@ class FieldServiceNotificationService
                 . "⏳ <b>Sisa Waktu:</b> {$remainingText} ({$percent}% terpakai)\n"
                 . "⏰ <b>Target SLA:</b> " . ($metrics['due_at']?->format('d/m/Y H:i') ?? '-');
 
+            // Override teks dari Template Pesan bila admin mengaktifkannya.
+            $rendered = TelegramTemplateService::render('FS_SLA_WARNING', [
+                'job_code'        => (string) $code,
+                'customer_name'   => htmlspecialchars($custName),
+                'title'           => htmlspecialchars($title),
+                'priority'        => (string) $priority,
+                'branch'          => htmlspecialchars($branchName),
+                'technician_name' => htmlspecialchars($tech?->name ?? 'Belum Ditugaskan'),
+                'remaining_time'  => (string) $remainingText,
+                'percent'         => (string) $percent,
+                'sla_target'      => $metrics['due_at']?->format('d/m/Y H:i') ?? '-',
+            ]);
+            if ($rendered !== null) $tgText = $rendered;
+
             $tgKey = $this->buildIdempotencyKey('tg', 'sla_warning', $entityType, $entityId);
             $this->sendTelegramBroadcast('sla_warning', $tgText, $tgKey);
 
@@ -1383,6 +1428,20 @@ class FieldServiceNotificationService
                 . "⚠️ <b>Status:</b> <b>{$overdueText}</b>\n"
                 . "⏰ <b>Target SLA:</b> " . ($metrics['due_at']?->format('d/m/Y H:i') ?? '-') . "\n\n"
                 . "🔗 <a href=\"{$actionUrl}\">Lihat Detail Pekerjaan</a>";
+
+            // Override teks dari Template Pesan bila admin mengaktifkannya.
+            $rendered = TelegramTemplateService::render('FS_SLA_BREACHED', [
+                'job_code'        => (string) $code,
+                'customer_name'   => htmlspecialchars($custName),
+                'title'           => htmlspecialchars($title),
+                'priority'        => (string) $priority,
+                'branch'          => htmlspecialchars($branchName),
+                'technician_name' => htmlspecialchars($tech?->name ?? 'Belum Ditugaskan'),
+                'overdue_status'  => (string) $overdueText,
+                'sla_target'      => $metrics['due_at']?->format('d/m/Y H:i') ?? '-',
+                'detail_url'      => htmlspecialchars((string) $actionUrl, ENT_QUOTES, 'UTF-8'),
+            ]);
+            if ($rendered !== null) $tgText = $rendered;
 
             $tgKey = $this->buildIdempotencyKey('tg', 'sla_breached', $entityType, $entityId);
             $this->sendTelegramBroadcast('sla_breached', $tgText, $tgKey);
