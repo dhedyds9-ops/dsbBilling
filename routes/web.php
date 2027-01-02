@@ -553,10 +553,13 @@ Route::middleware(['auth'])->group(function () use ($cs) {
             Route::get('/trial-balance', \App\Livewire\Reports\TrialBalance::class)->name('trial-balance.index');
         });
 
-        // === CRM (BACKWARD COMPAT - TIDAK DI SIDEBAR SSOT - HANYA URL LANGSUNG) ===
-        Route::prefix('crm')->name('crm.')->group(function () {
+        // === CRM (BACKWARD COMPAT - ROLE-GATED; SEBAGIAN MASIH URL LANGSUNG) ===
+        // Rute di bawah tetap dipertahankan untuk kompatibilitas tautan langsung;
+        // entri sidebar SSOT dikelola oleh App\Navigation\MenuRegistry.
+        Route::prefix('crm')->name('crm.')->middleware(['role:administrator,manager,customer_service,marketing'])->group(function () {
             Route::get('/customers', \App\Livewire\Crm\Customer\Index::class)->name('customers.index');
             Route::get('/customers/create', \App\Livewire\Crm\Customer\Create::class)->name('customers.create');
+            Route::get('/customers/wizard', \App\Livewire\Crm\Customer\Wizard::class)->name('customers.wizard');
             Route::get('/customers/{id}/edit', \App\Livewire\Crm\Customer\Edit::class)->name('customers.edit');
             Route::get('/customers/{id}', \App\Livewire\Crm\Customer\Customer360::class)->name('customers.show');
             

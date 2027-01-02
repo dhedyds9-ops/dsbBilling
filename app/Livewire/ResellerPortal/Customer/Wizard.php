@@ -64,6 +64,15 @@ class Wizard extends AdminComponent
     public bool $completed = false;
     public array $result = [];
 
+    // Route index portal pemanggil (tombol Batal & Lihat Daftar Pelanggan)
+    public string $exitRoute = 'reseller-portal.customers.index';
+
+    // Kepemilikan: hanya ditampilkan bila portal pemanggil memerlukannya (mis. Portal Admin)
+    public bool $showOwnershipFields = false;
+    public $reseller_id = '';
+    public $sales_id = '';
+    public $branch_id = '';
+
     public function mount()
     {
         parent::mount();
@@ -175,8 +184,22 @@ class Wizard extends AdminComponent
                 'activation_date' => 'required|date',
                 'status'          => 'required|in:active,inactive',
                 'setup_fee'       => 'nullable|numeric|min:0',
-            ]);
+            ] + $this->ownershipRules());
         }
+    }
+
+    /** Aturan validasi kepemilikan (hanya relevan bila kolomnya ditampilkan). */
+    protected function ownershipRules(): array
+    {
+        if (!$this->showOwnershipFields) {
+            return [];
+        }
+
+        return [
+            'reseller_id' => 'nullable|exists:users,id',
+            'sales_id'    => 'nullable|exists:users,id',
+            'branch_id'   => 'nullable|exists:branches,id',
+        ];
     }
 
     public function submit(ProvisioningService $provisioningService): void
@@ -196,7 +219,7 @@ class Wizard extends AdminComponent
             'activation_date'    => 'required|date',
             'billing_cycle'      => 'required|in:monthly,prepaid,postpaid',
             'status'             => 'required|in:active,inactive',
-        ]);
+        ] + $this->ownershipRules());
 
         $checkProfile = ServiceProfile::find($this->service_profile_id);
         $currentUser = auth()->user();
@@ -218,10 +241,12 @@ class Wizard extends AdminComponent
         }
 
         try {
-            $ownerId = auth()->user()->getEffectiveResellerId();
+            $ownerId = $this->resolveOwnerId();
+            $actorId = $this->resolveActorId();
             $ownershipData = [
                 'reseller_id' => $ownerId,
-                'branch_id'   => null,
+                'sales_id'    => $this->showOwnershipFields && !empty($this->sales_id) ? (int) $this->sales_id : null,
+                'branch_id'   => $this->showOwnershipFields && !empty($this->branch_id) ? (int) $this->branch_id : null,
             ];
 
             $code = \App\Services\CRM\CustomerCodeGenerator::ensureUnique($this->customer_code);
@@ -255,16 +280,17 @@ class Wizard extends AdminComponent
             ], $ownershipData);
 
             if ($isPppoe) {
-                $result = $provisioningService->activatePPPoEService($payload, $ownerId);
+                $result = $provisioningService->activatePPPoEService($payload, $actorId);
             } else {
-                $result = $provisioningService->activateHotspotService($payload, $ownerId);
+                $result = $provisioningService->activateHotspotService($payload, $actorId);
             }
 
             if ($result['customer'] ?? null) {
                 $result['customer']->update($ownershipData);
 
                 // Potong stok custody reseller (khusus PPPoE, best-effort via SSOT).
-                if ($ownerId && $isPppoe) {
+                // Hanya pada alur milik reseller; Portal Admin tidak memutasi stok tangan.
+                if ($ownerId && $isPppoe && !$this->showOwnershipFields) {
                     try {
                         app(\App\Services\Inventory\StockMutationService::class)->recordPsbConsumption(
                             technicianId: (int) $ownerId,
@@ -310,6 +336,25 @@ class Wizard extends AdminComponent
         $this->mount();
     }
 
+    /**
+     * ID owner (reseller) untuk data kepemilikan.
+     * Portal Admin dapat memilih reseller tujuan secara eksplisit.
+     */
+    protected function resolveOwnerId(): ?int
+    {
+        if ($this->showOwnershipFields && !empty($this->reseller_id)) {
+            return (int) $this->reseller_id;
+        }
+
+        return auth()->user()->getEffectiveResellerId();
+    }
+
+    /** Aktor eksekusi provisioning (created_by / audit trail). */
+    protected function resolveActorId(): int
+    {
+        return (int) ($this->resolveOwnerId() ?? auth()->id());
+    }
+
     private function resolveDueDate(): string
     {
         $base = !empty($this->activation_date)
@@ -335,6 +380,33 @@ class Wizard extends AdminComponent
         $routers = Router::active()->get(['id', 'name']);
         $odps = Odp::orderBy('name')->get(['id', 'name']);
 
-        return view('livewire.reseller-portal.customer.wizard', compact('serviceProfiles', 'routers', 'odps'));
+        // Opsi kepemilikan hanya dimuat pada portal yang menampilkannya (mis. Portal Admin).
+        $resellers = collect();
+        $branches = collect();
+        $salesOptions = collect();
+        if ($this->showOwnershipFields) {
+            $resellers = \App\Models\User::whereHas('roles', fn($q) => $q->where('name', 'reseller'))
+                ->orderBy('name')
+                ->get(['id', 'name', 'email']);
+
+            $branches = \App\Models\Master\Branch::where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'code']);
+
+            $salesOptions = \App\Models\User::query()
+                ->where('is_active', true)
+                ->whereDoesntHave('roles', fn($q) => $q->where('name', 'customer'))
+                ->orderBy('name')
+                ->get(['id', 'name']);
+        }
+
+        return view('livewire.reseller-portal.customer.wizard', compact(
+            'serviceProfiles',
+            'routers',
+            'odps',
+            'resellers',
+            'branches',
+            'salesOptions'
+        ));
     }
 }

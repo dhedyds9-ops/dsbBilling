@@ -82,6 +82,9 @@ class Wizard extends Component
 
     public $network_profile_id;
 
+    // Tanggal bisnis aktivasi (dapat diubah untuk akurasi historis / back-date)
+    public $activation_date;
+
     // Work Order & Security Enforcement
     public $ticket_id = null;
     public $installation_id = null;
@@ -101,6 +104,8 @@ class Wizard extends Component
             ['label' => 'Technician Dashboard', 'url' => route('technician.dashboard')],
             ['label' => 'Pemasangan Baru', 'url' => '#'],
         ];
+
+        $this->activation_date = now()->toDateString();
 
         $this->network_profile_id = NetworkProfile::withoutGlobalScopes()->where('type', 'pppoe')->first()?->id
             ?? NetworkProfile::withoutGlobalScopes()->first()?->id;
@@ -1000,17 +1005,21 @@ class Wizard extends Component
                 }
 
                 // C. Simpan atau Perbarui Data Pelanggan
+                //    SSOT: CustomerRegistrationService (dipakai bersama Wizard Admin/Reseller).
+                $registration = app(\App\Services\CRM\CustomerRegistrationService::class);
+
                 if ($this->is_new_customer) {
                     $cleanCustPhone = \App\Services\Support\CustomerFieldSanitizer::cleanPhone($this->new_customer_phone);
                     $cleanCustAddr = \App\Services\Support\CustomerFieldSanitizer::cleanAddress($this->new_customer_address) ?: 'Alamat pemasangan';
                     $lat = $this->latitude ?? ($this->activeWorkOrder['latitude'] ?? null);
                     $lng = $this->longitude ?? ($this->activeWorkOrder['longitude'] ?? null);
 
-                    $existing = null;
+                    // Validasi nama (id-aware) tetap di lapisan UI; dedup & pembuatan oleh SSOT.
+                    $existingForName = null;
                     if ($cleanCustPhone) {
                         [$cleanDigits, $p0, $p62] = \App\Services\CRM\CustomerValidationService::normalizePhone($cleanCustPhone);
                         if (!empty($cleanDigits)) {
-                            $existing = Customer::withoutGlobalScopes()
+                            $existingForName = Customer::withoutGlobalScopes()
                                 ->where(function ($q) use ($cleanCustPhone, $p0, $p62) {
                                     $q->where('phone', $cleanCustPhone)
                                       ->orWhere('phone', $p0)
@@ -1019,75 +1028,46 @@ class Wizard extends Component
                                 ->first();
                         }
                     }
-
-                    if ($existing) {
-                        $hasExistingServices = $existing->customerServices()->withoutGlobalScopes()->exists();
-                        if ($hasExistingServices) {
-                            $custCode = $existing->display_id ?? $existing->code ?? ('ID-' . $existing->id);
-                            throw new \DomainException(
-                                "Nomor HP '{$cleanCustPhone}' sudah terdaftar milik pelanggan '{$existing->name}' (ID: {$custCode}). " .
-                                "Gunakan opsi Pelanggan Lama jika ingin menambah layanan untuk pelanggan yang sama, atau pakai Nomor HP lain."
-                            );
-                        }
-                        try {
-                            \App\Services\CRM\CustomerValidationService::validateName($this->new_customer_name, $existing->id);
-                        } catch (\InvalidArgumentException $e) {
-                            throw new \DomainException($e->getMessage());
-                        }
-                        $customer = $existing;
-                        $customer->update([
-                            'name' => $this->new_customer_name ?: $customer->name,
-                            'phone' => $cleanCustPhone ?: $customer->phone,
-                            'address' => $cleanCustAddr ?: $customer->address,
-                            'latitude' => $lat ?: $customer->latitude,
-                            'longitude' => $lng ?: $customer->longitude,
-                            'reseller_id' => $this->new_customer_reseller_id ?: $customer->reseller_id,
-                            'branch_id' => $branchId,
-                        ]);
-                        $customer->refresh();
-                    } else {
-                        try {
-                            \App\Services\CRM\CustomerValidationService::validateName($this->new_customer_name);
-                        } catch (\InvalidArgumentException $e) {
-                            throw new \DomainException($e->getMessage());
-                        }
-                        $customerCode = \App\Services\CRM\CustomerCodeGenerator::generate();
-                        $customer = Customer::create([
-                            'code' => $customerCode,
-                            'name' => $this->new_customer_name ?: 'Pelanggan Baru',
-                            'phone' => $cleanCustPhone,
-                            'address' => $cleanCustAddr,
-                            'latitude' => $lat,
-                            'longitude' => $lng,
-                            'reseller_id' => $this->new_customer_reseller_id ?: null,
-                            'branch_id' => $branchId,
-                            'status' => 'active',
-                            'created_by' => $user->id,
-                        ]);
+                    try {
+                        \App\Services\CRM\CustomerValidationService::validateName(
+                            $this->new_customer_name,
+                            $existingForName?->id
+                        );
+                    } catch (\InvalidArgumentException $e) {
+                        throw new \DomainException($e->getMessage());
                     }
+
+                    $resolved = $registration->resolveOrCreate([
+                        'name' => $this->new_customer_name ?: 'Pelanggan Baru',
+                        'phone' => $cleanCustPhone,
+                        'address' => $cleanCustAddr,
+                        'latitude' => $lat,
+                        'longitude' => $lng,
+                        'reseller_id' => $this->new_customer_reseller_id ?: null,
+                        'branch_id' => $branchId,
+                    ], $user->id, true);
+
+                    $customer = $resolved['customer'];
                     $this->customer_id = $customer->id;
                 } else {
                     $customer = Customer::withoutGlobalScopes()->find($this->customer_id);
                     if (!$customer) {
-                        // Jika record customer_id tidak ditemukan, buat pelanggan baru otomatis agar flow teknisi tidak macet
-                        $customerCode = \App\Services\CRM\CustomerCodeGenerator::generate();
-                        $custName = $this->activeWorkOrder['customer_name'] ?? ($this->new_customer_name ?: 'Pelanggan Baru');
-                        $custPhone = $this->activeWorkOrder['customer_phone'] ?? ($this->new_customer_phone ?: null);
-                        $custAddr = $this->activeWorkOrder['address'] ?? ($this->new_customer_address ?: '-');
-                        $cleanCustPhone = \App\Services\Support\CustomerFieldSanitizer::cleanPhone($custPhone);
-                        $cleanCustAddr = \App\Services\Support\CustomerFieldSanitizer::cleanAddress($custAddr) ?: 'Alamat pemasangan';
-                        $customer = Customer::create([
-                            'code' => $customerCode,
-                            'name' => $custName,
-                            'phone' => $cleanCustPhone,
-                            'address' => $cleanCustAddr,
+                        // Record customer_id tidak ditemukan → buat pelanggan baru dari data SPK via SSOT.
+                        $custPhone = \App\Services\Support\CustomerFieldSanitizer::cleanPhone(
+                            $this->activeWorkOrder['customer_phone'] ?? ($this->new_customer_phone ?: '')
+                        );
+                        $resolved = $registration->resolveOrCreate([
+                            'name' => $this->activeWorkOrder['customer_name'] ?? ($this->new_customer_name ?: 'Pelanggan Baru'),
+                            'phone' => $custPhone,
+                            'address' => \App\Services\Support\CustomerFieldSanitizer::cleanAddress(
+                                $this->activeWorkOrder['address'] ?? ($this->new_customer_address ?: '-')
+                            ) ?: 'Alamat pemasangan',
                             'latitude' => $this->activeWorkOrder['latitude'] ?? null,
                             'longitude' => $this->activeWorkOrder['longitude'] ?? null,
                             'reseller_id' => $this->new_customer_reseller_id ?: null,
                             'branch_id' => $branchId,
-                            'status' => 'active',
-                            'created_by' => $user->id,
-                        ]);
+                        ], $user->id, true);
+                        $customer = $resolved['customer'];
                         $this->customer_id = $customer->id;
                     } else {
                         $updatePayload = [];
@@ -1581,7 +1561,7 @@ class Wizard extends Component
                 \App\Models\CRM\Activation::create([
                     'uuid' => (string) \Illuminate\Support\Str::uuid(),
                     'customer_name' => $customer->name,
-                    'activation_date' => now()->toDateString(),
+                    'activation_date' => $this->activation_date ?: now()->toDateString(),
                     'service_package' => $selectedProfile?->name ?? strtoupper($this->service_type),
                     'status' => ($isCoreValid && $isHardwareProvisioned) ? 'completed' : 'pending_provisioning',
                     'notes' => $statusNotes,

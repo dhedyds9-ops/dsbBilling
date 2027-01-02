@@ -129,6 +129,14 @@
                     <option value="50">50 / hal</option>
                     <option value="100">100 / hal</option>
                 </select>
+                @can('customer.create')
+                <a href="{{ route('crm.customers.wizard') }}"
+                   title="Tambah Pelanggan via Wizard"
+                   class="col-span-2 sm:col-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap">
+                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:16px">auto_awesome</span>
+                    <span>Tambah Pelanggan</span>
+                </a>
+                @endcan
                 @if($search || $statusFilter || $resellerFilter || $packageFilter || $serviceTypeFilter)
                 <button wire:click="resetFilters"
                         title="Reset Filter"

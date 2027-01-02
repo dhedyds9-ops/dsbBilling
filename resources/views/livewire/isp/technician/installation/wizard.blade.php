@@ -971,6 +971,14 @@
                 <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Periksa kembali seluruh parameter instalasi fisik & logis sebelum provisioning dieksekusi.</p>
             </div>
 
+            {{-- Tanggal bisnis aktivasi (dapat diubah agar akurat untuk pencatatan historis / back-date) --}}
+            <div class="mb-5 p-3.5 bg-white dark:bg-slate-800 rounded-2xl border border-[#DCE6F5] dark:border-slate-700">
+                <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Tanggal Aktivasi</label>
+                <input type="date" wire:model="activation_date"
+                       class="w-full px-3 py-2 text-sm rounded-xl border border-[#DCE6F5] dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-[#0866F5] focus:border-[#0866F5]">
+                <p class="text-[10px] text-slate-400 mt-1">Default hari ini. Ubah bila perlu mencatat aktivasi mundur (back-date).</p>
+            </div>
+
             <div class="space-y-3 mb-5">
                 {{-- Group 1: SPK & Pelanggan --}}
                 <div class="p-3.5 bg-slate-50 dark:bg-slate-800 rounded-2xl border border-[#DCE6F5] dark:border-slate-700">

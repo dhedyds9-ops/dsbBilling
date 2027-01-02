@@ -62,6 +62,18 @@
             <p class="text-sm font-bold">{{ session('info') }}</p>
         </div>
     @endif
+    @if(session('error'))
+        <div class="bg-red-50 dark:bg-red-900/30 p-4 rounded-xl border border-red-200 dark:border-red-800/50 flex gap-3 text-red-800 dark:text-red-400">
+            <span class="material-symbols-outlined notranslate shrink-0 mt-0.5" translate="no">error</span>
+            <p class="text-sm font-bold">{{ session('error') }}</p>
+        </div>
+    @endif
+    @if(session('warning'))
+        <div class="bg-amber-50 dark:bg-amber-900/30 p-4 rounded-xl border border-amber-200 dark:border-amber-800/50 flex gap-3 text-amber-800 dark:text-amber-400">
+            <span class="material-symbols-outlined notranslate shrink-0 mt-0.5" translate="no">warning</span>
+            <p class="text-sm font-bold">{{ session('warning') }}</p>
+        </div>
+    @endif
     @error('activation')
         <div class="bg-red-50 dark:bg-red-900/30 p-4 rounded-xl border border-red-200 dark:border-red-800/50 flex gap-3 text-red-800 dark:text-red-400">
             <span class="material-symbols-outlined notranslate shrink-0 mt-0.5" translate="no">error</span>

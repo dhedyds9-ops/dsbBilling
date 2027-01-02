@@ -22,6 +22,7 @@ use App\Services\ISP\HotspotService;
 use App\Services\ISP\PPPoEService;
 use App\Services\Billing\InvoiceService;
 use App\Services\Billing\SubscriptionService;
+use App\Services\CRM\CustomerRegistrationService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
@@ -44,6 +45,7 @@ class ProvisioningService
         protected PPPoEService $pppoeService,
         protected HotspotService $hotspotService,
         protected ProvisioningOrchestrator $orchestrator,
+        protected CustomerRegistrationService $customerRegistration,
     ) {}
 
     public function activatePPPoEService(array $data, int $userId): array
@@ -1070,299 +1072,15 @@ class ProvisioningService
 
     protected function findOrCreateCustomer(array $data, int $userId): Customer
     {
-        // 1. Jika customer_id sudah diberikan secara eksplisit, gunakan langsung
-        if (!empty($data['customer_id'])) {
-            $customer = Customer::withoutGlobalScopes()->find($data['customer_id']);
-            if ($customer) {
-                // Pastikan user portal login tersedia jika belum ada
-                if (empty($customer->user_id)) {
-                    $maxAttempts = 5;
-                    for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
-                        DB::beginTransaction();
-                        try {
-                            $code = ($attempt === 1 && !empty($customer->code))
-                                ? $customer->code
-                                : \App\Services\CRM\CustomerCodeGenerator::generate();
+        // SSOT resolusi/pembuatan pelanggan + akun portal kini ada di
+        // CustomerRegistrationService (dipakai bersama Wizard Admin/Reseller/Teknisi).
+        $result = $this->customerRegistration->resolveOrCreate($data, $userId);
 
-                            if ($customer->code !== $code) {
-                                $customer->update(['code' => $code]);
-                            }
-
-                            $custEmail = !empty($customer->email) ? trim($customer->email) : null;
-                            if ($custEmail && \App\Models\User::where('email', $custEmail)->exists()) {
-                                $custEmail = null;
-                            }
-
-                            $preferredPortalPass = isset($data['portal_password']) ? trim((string) $data['portal_password']) : '';
-                            $plainPortalPassword = ($preferredPortalPass !== '' && $preferredPortalPass !== '123456')
-                                ? $preferredPortalPass
-                                : \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
-                            $userCreateData = [
-                                'name' => $customer->name,
-                                'email' => $custEmail,
-                                'whatsapp' => $customer->phone,
-                                'customer_code' => $code,
-                                'username' => $code,
-                                'password' => \Illuminate\Support\Facades\Hash::make($plainPortalPassword),
-                                'is_active' => true,
-                            ];
-                            if (\App\Services\CustomerPortal\CustomerCredentialService::hasEncryptedColumn()) {
-                                $userCreateData['portal_password_encrypted'] = \App\Services\CustomerPortal\CustomerCredentialService::encryptPortalPassword($plainPortalPassword);
-                            }
-                            $user = \App\Models\User::create($userCreateData);
-
-                            if ($role = \App\Models\Role::where('name', 'customer')->first()) {
-                                $user->roles()->attach($role->id);
-                            }
-
-                            $customer->update(['user_id' => $user->id]);
-                            DB::commit();
-                            $this->generatedPortalPasswords[$customer->id] = $plainPortalPassword;
-                            break;
-                        } catch (\Illuminate\Database\QueryException $qe) {
-                            DB::rollBack();
-                            if ($this->isDuplicateCodeException($qe) && $attempt < $maxAttempts) {
-                                usleep(random_int(10000, 50000));
-                                continue;
-                            }
-                            throw $qe;
-                        }
-                    }
-                }
-                return $customer;
-            }
+        if (!empty($result['portal_password'])) {
+            $this->generatedPortalPasswords[$result['customer']->id] = $result['portal_password'];
         }
 
-        // === VALIDASI KEAMANAN: Cek jika nomor HP sudah dipakai oleh Admin/Reseller ===
-        $phone = $data['phone'];
-        $cleanPhone = preg_replace('/[^0-9]/', '', $phone);
-        $phone0 = $cleanPhone;
-        $phone62 = $cleanPhone;
-        if (str_starts_with($cleanPhone, '62')) {
-            $phone0 = '0' . substr($cleanPhone, 2);
-        } elseif (str_starts_with($cleanPhone, '0')) {
-            $phone62 = '62' . substr($cleanPhone, 1);
-        }
-
-        $existingUser = \App\Models\User::whereRaw('LOWER(whatsapp) IN (?, ?)', [$phone0, $phone62])->first();
-        if ($existingUser) {
-            // Jika user yang ditemukan BUKAN customer, tolak dengan tegas!
-            if (!$existingUser->hasRole('customer')) {
-                throw new \InvalidArgumentException(
-                    "Nomor HP '{$phone}' sudah terdaftar sebagai akun pengurus/admin ({$existingUser->name}). " .
-                    "Tidak dapat mendaftarkan pelanggan baru dengan nomor HP yang sama."
-                );
-            }
-        }
-
-        // Try to find by phone (normalisasi 0 / 62)
-        $customer = Customer::withoutGlobalScopes()
-            ->where(function($q) use ($phone, $phone0, $phone62) {
-                $q->where('phone', $phone)
-                  ->orWhere('phone', $phone0)
-                  ->orWhere('phone', $phone62);
-            })
-            ->first();
-
-        // Cek apakah customer yang ditemukan adalah akun guest voucher
-        $isGuest = $customer && (empty($customer->code) || str_starts_with($customer->code, 'GST-') || str_starts_with($customer->name, 'Guest '));
-
-        // Jika customer yang ditemukan BUKAN guest dan bukan explicit customer_id, tolak dengan tegas!
-        if ($customer && !$isGuest && empty($data['customer_id'])) {
-            $code = $customer->display_id ?? $customer->code ?? 'ID-' . $customer->id;
-            throw new \InvalidArgumentException(
-                "Nomor HP '{$phone}' sudah terdaftar di database milik pelanggan '{$customer->name}' (ID: {$code}). " .
-                "Satu nomor HP hanya boleh untuk satu pelanggan."
-            );
-        }
-
-        if (!$customer) {
-            $requestedCode = $data['customer_code'] ?? null;
-            $maxAttempts = 5;
-
-            for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
-                DB::beginTransaction();
-
-                try {
-                    $generatedCode = ($attempt === 1 && !empty($requestedCode))
-                        ? \App\Services\CRM\CustomerCodeGenerator::ensureUnique($requestedCode)
-                        : \App\Services\CRM\CustomerCodeGenerator::generate();
-
-                    // Create user portal login
-                    $portalEmail = !empty($data['email']) ? trim($data['email']) : null;
-                    if ($portalEmail && \App\Models\User::where('email', $portalEmail)->exists()) {
-                        $portalEmail = null;
-                    }
-
-                    $preferredPortalPass = isset($data['portal_password']) ? trim((string) $data['portal_password']) : '';
-                    $plainPortalPassword = ($preferredPortalPass !== '' && $preferredPortalPass !== '123456')
-                        ? $preferredPortalPass
-                        : \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
-                    $userCreateData = [
-                        'name' => $data['name'],
-                        'email' => $portalEmail,
-                        'whatsapp' => $data['phone'],
-                        'customer_code' => $generatedCode,
-                        'username' => $generatedCode,
-                        'pppoe_username' => $data['username'] ?? null,
-                        'password' => \Illuminate\Support\Facades\Hash::make($plainPortalPassword),
-                        'is_active' => true,
-                    ];
-                    if (\App\Services\CustomerPortal\CustomerCredentialService::hasEncryptedColumn()) {
-                        $userCreateData['portal_password_encrypted'] = \App\Services\CustomerPortal\CustomerCredentialService::encryptPortalPassword($plainPortalPassword);
-                    }
-                    $user = \App\Models\User::create($userCreateData);
-
-                    if ($role = \App\Models\Role::where('name', 'customer')->first()) {
-                        $user->roles()->attach($role->id);
-                    }
-
-                    $customer = Customer::create([
-                        'code' => $generatedCode,
-                        'user_id' => $user->id,
-                        'name' => $data['name'],
-                        'phone' => $data['phone'],
-                        'email' => $data['email'] ?? null,
-                        'address' => $data['address'] ?? null,
-                        'latitude' => $data['latitude'] ?? null,
-                        'longitude' => $data['longitude'] ?? null,
-                        'reseller_id' => !empty($data['reseller_id']) ? $data['reseller_id'] : null,
-                        'branch_id' => !empty($data['branch_id']) ? $data['branch_id'] : null,
-                        'status' => 'active',
-                        'created_by' => $userId,
-                        'updated_by' => $userId,
-                    ]);
-
-                    DB::commit();
-                    $this->generatedPortalPasswords[$customer->id] = $plainPortalPassword;
-                    break;
-                } catch (\Illuminate\Database\QueryException $qe) {
-                    DB::rollBack();
-
-                    if ($this->isDuplicateCodeException($qe) && $attempt < $maxAttempts) {
-                        \Illuminate\Support\Facades\Log::warning("[Provisioning] Customer code collision ('{$generatedCode}') on attempt {$attempt}: {$qe->getMessage()}. Retrying with fresh sequence...");
-                        usleep(random_int(10000, 50000));
-                        continue;
-                    }
-
-                    throw $qe;
-                }
-            }
-        } else {
-            // Jika customer yang ditemukan adalah Guest Voucher, upgrade menjadi regular customer
-            if ($isGuest) {
-                $maxAttempts = 5;
-                for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
-                    DB::beginTransaction();
-                    try {
-                        $newCode = ($attempt === 1 && !empty($data['customer_code']))
-                            ? \App\Services\CRM\CustomerCodeGenerator::ensureUnique($data['customer_code'])
-                            : \App\Services\CRM\CustomerCodeGenerator::generate();
-
-                        $customer->update([
-                            'code' => $newCode,
-                            'name' => $data['name'],
-                            'email' => $data['email'] ?? $customer->email,
-                            'address' => $data['address'] ?? $customer->address,
-                            'latitude' => $data['latitude'] ?? $customer->latitude,
-                            'longitude' => $data['longitude'] ?? $customer->longitude,
-                            'reseller_id' => !empty($data['reseller_id']) ? $data['reseller_id'] : $customer->reseller_id,
-                            'status' => 'active',
-                            'updated_by' => $userId,
-                        ]);
-
-                        if (!empty($customer->user_id)) {
-                            $user = \App\Models\User::find($customer->user_id);
-                            if ($user) {
-                                $user->update([
-                                    'name' => $data['name'],
-                                    'customer_code' => $newCode,
-                                    'username' => $newCode,
-                                    'email' => $data['email'] ?? $user->email,
-                                    'is_active' => true,
-                                ]);
-                            }
-                        }
-                        DB::commit();
-                        break;
-                    } catch (\Illuminate\Database\QueryException $qe) {
-                        DB::rollBack();
-                        if ($this->isDuplicateCodeException($qe) && $attempt < $maxAttempts) {
-                            usleep(random_int(10000, 50000));
-                            continue;
-                        }
-                        throw $qe;
-                    }
-                }
-            } else {
-                $updateFields = [];
-                if (!empty($data['address']) && empty($customer->address)) {
-                    $updateFields['address'] = $data['address'];
-                }
-                if (!empty($data['latitude'])) {
-                    $updateFields['latitude'] = $data['latitude'];
-                }
-                if (!empty($data['longitude'])) {
-                    $updateFields['longitude'] = $data['longitude'];
-                }
-                if (!empty($data['reseller_id']) && empty($customer->reseller_id)) {
-                    $updateFields['reseller_id'] = $data['reseller_id'];
-                }
-                if (!empty($data['branch_id']) && empty($customer->branch_id)) {
-                    $updateFields['branch_id'] = $data['branch_id'];
-                }
-                if (!empty($updateFields)) {
-                    $customer->update($updateFields);
-                    $customer->refresh();
-                }
-            }
-
-            // Jika customer sudah ada tapi belum punya akun login portal, buatkan sekarang
-            if (empty($customer->user_id)) {
-                $maxAttempts = 5;
-                for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
-                    DB::beginTransaction();
-                    try {
-                        $code = ($attempt === 1 && !empty($customer->code))
-                            ? $customer->code
-                            : \App\Services\CRM\CustomerCodeGenerator::generate();
-
-                        if ($customer->code !== $code) {
-                            $customer->update(['code' => $code]);
-                        }
-
-                        $plainPortalPassword = \App\Services\CustomerPortal\CustomerCredentialService::generatePassword();
-                        $user = \App\Models\User::create([
-                            'name' => $customer->name,
-                            'email' => $customer->email,
-                            'whatsapp' => $customer->phone,
-                            'customer_code' => $code,
-                            'username' => $code,
-                            'password' => \Illuminate\Support\Facades\Hash::make($plainPortalPassword),
-                            'is_active' => true,
-                        ]);
-
-                        if ($role = \App\Models\Role::where('name', 'customer')->first()) {
-                            $user->roles()->attach($role->id);
-                        }
-
-                        $customer->update(['user_id' => $user->id]);
-                        DB::commit();
-                        $this->generatedPortalPasswords[$customer->id] = $plainPortalPassword;
-                        break;
-                    } catch (\Illuminate\Database\QueryException $qe) {
-                        DB::rollBack();
-                        if ($this->isDuplicateCodeException($qe) && $attempt < $maxAttempts) {
-                            usleep(random_int(10000, 50000));
-                            continue;
-                        }
-                        throw $qe;
-                    }
-                }
-            }
-        }
-
-        return $customer;
+        return $result['customer'];
     }
 
     protected function findOrCreateContract(Customer $customer, int $userId): Contract
@@ -1588,41 +1306,5 @@ class ProvisioningService
             \Illuminate\Support\Facades\Log::warning('[ProvisioningService] Gagal auto-create ONU: ' . $e->getMessage());
             return null;
         }
-    }
-
-    /**
-     * Memeriksa apakah exception database disebabkan oleh benturan unique constraint pada kode customer / username.
-     */
-    protected function isDuplicateCodeException(\Illuminate\Database\QueryException $qe): bool
-    {
-        $sqlState = (string) $qe->getCode();
-        $errorCode = $qe->errorInfo[1] ?? 0;
-        $message = $qe->getMessage();
-
-        // MySQL error 1062, SQLite error 19, SQLSTATE 23000
-        $isDuplicateCodeOrState = 
-            $sqlState === '23000' || 
-            $sqlState === '1062' || 
-            $sqlState === '19' || 
-            $errorCode == 1062 || 
-            $errorCode == 19 ||
-            str_contains($message, '1062') ||
-            str_contains($message, '23000');
-
-        if ($isDuplicateCodeOrState) {
-            if (
-                str_contains($message, 'users_customer_code_unique') ||
-                str_contains($message, 'users_username_unique') ||
-                str_contains($message, 'customers_code_unique') ||
-                str_contains($message, 'members_code_unique') ||
-                str_contains($message, 'customer_code') ||
-                str_contains($message, 'Duplicate entry') ||
-                str_contains($message, 'UNIQUE constraint failed')
-            ) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

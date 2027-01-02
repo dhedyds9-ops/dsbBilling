@@ -312,6 +312,47 @@
                             </select>
                             @error('status') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
                         </div>
+
+                        @if($showOwnershipFields)
+                            <div class="md:col-span-2 pt-2 border-t border-slate-100 dark:border-slate-700/50">
+                                <div class="flex items-center gap-2 mb-3 text-slate-600 dark:text-slate-300">
+                                    <span class="material-symbols-outlined notranslate" translate="no" style="font-size:20px">groups</span>
+                                    <h3 class="{{ $sectionTitleCls }}">Kepemilikan (Opsional)</h3>
+                                </div>
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                    <div>
+                                        <label class="{{ $labelCls }}">Reseller / Mitra</label>
+                                        <select wire:model="reseller_id" class="{{ $inputCls }} cursor-pointer">
+                                            <option value="">Milik Pusat (Owner)</option>
+                                            @foreach($resellers as $reseller)
+                                                <option value="{{ $reseller->id }}">{{ $reseller->name }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('reseller_id') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                                    </div>
+                                    <div>
+                                        <label class="{{ $labelCls }}">Sales / Agen</label>
+                                        <select wire:model="sales_id" class="{{ $inputCls }} cursor-pointer">
+                                            <option value="">-- Tidak ditunjuk --</option>
+                                            @foreach($salesOptions as $sales)
+                                                <option value="{{ $sales->id }}">{{ $sales->name }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('sales_id') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                                    </div>
+                                    <div>
+                                        <label class="{{ $labelCls }}">Area / Cabang</label>
+                                        <select wire:model="branch_id" class="{{ $inputCls }} cursor-pointer">
+                                            <option value="">-- Tidak ditentukan --</option>
+                                            @foreach($branches as $branch)
+                                                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('branch_id') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
                     </div>
                 </div>
             @endif
@@ -366,6 +407,16 @@
                             <dt class="text-slate-500 dark:text-slate-400">Kirim WhatsApp</dt>
                             <dd class="font-semibold {{ $send_whatsapp ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400' }} text-right">{{ $send_whatsapp ? 'Ya' : 'Tidak' }}</dd>
                         </div>
+                        @if($showOwnershipFields)
+                            <div class="flex justify-between gap-4 border-b border-slate-100 dark:border-slate-700/50 pb-2">
+                                <dt class="text-slate-500 dark:text-slate-400">Kepemilikan</dt>
+                                <dd class="font-semibold text-slate-800 dark:text-slate-100 text-right">
+                                    {{ $reseller_id ? ($resellers->firstWhere('id', $reseller_id)?->name ?? '-') : 'Milik Pusat' }}
+                                    @if($branch_id) &middot; {{ $branches->firstWhere('id', $branch_id)?->name ?? '' }} @endif
+                                    @if($sales_id) &middot; Sales: {{ $salesOptions->firstWhere('id', $sales_id)?->name ?? '-' }} @endif
+                                </dd>
+                            </div>
+                        @endif
                     </dl>
                     <p class="text-xs text-slate-500 dark:text-slate-400 mt-4">Periksa kembali data di atas. Menekan <strong>Aktivasi Sekarang</strong> akan langsung membuat pelanggan, layanan, dan tagihan pertama.</p>
                 </div>
@@ -388,7 +439,7 @@
                         <div class="flex justify-between gap-4"><span class="text-slate-500 dark:text-slate-400">Password Portal</span><span class="font-mono font-semibold text-slate-800 dark:text-slate-100">{{ $result['portal_password'] ?? '-' }}</span></div>
                     </div>
                     <div class="flex flex-col sm:flex-row items-center justify-center gap-2 pt-2">
-                        <a href="{{ route('reseller-portal.customers.index') }}" class="inline-flex w-full sm:w-auto justify-center items-center gap-2 px-5 py-2.5 min-h-11 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all cursor-pointer">
+                        <a href="{{ route($exitRoute) }}" class="inline-flex w-full sm:w-auto justify-center items-center gap-2 px-5 py-2.5 min-h-11 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all cursor-pointer">
                             <span class="material-symbols-outlined notranslate" translate="no" style="font-size:18px">group</span>
                             Lihat Daftar Pelanggan
                         </a>
@@ -411,7 +462,7 @@
                             Kembali
                         </button>
                     @else
-                        <a href="{{ route('reseller-portal.customers.index') }}" class="inline-flex w-full sm:w-auto justify-center items-center px-4 py-2 min-h-11 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-sm font-medium rounded-lg transition-colors cursor-pointer">
+                        <a href="{{ route($exitRoute) }}" class="inline-flex w-full sm:w-auto justify-center items-center px-4 py-2 min-h-11 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-sm font-medium rounded-lg transition-colors cursor-pointer">
                             <span class="material-symbols-outlined notranslate mr-1.5" translate="no" style="font-size:18px">close</span>
                             Batal
                         </a>

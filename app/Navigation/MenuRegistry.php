@@ -169,6 +169,7 @@ class MenuRegistry
                         'icon' => 'people',
                         'items' => [
                             ['label' => 'Customer', 'route' => 'crm.customers.index', 'active' => 'crm.customers.*', 'permission' => 'customer.view'],
+                            ['label' => 'Wizard Pelanggan', 'route' => 'crm.customers.wizard', 'active' => 'crm.customers.wizard', 'permission' => 'customer.create'],
                             ['label' => 'PPPoE', 'route' => 'isp.pppoe-users.index', 'active' => 'isp.pppoe-users.*', 'permission' => 'pppoe-user.view'],
                             ['label' => 'Hotspot', 'route' => 'isp.hotspot-users.index', 'active' => 'isp.hotspot-users.*', 'permission' => 'hotspot-user.view'],
                             ['label' => 'Cookies', 'route' => 'isp.hotspot-cookies.index', 'active' => 'isp.hotspot-cookies.*', 'permission' => 'hotspot-user.view'],
